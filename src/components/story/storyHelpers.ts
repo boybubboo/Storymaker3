@@ -2342,5 +2342,124 @@ export function getStoryMotionPresetDefault(
   return map[presetKey] ?? null;
 }
 
+export type StoryQuickLimbPresetKey =
+  | 'handsToLap'
+  | 'handsOnKnees'
+  | 'foldedHands'
+  | 'recline'
+  | 'upright';
 
+export interface StoryQuickLimbPresetData {
+  label: string;
+  focusPart: StoryPuppetPartId;
+  joints: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+  hands?: { left?: Partial<StoryHandPose>; right?: Partial<StoryHandPose> };
+}
 
+export const STORY_QUICK_LIMB_PRESETS_STORAGE_KEY = 'story_quick_limb_presets';
+
+export const DEFAULT_QUICK_LIMB_PRESETS: Record<
+  StoryQuickLimbPresetKey,
+  StoryQuickLimbPresetData
+> = {
+  handsToLap: {
+    label: 'Hands to Lap',
+    focusPart: 'leftHand',
+    joints: {
+      leftArm: { rxDeg: 28, ryDeg: 12, rzDeg: -10, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightArm: { rxDeg: 28, ryDeg: -12, rzDeg: 10, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      leftLowerArm: { rxDeg: 52, ryDeg: -16, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightLowerArm: { rxDeg: 52, ryDeg: 16, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      leftHand: { rxDeg: 14, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightHand: { rxDeg: 14, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+    },
+    hands: {
+      left: { preset: 'relaxed', fingerBend: 0.22, thumbBend: 0.2, wristBendDeg: 0 },
+      right: { preset: 'relaxed', fingerBend: 0.22, thumbBend: 0.2, wristBendDeg: 0 },
+    },
+  },
+  handsOnKnees: {
+    label: 'On Knees',
+    focusPart: 'leftHand',
+    joints: {
+      leftArm: { rxDeg: 38, ryDeg: 8, rzDeg: -6, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightArm: { rxDeg: 38, ryDeg: -8, rzDeg: 6, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      leftLowerArm: { rxDeg: 42, ryDeg: -8, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightLowerArm: { rxDeg: 42, ryDeg: 8, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      leftHand: { rxDeg: 8, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightHand: { rxDeg: 8, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+    },
+    hands: {
+      left: { preset: 'open', fingerBend: 0.08, thumbBend: 0.1, wristBendDeg: 0 },
+      right: { preset: 'open', fingerBend: 0.08, thumbBend: 0.1, wristBendDeg: 0 },
+    },
+  },
+  foldedHands: {
+    label: 'Folded Hands',
+    focusPart: 'leftHand',
+    joints: {
+      leftArm: { rxDeg: 34, ryDeg: 24, rzDeg: -12, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightArm: { rxDeg: 34, ryDeg: -24, rzDeg: 12, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      leftLowerArm: { rxDeg: 68, ryDeg: -22, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightLowerArm: { rxDeg: 68, ryDeg: 22, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      leftHand: { rxDeg: 18, ryDeg: -10, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      rightHand: { rxDeg: 18, ryDeg: 10, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+    },
+    hands: {
+      left: { preset: 'relaxed', fingerBend: 0.35, thumbBend: 0.3 },
+      right: { preset: 'relaxed', fingerBend: 0.35, thumbBend: 0.3 },
+    },
+  },
+  recline: {
+    label: 'Recline Spine',
+    focusPart: 'torso',
+    joints: {
+      torso: { rxDeg: -14, ryDeg: 0, rzDeg: 0 },
+      chest: { rxDeg: -6, ryDeg: 0, rzDeg: 0 },
+      head: { rxDeg: 8, ryDeg: 0, rzDeg: 0 },
+    },
+  },
+  upright: {
+    label: 'Sit Upright',
+    focusPart: 'torso',
+    joints: {
+      torso: { rxDeg: 4, ryDeg: 0, rzDeg: 0 },
+      chest: { rxDeg: 6, ryDeg: 0, rzDeg: 0 },
+      head: { rxDeg: -2, ryDeg: 0, rzDeg: 0 },
+    },
+  },
+};
+
+export function loadStoryQuickLimbPresetOverrides(): Partial<
+  Record<
+    StoryQuickLimbPresetKey,
+    Pick<StoryQuickLimbPresetData, 'joints' | 'hands'>
+  >
+> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(STORY_QUICK_LIMB_PRESETS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveStoryQuickLimbPresetOverrides(
+  overrides: Partial<
+    Record<
+      StoryQuickLimbPresetKey,
+      Pick<StoryQuickLimbPresetData, 'joints' | 'hands'>
+    >
+  >
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      STORY_QUICK_LIMB_PRESETS_STORAGE_KEY,
+      JSON.stringify(overrides)
+    );
+  } catch {
+    // ignore
+  }
+}

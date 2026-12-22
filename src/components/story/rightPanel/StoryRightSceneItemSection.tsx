@@ -19,6 +19,7 @@ import {
   Repeat,
   RotateCcw,
   Route,
+  Save,
   Sparkles,
   Trash2,
   Unlock,
@@ -51,12 +52,17 @@ import {
 import {
   clampNum,
   DEFAULT_HAND_POSE,
+  DEFAULT_QUICK_LIMB_PRESETS,
   EMPTY_PUPPET_JOINT_POSE,
   estimateDialogueDurationSec,
+  loadStoryQuickLimbPresetOverrides,
   resolveMotionChainSpans,
+  saveStoryQuickLimbPresetOverrides,
   STORY_EXPRESSION_PRESETS,
   STORY_HAND_GESTURE_PRESETS,
   STORY_PUPPET_PARTS,
+  type StoryQuickLimbPresetData,
+  type StoryQuickLimbPresetKey,
 } from '../storyHelpers';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
 import {
@@ -133,6 +139,7 @@ interface StoryRightSceneItemSectionProps {
     stepId: string,
     patch: Partial<StoryMotionChainStep>
   ) => void;
+  onApplyPoseToClip?: (itemId: string, stepId: string) => void;
   inspectItemPbrChannels?: (itemId: string) => StoryPbrChannelPreview[];
   inspectItemPbrMaterials?: (itemId: string) => StoryPbrMaterialSlot[];
 }
@@ -160,6 +167,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
   onResetPuppetJoint,
   onUpdateHandPose,
   onUpdateMotionStep,
+  onApplyPoseToClip,
   onBakePropPhysics,
   onSmoothItemPath,
   onDropItemToSurface,
@@ -175,6 +183,12 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
   const [selectedPuppetPartId, setSelectedPuppetPartId] = useState<StoryPuppetPartId>('leftArm');
   const [bodyRigCollapsed, setBodyRigCollapsed] = useState(false);
   const [lockPoseFeedback, setLockPoseFeedback] = useState<string | null>(null);
+  const [activeLimbPresetKey, setActiveLimbPresetKey] =
+    useState<StoryQuickLimbPresetKey>('handsToLap');
+  const [quickLimbPresetOverrides, setQuickLimbPresetOverrides] = useState<
+    Partial<Record<StoryQuickLimbPresetKey, Pick<StoryQuickLimbPresetData, 'joints' | 'hands'>>>
+  >(() => loadStoryQuickLimbPresetOverrides());
+  const [presetSaveFeedback, setPresetSaveFeedback] = useState<string | null>(null);
   const [newRuleTargetId, setNewRuleTargetId] = useState('');
   const [newRuleActionKind, setNewRuleActionKind] = useState<'motion' | 'expression' | 'sound'>('expression');
   const [newRuleMotionSlot, setNewRuleMotionSlot] = useState<CustomClipSlot>('jump');
@@ -717,10 +731,49 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
 
             const visibleParts = limbPartsByTab[activeLimbTab] ?? STORY_PUPPET_PARTS;
 
-            // 1-Click Seated & Posing Helpers
-            const applyQuickLimbPreset = (
-              presetKey: 'handsToLap' | 'handsOnKnees' | 'foldedHands' | 'recline' | 'upright' | 'resetAll'
-            ) => {
+            // 1-Click Seated & Posing Helpers (backed by factory defaults + user-saved overrides)
+            const ARM_PRESET_JOINTS: StoryPuppetPartId[] = [
+              'leftShoulder',
+              'rightShoulder',
+              'leftArm',
+              'rightArm',
+              'leftLowerArm',
+              'rightLowerArm',
+              'leftHand',
+              'rightHand',
+            ];
+            const SPINE_PRESET_JOINTS: StoryPuppetPartId[] = [
+              'hips',
+              'torso',
+              'chest',
+              'neck',
+              'head',
+            ];
+            const QUICK_PRESET_META: { key: StoryQuickLimbPresetKey; title: string }[] = [
+              {
+                key: 'handsToLap',
+                title: "Angles arms and wrists to place both hands flat & relaxed on the character's lap/thighs",
+              },
+              { key: 'handsOnKnees', title: 'Rest hands forward on knees with open palms' },
+              { key: 'foldedHands', title: 'Folds/clasps hands together resting in lap' },
+              { key: 'recline', title: 'Tilt torso back for a relaxed seated recline' },
+              { key: 'upright', title: 'Straighten spine & chest upright' },
+            ];
+
+            const getEffectiveQuickPreset = (
+              key: StoryQuickLimbPresetKey
+            ): StoryQuickLimbPresetData => {
+              const base = DEFAULT_QUICK_LIMB_PRESETS[key];
+              const ov = quickLimbPresetOverrides[key];
+              if (!ov) return base;
+              return {
+                ...base,
+                joints: ov.joints,
+                hands: ov.hands ?? base.hands,
+              };
+            };
+
+            const applyQuickLimbPreset = (presetKey: StoryQuickLimbPresetKey | 'resetAll') => {
               if (presetKey === 'resetAll') {
                 if (onResetPuppetJoint) {
                   for (const p of STORY_PUPPET_PARTS) {
@@ -730,56 +783,134 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                 return;
               }
 
+              setActiveLimbPresetKey(presetKey);
               if (!onUpdatePuppetJoint) return;
 
-              if (presetKey === 'handsToLap') {
-                onUpdatePuppetJoint(sceneItem.id, 'leftArm', { rxDeg: 28, ryDeg: 12, rzDeg: -10, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightArm', { rxDeg: 28, ryDeg: -12, rzDeg: 10, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'leftLowerArm', { rxDeg: 52, ryDeg: -16, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightLowerArm', { rxDeg: 52, ryDeg: 16, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'leftHand', { rxDeg: 14, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightHand', { rxDeg: 14, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                if (onUpdateHandPose) {
-                  onUpdateHandPose(sceneItem.id, 'left', { preset: 'relaxed', fingerBend: 0.22, thumbBend: 0.2, wristBendDeg: 0 }, false);
-                  onUpdateHandPose(sceneItem.id, 'right', { preset: 'relaxed', fingerBend: 0.22, thumbBend: 0.2, wristBendDeg: 0 }, false);
-                }
-                setSelectedPuppetPartId('leftHand');
-              } else if (presetKey === 'handsOnKnees') {
-                onUpdatePuppetJoint(sceneItem.id, 'leftArm', { rxDeg: 38, ryDeg: 8, rzDeg: -6, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightArm', { rxDeg: 38, ryDeg: -8, rzDeg: 6, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'leftLowerArm', { rxDeg: 42, ryDeg: -8, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightLowerArm', { rxDeg: 42, ryDeg: 8, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'leftHand', { rxDeg: 8, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightHand', { rxDeg: 8, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                if (onUpdateHandPose) {
-                  onUpdateHandPose(sceneItem.id, 'left', { preset: 'open', fingerBend: 0.08, thumbBend: 0.1, wristBendDeg: 0 }, false);
-                  onUpdateHandPose(sceneItem.id, 'right', { preset: 'open', fingerBend: 0.08, thumbBend: 0.1, wristBendDeg: 0 }, false);
-                }
-                setSelectedPuppetPartId('leftHand');
-              } else if (presetKey === 'foldedHands') {
-                onUpdatePuppetJoint(sceneItem.id, 'leftArm', { rxDeg: 34, ryDeg: 24, rzDeg: -12, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightArm', { rxDeg: 34, ryDeg: -24, rzDeg: 12, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'leftLowerArm', { rxDeg: 68, ryDeg: -22, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightLowerArm', { rxDeg: 68, ryDeg: 22, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'leftHand', { rxDeg: 18, ryDeg: -10, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'rightHand', { rxDeg: 18, ryDeg: 10, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 });
-                if (onUpdateHandPose) {
-                  onUpdateHandPose(sceneItem.id, 'left', { preset: 'relaxed', fingerBend: 0.35, thumbBend: 0.3 }, false);
-                  onUpdateHandPose(sceneItem.id, 'right', { preset: 'relaxed', fingerBend: 0.35, thumbBend: 0.3 }, false);
-                }
-                setSelectedPuppetPartId('leftHand');
-              } else if (presetKey === 'recline') {
-                onUpdatePuppetJoint(sceneItem.id, 'torso', { rxDeg: -14, ryDeg: 0, rzDeg: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'chest', { rxDeg: -6, ryDeg: 0, rzDeg: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'head', { rxDeg: 8, ryDeg: 0, rzDeg: 0 });
-                setSelectedPuppetPartId('torso');
-              } else if (presetKey === 'upright') {
-                onUpdatePuppetJoint(sceneItem.id, 'torso', { rxDeg: 4, ryDeg: 0, rzDeg: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'chest', { rxDeg: 6, ryDeg: 0, rzDeg: 0 });
-                onUpdatePuppetJoint(sceneItem.id, 'head', { rxDeg: -2, ryDeg: 0, rzDeg: 0 });
-                setSelectedPuppetPartId('torso');
+              const preset = getEffectiveQuickPreset(presetKey);
+              for (const [partKey, jointVals] of Object.entries(preset.joints) as [
+                StoryPuppetPartId,
+                Partial<StoryPuppetJointPose> | undefined,
+              ][]) {
+                if (!jointVals) continue;
+                onUpdatePuppetJoint(sceneItem.id, partKey, jointVals);
               }
+              if (preset.hands && onUpdateHandPose) {
+                if (preset.hands.left) {
+                  onUpdateHandPose(sceneItem.id, 'left', preset.hands.left, false, {
+                    ignoreSymmetry: true,
+                  });
+                }
+                if (preset.hands.right) {
+                  onUpdateHandPose(sceneItem.id, 'right', preset.hands.right, false, {
+                    ignoreSymmetry: true,
+                  });
+                }
+              }
+              setSelectedPuppetPartId(preset.focusPart);
             };
+
+            const handleSaveOverQuickPreset = (presetKey: StoryQuickLimbPresetKey) => {
+              const base = DEFAULT_QUICK_LIMB_PRESETS[presetKey];
+              const isArmPreset =
+                presetKey === 'handsToLap' ||
+                presetKey === 'handsOnKnees' ||
+                presetKey === 'foldedHands';
+              const targetParts = isArmPreset ? ARM_PRESET_JOINTS : SPINE_PRESET_JOINTS;
+              const livePose = activeLayer?.puppetPose ?? {};
+              const nextJoints: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>> =
+                {};
+              let capturedAny = false;
+
+              for (const partId of targetParts) {
+                const live = livePose[partId];
+                if (live) {
+                  nextJoints[partId] = {
+                    rxDeg: Number((live.rxDeg ?? 0).toFixed(2)),
+                    ryDeg: Number((live.ryDeg ?? 0).toFixed(2)),
+                    rzDeg: Number((live.rzDeg ?? 0).toFixed(2)),
+                    offsetX: Number((live.offsetX ?? 0).toFixed(3)),
+                    offsetY: Number((live.offsetY ?? 0).toFixed(3)),
+                    offsetZ: Number((live.offsetZ ?? 0).toFixed(3)),
+                  };
+                  capturedAny = true;
+                } else if (base.joints[partId]) {
+                  nextJoints[partId] = { ...base.joints[partId] };
+                }
+              }
+
+              const liveHands = activeLayer?.handPoses ?? sceneItem.handPoses;
+              const nextHands = isArmPreset && liveHands
+                ? {
+                    left: liveHands.left ? { ...liveHands.left } : base.hands?.left,
+                    right: liveHands.right ? { ...liveHands.right } : base.hands?.right,
+                  }
+                : base.hands;
+
+              if (!capturedAny && !(isArmPreset && liveHands && (liveHands.left || liveHands.right))) {
+                setPresetSaveFeedback('Adjust limbs first, then save over preset');
+                setTimeout(() => setPresetSaveFeedback(null), 2600);
+                return;
+              }
+
+              const nextOverrides = {
+                ...quickLimbPresetOverrides,
+                [presetKey]: {
+                  joints: nextJoints,
+                  ...(nextHands ? { hands: nextHands } : {}),
+                },
+              };
+              setQuickLimbPresetOverrides(nextOverrides);
+              saveStoryQuickLimbPresetOverrides(nextOverrides);
+              setPresetSaveFeedback(`✓ Saved over "${base.label}"`);
+              setTimeout(() => setPresetSaveFeedback(null), 2800);
+            };
+
+            const handleResetQuickPreset = (presetKey: StoryQuickLimbPresetKey) => {
+              const base = DEFAULT_QUICK_LIMB_PRESETS[presetKey];
+              const nextOverrides = { ...quickLimbPresetOverrides };
+              delete nextOverrides[presetKey];
+              setQuickLimbPresetOverrides(nextOverrides);
+              saveStoryQuickLimbPresetOverrides(nextOverrides);
+              setPresetSaveFeedback(`↺ Reset "${base.label}" to default`);
+              setTimeout(() => setPresetSaveFeedback(null), 2400);
+            };
+
+            const activePresetLabel = DEFAULT_QUICK_LIMB_PRESETS[activeLimbPresetKey].label;
+            const activePresetCustomized = Boolean(quickLimbPresetOverrides[activeLimbPresetKey]);
+
+            const motionChainSpans = resolveMotionChainSpans(sceneItem.motionChain ?? []);
+            const currentClipSpan =
+              motionChainSpans.find(
+                (s) => playhead >= s.startTime && playhead <= s.startTime + s.durationNorm
+              ) ?? motionChainSpans[0];
+            const currentClipHasPose = Boolean(
+              currentClipSpan?.step.puppetPose &&
+                Object.values(currentClipSpan.step.puppetPose).some(
+                  (p) =>
+                    p &&
+                    (Math.abs(p.rxDeg) > 0.01 ||
+                      Math.abs(p.ryDeg) > 0.01 ||
+                      Math.abs(p.rzDeg) > 0.01 ||
+                      Math.abs(p.offsetX) > 0.001 ||
+                      Math.abs(p.offsetY) > 0.001 ||
+                      Math.abs(p.offsetZ) > 0.001)
+                )
+            );
+            const hasLivePoseToApply =
+              Object.values(activeLayer?.puppetPose ?? {}).some(
+                (p) =>
+                  p &&
+                  (Math.abs(p.rxDeg) > 0.01 ||
+                    Math.abs(p.ryDeg) > 0.01 ||
+                    Math.abs(p.rzDeg) > 0.01 ||
+                    Math.abs(p.offsetX) > 0.001 ||
+                    Math.abs(p.offsetY) > 0.001 ||
+                    Math.abs(p.offsetZ) > 0.001)
+              ) ||
+              Boolean(
+                (activeLayer?.handPoses ?? sceneItem.handPoses)?.left ||
+                  (activeLayer?.handPoses ?? sceneItem.handPoses)?.right
+              );
 
             const side: 'left' | 'right' | null =
               partDef.id === 'leftHand' ? 'left' : partDef.id === 'rightHand' ? 'right' : null;
@@ -829,46 +960,29 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                         <span className="text-[9px] font-normal text-slate-500 dark:text-[#8FA797]">1-Click</span>
                       </div>
                       <div className="grid grid-cols-3 gap-1">
-                        <button
-                          type="button"
-                          onClick={() => applyQuickLimbPreset('handsToLap')}
-                          className={`py-1.5 px-1 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN} hover:border-[#F3C454]`}
-                          title="Angles arms and wrists to place both hands flat & relaxed on the character's lap/thighs"
-                        >
-                          Hands to Lap
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyQuickLimbPreset('handsOnKnees')}
-                          className={`py-1.5 px-1 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454]`}
-                          title="Rest hands forward on knees with open palms"
-                        >
-                          On Knees
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyQuickLimbPreset('foldedHands')}
-                          className={`py-1.5 px-1 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454]`}
-                          title="Folds/clasps hands together resting in lap"
-                        >
-                          Folded Hands
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyQuickLimbPreset('recline')}
-                          className={`py-1.5 px-1 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454]`}
-                          title="Tilt torso back for a relaxed seated recline"
-                        >
-                          Recline Spine
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => applyQuickLimbPreset('upright')}
-                          className={`py-1.5 px-1 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454]`}
-                          title="Straighten spine & chest upright"
-                        >
-                          Sit Upright
-                        </button>
+                        {QUICK_PRESET_META.map(({ key, title }) => {
+                          const isSelected = activeLimbPresetKey === key;
+                          const isCustom = Boolean(quickLimbPresetOverrides[key]);
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => applyQuickLimbPreset(key)}
+                              className={`relative py-1.5 px-1 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${
+                                isSelected ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
+                              } hover:border-[#F3C454]`}
+                              title={isCustom ? `${title} (Customized)` : title}
+                            >
+                              {DEFAULT_QUICK_LIMB_PRESETS[key].label}
+                              {isCustom && (
+                                <span
+                                  className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#F3C454]"
+                                  title="Saved custom preset"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
                         <button
                           type="button"
                           onClick={() => applyQuickLimbPreset('resetAll')}
@@ -879,58 +993,131 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                         </button>
                       </div>
 
+                      {/* Overwrite Selected Preset (Saved Locally Without Committing to Timeline) */}
+                      <div className="flex items-center gap-1 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveOverQuickPreset(activeLimbPresetKey)}
+                          className={`flex-1 py-1 px-2 rounded-lg text-[9.5px] font-bold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-amber-800 dark:text-[#F3C454]`}
+                          title={`Save your current limb adjustments over "${activePresetLabel}" without committing anything to the timeline`}
+                        >
+                          <Save size={10} />
+                          <span className="truncate">Save Over &ldquo;{activePresetLabel}&rdquo;</span>
+                        </button>
+                        {activePresetCustomized && (
+                          <button
+                            type="button"
+                            onClick={() => handleResetQuickPreset(activeLimbPresetKey)}
+                            className={`py-1 px-1.5 rounded-lg text-[9.5px] font-bold inline-flex items-center justify-center gap-0.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-rose-400 text-slate-600 dark:text-[#9CB0A3]`}
+                            title={`Reset "${activePresetLabel}" back to factory default`}
+                          >
+                            <RotateCcw size={10} />
+                            <span>Default</span>
+                          </button>
+                        )}
+                      </div>
+                      {presetSaveFeedback && (
+                        <div className="text-[9.5px] font-bold text-emerald-900 dark:text-[#F3C454] bg-emerald-500/15 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30 text-center">
+                          {presetSaveFeedback}
+                        </div>
+                      )}
+
                       {/* Lock Pose to Current Timeline Clip */}
-                      <div className="pt-1.5 border-t border-[#365B43]/50">
+                      <div className="pt-1.5 border-t border-[#365B43]/50 space-y-1">
                         <button
                           type="button"
                           onClick={() => {
-                            const chain = sceneItem.motionChain ?? [];
-                            const spans = resolveMotionChainSpans(chain);
-                            const activeSpan =
-                              spans.find(
-                                (s) =>
-                                  playhead >= s.startTime &&
-                                  playhead <= s.startTime + s.durationNorm
-                              ) ?? spans[0];
-                            const curPuppet = activeLayer?.puppetPose
-                              ? { ...activeLayer.puppetPose }
-                              : {};
-                            const curHands = activeLayer?.handPoses
-                              ? { ...activeLayer.handPoses }
-                              : sceneItem.handPoses;
-
-                            if (activeSpan && onUpdateMotionStep) {
-                              onUpdateMotionStep(sceneItem.id, activeSpan.step.id, {
-                                puppetPose: curPuppet,
-                                mixControl: {
-                                  ...(activeSpan.step.mixControl ?? {}),
-                                  handPoses: curHands ? { ...curHands } : undefined,
-                                },
-                              });
+                            if (currentClipSpan && onApplyPoseToClip) {
+                              if (!hasLivePoseToApply) {
+                                setLockPoseFeedback('Adjust limbs first to apply to clip');
+                                setTimeout(() => setLockPoseFeedback(null), 2600);
+                                return;
+                              }
+                              onApplyPoseToClip(sceneItem.id, currentClipSpan.step.id);
                               const dur = Math.max(1, sceneState.duration);
-                              const sSec = (activeSpan.startTime * dur).toFixed(1);
+                              const sSec = (currentClipSpan.startTime * dur).toFixed(1);
                               const eSec = (
-                                (activeSpan.startTime + activeSpan.durationNorm) *
+                                (currentClipSpan.startTime + currentClipSpan.durationNorm) *
                                 dur
                               ).toFixed(1);
                               setLockPoseFeedback(
-                                `✓ Locked pose across "${activeSpan.step.label}" (${sSec}s – ${eSec}s)`
+                                `✓ Applied to "${currentClipSpan.step.label}" (${sSec}s – ${eSec}s) · blends back to neutral`
+                              );
+                            } else if (currentClipSpan && onUpdateMotionStep) {
+                              const curPuppet = activeLayer?.puppetPose
+                                ? { ...(currentClipSpan.step.puppetPose ?? {}), ...activeLayer.puppetPose }
+                                : currentClipSpan.step.puppetPose ?? {};
+                              const curHands = activeLayer?.handPoses
+                                ? { ...activeLayer.handPoses }
+                                : sceneItem.handPoses;
+                              onUpdateMotionStep(sceneItem.id, currentClipSpan.step.id, {
+                                puppetPose: curPuppet,
+                                handPoses: curHands ? { ...curHands } : undefined,
+                                mixControl: {
+                                  ...(currentClipSpan.step.mixControl ?? {}),
+                                  handPoses: curHands ? { ...curHands } : undefined,
+                                },
+                              });
+                              onUpdateSceneItem(sceneItem.id, {
+                                puppetPose: undefined,
+                                handPoses: undefined,
+                              });
+                              const dur = Math.max(1, sceneState.duration);
+                              const sSec = (currentClipSpan.startTime * dur).toFixed(1);
+                              const eSec = (
+                                (currentClipSpan.startTime + currentClipSpan.durationNorm) *
+                                dur
+                              ).toFixed(1);
+                              setLockPoseFeedback(
+                                `✓ Applied to "${currentClipSpan.step.label}" (${sSec}s – ${eSec}s) · blends back to neutral`
                               );
                             } else {
+                              const curPuppet = activeLayer?.puppetPose
+                                ? { ...activeLayer.puppetPose }
+                                : {};
+                              const curHands = activeLayer?.handPoses
+                                ? { ...activeLayer.handPoses }
+                                : sceneItem.handPoses;
                               onUpdateSceneItem(sceneItem.id, {
                                 puppetPose: curPuppet,
                                 handPoses: curHands,
                               });
-                              setLockPoseFeedback('✓ Locked pose on character animation');
+                              setLockPoseFeedback('✓ Applied pose on character animation');
                             }
                             setTimeout(() => setLockPoseFeedback(null), 3500);
                           }}
                           className={`w-full py-1.5 px-2 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1.5 shadow-sm ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
-                          title="Bake and hold current body & hand poses across the entire duration of the active animation clip on the timeline"
+                          title="Bake current body & hand edits strictly onto the active timeline clip so they blend in & out cleanly with that clip"
                         >
                           <BookmarkCheck size={12} />
                           <span>Apply Pose to Current Clip</span>
                         </button>
+                        {currentClipSpan && currentClipHasPose && onUpdateMotionStep && (
+                          <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#0C1810] border border-[#365B43]/60 text-[9.5px]">
+                            <span className="font-bold text-slate-700 dark:text-[#9FD3B2] truncate">
+                              Clip pose active on &ldquo;{currentClipSpan.step.label}&rdquo;
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextMix = currentClipSpan.step.mixControl
+                                  ? { ...currentClipSpan.step.mixControl, handPoses: undefined }
+                                  : undefined;
+                                onUpdateMotionStep(sceneItem.id, currentClipSpan.step.id, {
+                                  puppetPose: undefined,
+                                  handPoses: undefined,
+                                  mixControl: nextMix,
+                                });
+                                setLockPoseFeedback(`Cleared clip pose on "${currentClipSpan.step.label}"`);
+                                setTimeout(() => setLockPoseFeedback(null), 2600);
+                              }}
+                              className="shrink-0 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-700 dark:text-rose-300 font-bold"
+                              title="Remove the pose baked onto this timeline clip"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        )}
                         {lockPoseFeedback && (
                           <div className="mt-1 text-[9.5px] font-bold text-emerald-900 dark:text-[#F3C454] bg-emerald-500/15 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30 text-center animate-fade-in">
                             {lockPoseFeedback}

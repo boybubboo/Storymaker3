@@ -17,7 +17,10 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
-import { inferMotionCategory } from '../../../data/motionLibrary';
+import {
+  FULL_BODY_POSTURE_SLOTS,
+  inferMotionCategory,
+} from '../../../data/motionLibrary';
 import type { MakerStore } from '../../../store/useMakerStore';
 import {
   MOTION_LIBRARY_CATEGORIES,
@@ -268,8 +271,18 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
 }) => {
   const initialCal = preset.calibration ?? {};
   const initialCategory = preset.category ?? inferMotionCategory(preset.slot, preset.name);
-  const initialMask: StoryAnimLayerMask =
-    preset.defaultBodyMask ?? (preset.upperBodyFriendly ? 'upperBody' : 'fullBody');
+  const resolveInitialBodyMask = (p: CustomMotionPreset): StoryAnimLayerMask => {
+    if (FULL_BODY_POSTURE_SLOTS.has(p.slot)) {
+      if (p.sourceType === 'builtin' || !p.defaultBodyMask) return 'fullBody';
+    }
+    return (
+      p.defaultBodyMask ??
+      (p.upperBodyFriendly && !FULL_BODY_POSTURE_SLOTS.has(p.slot)
+        ? 'upperBody'
+        : 'fullBody')
+    );
+  };
+  const initialMask: StoryAnimLayerMask = resolveInitialBodyMask(preset);
 
   const [name, setName] = useState(preset.name);
   const [category, setCategory] = useState<MotionLibraryCategory>(initialCategory);
@@ -306,8 +319,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
   if (preset.id !== lastPresetId) {
     const nextCal = { ...(preset.calibration ?? {}) };
     const nextCategory = preset.category ?? inferMotionCategory(preset.slot, preset.name);
-    const nextMask: StoryAnimLayerMask =
-      preset.defaultBodyMask ?? (preset.upperBodyFriendly ? 'upperBody' : 'fullBody');
+    const nextMask: StoryAnimLayerMask = resolveInitialBodyMask(preset);
     setLastPresetId(preset.id);
     setName(preset.name);
     setCategory(nextCategory);

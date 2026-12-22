@@ -242,13 +242,29 @@ export type StoryMotionStretchMode = 'speed' | 'loop' | 'size';
 
 export type StoryWalkGaitPresetId =
   | 'casual'
-  | 'optimistic'
   | 'happy'
+  | 'optimistic'
   | 'sad'
+  | 'proud'
+  | 'strut'
+  | 'drunk'
+  | 'sneaky'
+  | 'silly'
+  | 'angry'
+  | 'scared'
   | 'babySteps'
   | 'slow'
-  | 'strut'
-  | 'sneaky';
+  | 'march'
+  | 'runNormal'
+  | 'jog'
+  | 'sprint'
+  | 'scaredRun'
+  | 'angryRun'
+  | 'skipping'
+  | 'sillyRun'
+  | 'happyRun'
+  | 'sneakyRun'
+  | 'drunkRun';
 
 export interface StoryWalkGaitSettings {
   styleId?: StoryWalkGaitPresetId;
@@ -270,6 +286,14 @@ export interface StoryWalkGaitSettings {
   feetSpreadDeg: number;
   /** Head mood pitch (-1 chin down/sad .. +1 chin up/optimistic) */
   headTilt: number;
+  /** Off-balance sideways stagger & uneven lurch (0..1.5, ideal for drunk/stumble/silly) */
+  wobble?: number;
+  /** Arm outward lift / guard height (-1 tucked tight .. +1 raised/flailing) */
+  armHeight?: number;
+  /** Upper-body hip & chest counter-twist multiplier (0..2.0) */
+  torsoTwist?: number;
+  /** Side-to-side playful/wobbly head tilt amount (0..2.0) */
+  headSway?: number;
 }
 
 export type StoryJointGroupId =

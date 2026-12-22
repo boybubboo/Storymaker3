@@ -3374,6 +3374,65 @@ export function inferMotionCategory(
 let _cachedNativeStoryAnimations: CustomMotionPreset[] | null = null;
 
 /**
+ * Slots whose core pose relies on lower-body/hips placement (sitting, lying, crouching, locomotion,
+ * climbing, dancing, etc.) and must default to fullBody rather than an upper-body overlay mask.
+ */
+export const FULL_BODY_POSTURE_SLOTS = new Set<CustomClipSlot>([
+  'sit',
+  'sitObserve',
+  'sitNodOff',
+  'sleep',
+  'bask',
+  'wakeUp',
+  'rideHorse',
+  'crouch',
+  'sneak',
+  'walk',
+  'run',
+  'jump',
+  'swim',
+  'climbVertical',
+  'climbStairs',
+  'dance',
+  'kick',
+  'die',
+  'knockdown',
+  'getUp',
+  'dig',
+  'lift',
+  'pull',
+  'push',
+  'sweep',
+  'rake',
+  'hoe',
+  'forage',
+  'chopWood',
+  'gatherWood',
+  'pickFruit',
+  'waterGarden',
+  'fishingCast',
+  'fishing',
+  'fishingBite',
+  'fishingReel',
+]);
+
+const NATIVE_UPPER_BODY_SLOTS = new Set<CustomClipSlot>([
+  'wave',
+  'talk',
+  'listenNod',
+  'drink',
+  'eat',
+  'lookAround',
+  'bowPull',
+  'swing',
+  'attack',
+  'throw',
+  'throwSnowball',
+  'block',
+  'cheer',
+]);
+
+/**
  * Returns every built-in humanoid animation template packaged with the studio so the
  * Story Asset Browser can display, filter, preview, calibrate, mix, and use them all.
  */
@@ -3400,9 +3459,7 @@ export function buildNativeStoryAnimationLibrary(): CustomMotionPreset[] {
       sourceFormat: 'builtin',
       canonicalArmRestDeg: preset.canonicalArmRestDeg ?? 0,
       upperBodyFriendly:
-        meta.roleCategory === 'combat' ||
-        meta.roleCategory === 'social' ||
-        meta.roleCategory === 'object',
+        NATIVE_UPPER_BODY_SLOTS.has(meta.slot) && !FULL_BODY_POSTURE_SLOTS.has(meta.slot),
     });
   }
   _cachedNativeStoryAnimations = out;

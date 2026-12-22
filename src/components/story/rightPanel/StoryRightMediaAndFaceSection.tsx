@@ -28,7 +28,10 @@ import {
   type StoryMotionPresetDef,
 } from '../storyHelpers';
 import { LAYER_MASK_OPTIONS } from '../storyLayerCurveHelpers';
-import { DEFAULT_STORY_WALK_GAIT, isLocomotionSlot } from '../storyWalkGait';
+import {
+  getWalkGaitPresetById,
+  isLocomotionSlot,
+} from '../storyWalkGait';
 import { StoryFacePinControllers } from './StoryFacePinControllers';
 import { SliderNumericPair } from './StoryRightShared';
 import { StoryWalkGaitControls } from './StoryWalkGaitControls';
@@ -57,21 +60,29 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   const [presetLoop, setPresetLoop] = useState(true);
   const [presetMask, setPresetMask] = useState<StoryAnimLayerMask>('fullBody');
   const [presetAutoTravel, setPresetAutoTravel] = useState(true);
-  const [presetWalkGait, setPresetWalkGait] = useState<StoryWalkGaitSettings>({
-    ...DEFAULT_STORY_WALK_GAIT,
-  });
   const isLocoPreset = isLocomotionSlot(preset.slot);
+  const initialLocoPreset = () => {
+    const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
+    return def;
+  };
+  const [presetWalkGait, setPresetWalkGait] = useState<StoryWalkGaitSettings>(() => {
+    const def = initialLocoPreset();
+    return def ? { ...def.gait } : { stepLength: 1, bob: 1, sway: 0.45, posture: 0, shouldersBack: 0.15, armSwing: 1, kneeLift: 1, feetSpreadDeg: -2, headTilt: 0 };
+  });
 
   useEffect(() => {
-    setPresetSpeed(preset.defaultSpeed);
+    const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
+    setPresetSpeed(isLocoPreset && def ? def.recommendedSpeed : preset.defaultSpeed);
     setPresetBlendIn(0.28);
     setPresetBlendOut(0.25);
     setPresetMirror(false);
     setPresetLoop(true);
     setPresetMask('fullBody');
     setPresetAutoTravel(true);
-    setPresetWalkGait({ ...DEFAULT_STORY_WALK_GAIT });
-  }, [preset.id, preset.defaultSpeed]);
+    if (def) {
+      setPresetWalkGait({ ...def.gait });
+    }
+  }, [preset.id, preset.slot, preset.defaultSpeed, isLocoPreset]);
 
   return (
     <div className="space-y-3">
@@ -168,9 +179,12 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
 
         {isLocoPreset && (
           <StoryWalkGaitControls
+            slot={preset.slot}
             autoTravel={presetAutoTravel}
             gait={presetWalkGait}
+            speed={presetSpeed}
             onChangeAutoTravel={setPresetAutoTravel}
+            onChangeSpeed={setPresetSpeed}
             onChangeGait={(nextGait, recSpeed) => {
               setPresetWalkGait(nextGait);
               if (recSpeed !== undefined) setPresetSpeed(recSpeed);

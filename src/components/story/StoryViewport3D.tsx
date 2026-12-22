@@ -540,6 +540,7 @@ const _lookDir = new THREE.Vector3();
 const _nonSittingBaseSlots = new Set([
   'sit',
   'sitIdle',
+  'sitObserve',
   'sleep',
   'sitNodOff',
   'knockdown',

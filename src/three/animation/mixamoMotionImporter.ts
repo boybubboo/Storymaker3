@@ -14,6 +14,7 @@ import type {
   MotionSequencePreset,
   RigBoneRole,
 } from '../../types/maker';
+import { FULL_BODY_POSTURE_SLOTS } from '../../data/motionLibrary';
 import { uid } from '../../utils/terrain';
 import { autoMapAnimationClips, type CachedGLTF } from '../rendering/gltfAssetManager';
 import {
@@ -578,7 +579,15 @@ export function isOneShotMotion(name: string, slot: CustomClipSlot): boolean {
 }
 
 export function isUpperBodyFriendlyMotion(name: string, slot: CustomClipSlot): boolean {
+  if (FULL_BODY_POSTURE_SLOTS.has(slot)) return false;
   const n = name.toLowerCase();
+  if (
+    /\b(sit|sits|sitting|seated|sleep|sleeping|nap|lie|lying|crouch|kneel|crawl|walk|run|jog|sprint|jump|swim|climb|dance|die|dying|fall|knockdown)\b/.test(
+      n
+    )
+  ) {
+    return false;
+  }
   if (UPPER_BODY_SLOTS.has(slot)) return true;
   return /wave|talk|drink|sip|eat|point|salute|bow|torch|carry|slash|swing|cheer|clap|look/.test(n);
 }

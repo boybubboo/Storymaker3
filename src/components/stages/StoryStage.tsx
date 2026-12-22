@@ -3238,6 +3238,17 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             ? { ...(def.handPoses ?? def.mixControl?.handPoses) }
             : undefined,
       });
+      if (!isOverlayMask) {
+        const blendInNorm = Math.min(durationNorm * 0.5, (withSpan.blendIn ?? 0) / safeSceneDur);
+        const settledTime = clampNum(
+          startTime + Math.min(blendInNorm + 0.005, durationNorm * 0.5),
+          0,
+          0.999
+        );
+        if (playhead < startTime + blendInNorm || playhead > startTime + durationNorm) {
+          setPlayhead(settledTime);
+        }
+      }
     },
     [activeCharacter, handleUpdateSceneItem, playhead, sceneState.duration, store.customAssets]
   );
@@ -3270,6 +3281,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       const startTime = isOverlayMask
         ? clampNum(playhead, 0, 0.92)
         : clampNum(lastEnd, 0, 0.92);
+      const finalDurationNorm = clampNum(clipNorm, 0.05, Math.max(0.05, 1 - startTime));
       const hasCalWristL =
         Math.abs(cal.leftWristBendDeg ?? 0) > 0.05 ||
         Math.abs(cal.leftWristRotateDeg ?? 0) > 0.05;
@@ -3323,6 +3335,45 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               : {}),
           }
         : undefined;
+
+      // Ensure the previewed preset (and any unsaved Modify-panel calibration edits) is available
+      // to StoryViewport3D when evaluating the timeline clip so the pose matches the preview.
+      const stripUndef = (obj: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+      const cleanCal = stripUndef(cal as Record<string, unknown>) as MotionImportCalibration;
+      const origCal = stripUndef((preset.calibration ?? {}) as Record<string, unknown>);
+      const hasCalChanges = JSON.stringify(cleanCal) !== JSON.stringify(origCal);
+      const isAlreadyInProjectLib = (store.currentProject?.customMotionLibrary ?? []).some(
+        (p) => p.id === preset.id
+      );
+      const presetWithCal: CustomMotionPreset = {
+        ...preset,
+        defaultBodyMask: mask,
+        calibration: Object.keys(cleanCal).length > 0 ? cleanCal : undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      const needsLibPersist =
+        hasCalChanges ||
+        (isAlreadyInProjectLib && preset.sourceType === 'builtin' && preset.defaultBodyMask !== mask) ||
+        (!isAlreadyInProjectLib && preset.sourceType !== 'builtin');
+
+      const targetActor = targetChar.actorTarget;
+      const charAssetMeta =
+        targetActor?.kind === 'customAsset'
+          ? store.customAssets.find((a) => a.id === targetActor.assetId)
+          : undefined;
+      if (
+        hasCalChanges &&
+        charAssetMeta?.customAnimations?.some((p) => p.id === preset.id)
+      ) {
+        void store.updateCustomAssetMeta({
+          ...charAssetMeta,
+          customAnimations: charAssetMeta.customAnimations.map((p) =>
+            p.id === preset.id ? presetWithCal : p
+          ),
+        });
+      }
+
       const step: StoryMotionChainStep = {
         id: `mstep_${uid()}`,
         slot: preset.slot,
@@ -3335,7 +3386,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         blendIn: 0.25,
         blendOut: 0.25,
         startTime,
-        durationNorm: clampNum(clipNorm, 0.05, Math.max(0.05, 1 - startTime)),
+        durationNorm: finalDurationNorm,
         sourceDurationSec: srcDur,
         trimStartSec: trimStart * srcDur,
         bodyMask: mask,
@@ -3353,16 +3404,60 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               }
             : undefined,
       };
-      handleUpdateSceneItem(charId, {
-        motionChain: [...existing, step],
-        puppetPose: undefined,
-      });
+      store.updateProject(
+        `Add "${preset.name}" to Timeline`,
+        (p) => {
+          const prevScene = normalizeStorySceneState(p.storyScene, bundledDefaultCharacter);
+          const nextScene: StorySceneState = {
+            ...prevScene,
+            items: prevScene.items.map((item) =>
+              item.id === charId
+                ? {
+                    ...item,
+                    motionChain: [...(item.motionChain ?? []), step],
+                    puppetPose: undefined,
+                  }
+                : item
+            ),
+          };
+          if (!needsLibPersist) {
+            return { ...p, storyScene: nextScene };
+          }
+          const lib = p.customMotionLibrary ?? [];
+          const nextLib = lib.some((entry) => entry.id === presetWithCal.id)
+            ? lib.map((entry) => (entry.id === presetWithCal.id ? presetWithCal : entry))
+            : [...lib, presetWithCal];
+          return {
+            ...p,
+            storyScene: nextScene,
+            customMotionLibrary: nextLib,
+          };
+        },
+        true
+      );
       setStoryAnimPreview(null);
       setStoryMixPreview(null);
+      if (!isOverlayMask) {
+        const blendInNorm = Math.min(finalDurationNorm * 0.5, (step.blendIn ?? 0) / safeDur);
+        const settledTime = clampNum(
+          startTime + Math.min(blendInNorm + 0.005, finalDurationNorm * 0.5),
+          0,
+          0.999
+        );
+        if (playhead < startTime + blendInNorm || playhead > startTime + finalDurationNorm) {
+          setPlayhead(settledTime);
+        }
+      }
       setSelectedIds([charId]);
       setModifyContext({ kind: 'motionClip', itemId: charId, stepId: step.id });
     },
-    [handleUpdateSceneItem, playhead, sceneState.duration, sceneState.items]
+    [
+      bundledDefaultCharacter,
+      playhead,
+      sceneState.duration,
+      sceneState.items,
+      store,
+    ]
   );
 
   const mixerCatalog = useMemo<StoryMotionMixerCatalogItem[]>(() => {
@@ -3510,6 +3605,94 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
           }),
         }),
         { label: 'Edit Motion Clip', coalesceKey: `story:motionStep:${itemId}:${stepId}` }
+      );
+    },
+    [updateStoryScene]
+  );
+
+  const handleApplyPoseToClip = useCallback(
+    (itemId: string, stepId: string) => {
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== itemId) return item;
+            const activeLayer = getActiveTargetLayer(item);
+            const curPuppet = activeLayer.puppetPose ? { ...activeLayer.puppetPose } : {};
+            const curHands = activeLayer.handPoses
+              ? { ...activeLayer.handPoses }
+              : activeLayer.isBase && item.handPoses
+              ? { ...item.handPoses }
+              : undefined;
+
+            const hasPuppet = Object.values(curPuppet).some(
+              (p) =>
+                p &&
+                (Math.abs(p.rxDeg) > 0.01 ||
+                  Math.abs(p.ryDeg) > 0.01 ||
+                  Math.abs(p.rzDeg) > 0.01 ||
+                  Math.abs(p.offsetX) > 0.001 ||
+                  Math.abs(p.offsetY) > 0.001 ||
+                  Math.abs(p.offsetZ) > 0.001)
+            );
+            const hasHands = Boolean(curHands && (curHands.left || curHands.right));
+            if (!hasPuppet && !hasHands) return item;
+
+            const nextChain = (item.motionChain ?? []).map((st) => {
+              if (st.id !== stepId) return st;
+              const mergedPuppet = hasPuppet
+                ? { ...(st.puppetPose ?? {}), ...curPuppet }
+                : st.puppetPose;
+              const existingMixHands = (
+                st.mixControl as
+                  | { handPoses?: { left?: StoryHandPose; right?: StoryHandPose } }
+                  | undefined
+              )?.handPoses;
+              const mergedHands = hasHands
+                ? { ...(st.handPoses ?? {}), ...(existingMixHands ?? {}), ...(curHands ?? {}) }
+                : st.handPoses ?? existingMixHands;
+              return {
+                ...st,
+                puppetPose: mergedPuppet,
+                handPoses: mergedHands,
+                mixControl: mergedHands
+                  ? {
+                      ...(st.mixControl ?? {}),
+                      handPoses: mergedHands,
+                    }
+                  : st.mixControl,
+              };
+            });
+
+            // Clear global layer pose/hands so the adjustment only lives on this clip
+            // and blends cleanly back to neutral when the clip finishes.
+            const withChain: StorySceneItem = { ...item, motionChain: nextChain };
+            return commitLayerPatchToItem(withChain, activeLayer.id, (layer) => {
+              const poseKfs = layer.keyframes.filter((k) => Boolean(k.puppetPose));
+              const handKfs = layer.keyframes.filter((k) => Boolean(k.handPoses));
+              let nextKfs = layer.keyframes;
+              if (hasPuppet && poseKfs.length === 1) {
+                const targetId = poseKfs[0].id;
+                nextKfs = nextKfs.map((k) =>
+                  k.id === targetId ? { ...k, puppetPose: undefined } : k
+                );
+              }
+              if (hasHands && handKfs.length === 1) {
+                const targetId = handKfs[0].id;
+                nextKfs = nextKfs.map((k) =>
+                  k.id === targetId ? { ...k, handPoses: undefined } : k
+                );
+              }
+              return {
+                ...layer,
+                puppetPose: hasPuppet ? undefined : layer.puppetPose,
+                handPoses: hasHands ? undefined : layer.handPoses,
+                keyframes: nextKfs,
+              };
+            });
+          }),
+        }),
+        { label: 'Apply Pose to Clip' }
       );
     },
     [updateStoryScene]
@@ -7983,6 +8166,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onBakePropPhysics={handleBakePropPhysics}
               onSmoothItemPath={handleSmoothItemPath}
               onUpdateMotionStep={handleUpdateMotionStep}
+              onApplyPoseToClip={handleApplyPoseToClip}
               onSplitMotionStep={handleSplitMotionStep}
               onDuplicateMotionStep={handleDuplicateMotionStep}
               onDeleteMotionStep={handleDeleteMotionStep}

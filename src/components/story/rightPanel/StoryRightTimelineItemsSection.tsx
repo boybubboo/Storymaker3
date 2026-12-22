@@ -494,10 +494,15 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
       </button>
       {isLocomotionSlot(step.slot) && (
         <StoryWalkGaitControls
+          slot={step.slot}
           autoTravel={step.autoTravel !== false}
           gait={step.walkGait}
+          speed={step.speed}
           onChangeAutoTravel={(autoTravel) =>
             onUpdateMotionStep(item.id, step.id, { autoTravel })
+          }
+          onChangeSpeed={(speed) =>
+            onUpdateMotionStep(item.id, step.id, { speed })
           }
           onChangeGait={(walkGait, recommendedSpeed) =>
             onUpdateMotionStep(item.id, step.id, {

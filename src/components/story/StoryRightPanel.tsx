@@ -221,6 +221,7 @@ interface StoryRightPanelProps {
     stepId: string,
     patch: Partial<StoryMotionChainStep>
   ) => void;
+  onApplyPoseToClip?: (itemId: string, stepId: string) => void;
   onSplitMotionStep: (itemId: string, stepId: string, splitTimeNorm: number) => void;
   onDuplicateMotionStep: (itemId: string, stepId: string) => void;
   onDeleteMotionStep: (itemId: string, stepId: string) => void;
@@ -407,6 +408,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onBakePropPhysics,
   onSmoothItemPath,
   onUpdateMotionStep,
+  onApplyPoseToClip,
   onSplitMotionStep,
   onDuplicateMotionStep,
   onDeleteMotionStep,
@@ -781,6 +783,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                   onResetPuppetJoint={onResetPuppetJoint}
                   onUpdateHandPose={onUpdateHandPose}
                   onUpdateMotionStep={onUpdateMotionStep}
+                  onApplyPoseToClip={onApplyPoseToClip}
                   onBakePropPhysics={onBakePropPhysics}
                   onSmoothItemPath={onSmoothItemPath}
                   onDropItemToSurface={onDropItemToSurface}

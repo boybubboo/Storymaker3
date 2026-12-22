@@ -21,6 +21,7 @@ import {
 } from '../../three/animation/voiceDirector';
 import {
   clampNum,
+  DEFAULT_HAND_POSE,
   EMPTY_PUPPET_JOINT_POSE,
   lerpVec3,
   resolveMotionChainSpans,
@@ -974,6 +975,111 @@ export interface EvaluatedOutgoingBaseClip {
   blendAlpha: number;
 }
 
+function blendPuppetPoseMaps(
+  fromPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
+  toPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
+  alpha: number
+): Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined {
+  if (!fromPose && !toPose) return undefined;
+  const a = clampNum(alpha, 0, 1);
+  if (a <= 0.001) return poseHasNonZeroEdits(fromPose) ? fromPose : undefined;
+  if (a >= 0.999) return poseHasNonZeroEdits(toPose) ? toPose : undefined;
+  const out: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {};
+  let hasAny = false;
+  for (const partDef of STORY_PUPPET_PARTS) {
+    const p0 = fromPose?.[partDef.id];
+    const p1 = toPose?.[partDef.id];
+    if (!p0 && !p1) continue;
+    const j0 = p0 ?? EMPTY_PUPPET_JOINT_POSE;
+    const j1 = p1 ?? EMPTY_PUPPET_JOINT_POSE;
+    const blended: StoryPuppetJointPose = {
+      rxDeg: j0.rxDeg + (j1.rxDeg - j0.rxDeg) * a,
+      ryDeg: j0.ryDeg + (j1.ryDeg - j0.ryDeg) * a,
+      rzDeg: j0.rzDeg + (j1.rzDeg - j0.rzDeg) * a,
+      offsetX: j0.offsetX + (j1.offsetX - j0.offsetX) * a,
+      offsetY: j0.offsetY + (j1.offsetY - j0.offsetY) * a,
+      offsetZ: j0.offsetZ + (j1.offsetZ - j0.offsetZ) * a,
+    };
+    if (
+      Math.abs(blended.rxDeg) > 0.01 ||
+      Math.abs(blended.ryDeg) > 0.01 ||
+      Math.abs(blended.rzDeg) > 0.01 ||
+      Math.abs(blended.offsetX) > 0.001 ||
+      Math.abs(blended.offsetY) > 0.001 ||
+      Math.abs(blended.offsetZ) > 0.001
+    ) {
+      out[partDef.id] = blended;
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : undefined;
+}
+
+function mergeAdditivePuppetPose(
+  base: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
+  addition: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined
+): Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined {
+  if (!addition) return base;
+  if (!base) return addition;
+  const merged: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = { ...base };
+  for (const partDef of STORY_PUPPET_PARTS) {
+    const add = addition[partDef.id];
+    if (!add) continue;
+    const cur = merged[partDef.id] ?? EMPTY_PUPPET_JOINT_POSE;
+    merged[partDef.id] = {
+      rxDeg: cur.rxDeg + add.rxDeg,
+      ryDeg: cur.ryDeg + add.ryDeg,
+      rzDeg: cur.rzDeg + add.rzDeg,
+      offsetX: cur.offsetX + add.offsetX,
+      offsetY: cur.offsetY + add.offsetY,
+      offsetZ: cur.offsetZ + add.offsetZ,
+    };
+  }
+  return merged;
+}
+
+function getStepHandPoses(
+  step: StoryMotionChainStep | undefined
+): { left?: StoryHandPose; right?: StoryHandPose } | undefined {
+  if (!step) return undefined;
+  const mixHands = (
+    step.mixControl as { handPoses?: { left?: StoryHandPose; right?: StoryHandPose } } | undefined
+  )?.handPoses;
+  const directHands = step.handPoses;
+  if (mixHands && (mixHands.left || mixHands.right)) return mixHands;
+  if (directHands && (directHands.left || directHands.right)) return directHands;
+  return undefined;
+}
+
+function blendClipHandPoses(
+  fromHands: { left?: StoryHandPose; right?: StoryHandPose } | undefined,
+  toHands: { left?: StoryHandPose; right?: StoryHandPose } | undefined,
+  fallbackNeutral: { left?: StoryHandPose; right?: StoryHandPose } | undefined,
+  alpha: number
+): { left?: StoryHandPose; right?: StoryHandPose } | undefined {
+  if (!fromHands && !toHands) return undefined;
+  const a = clampNum(alpha, 0, 1);
+  if (a <= 0.001) return fromHands;
+  if (a >= 0.999) return toHands;
+  const left =
+    fromHands?.left || toHands?.left
+      ? interpolateHandSidePose(
+          fromHands?.left ?? fallbackNeutral?.left ?? DEFAULT_HAND_POSE,
+          toHands?.left ?? fallbackNeutral?.left ?? DEFAULT_HAND_POSE,
+          a
+        )
+      : fallbackNeutral?.left;
+  const right =
+    fromHands?.right || toHands?.right
+      ? interpolateHandSidePose(
+          fromHands?.right ?? fallbackNeutral?.right ?? DEFAULT_HAND_POSE,
+          toHands?.right ?? fallbackNeutral?.right ?? DEFAULT_HAND_POSE,
+          a
+        )
+      : fallbackNeutral?.right;
+  return left || right ? { left, right } : undefined;
+}
+
 export function evaluateLayeredCharacterMotionAndFace(
   item: StorySceneItem,
   timeNorm: number,
@@ -1118,6 +1224,68 @@ export function evaluateLayeredCharacterMotionAndFace(
     : timeNorm * safeDur * Math.max(0.1, item.animSpeed);
 
   const layered = evaluateLayeredCharacterPoseAndFace(item, timeNorm, safeDur);
+
+  // Scope per-clip puppetPose and handPoses to their owning base clip, blending smoothly in/out
+  // alongside the clip's base motion transition so arms return to neutral when the clip ends.
+  let clipPuppetPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined = undefined;
+  let clipHandPoses: { left?: StoryHandPose; right?: StoryHandPose } | undefined = undefined;
+
+  if (activeSpan) {
+    const activePose = poseHasNonZeroEdits(activeSpan.step.puppetPose)
+      ? activeSpan.step.puppetPose
+      : undefined;
+    const activeHands = getStepHandPoses(activeSpan.step);
+    const prevSpan = activeBaseIdx > 0 ? baseSpans[activeBaseIdx - 1] : null;
+    const hasAdjacentPrev = Boolean(
+      prevSpan && activeSpan.startTime - (prevSpan.startTime + prevSpan.durationNorm) <= 0.35
+    );
+    const prevPose =
+      hasAdjacentPrev && prevSpan && poseHasNonZeroEdits(prevSpan.step.puppetPose)
+        ? prevSpan.step.puppetPose
+        : undefined;
+    const prevHands = hasAdjacentPrev && prevSpan ? getStepHandPoses(prevSpan.step) : undefined;
+
+    const effectiveInSec =
+      activeSpan.step.blendIn > 0.02
+        ? activeSpan.step.blendIn
+        : prevPose || prevHands
+        ? Math.max(0.18, prevSpan?.step.blendOut || 0.25)
+        : 0;
+    const inNorm =
+      effectiveInSec > 0.02 ? Math.min(activeSpan.durationNorm * 0.75, effectiveInSec / safeDur) : 0;
+    const intoSpan = timeNorm - activeSpan.startTime;
+
+    if (
+      inNorm > 0.001 &&
+      intoSpan >= 0 &&
+      intoSpan < inNorm &&
+      (hasAdjacentPrev || activeSpan.startTime > 0.005)
+    ) {
+      const alpha = smoothstep01(intoSpan / inNorm);
+      clipPuppetPose = blendPuppetPoseMaps(prevPose, activePose, alpha);
+      clipHandPoses = blendClipHandPoses(prevHands, activeHands, layered.handPoses, alpha);
+    } else {
+      clipPuppetPose = activePose;
+      clipHandPoses = activeHands;
+    }
+  } else if (lastEndedBaseIdx >= 0) {
+    const prevSpan = baseSpans[lastEndedBaseIdx];
+    const prevPose = poseHasNonZeroEdits(prevSpan.step.puppetPose)
+      ? prevSpan.step.puppetPose
+      : undefined;
+    const prevHands = getStepHandPoses(prevSpan.step);
+    if (prevPose || prevHands) {
+      const outSec = Math.max(0.18, prevSpan.step.blendOut || 0.25);
+      const outNorm = Math.min(0.25, outSec / safeDur);
+      const pastEnd = timeNorm - (prevSpan.startTime + prevSpan.durationNorm);
+      if (outNorm > 0.001 && pastEnd >= 0 && pastEnd < outNorm) {
+        const alpha = smoothstep01(pastEnd / outNorm);
+        clipPuppetPose = blendPuppetPoseMaps(prevPose, undefined, alpha);
+        clipHandPoses = blendClipHandPoses(prevHands, undefined, layered.handPoses, alpha);
+      }
+    }
+  }
+
   return {
     slot: activeSpan ? activeSpan.step.slot : item.animSlot,
     speed: activeSpan ? activeSpan.step.speed : item.animSpeed,
@@ -1138,8 +1306,8 @@ export function evaluateLayeredCharacterMotionAndFace(
     faceParams: layered.faceParams,
     mouthShape: layered.mouthShape,
     faceHeadPose: layered.faceHeadPose,
-    puppetPose: layered.puppetPose,
-    handPoses: layered.handPoses,
+    puppetPose: mergeAdditivePuppetPose(layered.puppetPose, clipPuppetPose),
+    handPoses: clipHandPoses ?? layered.handPoses,
     baseHasPoseEdits: layered.baseHasPoseEdits,
     upperLayerContributions: layered.upperLayerContributions,
   };
