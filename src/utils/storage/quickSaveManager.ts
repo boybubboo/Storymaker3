@@ -8,9 +8,65 @@ import {
 
 export const QUICK_SAVE_AUTOSAVE_INTERVAL_MS = 5 * 60 * 1000;
 const AUTOSAVE_PREF_KEY = 'maker.quickSave.autosaveEnabled.v1';
+const LAST_META_KEY = 'maker.quickSave.lastMeta.v1';
 const HANDLES_DB_NAME = 'maker-quicksave-handles-db';
 const HANDLES_DB_VERSION = 1;
 const HANDLES_STORE = 'handles';
+
+export interface QuickSaveLastMeta {
+  filename: string | null;
+  at: number | null;
+  bytes: number | null;
+  mode: 'file' | 'download' | 'browser' | null;
+}
+
+type QuickSaveMetaStore = {
+  byProject: Record<string, QuickSaveLastMeta>;
+  latest?: QuickSaveLastMeta;
+};
+
+function readQuickSaveMetaStore(): QuickSaveMetaStore {
+  if (typeof localStorage === 'undefined') return { byProject: {} };
+  try {
+    const raw = localStorage.getItem(LAST_META_KEY);
+    if (!raw) return { byProject: {} };
+    const parsed = JSON.parse(raw) as Partial<QuickSaveMetaStore>;
+    return {
+      byProject:
+        parsed && typeof parsed.byProject === 'object' && parsed.byProject
+          ? parsed.byProject
+          : {},
+      latest: parsed?.latest,
+    };
+  } catch {
+    return { byProject: {} };
+  }
+}
+
+export function getQuickSaveLastMeta(projectId: string | null): QuickSaveLastMeta | null {
+  if (!projectId) return null;
+  const store = readQuickSaveMetaStore();
+  return store.byProject[projectId] ?? null;
+}
+
+export function recordQuickSaveMeta(
+  projectId: string | null,
+  meta: QuickSaveLastMeta
+): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const store = readQuickSaveMetaStore();
+    if (projectId) {
+      store.byProject[projectId] = meta;
+    }
+    if (meta.mode === 'file' || meta.mode === 'download') {
+      store.latest = meta;
+    }
+    localStorage.setItem(LAST_META_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 interface FsWritableStream {
   write: (data: Blob) => Promise<void>;
@@ -167,6 +223,7 @@ export function formatQuickSaveAge(timestampMs: number | null, nowMs = Date.now(
 export interface QuickSaveState {
   directSaveSupported: boolean;
   linkedFileName: string | null;
+  lastSavedFilename: string | null;
   needsPermission: boolean;
   isSaving: boolean;
   autosaveEnabled: boolean;
@@ -191,6 +248,7 @@ export function useQuickSave(params: {
 
   const [directSaveSupported] = useState<boolean>(() => supportsDirectLocalSave());
   const [linkedFileName, setLinkedFileName] = useState<string | null>(null);
+  const [lastSavedFilename, setLastSavedFilename] = useState<string | null>(null);
   const [needsPermission, setNeedsPermission] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [autosaveEnabled, setAutosaveEnabledState] = useState<boolean>(() => readAutosavePref());
@@ -238,13 +296,19 @@ export function useQuickSave(params: {
     }, 2400);
   }, []);
 
-  // Load any previously chosen local file handle for this project
+  // Load any previously chosen local file handle & last saved metadata for this project
   useEffect(() => {
     let active = true;
     handleRef.current = null;
     setLinkedFileName(null);
     setNeedsPermission(false);
     setLastError(null);
+
+    const savedMeta = getQuickSaveLastMeta(projectId);
+    setLastSavedFilename(savedMeta?.filename ?? null);
+    setLastSavedAt(savedMeta?.at ?? null);
+    setLastSavedBytes(savedMeta?.bytes ?? null);
+    setLastSavedMode(savedMeta?.mode ?? null);
 
     if (!projectId || !directSaveSupported) return;
     void (async () => {
@@ -278,9 +342,17 @@ export function useQuickSave(params: {
         flushLocalRef.current();
         const archive = await buildArchiveRef.current(activeProject);
         triggerBlobDownload(archive.blob, archive.filename);
-        setLastSavedAt(Date.now());
+        const now = Date.now();
+        setLastSavedFilename(archive.filename);
+        setLastSavedAt(now);
         setLastSavedBytes(archive.zipBytes);
         setLastSavedMode('download');
+        recordQuickSaveMeta(activeProject.id, {
+          filename: archive.filename,
+          at: now,
+          bytes: archive.zipBytes,
+          mode: 'download',
+        });
         flashSavedIndicator();
       } catch (err) {
         setLastError(err instanceof Error ? err.message : 'Could not save archive.');
@@ -323,9 +395,17 @@ export function useQuickSave(params: {
       setLinkedFileName(pickedHandle.name);
       setNeedsPermission(false);
       await putSavedHandle(activeProject.id, pickedHandle);
-      setLastSavedAt(Date.now());
+      const now = Date.now();
+      setLastSavedFilename(pickedHandle.name);
+      setLastSavedAt(now);
       setLastSavedBytes(archive.zipBytes);
       setLastSavedMode('file');
+      recordQuickSaveMeta(activeProject.id, {
+        filename: pickedHandle.name,
+        at: now,
+        bytes: archive.zipBytes,
+        mode: 'file',
+      });
       flashSavedIndicator();
     } catch (err) {
       setLastError(err instanceof Error ? err.message : 'Could not write to that file.');
@@ -360,9 +440,17 @@ export function useQuickSave(params: {
           flushLocalRef.current();
           const archive = await buildArchiveRef.current(activeProject);
           await writeBlobToHandle(handle, archive.blob);
-          setLastSavedAt(Date.now());
+          const now = Date.now();
+          setLastSavedFilename(handle.name);
+          setLastSavedAt(now);
           setLastSavedBytes(archive.zipBytes);
           setLastSavedMode('file');
+          recordQuickSaveMeta(activeProject.id, {
+            filename: handle.name,
+            at: now,
+            bytes: archive.zipBytes,
+            mode: 'file',
+          });
           flashSavedIndicator();
         } catch (err) {
           setLastError(err instanceof Error ? err.message : 'Failed to overwrite save file.');
@@ -379,8 +467,18 @@ export function useQuickSave(params: {
         // Silent background 5-minute tick without a linked local file yet:
         // flush browser storage so work is still protected.
         flushLocalRef.current();
-        setLastSavedAt(Date.now());
-        setLastSavedMode('browser');
+        const now = Date.now();
+        setLastSavedAt(now);
+        setLastSavedMode((prev) => (prev === 'download' || prev === 'file' ? prev : 'browser'));
+        const existing = getQuickSaveLastMeta(activeProject.id);
+        if (!existing || existing.mode === 'browser' || !existing.filename) {
+          recordQuickSaveMeta(activeProject.id, {
+            filename: existing?.filename ?? null,
+            at: now,
+            bytes: existing?.bytes ?? null,
+            mode: 'browser',
+          });
+        }
       }
     },
     [directSaveSupported, flashSavedIndicator, pickAndSave]
@@ -412,6 +510,7 @@ export function useQuickSave(params: {
   return {
     directSaveSupported,
     linkedFileName,
+    lastSavedFilename,
     needsPermission,
     isSaving,
     autosaveEnabled,

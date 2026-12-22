@@ -65,6 +65,7 @@ import {
 import {
   applyAutoBlinkToExternalFace,
   applyVoiceFace,
+  buildSilentFacePoseVisemeFrame,
   invalidateFacePartsCache,
   resetVoiceFace,
   type VoiceOverrideFrame,
@@ -1733,6 +1734,7 @@ export class ProceduralRigController {
   private proceduralFaceRig: ProceduralFaceRigController;
   private speechOwnerKey: string | null = null;
   private readonly speechVisemeFrame: SpeechVisemeFrame = createNeutralSpeechVisemeFrame();
+  private readonly poseMouthVisemeFrame: SpeechVisemeFrame = createNeutralSpeechVisemeFrame();
   private speechHeadBobSmooth = 0;
   private speechHeadTiltSmooth = 0;
   private voiceHeadPitchSmooth = 0;
@@ -5266,7 +5268,15 @@ export class ProceduralRigController {
           Boolean(vf.flipJawAxis) !== Boolean(this.settings.invertedRoles?.jaw);
         this.mouthTargets.jawHingeAxis =
           vf.jawHingeAxis ?? this.settings.jawHingeAxis ?? 'auto';
-        applySpeechVisemeToMouth(this.mouthTargets, this.speechVisemeFrame, safeDt);
+        const mouthTargetFrame =
+          !vf.speaking && !this.proceduralFaceRig.isEnabled()
+            ? buildSilentFacePoseVisemeFrame(
+                vf.face,
+                vf.mouthIntensity ?? 1,
+                this.poseMouthVisemeFrame
+              )
+            : this.speechVisemeFrame;
+        applySpeechVisemeToMouth(this.mouthTargets, mouthTargetFrame, safeDt);
       }
       const autoOn = vf.autoBlink !== false;
       const effectiveBlink = Math.max(

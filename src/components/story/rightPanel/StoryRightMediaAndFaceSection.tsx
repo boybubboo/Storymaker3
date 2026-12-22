@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FlipHorizontal2, Plus, RotateCcw, Save, Scissors, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, FlipHorizontal2, Info, Plus, RotateCcw, Save, Scissors, Sparkles, Trash2 } from 'lucide-react';
 import type { MakerStore } from '../../../store/useMakerStore';
 import {
   getPhoneme,
@@ -8,6 +8,7 @@ import {
 } from '../../../three/animation/voiceDirector';
 import type {
   StoryAnimLayerMask,
+  StoryLipSyncProfile,
   StoryMotionChainStep,
   StorySceneItem,
   StorySceneState,
@@ -23,10 +24,12 @@ import {
 import { StoryAssetSquareViewer } from '../StoryAssetSquareViewer';
 import {
   buildCharacterPhonemeLibrary,
+  DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
   STORY_VISEME_CHART,
   type StoryAssetPreviewTarget,
   type StoryMotionPresetDef,
 } from '../storyHelpers';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
 import { LAYER_MASK_OPTIONS } from '../storyLayerCurveHelpers';
 import {
   getWalkGaitPresetById,
@@ -341,6 +344,7 @@ interface StoryRightVisemeSectionProps {
     wordId: string,
     chipId: string
   ) => void;
+  onUpdateSceneItem?: (id: string, patch: Partial<StorySceneItem>) => void;
 }
 
 interface VisemeSliderSpec {
@@ -437,8 +441,12 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
   onResetTimelineChipShape,
   onSplitTimelineChip,
   onDeleteTimelineChip,
+  onUpdateSceneItem,
 }) => {
+  const { hoverBind } = useStoryToolHelp();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [openTip, setOpenTip] = useState<string | null>(null);
+  const [mouthFitOpen, setMouthFitOpen] = useState(true);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     jawMouth: false,
     lips: false,
@@ -446,6 +454,25 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
     lowerTeeth: false,
     tongue: false,
   });
+
+  const toggleTip = (id: string) => setOpenTip((cur) => (cur === id ? null : id));
+  const renderTipBtn = (id: string, label: string) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleTip(id);
+      }}
+      title={`Show tip for ${label}`}
+      className={`p-0.5 rounded-full transition-colors ${
+        openTip === id
+          ? 'text-[#F3C454] bg-[#F3C454]/15'
+          : 'text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]'
+      }`}
+    >
+      <Info size={12} />
+    </button>
+  );
 
   const targetChar = useMemo(() => {
     if (timelinePhonemeRef) {
@@ -550,6 +577,7 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
               setSavedNotice('Saved!');
               setTimeout(() => setSavedNotice(null), 1600);
             }}
+            {...hoverBind('visemeSaveDefault')}
             className={`px-2 py-0.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
             title={`Set tweaked mouth shape as ${targetChar?.name ?? 'this character'}'s default pronunciation for ${visemeDef.label}`}
           >
@@ -560,6 +588,147 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
           </button>
         </div>
       </div>
+
+      {/* Phase 2: Per-Character Mouth Fit & Lip-Sync Timing */}
+      {targetChar && onUpdateSceneItem && (() => {
+        const fit: StoryLipSyncProfile = {
+          ...DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
+          ...(targetChar.lipSyncProfile ?? {}),
+        };
+        const updateFit = (patch: Partial<StoryLipSyncProfile>) => {
+          onUpdateSceneItem(targetChar.id, {
+            lipSyncProfile: {
+              ...DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
+              ...(targetChar.lipSyncProfile ?? {}),
+              ...patch,
+            },
+          });
+        };
+        return (
+          <div
+            className="rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border-2 border-[#2BB673]/65 overflow-hidden"
+            {...hoverBind('mouthFitCard')}
+          >
+            <div className="px-2 py-1.5 flex items-center justify-between gap-1.5 bg-[#C8DEC4]/60 dark:bg-[#132219]">
+              <button
+                type="button"
+                onClick={() => setMouthFitOpen((o) => !o)}
+                className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#4ADE80] flex-1 text-left"
+              >
+                {mouthFitOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                <span className="truncate">
+                  Mouth Fit · {targetChar.name.split(' ')[0]}
+                </span>
+              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {renderTipBtn('mouthFit', 'Character Mouth Fit')}
+                <button
+                  type="button"
+                  onClick={() => onUpdateSceneItem(targetChar.id, { lipSyncProfile: undefined })}
+                  className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#9CB0A3] hover:text-white"
+                  title="Reset mouth fit scales and timing back to defaults"
+                >
+                  Reset Fit
+                </button>
+              </div>
+            </div>
+            {openTip === 'mouthFit' && (
+              <div className="px-2 py-1.5 bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border-b border-[#365B43]/60 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+                Fit every sound to <strong>{targetChar.name}&apos;s unique mouth</strong> in
+                seconds without editing each word. Dial in <strong>Jaw</strong>,{' '}
+                <strong>Wide (EE)</strong>, and <strong>Round (OO/W)</strong> while scrubbing a
+                vowel. Keep <strong>Lead/Lag</strong> near <strong>-40ms</strong> so lips open
+                slightly before sound starts.
+              </div>
+            )}
+            {mouthFitOpen && (
+              <div className="p-2 space-y-2">
+                <div {...hoverBind('mouthFitStrength')}>
+                  <SliderNumericPair
+                    label="Lip-Sync Strength"
+                    value={fit.strength}
+                    min={0.2}
+                    max={1.8}
+                    step={0.05}
+                    unit="x"
+                    onChange={(v) => updateFit({ strength: v })}
+                  />
+                </div>
+                <div {...hoverBind('mouthFitJaw')}>
+                  <SliderNumericPair
+                    label="Jaw Open Scale"
+                    value={fit.jawScale}
+                    min={0.2}
+                    max={1.8}
+                    step={0.05}
+                    unit="x"
+                    onChange={(v) => updateFit({ jawScale: v })}
+                  />
+                </div>
+                <div {...hoverBind('mouthFitWidth')}>
+                  <SliderNumericPair
+                    label="Wide (EE) Scale"
+                    value={fit.widthScale}
+                    min={0.2}
+                    max={1.8}
+                    step={0.05}
+                    unit="x"
+                    onChange={(v) => updateFit({ widthScale: v })}
+                  />
+                </div>
+                <div {...hoverBind('mouthFitRound')}>
+                  <SliderNumericPair
+                    label="Round (OO / W) Scale"
+                    value={fit.roundScale}
+                    min={0.2}
+                    max={1.8}
+                    step={0.05}
+                    unit="x"
+                    onChange={(v) => updateFit({ roundScale: v })}
+                  />
+                </div>
+                <div className="space-y-1 pt-1 border-t border-[#365B43]/50" {...hoverBind('mouthFitOffset')}>
+                  <SliderNumericPair
+                    label="Timing Lead / Lag"
+                    value={fit.offsetMs}
+                    min={-200}
+                    max={200}
+                    step={5}
+                    unit="ms"
+                    onChange={(v) => updateFit({ offsetMs: Math.round(v) })}
+                  />
+                  <div className="flex items-center gap-1">
+                    {[-60, -40, 0, 40].map((ms) => (
+                      <button
+                        key={ms}
+                        type="button"
+                        onClick={() => updateFit({ offsetMs: ms })}
+                        className={`flex-1 py-0.5 rounded text-[9px] font-bold border ${
+                          Math.round(fit.offsetMs) === ms
+                            ? 'bg-[#2BB673] text-[#07140C] border-[#16A34A]'
+                            : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                        }`}
+                      >
+                        {ms > 0 ? `+${ms}` : ms}ms
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div {...hoverBind('mouthFitSmoothness')}>
+                  <SliderNumericPair
+                    label="Flow Smoothness"
+                    value={fit.smoothness}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(v) => updateFit({ smoothness: v })}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Timeline Phoneme Instance Bar (when editing a phoneme selected from Timeline) */}
       {timelineContext && timelinePhonemeRef && (
@@ -648,15 +817,25 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
       )}
 
       {/* CONTROLS USED */}
-      <div className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2">
+      <div className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2" {...hoverBind('visemeControlsUsed')}>
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-[#F3C454]">
-            Controls Used ({usedVisemeSpecs.length})
-          </span>
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-[#F3C454]">
+              Controls Used ({usedVisemeSpecs.length})
+            </span>
+            {renderTipBtn('controlsUsed', 'Controls Used')}
+          </div>
           <span className="text-[9px] text-slate-500 dark:text-[#9CB0A3]">
             Active channels
           </span>
         </div>
+        {openTip === 'controlsUsed' && (
+          <div className="p-1.5 rounded bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border border-[#365B43]/60 text-[9.5px] leading-snug text-slate-700 dark:text-[#C4D6CA]">
+            Only active lip/jaw/teeth channels appear here so edits stay clean. Expand any group
+            below to sculpt extra channels, then click <strong>Default for Char</strong> to reuse
+            it across every line.
+          </div>
+        )}
 
         {usedVisemeSpecs.length > 0 ? (
           <div className="space-y-2">
@@ -777,12 +956,14 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
       </div>
 
       {/* Yellow Lip Pin Controllers button for Visemes */}
-      <StoryFacePinControllers
-        scope="lips"
-        pinOffsets={activeVisemeShape.pinOffsets}
-        buttonLabel="Lip Pin Controllers"
-        onChangePinOffsets={(pinOffsets) => handleSliderPatch({ pinOffsets })}
-      />
+      <div {...hoverBind('visemePinControllers')}>
+        <StoryFacePinControllers
+          scope="lips"
+          pinOffsets={activeVisemeShape.pinOffsets}
+          buttonLabel="Lip Pin Controllers"
+          onChangePinOffsets={(pinOffsets) => handleSliderPatch({ pinOffsets })}
+        />
+      </div>
     </div>
   );
 };

@@ -56,6 +56,14 @@ import {
   upgradeDefaultStorySceneWithCharacter,
 } from '../utils/storage/bundledDefaultCharacter';
 import {
+  BUNDLED_DEFAULT_SCENE_SIG_KEY,
+  clearDefaultSceneOnServer,
+  fetchBundledDefaultScene,
+  readDefaultSceneFromLinkedFolder,
+  saveDefaultSceneToServer,
+} from '../utils/storage/bundledDefaultScene';
+import { recordQuickSaveMeta } from '../utils/storage/quickSaveManager';
+import {
   regroundStoryItemsForWorldToggle,
   shiftStoryCamerasForWorldToggle,
   type StoryWorldBridgeCamera,
@@ -4942,7 +4950,15 @@ export function useMakerStore() {
   );
 
   const importProjectJSON = useCallback(
-    async (rawText: string): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      rawText: string,
+      opts?: {
+        preferredTab?: 'story' | 'world';
+        sourceFilename?: string;
+        sourceBytes?: number;
+        skipUserMutationFlag?: boolean;
+      }
+    ): Promise<{ ok: boolean; error?: string; project?: GameProject }> => {
       try {
         const parsed = JSON.parse(rawText);
         const proj: GameProject = parsed.project ?? parsed;
@@ -4950,6 +4966,7 @@ export function useMakerStore() {
           return { ok: false, error: 'That file does not look like a Maker game.' };
         }
 
+        let refreshedAssets: CustomAssetMeta[] = customAssetsRef.current;
         if (Array.isArray(parsed.assets)) {
           for (const entry of parsed.assets as ExportedAssetBundle[]) {
             if (entry?.meta?.id && entry.base64Glb) {
@@ -4965,13 +4982,15 @@ export function useMakerStore() {
                     },
                   }
                 : entry.meta;
+              // Always clear any stale/empty cached GLTF entry before writing the imported buffer.
+              evictCachedAsset(normalizedMeta.id);
               await saveAssetRecord(normalizedMeta, buffer);
               syncImportedCharacterRuntime(normalizedMeta);
             }
           }
-          const refreshed = await listAssetMetas();
-          customAssetsRef.current = refreshed;
-          setCustomAssets(refreshed);
+          refreshedAssets = await listAssetMetas();
+          customAssetsRef.current = refreshedAssets;
+          setCustomAssets(refreshedAssets);
         }
 
         if (Array.isArray(parsed.textures)) {
@@ -5017,25 +5036,97 @@ export function useMakerStore() {
           restoreStudioExtrasLocalStorage(parsed.studioExtras as Record<string, string>);
         }
 
+        // Reconcile dangling character asset IDs (e.g. after moving between servers/browsers)
+        const charAssets = refreshedAssets.filter((a) => a.category === 'character');
+        const assetById = new Map(refreshedAssets.map((a) => [a.id, a]));
+        const fallbackCharId = (() => {
+          try {
+            const stored = localStorage.getItem(BUNDLED_DEFAULT_CHARACTER_ID_KEY);
+            if (stored && assetById.has(stored)) return stored;
+          } catch {
+            // ignore
+          }
+          return charAssets[0]?.id ?? null;
+        })();
+        const resolveAssetId = (
+          candidateId: string | undefined,
+          names: Array<string | undefined>
+        ): string | undefined => {
+          if (candidateId && assetById.has(candidateId)) return candidateId;
+          const wanted = names.map((n) => (n ?? '').trim().toLowerCase()).filter(Boolean);
+          if (wanted.length > 0) {
+            const byName = charAssets.find((a) =>
+              wanted.includes((a.name ?? '').trim().toLowerCase())
+            );
+            if (byName) return byName.id;
+          }
+          return fallbackCharId ?? candidateId;
+        };
+
+        const reconciledStoryScene = proj.storyScene
+          ? {
+              ...proj.storyScene,
+              items: (proj.storyScene.items ?? []).map((item) => {
+                if (item.kind !== 'character' || item.actorTarget?.kind !== 'customAsset') {
+                  return item;
+                }
+                const nextId = resolveAssetId(item.actorTarget.assetId, [
+                  item.actorTarget.label,
+                  item.name,
+                ]);
+                if (!nextId || nextId === item.actorTarget.assetId) return item;
+                const matched = assetById.get(nextId);
+                return {
+                  ...item,
+                  actorTarget: {
+                    ...item.actorTarget,
+                    assetId: nextId,
+                    ...(matched ? { label: matched.name } : {}),
+                  },
+                };
+              }),
+            }
+          : proj.storyScene;
+
+        const reconciledHeroAssetId = proj.heroCustomAssetId
+          ? resolveAssetId(proj.heroCustomAssetId, [proj.heroName])
+          : proj.heroCustomAssetId;
+
         const imported: GameProject = migrateProject({
           ...proj,
+          ...(reconciledHeroAssetId ? { heroCustomAssetId: reconciledHeroAssetId } : {}),
+          ...(reconciledStoryScene ? { storyScene: reconciledStoryScene } : {}),
           id: uid(),
           updatedAt: new Date().toISOString(),
           sharedBy: parsed.sharedBy || proj.sharedBy || 'Imported',
         });
-        hasUserMutatedProjectsRef.current = true;
+        if (!opts?.skipUserMutationFlag) {
+          hasUserMutatedProjectsRef.current = true;
+        }
         applyProjectsState((prev) => [imported, ...prev]);
         setCurrentProjectID(imported.id);
         setSelectedLevelID(imported.levels[0]?.id ?? null);
         setSelectedEntityID(imported.levels[0]?.entities[0]?.id ?? null);
-        setSelectedTab('world');
+        if (opts?.sourceFilename) {
+          recordQuickSaveMeta(imported.id, {
+            filename: opts.sourceFilename,
+            at: Date.now(),
+            bytes: opts.sourceBytes ?? null,
+            mode: 'file',
+          });
+        }
+        const hasPopulatedStory = Boolean(
+          imported.storyScene && (imported.storyScene.items?.length ?? 0) > 0
+        );
+        const nextTab = opts?.preferredTab ?? (hasPopulatedStory ? 'story' : 'world');
+        setSelectedTab(nextTab);
         clearHistory();
-        return { ok: true };
+        return { ok: true, project: imported };
       } catch {
         return { ok: false, error: 'Could not read that project file.' };
       }
     },
-    []
+    [applyProjectsState, clearHistory, syncImportedCharacterRuntime]
   );
 
   const exportCompressedMakerFile = useCallback(
@@ -5171,7 +5262,10 @@ export function useMakerStore() {
         const text = (await isZipArchiveFile(file))
           ? await readMakerZipAsBundleText(file)
           : await readMakerFileAsText(file);
-        return await importProjectJSON(text);
+        return await importProjectJSON(text, {
+          sourceFilename: file.name,
+          sourceBytes: file.size,
+        });
       } catch (err) {
         return {
           ok: false,
@@ -5181,6 +5275,203 @@ export function useMakerStore() {
     },
     [importProjectJSON]
   );
+
+  // =========================================================================
+  // DEFAULT STARTUP SCENE (Blender-style startup template, separate from QuickSave)
+  // =========================================================================
+  const defaultSceneCheckedRef = useRef(false);
+
+  const saveCurrentAsDefaultScene = useCallback(
+    async (opts?: {
+      target?: 'app' | 'none';
+    }): Promise<{
+      ok: boolean;
+      blob?: Blob;
+      filename?: string;
+      bytes?: number;
+      repoPath?: string;
+      updatedAt?: string;
+      error?: string;
+    }> => {
+      const active = currentProject;
+      if (!active) {
+        return { ok: false, error: 'Open a scene or project first.' };
+      }
+      try {
+        flushProjectsToStorage(true);
+        const archive = await buildProjectZipArchiveResult(active, {
+          includeAssets: true,
+          includeAllVaults: true,
+        });
+        if (opts?.target === 'none') {
+          return {
+            ok: true,
+            blob: archive.blob,
+            filename: 'default-scene.storymaker.zip',
+            bytes: archive.zipBytes,
+          };
+        }
+        const saved = await saveDefaultSceneToServer(archive.blob, active.name);
+        if (!saved.ok) {
+          return {
+            ok: false,
+            blob: archive.blob,
+            filename: 'default-scene.storymaker.zip',
+            bytes: archive.zipBytes,
+            error: saved.error,
+          };
+        }
+        const sig = `bundled:${saved.filename ?? 'default-scene.storymaker.zip'}:${
+          saved.bytes ?? archive.zipBytes
+        }:${saved.updatedAt ?? ''}`;
+        try {
+          localStorage.setItem(BUNDLED_DEFAULT_SCENE_SIG_KEY, sig);
+        } catch {
+          // ignore
+        }
+        return {
+          ok: true,
+          blob: archive.blob,
+          filename: saved.filename,
+          bytes: saved.bytes,
+          repoPath: saved.repoPath,
+          updatedAt: saved.updatedAt,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not build default scene archive.',
+        };
+      }
+    },
+    [buildProjectZipArchiveResult, currentProject, flushProjectsToStorage]
+  );
+
+  const loadDefaultSceneNow = useCallback(
+    async (opts?: {
+      preferLocalFolder?: boolean;
+      allowPermissionPrompt?: boolean;
+    }): Promise<{ ok: boolean; source?: 'local' | 'bundled'; filename?: string; error?: string }> => {
+      try {
+        if (opts?.preferLocalFolder !== false) {
+          const localRes = await readDefaultSceneFromLinkedFolder(
+            opts?.allowPermissionPrompt ?? true
+          );
+          if (localRes.status === 'loaded' && localRes.bundleText) {
+            const imported = await importProjectJSON(localRes.bundleText, {
+              preferredTab: 'story',
+              sourceFilename: localRes.filename,
+            });
+            if (!imported.ok) {
+              return { ok: false, error: imported.error || 'Could not import local default scene.' };
+            }
+            if (localRes.signature) {
+              try {
+                localStorage.setItem(BUNDLED_DEFAULT_SCENE_SIG_KEY, localRes.signature);
+              } catch {
+                // ignore
+              }
+            }
+            return { ok: true, source: 'local', filename: localRes.filename };
+          }
+        }
+
+        const bundledRes = await fetchBundledDefaultScene(null);
+        if (bundledRes.status === 'loaded') {
+          const imported = await importProjectJSON(bundledRes.bundleText, {
+            preferredTab: 'story',
+            sourceFilename: bundledRes.filename,
+          });
+          if (!imported.ok) {
+            return { ok: false, error: imported.error || 'Could not import built-in default scene.' };
+          }
+          try {
+            localStorage.setItem(BUNDLED_DEFAULT_SCENE_SIG_KEY, bundledRes.signature);
+          } catch {
+            // ignore
+          }
+          return { ok: true, source: 'bundled', filename: bundledRes.filename };
+        }
+
+        return { ok: false, error: 'No default scene has been saved yet.' };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not load default scene.',
+        };
+      }
+    },
+    [importProjectJSON]
+  );
+
+  const clearBundledDefaultScene = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    const res = await clearDefaultSceneOnServer();
+    if (res.ok) {
+      try {
+        localStorage.removeItem(BUNDLED_DEFAULT_SCENE_SIG_KEY);
+      } catch {
+        // ignore
+      }
+    }
+    return res;
+  }, []);
+
+  // Auto-load the Default Startup Scene on fresh startup (or when a newer default scene is present
+  // and the user has not edited projects yet in this session).
+  useEffect(() => {
+    if (!idbHydrated || !customAssetsLoaded || defaultSceneCheckedRef.current) return;
+    defaultSceneCheckedRef.current = true;
+    let active = true;
+    void (async () => {
+      if (hasUserMutatedProjectsRef.current) return;
+      let existingSig: string | null = null;
+      try {
+        existingSig = localStorage.getItem(BUNDLED_DEFAULT_SCENE_SIG_KEY);
+      } catch {
+        // ignore
+      }
+
+      // 1. Prefer user's linked local default folder (standalone Chrome/Edge with granted permission)
+      const localRes = await readDefaultSceneFromLinkedFolder(false);
+      if (!active || hasUserMutatedProjectsRef.current) return;
+      if (localRes.status === 'loaded' && localRes.bundleText && localRes.signature) {
+        if (existingSig !== localRes.signature) {
+          const imported = await importProjectJSON(localRes.bundleText, {
+            preferredTab: 'story',
+            skipUserMutationFlag: true,
+          });
+          if (imported.ok) {
+            try {
+              localStorage.setItem(BUNDLED_DEFAULT_SCENE_SIG_KEY, localRes.signature);
+            } catch {
+              // ignore
+            }
+          }
+        }
+        return;
+      }
+
+      // 2. Otherwise check repo-bundled default scene (public/defaults/default-scene.storymaker.zip)
+      const bundledRes = await fetchBundledDefaultScene(existingSig);
+      if (!active || hasUserMutatedProjectsRef.current) return;
+      if (bundledRes.status === 'loaded') {
+        const imported = await importProjectJSON(bundledRes.bundleText, {
+          preferredTab: 'story',
+          skipUserMutationFlag: true,
+        });
+        if (imported.ok) {
+          try {
+            localStorage.setItem(BUNDLED_DEFAULT_SCENE_SIG_KEY, bundledRes.signature);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [customAssetsLoaded, idbHydrated, importProjectJSON]);
 
   const packReferencedAssetsAndTextures = useCallback(
     async (
@@ -6694,6 +6985,9 @@ export function useMakerStore() {
     buildProjectZipArchiveResult,
     exportProjectZip,
     importProjectFile,
+    saveCurrentAsDefaultScene,
+    loadDefaultSceneNow,
+    clearBundledDefaultScene,
     importSavedCharacterZip,
     bundledDefaultCharacterId,
     markBundledDefaultCharacter,

@@ -1,17 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Circle,
   Eye,
+  Info,
   Key,
   MousePointer2,
   RotateCcw,
   Save,
   Smile,
+  Sparkles,
   Square,
   Trash2,
   Video,
+  Wand2,
 } from 'lucide-react';
 import {
   DEFAULT_FACE,
@@ -49,6 +53,20 @@ import {
 } from './StoryFacePinControllers';
 import { SliderNumericPair } from './StoryRightShared';
 import { StoryLiveFaceRigPanel } from './StoryLiveFaceRigPanel';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
+import {
+  captureQuickActingBeatOverride,
+  findAdjacentFaceKeyTime,
+  getFaceBeatCharacterKey,
+  loadQuickActingBeatOverrides,
+  resolveEffectiveQuickActingBeat,
+  saveQuickActingBeatOverrides,
+  scaleFaceBeatParams,
+  smoothHeadPuppetLayerKeyframes,
+  STORY_QUICK_ACTING_BEATS,
+  type StoryQuickActingBeat,
+  type StoryQuickActingBeatOverridesMap,
+} from '../storyFaceActingHelpers';
 
 interface FaceSliderSpec {
   key: keyof FaceParams;
@@ -136,6 +154,21 @@ const REGION_SLIDER_KEYS: Record<StoryFaceRegion, (keyof FaceParams)[]> = {
   tongue: [],
 };
 
+const MOUTH_OR_TEETH_FACE_KEYS = new Set<keyof FaceParams>([
+  'smile',
+  'mouthCornerY',
+  'mouthWidth',
+  'upperLipLift',
+  'lowerLipDrop',
+  'mouthClose',
+  'upperTeethSlide',
+  'upperTeethDepth',
+  'upperTeethHeight',
+  'lowerTeethSlide',
+  'lowerTeethDepth',
+  'lowerTeethHeight',
+]);
+
 interface HeadSliderSpec {
   key: keyof StoryFaceHeadPose;
   label: string;
@@ -176,6 +209,8 @@ interface StoryRightFaceStudioProps {
   onClearHeadPuppetLayer?: (charId: string) => void;
   liveFaceCamOpen?: boolean;
   liveFaceCaptureRef?: React.MutableRefObject<LiveFaceCaptureFrame | null>;
+  previewTeethOpenCharId?: string | null;
+  onChangePreviewTeethOpenCharId?: (charId: string | null) => void;
   liveFaceTuning?: LiveFaceRigTuning;
   liveFaceCalibration?: LiveFaceCalibrationProfile | null;
   onChangeLiveFaceTuning?: (next: LiveFaceRigTuning) => void;
@@ -196,6 +231,7 @@ interface StoryRightFaceStudioProps {
     expressionId: string,
     faceParams: Partial<FaceParams>
   ) => void;
+  onJumpToTime?: (t: number) => void;
 }
 
 export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
@@ -211,6 +247,8 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   onClearHeadPuppetLayer,
   liveFaceCamOpen = false,
   liveFaceCaptureRef,
+  previewTeethOpenCharId = null,
+  onChangePreviewTeethOpenCharId,
   liveFaceTuning,
   liveFaceCalibration = null,
   onChangeLiveFaceTuning,
@@ -224,9 +262,30 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   onUpdateSceneItem,
   onKeyFaceExpression,
   onSaveExpressionOverride,
+  onJumpToTime,
 }) => {
+  const { hoverBind } = useStoryToolHelp();
   const [keyedNotice, setKeyedNotice] = useState(false);
   const [savedDefaultNotice, setSavedDefaultNotice] = useState(false);
+
+  const isPreviewPartLips = previewTeethOpenCharId === sceneItem.id;
+  useEffect(() => {
+    return () => {
+      onChangePreviewTeethOpenCharId?.(null);
+    };
+  }, [sceneItem.id, onChangePreviewTeethOpenCharId]);
+  const [smoothedHeadNotice, setSmoothedHeadNotice] = useState(false);
+  const [beatStrength, setBeatStrength] = useState(0.85);
+  const [protectLipSync, setProtectLipSync] = useState(true);
+  const [selectedBeatId, setSelectedBeatId] = useState<string>('smile');
+  const [beatOverridesMap, setBeatOverridesMap] = useState<StoryQuickActingBeatOverridesMap>(
+    () => loadQuickActingBeatOverrides()
+  );
+  const [quickBeatEditing, setQuickBeatEditing] = useState(false);
+  const [beatSaveNotice, setBeatSaveNotice] = useState<string | null>(null);
+  const [stickyFaceKeys, setStickyFaceKeys] = useState<string[]>([]);
+  const [stickyHeadKeys, setStickyHeadKeys] = useState<string[]>([]);
+  const [openTip, setOpenTip] = useState<string | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     head: false,
     mouth: false,
@@ -235,6 +294,128 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
     brows: false,
     teeth: false,
   });
+
+  const toggleTip = (id: string) => setOpenTip((cur) => (cur === id ? null : id));
+  const renderTipBtn = (id: string, label: string) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleTip(id);
+      }}
+      title={`Show tip for ${label}`}
+      className={`p-0.5 rounded-full transition-colors ${
+        openTip === id
+          ? 'text-[#F3C454] bg-[#F3C454]/15'
+          : 'text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]'
+      }`}
+    >
+      <Info size={12} />
+    </button>
+  );
+
+  const prevFaceKeyTime = useMemo(
+    () => findAdjacentFaceKeyTime(sceneItem.keyframes, playhead, 'prev'),
+    [sceneItem.keyframes, playhead]
+  );
+  const nextFaceKeyTime = useMemo(
+    () => findAdjacentFaceKeyTime(sceneItem.keyframes, playhead, 'next'),
+    [sceneItem.keyframes, playhead]
+  );
+
+  const beatCharKey = useMemo(() => getFaceBeatCharacterKey(sceneItem), [sceneItem]);
+  const charBeatOverrides = beatOverridesMap[beatCharKey] ?? {};
+  const effectiveQuickBeats = useMemo(
+    () =>
+      STORY_QUICK_ACTING_BEATS.map((base) =>
+        resolveEffectiveQuickActingBeat(base, charBeatOverrides[base.id])
+      ),
+    [charBeatOverrides]
+  );
+  const activeBeat =
+    effectiveQuickBeats.find((b) => b.id === selectedBeatId) ?? effectiveQuickBeats[0];
+  const activeBeatCustomized = Boolean(charBeatOverrides[activeBeat.id]);
+
+  const handleApplyQuickBeat = (beat: StoryQuickActingBeat) => {
+    setSelectedBeatId(beat.id);
+    setQuickBeatEditing(true);
+    setStickyFaceKeys([]);
+    setStickyHeadKeys([]);
+    onSelectFaceRegion?.(null);
+    const scaled = scaleFaceBeatParams(beat, beatStrength, protectLipSync);
+    const nextFaceParams: Partial<FaceParams> = {
+      ...(sceneItem.faceParams ?? {}),
+      ...scaled,
+    };
+    const nextHeadPose = beat.headPose
+      ? { ...(sceneItem.faceHeadPose ?? {}), ...beat.headPose }
+      : sceneItem.faceHeadPose;
+    onUpdateSceneItem(sceneItem.id, {
+      expressionId: beat.expressionId,
+      faceParams: nextFaceParams,
+      ...(beat.headPose ? { faceHeadPose: nextHeadPose } : {}),
+    });
+    if (onKeyFaceExpression) {
+      onKeyFaceExpression(sceneItem.id, beat.expressionId, {
+        ...effectiveFace,
+        ...scaled,
+      });
+      setKeyedNotice(true);
+      setTimeout(() => setKeyedNotice(false), 1200);
+    }
+  };
+
+  const handleSaveOverQuickBeat = () => {
+    const baseBeat =
+      STORY_QUICK_ACTING_BEATS.find((b) => b.id === activeBeat.id) ??
+      STORY_QUICK_ACTING_BEATS[0];
+    const override = captureQuickActingBeatOverride(
+      baseBeat,
+      effectiveFace,
+      effectiveHeadPose
+    );
+    const nextMap: StoryQuickActingBeatOverridesMap = {
+      ...beatOverridesMap,
+      [beatCharKey]: {
+        ...(beatOverridesMap[beatCharKey] ?? {}),
+        [baseBeat.id]: override,
+      },
+    };
+    setBeatOverridesMap(nextMap);
+    saveQuickActingBeatOverrides(nextMap);
+    setBeatStrength(1.0);
+    setBeatSaveNotice(`✓ Saved over "${baseBeat.label}" for ${sceneItem.name} (1.0x)`);
+    setTimeout(() => setBeatSaveNotice(null), 3000);
+  };
+
+  const handleResetQuickBeat = () => {
+    const baseBeat =
+      STORY_QUICK_ACTING_BEATS.find((b) => b.id === activeBeat.id) ??
+      STORY_QUICK_ACTING_BEATS[0];
+    const nextCharMap = { ...(beatOverridesMap[beatCharKey] ?? {}) };
+    delete nextCharMap[baseBeat.id];
+    const nextMap: StoryQuickActingBeatOverridesMap = {
+      ...beatOverridesMap,
+      [beatCharKey]: nextCharMap,
+    };
+    setBeatOverridesMap(nextMap);
+    saveQuickActingBeatOverrides(nextMap);
+    setBeatSaveNotice(`↺ Reset "${baseBeat.label}" to default`);
+    setTimeout(() => setBeatSaveNotice(null), 2400);
+  };
+
+  const handleSmoothHeadPuppetLayer = () => {
+    const layers = sceneItem.animationLayers ?? [];
+    const target = layers.find((l) => l.id === 'layer_head_puppet');
+    if (!target || (target.keyframes?.length ?? 0) < 3) return;
+    const smoothed = smoothHeadPuppetLayerKeyframes(target.keyframes ?? [], 2);
+    const nextLayers = layers.map((l) =>
+      l.id === 'layer_head_puppet' ? { ...l, keyframes: smoothed } : l
+    );
+    onUpdateSceneItem(sceneItem.id, { animationLayers: nextLayers });
+    setSmoothedHeadNotice(true);
+    setTimeout(() => setSmoothedHeadNotice(false), 1300);
+  };
 
   const evalNow = useMemo(
     () => evaluateLayeredCharacterMotionAndFace(sceneItem, playhead, sceneDuration),
@@ -297,25 +478,55 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   const updateFaceField = (patch: Partial<FaceParams>) => {
     const mergedPatch: Partial<FaceParams> = { ...patch };
 
-    // Keep browRaise & browAngle coupled to browInner/Mid/Outer so they visibly drive the rig
+    // Keep browRaise & browAngle coupled with browInner/Mid/Outer both ways so bone & morph rigs move together
     if ('browRaise' in patch || 'browAngle' in patch) {
       const nextRaise = patch.browRaise ?? effectiveFace.browRaise ?? 0;
       const nextAngle = patch.browAngle ?? effectiveFace.browAngle ?? 0;
       mergedPatch.browInner = clampNum(nextRaise - nextAngle * 0.75, -1, 1);
       mergedPatch.browMid = clampNum(nextRaise - nextAngle * 0.15, -1, 1);
       mergedPatch.browOuter = clampNum(nextRaise + nextAngle * 0.45, -1, 1);
+    } else if ('browInner' in patch || 'browMid' in patch || 'browOuter' in patch) {
+      const bIn = patch.browInner ?? effectiveFace.browInner ?? 0;
+      const bMid = patch.browMid ?? effectiveFace.browMid ?? 0;
+      const bOut = patch.browOuter ?? effectiveFace.browOuter ?? 0;
+      mergedPatch.browRaise = clampNum((bIn + bMid + bOut) / 3, -1, 1);
+      mergedPatch.browAngle = clampNum((bOut - bIn) * 0.65, -1, 1);
     }
 
-    // Keep eyeSquint coupled to upperLidOpen & lowerLidOpen so squint visibly closes/narrows lids
-    if ('eyeSquint' in patch) {
+    // Keep eyeOpen & eyeSquint coupled with upperLidOpen & lowerLidOpen so both move visibly even after presets
+    if ('eyeOpen' in patch && !('upperLidOpen' in patch) && !('lowerLidOpen' in patch)) {
+      const eo = patch.eyeOpen ?? 1;
+      const sq = patch.eyeSquint ?? effectiveFace.eyeSquint ?? 0;
+      mergedPatch.upperLidOpen = clampNum(eo - sq * 0.35, 0, 1.5);
+      mergedPatch.lowerLidOpen = clampNum(eo - sq * 0.65, 0, 1.5);
+    } else if ('eyeSquint' in patch) {
       const sq = patch.eyeSquint ?? 0;
       const baseOpen = effectiveFace.eyeOpen ?? 1;
       mergedPatch.upperLidOpen = clampNum(baseOpen - sq * 0.35, 0, 1.5);
       mergedPatch.lowerLidOpen = clampNum(baseOpen - sq * 0.65, 0, 1.5);
     }
 
+    // Dragging any Mouth or Teeth slider automatically attaches mouth to the expression so edits show immediately
+    const touchesMouthOrTeeth = (Object.keys(patch) as (keyof FaceParams)[]).some((k) =>
+      MOUTH_OR_TEETH_FACE_KEYS.has(k)
+    );
+    if (touchesMouthOrTeeth && !('attachMouth' in patch)) {
+      mergedPatch.attachMouth = true;
+      setProtectLipSync(false);
+    } else if ('attachMouth' in patch) {
+      setProtectLipSync(patch.attachMouth === false);
+    }
+
+    const touchedKeys = Object.keys(patch).filter((k) => k in ALL_SLIDERS_BY_KEY);
+    if (touchedKeys.length > 0) {
+      setStickyFaceKeys((prev) => {
+        const missing = touchedKeys.filter((k) => !prev.includes(k));
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
+
     const nextOverrides: Partial<FaceParams> = {
-      ...(sceneItem.faceParams ?? {}),
+      ...(evalNow.faceParams ?? sceneItem.faceParams ?? {}),
       ...mergedPatch,
     };
     onUpdateSceneItem(sceneItem.id, { faceParams: nextOverrides });
@@ -340,9 +551,16 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   };
 
   const updateHeadField = (patch: Partial<StoryFaceHeadPose>) => {
+    const touchedKeys = Object.keys(patch);
+    if (touchedKeys.length > 0) {
+      setStickyHeadKeys((prev) => {
+        const missing = touchedKeys.filter((k) => !prev.includes(k));
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
     onUpdateSceneItem(sceneItem.id, {
       faceHeadPose: {
-        ...(sceneItem.faceHeadPose ?? {}),
+        ...(evalNow.faceHeadPose ?? sceneItem.faceHeadPose ?? {}),
         ...patch,
       },
     });
@@ -352,8 +570,18 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
     Math.abs(effectiveHeadPose[key] ?? 0) > 0.001;
 
   const usedHeadSpecs = useMemo(
-    () => HEAD_SLIDERS.filter((s) => isHeadControlUsed(s.key)),
-    [effectiveHeadPose.tiltLRDeg, effectiveHeadPose.tiltFBDeg, effectiveHeadPose.turnLRDeg, effectiveHeadPose.shiftFB, effectiveHeadPose.shiftLR]
+    () =>
+      HEAD_SLIDERS.filter(
+        (s) => isHeadControlUsed(s.key) || stickyHeadKeys.includes(s.key)
+      ),
+    [
+      effectiveHeadPose.tiltLRDeg,
+      effectiveHeadPose.tiltFBDeg,
+      effectiveHeadPose.turnLRDeg,
+      effectiveHeadPose.shiftFB,
+      effectiveHeadPose.shiftLR,
+      stickyHeadKeys,
+    ]
   );
 
   const isControlUsed = (key: keyof FaceParams): boolean => {
@@ -369,14 +597,14 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
     const out: FaceSliderSpec[] = [];
     for (const grp of FACE_GROUP_SPECS) {
       for (const k of grp.keys) {
-        if (isControlUsed(k)) {
+        if (isControlUsed(k) || stickyFaceKeys.includes(k as string)) {
           const spec = ALL_SLIDERS_BY_KEY[k as string];
           if (spec) out.push(spec);
         }
       }
     }
     return out;
-  }, [effectiveFace]);
+  }, [effectiveFace, stickyFaceKeys]);
 
   const activeRegionSpecs = useMemo(() => {
     if (!selectedFaceRegion) return [];
@@ -387,14 +615,17 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
 
   const resetActiveRegion = () => {
     if (!selectedFaceRegion) {
+      setStickyFaceKeys([]);
+      setStickyHeadKeys([]);
       onUpdateSceneItem(sceneItem.id, { faceParams: undefined, faceHeadPose: undefined });
       return;
     }
     if (selectedFaceRegion === 'head') {
+      setStickyHeadKeys([]);
       onUpdateSceneItem(sceneItem.id, { faceHeadPose: undefined });
       return;
     }
-    const cur = { ...(sceneItem.faceParams ?? {}) } as Record<string, unknown>;
+    const cur = { ...(evalNow.faceParams ?? sceneItem.faceParams ?? {}) } as Record<string, unknown>;
     for (const k of REGION_SLIDER_KEYS[selectedFaceRegion] ?? []) {
       delete cur[k as string];
     }
@@ -462,6 +693,8 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
               ? FACE_REGION_META[selectedFaceRegion].label
               : isExpressionPresetMode
               ? 'Expression Studio'
+              : quickBeatEditing
+              ? `Face Rig · ${activeBeat.label}`
               : 'Face Rig (Off)'}
           </span>
         </div>
@@ -483,6 +716,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
             <button
               type="button"
               onClick={handleSaveAsDefault}
+              {...hoverBind('faceSaveDefault')}
               title="Save current sliders as the new default for this expression preset"
               className={`px-2 py-0.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
                 savedDefaultNotice ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
@@ -492,6 +726,28 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
               <span>{savedDefaultNotice ? 'Saved!' : 'Save Default'}</span>
             </button>
           )}
+          {onJumpToTime && (
+            <div className="inline-flex items-center gap-0.5" {...hoverBind('faceStepKeys')}>
+              <button
+                type="button"
+                disabled={prevFaceKeyTime === null}
+                onClick={() => prevFaceKeyTime !== null && onJumpToTime(prevFaceKeyTime)}
+                title="Jump to previous face keyframe"
+                className={`p-1 rounded-lg disabled:opacity-35 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+              >
+                <ChevronLeft size={10} />
+              </button>
+              <button
+                type="button"
+                disabled={nextFaceKeyTime === null}
+                onClick={() => nextFaceKeyTime !== null && onJumpToTime(nextFaceKeyTime)}
+                title="Jump to next face keyframe"
+                className={`p-1 rounded-lg disabled:opacity-35 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+              >
+                <ChevronRight size={10} />
+              </button>
+            </div>
+          )}
           {onKeyFaceExpression && (
             <button
               type="button"
@@ -500,6 +756,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                 setKeyedNotice(true);
                 setTimeout(() => setKeyedNotice(false), 1200);
               }}
+              {...hoverBind('faceKeyButton')}
               title="Keyframe all current face settings at playhead"
               className={`px-2 py-0.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
                 hasFaceKeyNearPlayhead || keyedNotice ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_YELLOW
@@ -512,9 +769,132 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
         </div>
       </div>
 
+      {/* Phase 3: One-Click Quick Acting Beats (Lip-Sync Safe) */}
+      <div
+        className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-1.5"
+        {...hoverBind('faceQuickBeats')}
+      >
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] inline-flex items-center gap-1">
+            <Sparkles size={11} />
+            <span>Quick Acting Beats</span>
+          </span>
+          <div className="flex items-center gap-1">
+            {renderTipBtn('quickBeats', 'Quick Acting Beats')}
+          </div>
+        </div>
+        {openTip === 'quickBeats' && (
+          <div className="p-1.5 rounded bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border border-[#365B43]/60 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA] space-y-1">
+            <p>
+              Tap any beat to stamp a smooth facial acting key right at the playhead. Keep{' '}
+              <strong>Protect Lips</strong> on while your character is talking so brows &amp; eyes
+              act freely without fighting mouth shapes.
+            </p>
+            <p>
+              <strong>Make it yours:</strong> tweak the face sliders &amp; head tilt below until it
+              looks perfect, then click <strong>Save Over</strong> to save it for{' '}
+              <strong>{sceneItem.name}</strong> (gold dot marks customized beats).
+            </p>
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-1">
+          {effectiveQuickBeats.map((beat) => {
+            const isSelected = beat.id === activeBeat.id;
+            const isCustom = Boolean(charBeatOverrides[beat.id]);
+            return (
+              <button
+                key={beat.id}
+                type="button"
+                onClick={() => handleApplyQuickBeat(beat)}
+                className={`relative py-1 px-1.5 rounded-lg text-[9.5px] font-extrabold truncate ${EMBOSSED_TAB_BASE} ${
+                  isSelected
+                    ? EMBOSSED_TAB_YELLOW
+                    : beat.id === 'neutral'
+                    ? EMBOSSED_TAB_DARKER
+                    : EMBOSSED_TAB_DARK
+                }`}
+                title={
+                  isCustom
+                    ? `Key ${beat.label} (Custom saved for ${sceneItem.name}) at ${(playhead * sceneDuration).toFixed(1)}s`
+                    : `Key ${beat.label} at ${(playhead * sceneDuration).toFixed(1)}s`
+                }
+              >
+                {beat.label}
+                {isCustom && (
+                  <span
+                    className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
+                      isSelected ? 'bg-[#171C18]' : 'bg-[#F3C454]'
+                    }`}
+                    title={`Saved custom beat for ${sceneItem.name}`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-0.5">
+          <div {...hoverBind('faceBeatStrength')} className="flex items-center gap-1.5 text-[9.5px] font-bold">
+            <span className="text-slate-600 dark:text-[#9CB0A3] shrink-0">Strength</span>
+            <input
+              type="range"
+              min={0.25}
+              max={1.5}
+              step={0.05}
+              value={beatStrength}
+              onChange={(e) => setBeatStrength(Number(e.target.value))}
+              className="w-full accent-[#F3C454] cursor-pointer"
+            />
+            <span className="font-mono text-[#F3C454] w-7 text-right">
+              {beatStrength.toFixed(1)}x
+            </span>
+          </div>
+          <label
+            className="flex items-center gap-1 text-[9.5px] font-bold text-slate-700 dark:text-[#DCE8DC] cursor-pointer shrink-0"
+            {...hoverBind('faceKeepLipSync')}
+          >
+            <input
+              type="checkbox"
+              checked={protectLipSync}
+              onChange={(e) => setProtectLipSync(e.target.checked)}
+              className="accent-[#2BB673]"
+            />
+            <span>Protect Lips</span>
+          </label>
+        </div>
+        <div className="flex items-center gap-1 pt-0.5">
+          <button
+            type="button"
+            onClick={handleSaveOverQuickBeat}
+            className={`flex-1 py-1 px-2 rounded-lg text-[9.5px] font-bold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-amber-800 dark:text-[#F3C454]`}
+            title={`Save current face sliders & head pose over "${activeBeat.label}" for ${sceneItem.name}`}
+            {...hoverBind('faceSaveOverBeat')}
+          >
+            <Save size={10} />
+            <span className="truncate">Save Over &ldquo;{activeBeat.label}&rdquo;</span>
+          </button>
+          {activeBeatCustomized && (
+            <button
+              type="button"
+              onClick={handleResetQuickBeat}
+              className={`py-1 px-1.5 rounded-lg text-[9.5px] font-bold inline-flex items-center justify-center gap-0.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-rose-400 text-slate-600 dark:text-[#9CB0A3]`}
+              title={`Reset "${activeBeat.label}" back to factory default`}
+              {...hoverBind('faceResetBeat')}
+            >
+              <RotateCcw size={10} />
+              <span>Default</span>
+            </button>
+          )}
+        </div>
+        {beatSaveNotice && (
+          <div className="text-[9.5px] font-bold text-emerald-900 dark:text-[#F3C454] bg-emerald-500/15 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30 text-center">
+            {beatSaveNotice}
+          </div>
+        )}
+      </div>
+
       {/* Contextual Local Live Face Cam & GNM ONNX/WebGPU Performance Capture */}
       {onToggleLiveFaceCam && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5" {...hoverBind('faceLiveCam')}>
           <button
             type="button"
             onClick={onToggleLiveFaceCam}
@@ -583,16 +963,25 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
 
               {/* Head Puppet Preview & Record on dedicated Head Layer */}
               {headPuppet && onChangeHeadPuppet && (
-                <div className="pt-2 border-t border-[#365B43]/60 space-y-2">
+                <div className="pt-2 border-t border-[#365B43]/60 space-y-2" {...hoverBind('headPuppetSection')}>
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] inline-flex items-center gap-1">
                       <MousePointer2 size={11} />
                       <span>Head Puppet Control</span>
+                      {renderTipBtn('headPuppet', 'Head Puppet Control')}
                     </span>
                     <span className="text-[9px] text-slate-500 dark:text-[#9CB0A3]">
                       Separate Layer
                     </span>
                   </div>
+                  {openTip === 'headPuppet' && (
+                    <div className="p-1.5 rounded bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border border-[#365B43]/60 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+                      Record natural head turns &amp; nods live with your mouse on a separate layer
+                      without touching body walks or lip-sync. Click <strong>Record Puppet</strong>,
+                      click the viewport to start, click again to stop, then tap{' '}
+                      <strong>Smooth Take</strong> to polish jitter.
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -602,6 +991,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                           mode: headPuppet.mode === 'preview' ? 'off' : 'preview',
                         })
                       }
+                      {...hoverBind('headPuppetPreview')}
                       className={`py-1.5 px-2 rounded-xl text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
                         headPuppet.mode === 'preview' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                       }`}
@@ -614,6 +1004,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                       <button
                         type="button"
                         onClick={onToggleRecordHeadPuppet}
+                        {...hoverBind('headPuppetRecord')}
                         className={`py-1.5 px-2 rounded-xl text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
                           headPuppet.mode === 'record'
                             ? 'bg-[#EF4444] text-white border-[#B91C1C]'
@@ -649,7 +1040,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5" {...hoverBind('headPuppetLocks')}>
                     <button
                       type="button"
                       onClick={() => onChangeHeadPuppet({ lockTilt: !headPuppet.lockTilt })}
@@ -689,20 +1080,46 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                     onChange={(range) => onChangeHeadPuppet({ range })}
                   />
 
-                  {onClearHeadPuppetLayer &&
-                    (sceneItem.animationLayers ?? []).some(
-                      (l) => l.id === 'layer_head_puppet' && (l.keyframes?.length ?? 0) > 0
-                    ) && (
-                      <button
-                        type="button"
-                        onClick={() => onClearHeadPuppetLayer(sceneItem.id)}
-                        className={`w-full py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER} hover:text-[#F2545B]`}
-                        title="Delete the recorded Head Puppet animation layer"
-                      >
-                        <Trash2 size={11} />
-                        <span>Delete Head Puppet Recording</span>
-                      </button>
-                    )}
+                  {(() => {
+                    const puppetLayer = (sceneItem.animationLayers ?? []).find(
+                      (l) => l.id === 'layer_head_puppet'
+                    );
+                    const keyCount = puppetLayer?.keyframes?.length ?? 0;
+                    if (keyCount === 0) return null;
+                    return (
+                      <div className="space-y-1">
+                        {keyCount >= 3 && (
+                          <button
+                            type="button"
+                            onClick={handleSmoothHeadPuppetLayer}
+                            {...hoverBind('headPuppetSmoothTake')}
+                            className={`w-full py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                              smoothedHeadNotice ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_YELLOW
+                            }`}
+                            title="Gently smooth jitter across your recorded Head Puppet take"
+                          >
+                            <Wand2 size={11} />
+                            <span>
+                              {smoothedHeadNotice
+                                ? 'Smoothed Take!'
+                                : `Smooth Take (${keyCount} keys)`}
+                            </span>
+                          </button>
+                        )}
+                        {onClearHeadPuppetLayer && (
+                          <button
+                            type="button"
+                            onClick={() => onClearHeadPuppetLayer(sceneItem.id)}
+                            className={`w-full py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER} hover:text-[#F2545B]`}
+                            title="Delete the recorded Head Puppet animation layer"
+                          >
+                            <Trash2 size={11} />
+                            <span>Delete Head Puppet Recording</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -856,6 +1273,26 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                   }
                 />
               </div>
+              {onChangePreviewTeethOpenCharId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangePreviewTeethOpenCharId(isPreviewPartLips ? null : sceneItem.id)
+                  }
+                  {...hoverBind('facePreviewPartLips')}
+                  className={`w-full py-1.5 px-2.5 rounded-lg text-[10px] font-black inline-flex items-center justify-between gap-2 ${EMBOSSED_TAB_BASE} ${
+                    isPreviewPartLips ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Eye size={11} />
+                    <span>Part Lips to Preview Teeth</span>
+                  </span>
+                  <span className="text-[9px] uppercase tracking-wider opacity-85">
+                    {isPreviewPartLips ? 'Previewing' : 'Off'}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -898,8 +1335,8 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
             onChangePinOffsets={(pinOffsets) => updateFaceField({ pinOffsets })}
           />
         </div>
-      ) : isExpressionPresetMode ? (
-        /* MODE B: Expression Preset Overview — Base Preset + CONTROLS USED + Collapsible Unused Controls */
+      ) : isExpressionPresetMode || quickBeatEditing ? (
+        /* MODE B: Expression / Quick Beat Overview — Base Preset + CONTROLS USED + Collapsible Unused Controls */
         <div className="space-y-2.5">
           <div className="flex items-end gap-1.5">
             <label className="flex-1 space-y-1 text-[10px] font-bold">
@@ -1005,8 +1442,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
 
             {/* Head Position & Tilt Collapsible Section */}
             {(() => {
-              const unusedHead = HEAD_SLIDERS.filter((s) => !isHeadControlUsed(s.key));
-              const usedHeadCount = HEAD_SLIDERS.length - unusedHead.length;
+              const usedHeadCount = HEAD_SLIDERS.filter((s) => isHeadControlUsed(s.key)).length;
               const isHeadOpen = Boolean(openGroups.head);
               return (
                 <div className="rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80 overflow-hidden">
@@ -1028,41 +1464,45 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                         </span>
                       )}
                       <span className="text-slate-500 dark:text-[#9CB0A3]">
-                        {unusedHead.length} avail
+                        {HEAD_SLIDERS.length} total
                       </span>
                     </span>
                   </button>
                   {isHeadOpen && (
                     <div className="p-2 space-y-2">
-                      {unusedHead.length > 0 ? (
-                        unusedHead.map((s) => (
-                          <SliderNumericPair
+                      {HEAD_SLIDERS.map((s) => {
+                        const active = isHeadControlUsed(s.key);
+                        return (
+                          <div
                             key={s.key}
-                            label={s.label}
-                            value={effectiveHeadPose[s.key]}
-                            min={s.min}
-                            max={s.max}
-                            step={s.step}
-                            unit={s.unit}
-                            onChange={(v) => updateHeadField({ [s.key]: v })}
-                          />
-                        ))
-                      ) : (
-                        <div className="text-[10px] text-slate-500 dark:text-[#9CB0A3]">
-                          All head controls are active in Controls Used above.
-                        </div>
-                      )}
+                            className={
+                              active
+                                ? 'p-1.5 rounded-md bg-[#F3C454]/10 border border-[#F3C454]/35'
+                                : undefined
+                            }
+                          >
+                            <SliderNumericPair
+                              label={s.label}
+                              value={effectiveHeadPose[s.key]}
+                              min={s.min}
+                              max={s.max}
+                              step={s.step}
+                              unit={s.unit}
+                              onChange={(v) => updateHeadField({ [s.key]: v })}
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               );
             })()}
             {FACE_GROUP_SPECS.map((grp) => {
-              const unusedSpecs = grp.keys
-                .filter((k) => !isControlUsed(k))
+              const groupSpecs = grp.keys
                 .map((k) => ALL_SLIDERS_BY_KEY[k as string])
                 .filter((s): s is FaceSliderSpec => Boolean(s));
-              const usedCount = grp.keys.length - unusedSpecs.length;
+              const usedCount = grp.keys.filter((k) => isControlUsed(k)).length;
               const isOpen = Boolean(openGroups[grp.id]);
 
               return (
@@ -1088,20 +1528,47 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                         </span>
                       )}
                       <span className="text-slate-500 dark:text-[#9CB0A3]">
-                        {unusedSpecs.length} avail
+                        {groupSpecs.length} total
                       </span>
                     </span>
                   </button>
 
                   {isOpen && (
                     <div className="p-2 space-y-2">
-                      {unusedSpecs.length > 0 ? (
-                        unusedSpecs.map((s) => {
-                          const rawVal = effectiveFace[s.key];
-                          const numVal = typeof rawVal === 'number' ? rawVal : 0;
-                          return (
+                      {grp.id === 'teeth' && onChangePreviewTeethOpenCharId && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangePreviewTeethOpenCharId(isPreviewPartLips ? null : sceneItem.id)
+                          }
+                          {...hoverBind('facePreviewPartLips')}
+                          className={`w-full py-1.5 px-2.5 rounded-lg text-[10px] font-black inline-flex items-center justify-between gap-2 ${EMBOSSED_TAB_BASE} ${
+                            isPreviewPartLips ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Eye size={11} />
+                            <span>Part Lips to Preview Teeth</span>
+                          </span>
+                          <span className="text-[9px] uppercase tracking-wider opacity-85">
+                            {isPreviewPartLips ? 'Previewing' : 'Off'}
+                          </span>
+                        </button>
+                      )}
+                      {groupSpecs.map((s) => {
+                        const rawVal = effectiveFace[s.key];
+                        const numVal = typeof rawVal === 'number' ? rawVal : 0;
+                        const active = isControlUsed(s.key);
+                        return (
+                          <div
+                            key={s.key}
+                            className={
+                              active
+                                ? 'p-1.5 rounded-md bg-[#F3C454]/10 border border-[#F3C454]/35'
+                                : undefined
+                            }
+                          >
                             <SliderNumericPair
-                              key={s.key}
                               label={s.label}
                               value={numVal}
                               min={s.min}
@@ -1111,13 +1578,9 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                                 updateFaceField({ [s.key]: nextVal } as Partial<FaceParams>)
                               }
                             />
-                          );
-                        })
-                      ) : (
-                        <div className="text-[10px] text-slate-500 dark:text-[#9CB0A3]">
-                          All controls in this group are active in Controls Used above.
-                        </div>
-                      )}
+                          </div>
+                        );
+                      })}
 
                       {grp.id === 'mouth' && (
                         <label className="flex items-center justify-between gap-2 pt-1 border-t border-[#365B43]/40 text-[10px] font-bold cursor-pointer">

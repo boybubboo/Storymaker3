@@ -5443,24 +5443,25 @@ export class ProceduralFaceRigController {
     const visLowerSize = !useTestPose && viseme ? (viseme.lowerTeethSize ?? 0) : 0;
     const visLowerPitch = !useTestPose && viseme ? (viseme.lowerTeethPitch ?? 0) : 0;
 
+    const allowExprTeeth = mouthAttachedToExpr || !viseme?.isSpeaking;
     const exprUpperTeeth = useTestPose
       ? (tp?.upperTeethSlide ?? 0)
-      : mouthAttachedToExpr
+      : allowExprTeeth
       ? (normalizedFace?.upperTeethSlide ?? 0)
       : 0;
     const exprUpperDepth = useTestPose
       ? (tp?.upperTeethDepth ?? 0)
-      : mouthAttachedToExpr
+      : allowExprTeeth
       ? (normalizedFace?.upperTeethDepth ?? 0)
       : 0;
-    const exprUpperHeight = !useTestPose && mouthAttachedToExpr ? (normalizedFace?.upperTeethHeight ?? 0) : 0;
+    const exprUpperHeight = !useTestPose && allowExprTeeth ? (normalizedFace?.upperTeethHeight ?? 0) : 0;
     const exprLowerTeeth = useTestPose
       ? (tp?.lowerTeethSlide ?? 0)
-      : mouthAttachedToExpr
+      : allowExprTeeth
       ? (normalizedFace?.lowerTeethSlide ?? 0)
       : 0;
-    const exprLowerDepth = !useTestPose && mouthAttachedToExpr ? (normalizedFace?.lowerTeethDepth ?? 0) : 0;
-    const exprLowerHeight = !useTestPose && mouthAttachedToExpr ? (normalizedFace?.lowerTeethHeight ?? 0) : 0;
+    const exprLowerDepth = !useTestPose && allowExprTeeth ? (normalizedFace?.lowerTeethDepth ?? 0) : 0;
+    const exprLowerHeight = !useTestPose && allowExprTeeth ? (normalizedFace?.lowerTeethHeight ?? 0) : 0;
 
     const tgtUpperTeethSlide = THREE.MathUtils.clamp(
       visUpperTeeth + exprUpperTeeth - closeTuckFactor * autoTeethCloseSlide,

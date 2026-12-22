@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileAudio,
   FileText,
+  Info,
   Loader2,
   Mic,
   Pause,
@@ -18,6 +19,7 @@ import {
   Upload,
   Users,
   Volume2,
+  VolumeX,
   Wand2,
 } from 'lucide-react';
 import {
@@ -60,7 +62,11 @@ import {
   EMBOSSED_TAB_GREEN,
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
-import { estimateDialogueDurationSec } from '../storyHelpers';
+import {
+  DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
+  estimateDialogueDurationSec,
+} from '../storyHelpers';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
 
 const DUAL_SPEAKER_SAMPLE = `Alex: Hey! Did you hear the news? <gasp>
 Sam: |yeah| Wait <chuckle> — say that again with feeling!`;
@@ -111,12 +117,35 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
   onInsertSpeechClip,
 }) => {
   const [aiPrefs, updateAiPrefs] = useAiPreferences();
+  const { hoverBind } = useStoryToolHelp();
 
   // Collapsible sections & individual collapsible transcriptions
   const [audioSectionOpen, setAudioSectionOpen] = useState(true);
   const [transcriptsSectionOpen, setTranscriptsSectionOpen] = useState(true);
+  const [syncPolishOpen, setSyncPolishOpen] = useState(true);
+  const [realigningClipId, setRealigningClipId] = useState<string | null>(null);
+  const [openTip, setOpenTip] = useState<string | null>(null);
   const [expandedTranscriptIds, setExpandedTranscriptIds] = useState<Record<string, boolean>>({});
   const [showAllSources, setShowAllSources] = useState(false);
+
+  const toggleTip = (id: string) => setOpenTip((cur) => (cur === id ? null : id));
+  const renderTipBtn = (id: string, label: string) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleTip(id);
+      }}
+      title={`Show tip for ${label}`}
+      className={`p-0.5 rounded-full transition-colors ${
+        openTip === id
+          ? 'text-[#F3C454] bg-[#F3C454]/15'
+          : 'text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]'
+      }`}
+    >
+      <Info size={12} />
+    </button>
+  );
 
   // Selected take & feedback
   const [selectedTakeId, setSelectedTakeId] = useState<string | null>(null);
@@ -881,6 +910,58 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
     if (selectedTakeId === takeId) setSelectedTakeId(null);
   };
 
+  // Phase 2: Per-clip update & waveform re-alignment for speech clips already on the timeline
+  const handleUpdateTimelineSpeechClip = useCallback(
+    (clipId: string, patch: Partial<StorySpeechTrackClip>) => {
+      const next = (character.speechClips ?? []).map((sc) =>
+        sc.id === clipId ? { ...sc, ...patch } : sc
+      );
+      onUpdateCharacter(character.id, { speechClips: next });
+    },
+    [character.id, character.speechClips, onUpdateCharacter]
+  );
+
+  const handleRealignTimelineSpeechClip = useCallback(
+    async (clip: StorySpeechTrackClip) => {
+      if (realigningClipId) return;
+      const text = (clip.dialogueText ?? '').trim();
+      if (!text) {
+        setErrorMsg('This speech clip has no dialogue text to align.');
+        return;
+      }
+      setErrorMsg(null);
+      setRealigningClipId(clip.id);
+      try {
+        let durationSec = Math.max(0.3, clip.durationSec);
+        let audioEnv: Float32Array | null = null;
+        let spans: [number, number][] = [];
+
+        if (clip.audioClipId) {
+          const res = await AudioEngine.getClipBuffer(clip.audioClipId);
+          if (res.buffer) {
+            durationSec = Math.max(0.3, res.buffer.duration);
+            audioEnv = computeEnvelope(res.buffer.getChannelData(0), res.buffer.sampleRate);
+            spans = findVoicedSpans(audioEnv);
+          }
+        }
+        const spokenText = extractSpokenScriptForAlignment(text, true);
+        const words = autoTimeWords(
+          spokenText || text,
+          spans.length > 0 ? spans : [[0, durationSec]],
+          durationSec,
+          audioEnv
+        );
+        handleUpdateTimelineSpeechClip(clip.id, { words, durationSec });
+        flashNotice(`Re-aligned ${words.length} words on "${clip.name}"`);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to re-align speech clip.');
+      } finally {
+        setRealigningClipId(null);
+      }
+    },
+    [flashNotice, handleUpdateTimelineSpeechClip, realigningClipId]
+  );
+
   const meterSegments = 18;
   const activeSegments = Math.round(micLevel * meterSegments);
   const peakSegment = Math.round(micPeak * meterSegments);
@@ -910,7 +991,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1" {...hoverBind('voiceModeTabs')}>
           {(
             [
               { id: 'record', label: 'Record', icon: Mic },
@@ -939,11 +1020,13 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
         {/* Auto-Expressions from Vocal Cues & Audio Peaks Toggle */}
         <label
           title="Automatically adds subtle brow, squint & head-accent keys to the Emotions track for vocal cues (<laugh>, <gasp>, <sigh>, !, ?) and loud audio peaks"
+          {...hoverBind('voiceAutoReact')}
           className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80 cursor-pointer"
         >
           <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-800 dark:text-[#DCE8DC]">
             <Sparkles size={11} className="text-[#F472B6] shrink-0" />
             <span>Auto-React Face on Insert</span>
+            {renderTipBtn('autoReact', 'Auto-React Face on Insert')}
           </span>
           <input
             type="checkbox"
@@ -952,6 +1035,13 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             className="accent-[#F472B6]"
           />
         </label>
+        {openTip === 'autoReact' && (
+          <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#F472B6]/40 text-[9.5px] leading-snug text-slate-700 dark:text-[#C4D6CA]">
+            Reads <strong>&lt;laugh&gt;</strong>, <strong>&lt;gasp&gt;</strong>,{' '}
+            <strong>&lt;sigh&gt;</strong>, <strong>!</strong>, <strong>?</strong>, and loud audio
+            peaks to add natural eyebrow &amp; head-tilt keys—without touching your mouth lip-sync.
+          </div>
+        )}
       </div>
 
       {/* Inline Status / Error Feedback */}
@@ -972,13 +1062,17 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
 
       {/* ==================== MODE 1: RECORD VOICE ==================== */}
       {mode === 'record' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+        <div
+          className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5"
+          {...hoverBind('voiceRecorder')}
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Mic size={13} className="text-[#F3C454]" />
               <span className="text-xs font-black text-slate-900 dark:text-white">
                 Voice Recorder
               </span>
+              {renderTipBtn('record', 'Voice Recorder')}
             </div>
             <div className="flex items-center gap-1">
               <span className="text-[9px] font-bold uppercase text-slate-600 dark:text-[#9CB0A3]">
@@ -1137,13 +1231,25 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
 
       {/* ==================== MODE 2: UPLOAD VOICE ==================== */}
       {mode === 'upload' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-          <div className="flex items-center gap-1.5">
-            <Upload size={13} className="text-[#F3C454]" />
-            <span className="text-xs font-black text-slate-900 dark:text-white">
-              Upload Voice Audio
-            </span>
+        <div
+          className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5"
+          {...hoverBind('voiceUpload')}
+        >
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5">
+              <Upload size={13} className="text-[#F3C454]" />
+              <span className="text-xs font-black text-slate-900 dark:text-white">
+                Upload Voice Audio
+              </span>
+            </div>
+            {renderTipBtn('upload', 'Upload Voice Audio')}
           </div>
+          {openTip === 'upload' && (
+            <div className="p-1.5 rounded bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]/60 text-[9.5px] leading-snug text-slate-700 dark:text-[#C4D6CA]">
+              Import MP3, WAV, M4A, OGG, or WebM. Next, hit <strong>Transcribe</strong> in the list
+              below, review any words, and click <strong>Insert Voice + Phoneme Lip-Sync</strong>.
+            </div>
+          )}
 
           <input
             ref={fileInputRef}
@@ -1177,13 +1283,17 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
 
       {/* ==================== MODE 3: GOOGLE GEMINI TTS ==================== */}
       {mode === 'tts' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+        <div
+          className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5"
+          {...hoverBind('voiceTts')}
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <Volume2 size={13} className="text-[#F3C454] shrink-0" />
               <span className="text-xs font-black text-slate-900 dark:text-white truncate">
                 Google Gemini TTS
               </span>
+              {renderTipBtn('tts', 'Google Gemini TTS')}
             </div>
             <div className="inline-flex rounded-lg bg-[#0B1710] p-0.5 border border-[#365B43]">
               <button
@@ -1744,6 +1854,123 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
           </div>
         )}
       </div>
+
+      {/* ==================== PHASE 2: ON-TIMELINE SYNC & POLISH ==================== */}
+      {(character.speechClips?.length ?? 0) > 0 && (
+        <div
+          className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#2BB673]/65 overflow-hidden"
+          {...hoverBind('voiceSyncPolish')}
+        >
+          <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#C8DEC4]/60 dark:bg-[#132219]">
+            <button
+              type="button"
+              onClick={() => setSyncPolishOpen((o) => !o)}
+              className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#4ADE80] flex-1 text-left"
+            >
+              {syncPolishOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              <span>On-Timeline Sync</span>
+            </button>
+            <div className="flex items-center gap-1.5">
+              {renderTipBtn('syncPolish', 'On-Timeline Sync')}
+              <span className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-mono font-black text-[#4ADE80]">
+                {character.speechClips!.length}
+              </span>
+            </div>
+          </div>
+          {openTip === 'syncPolish' && (
+            <div className="px-2.5 py-2 bg-[#E6F0E4] dark:bg-[#0B1710] border-t border-[#365B43]/60 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+              Fine-tune lips on takes already placed on the timeline. Slide{' '}
+              <strong>Offset (ms)</strong> negative (e.g. <strong>-40ms</strong>) so lips open
+              slightly before sound hits, or tap <strong>Re-Align</strong> to re-snap words to the
+              audio waveform.
+            </div>
+          )}
+          {syncPolishOpen && (
+            <div className="p-2 space-y-2 border-t border-[#365B43]/60">
+              {character.speechClips!.map((sc) => {
+                const effectiveOffset =
+                  sc.lipSyncOffsetMs ??
+                  character.lipSyncProfile?.offsetMs ??
+                  DEFAULT_CHARACTER_LIP_SYNC_PROFILE.offsetMs;
+                const isRealigning = realigningClipId === sc.id;
+                return (
+                  <div
+                    key={sc.id}
+                    className="p-2 rounded-lg bg-[#E6F0E4]/85 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black text-slate-900 dark:text-white truncate">
+                          {sc.name}
+                        </div>
+                        <div className="text-[9px] font-mono text-slate-600 dark:text-[#9CB0A3]">
+                          @{(sc.startTimeNorm * sceneDuration).toFixed(1)}s · {sc.durationSec.toFixed(1)}s · {sc.words.length}w
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateTimelineSpeechClip(sc.id, { muted: !sc.muted })
+                          }
+                          title={sc.muted ? 'Unmute audio' : 'Mute audio (keep lip-sync)'}
+                          className={`p-1 rounded border ${
+                            sc.muted
+                              ? 'bg-rose-500/20 border-rose-500/60 text-rose-400'
+                              : 'bg-[#15251B] border-[#365B43] text-[#86EFAC]'
+                          }`}
+                        >
+                          {sc.muted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRealigning || !sc.dialogueText.trim()}
+                          onClick={() => void handleRealignTimelineSpeechClip(sc)}
+                          {...hoverBind('voiceRealignAudio')}
+                          className={`px-1.5 py-1 rounded text-[9px] font-extrabold inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                          title="Re-snap words & syllables to this clip's audio waveform"
+                        >
+                          {isRealigning ? (
+                            <Loader2 size={10} className="animate-spin" />
+                          ) : (
+                            <Wand2 size={10} className="text-[#F3C454]" />
+                          )}
+                          <span>Re-Align</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-0.5" {...hoverBind('voiceClipOffset')}>
+                      <div className="flex items-center justify-between text-[9.5px] font-bold">
+                        <span className="text-slate-600 dark:text-[#9CB0A3]">
+                          Lip-Sync Offset
+                        </span>
+                        <span className="font-mono text-[#4ADE80]">
+                          {effectiveOffset > 0 ? `+${effectiveOffset}` : effectiveOffset}ms
+                          {sc.lipSyncOffsetMs === undefined ? ' (char default)' : ''}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-200}
+                        max={200}
+                        step={5}
+                        value={effectiveOffset}
+                        onChange={(e) =>
+                          handleUpdateTimelineSpeechClip(sc.id, {
+                            lipSyncOffsetMs: Number(e.target.value),
+                          })
+                        }
+                        className="w-full accent-[#2BB673] cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

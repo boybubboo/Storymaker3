@@ -142,6 +142,7 @@ interface StoryRightPanelProps {
     mirrorToOpposite?: boolean
   ) => void;
   onResetPuppetJoint: (itemId: string, part: StoryPuppetPartId) => void;
+  onResetCharacterToNeutral?: (itemId: string) => void;
   onUpdateHandPose?: (
     charId: string,
     side: 'left' | 'right',
@@ -289,6 +290,8 @@ interface StoryRightPanelProps {
   onChangeShaftHandleMode?: (mode: StoryLightShaftHandleMode) => void;
   liveFaceCamOpen?: boolean;
   liveFaceCaptureRef?: React.MutableRefObject<LiveFaceCaptureFrame | null>;
+  previewTeethOpenCharId?: string | null;
+  onChangePreviewTeethOpenCharId?: (charId: string | null) => void;
   liveFaceTuning?: LiveFaceRigTuning;
   liveFaceCalibration?: LiveFaceCalibrationProfile | null;
   onChangeLiveFaceTuning?: (next: LiveFaceRigTuning) => void;
@@ -387,6 +390,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onSelectPuppetPart,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
+  onResetCharacterToNeutral,
   onUpdateHandPose,
   onUpdateVisemeOverride,
   onResetVisemeOverride,
@@ -470,6 +474,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onChangeShaftHandleMode,
   liveFaceCamOpen = false,
   liveFaceCaptureRef,
+  previewTeethOpenCharId = null,
+  onChangePreviewTeethOpenCharId,
   liveFaceTuning,
   liveFaceCalibration = null,
   onChangeLiveFaceTuning,
@@ -734,6 +740,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onClearHeadPuppetLayer={onClearHeadPuppetLayer}
             liveFaceCamOpen={liveFaceCamOpen}
             liveFaceCaptureRef={liveFaceCaptureRef}
+            previewTeethOpenCharId={previewTeethOpenCharId}
+            onChangePreviewTeethOpenCharId={onChangePreviewTeethOpenCharId}
             liveFaceTuning={liveFaceTuning}
             liveFaceCalibration={liveFaceCalibration}
             onChangeLiveFaceTuning={onChangeLiveFaceTuning}
@@ -747,6 +755,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onUpdateSceneItem={onUpdateSceneItem}
             onKeyFaceExpression={onKeyFaceExpression}
             onSaveExpressionOverride={onSaveExpressionOverride}
+            onJumpToTime={onJumpToTime}
           />
         ) : (
           <>
@@ -781,6 +790,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                   onSelectPuppetPart={onSelectPuppetPart}
                   onUpdatePuppetJoint={onUpdatePuppetJoint}
                   onResetPuppetJoint={onResetPuppetJoint}
+                  onResetCharacterToNeutral={onResetCharacterToNeutral}
                   onUpdateHandPose={onUpdateHandPose}
                   onUpdateMotionStep={onUpdateMotionStep}
                   onApplyPoseToClip={onApplyPoseToClip}
@@ -901,6 +911,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onResetTimelineChipShape={onResetTimelineChipShape}
             onSplitTimelineChip={onSplitTimelineChip}
             onDeleteTimelineChip={onDeleteTimelineChip}
+            onUpdateSceneItem={onUpdateSceneItem}
           />
         )}
 
@@ -914,6 +925,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onSelectPuppetPart={onSelectPuppetPart}
             onUpdatePuppetJoint={onUpdatePuppetJoint}
             onResetPuppetJoint={onResetPuppetJoint}
+            onResetCharacterToNeutral={onResetCharacterToNeutral}
             onUpdateHandPose={onUpdateHandPose}
           />
         )}

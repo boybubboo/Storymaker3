@@ -35,6 +35,10 @@ import {
   SdfFieldEvaluator,
   type SdfPrimitive,
 } from '../world/sdfMarchingCubes';
+import {
+  computeDeterministicGlowLightState,
+  isFlamePreset,
+} from './fxLookHelpers';
 
 type SpriteKind =
   | 'puff'
@@ -964,6 +968,8 @@ function stretchForPreset(preset: FxEmitterPresetId): number {
 interface BillboardMaterialHandle {
   material: MeshBasicNodeMaterial;
   emissiveBoostUniform: { value: number };
+  elapsedUniform: { value: number };
+  endColorUniform: { value: THREE.Color };
 }
 
 function resolveBillboardSprite(cfg: FxEmitterConfig): SpriteKind {
@@ -1001,15 +1007,19 @@ function createBillboardShaderMaterial(
   stretchFactor: number,
   emissiveBoost: number,
   customTex?: THREE.Texture | null,
-  forceSpriteTexture = false
+  forceSpriteTexture = false,
+  endColorHex = '#FF4500'
 ): BillboardMaterialHandle {
   const spriteTex = customTex ?? getSpriteTexture(sprite);
   const uStretch = uniform(stretchFactor);
   const uEmissiveBoost = uniform(1 + Math.max(0, emissiveBoost) * 0.65);
+  const uElapsed = uniform(0);
+  const uEndCol = uniform(new THREE.Color(endColorHex));
 
   const vUv = varying(vec2());
   const vColor = varying(vec4());
   const vSeed = varying(float());
+  const vLifeT = varying(float());
   const vNearFade = varying(float());
 
   const isSmallGlowSprite =
@@ -1038,10 +1048,12 @@ function createBillboardShaderMaterial(
     const aColor = attribute('aColor', 'vec4');
     const aRoll = attribute('aRoll', 'float');
     const aVel = attribute('aVel', 'vec3');
+    const aMeta = attribute('aMeta', 'vec2');
 
     vUv.assign(uv());
     vColor.assign(aColor);
-    vSeed.assign(aRoll);
+    vSeed.assign(aMeta.x);
+    vLifeT.assign(aMeta.y);
     vNearFade.assign(float(1.0));
 
     const clipOut = vec4(2.0, 2.0, 2.0, 1.0).toVar();
@@ -1095,49 +1107,63 @@ function createBillboardShaderMaterial(
   mat.colorNode = Fn(() => {
     const p = vUv.sub(vec2(0.5, 0.5)).mul(2.0);
     const r = length(p);
-    const t = time;
+    const t = uElapsed;
 
     if (!forceSpriteTexture && sprite === 'flame') {
-      // Procedural 4-octave FBM Volumetric Flame Tongue Shader with Blackbody Thermal Grading
+      // Stylized Multi-Octave Animated Flame Tongue Shader (palette-preserving thermal ramp)
       const phase = vSeed.mul(3.7);
-      // Taper width from rounded bottom (y = -0.8) to licking flame tip (y = +0.95)
       const hNorm = clamp(vUv.y, float(0.0), float(1.0));
-      const widthEnv = mix(float(0.75), float(1.35), smoothstep(float(0.0), float(0.42), hNorm)).mul(
-        mix(float(1.0), float(2.4), smoothstep(float(0.35), float(1.0), hNorm))
+
+      // Rounded teardrop base tapering smoothly into pinching upward flame licks
+      const widthEnv = mix(float(0.84), float(1.22), smoothstep(float(0.0), float(0.32), hNorm)).mul(
+        mix(float(1.0), float(2.55), smoothstep(float(0.32), float(1.0), hNorm))
       );
 
-      // Multi-octave upward-scrolling turbulent FBM domain warp
-      const scrollY = hNorm.mul(7.5).sub(t.mul(9.2)).add(phase);
-      const n1 = sin(scrollY.add(p.x.mul(4.2))).mul(cos(hNorm.mul(5.2).sub(t.mul(6.8)).sub(p.x.mul(3.6))));
-      const n2 = sin(scrollY.mul(2.15).sub(p.x.mul(8.4)).add(1.7)).mul(0.48);
-      const n3 = cos(scrollY.mul(3.8).add(p.x.mul(13.0)).sub(phase)).mul(0.24);
+      // Undulating S-curve flame spine + 3-octave upward-scrolling turbulence
+      const spineSway = sin(hNorm.mul(5.4).sub(t.mul(6.8)).add(phase))
+        .mul(0.14)
+        .mul(smoothstep(float(0.08), float(0.92), hNorm));
+      const scrollY = hNorm.mul(7.6).sub(t.mul(9.6)).add(phase);
+      const n1 = sin(scrollY.add(p.x.mul(4.4))).mul(cos(hNorm.mul(5.4).sub(t.mul(7.1)).sub(p.x.mul(3.8))));
+      const n2 = sin(scrollY.mul(2.25).sub(p.x.mul(8.6)).add(1.7)).mul(0.48);
+      const n3 = cos(scrollY.mul(4.1).add(p.x.mul(13.4)).sub(phase)).mul(0.24);
       const fbm = n1.add(n2).add(n3).mul(0.5).add(0.5);
 
-      // Lateral licking sway increases toward top of flame tongue
-      const swayX = p.x.add(n1.mul(0.26).add(n2.mul(0.18)).mul(smoothstep(float(0.05), float(0.95), hNorm)));
-      const radDist = length(vec2(swayX.mul(widthEnv), p.y.mul(1.04)));
+      const swayX = p.x.add(spineSway).add(
+        n1.mul(0.24).add(n2.mul(0.16)).mul(smoothstep(float(0.05), float(0.95), hNorm))
+      );
+      const radDist = length(vec2(swayX.mul(widthEnv), p.y.mul(1.02)));
 
-      // Erode outer silhouette with FBM tongues so it never looks like a round card
-      const erosion = fbm.mul(0.44).mul(smoothstep(float(0.12), float(0.92), hNorm));
-      const flameField = clamp(float(1.05).sub(radDist).sub(erosion), float(0.0), float(1.0));
-      const flameMask = smoothstep(float(0.04), float(0.52), flameField);
+      // Erode upper licks with turbulence + lifetime wisps so flames dance & detach cleanly
+      const ageErosion = clamp(vLifeT, float(0.0), float(1.0)).mul(0.22);
+      const erosion = fbm.mul(0.42).add(ageErosion).mul(smoothstep(float(0.12), float(0.94), hNorm));
+      const flameField = clamp(float(1.04).sub(radDist).sub(erosion), float(0.0), float(1.0));
+      const flameMask = smoothstep(float(0.06), float(0.48), flameField);
+      const quadSoftMask = smoothstep(float(0.96), float(0.64), r);
 
-      const alpha = flameMask.mul(vColor.a);
+      const alpha = flameMask.mul(quadSoftMask).mul(vNearFade).mul(vColor.a);
       alpha.lessThan(0.008).discard();
 
-      // Thermal gradient: outer ember rim -> vibrant user flame color -> incandescent white-hot plasma core
-      const coreHeat = pow(clamp(flameField.mul(1.32), float(0.0), float(1.0)), float(2.4));
-      const outerRimCol = vColor.rgb.mul(vec3(0.72, 0.34, 0.16));
-      const midFlameCol = vColor.rgb.mul(uEmissiveBoost.mul(1.18));
-      const whiteHotCore = vec3(1.0, 0.99, 0.91).mul(uEmissiveBoost.mul(1.65));
+      // Palette-preserving thermal gradient: deep cooling tip -> luminous user flame body -> incandescent core
+      const coreHeat = pow(clamp(flameField.mul(1.36), float(0.0), float(1.0)), float(2.3));
+      const coolTint = mix(vColor.rgb, uEndCol, float(0.48));
+      const outerRimCol = pow(clamp(coolTint, float(0.03), float(1.0)), vec3(1.28)).mul(
+        uEmissiveBoost.mul(0.92)
+      );
+      const midFlameCol = vColor.rgb.mul(uEmissiveBoost.mul(1.24));
+      const whiteHotCore = mix(vColor.rgb, vec3(1.0, 0.98, 0.91), float(0.76)).mul(
+        uEmissiveBoost.mul(1.72)
+      );
 
-      const colA = mix(outerRimCol, midFlameCol, smoothstep(float(0.08), float(0.58), flameField));
-      const finalCol = mix(colA, whiteHotCore, smoothstep(float(0.45), float(0.92), coreHeat));
+      const colA = mix(outerRimCol, midFlameCol, smoothstep(float(0.08), float(0.56), flameField));
+      const finalCol = mix(colA, whiteHotCore, smoothstep(float(0.42), float(0.92), coreHeat))
+        .mul(quadSoftMask)
+        .mul(vNearFade);
       return vec4(finalCol, alpha);
     }
 
     if (!forceSpriteTexture && sprite === 'rainStreak') {
-      // Dual-mode rain shader: crisp refractive needle rain streaks + ground impact splash rings (when vSeed > 50)
+      // Dual-mode rain shader: crisp refractive needle rain streaks + ground impact splash rings (when vSeed > 50 or aRoll > 50)
       const isGroundSplash = vSeed.greaterThan(50.0);
       const outCol = vec3(0.0).toVar();
       const outAlpha = float(0.0).toVar();
@@ -1153,7 +1179,6 @@ function createBillboardShaderMaterial(
         // Razor-thin refractive raindrop needle with bright leading bead & motion-blurred tail
         const needleWidth = clamp(float(1.0).sub(p.x.abs().mul(3.4)), float(0.0), float(1.0));
         const crossProfile = pow(needleWidth, float(2.8));
-        // Leading droplet head near y = -0.55..0.85, tapering cleanly at both tips
         const tipFade = smoothstep(float(-0.98), float(-0.35), p.y).mul(
           float(1.0).sub(smoothstep(float(0.45), float(0.98), p.y))
         );
@@ -1170,28 +1195,40 @@ function createBillboardShaderMaterial(
     }
 
     if (!forceSpriteTexture && sprite === 'spark') {
-      // Analytical HDR incandescent energy filament: razor-sharp white-hot core + saturated chromatic plasma corona
-      // Exponential Gaussian profile eliminates any two-tone "white diamond inside a beige oval" artifact
-      const gaussX = float(1.0).sub(smoothstep(float(0.0), float(0.92), p.x.abs()));
-      const gaussY = float(1.0).sub(smoothstep(float(0.0), float(0.98), p.y.abs()));
-      const sparkCircleMask = smoothstep(float(0.84), float(0.18), dot(p, p));
-      const needleCore = pow( clamp(float(1.0).sub(p.x.abs().mul(3.6)), float(0.0), float(1.0)), float(3.4) ).mul(
-        pow(gaussY, float(1.8))
+      // Tapered HDR Incandescent Spark / Ember Comet Trail Shader with Scintillation Twinkle
+      const twinkle = sin(t.mul(16.0).add(vSeed.mul(5.7)))
+        .mul(0.18)
+        .add(0.86);
+      // Taper cross-section smoothly from bright leading head (p.y > 0) to cooling ember tail (p.y < 0)
+      const tailTaper = mix(float(2.8), float(1.05), smoothstep(float(-0.85), float(0.55), p.y));
+      const gaussX = float(1.0).sub(smoothstep(float(0.0), float(0.92), p.x.abs().mul(tailTaper)));
+      const gaussY = smoothstep(float(-0.96), float(-0.15), p.y).mul(
+        float(1.0).sub(smoothstep(float(0.25), float(0.96), p.y))
       );
-      const coronaProfile = pow(gaussX, float(2.6)).mul(pow(gaussY, float(1.5)));
-      const hotCenter = pow(clamp(float(1.0).sub(r.mul(1.25)), float(0.0), float(1.0)), float(3.6));
+      const sparkCircleMask = smoothstep(float(0.88), float(0.16), dot(p, p));
+      const needleCore = pow(
+        clamp(float(1.0).sub(p.x.abs().mul(3.4).mul(tailTaper)), float(0.0), float(1.0)),
+        float(3.0)
+      ).mul(pow(gaussY, float(1.3)));
+      const coronaProfile = pow(gaussX, float(2.2)).mul(pow(gaussY, float(1.2)));
+      const headOffset = p.sub(vec2(0.0, 0.14));
+      const hotHead = pow(clamp(float(1.0).sub(length(headOffset).mul(1.45)), float(0.0), float(1.0)), float(3.2));
 
-      const intensity = clamp(coronaProfile.mul(0.82).add(needleCore.mul(0.95)).add(hotCenter.mul(0.75)), float(0.0), float(1.0));
-      const alpha = pow(intensity, float(1.35)).mul(sparkCircleMask).mul(vNearFade).mul(vColor.a);
-      alpha.lessThan(0.015).discard();
+      const intensity = clamp(
+        coronaProfile.mul(0.78).add(needleCore.mul(0.92)).add(hotHead.mul(0.85)),
+        float(0.0),
+        float(1.0)
+      ).mul(twinkle);
+      const alpha = pow(intensity, float(1.28)).mul(sparkCircleMask).mul(vNearFade).mul(vColor.a);
+      alpha.lessThan(0.014).discard();
 
-      // Amplify chromatic saturation for outer corona so pale colors (#FEF9C3, #E0F2FE) glow with rich gold/cyan instead of muddy grey
-      const satCol = pow(clamp(vColor.rgb, float(0.04), float(1.0)), vec3(2.4)).mul(uEmissiveBoost.mul(1.35));
-      const midCol = vColor.rgb.mul(uEmissiveBoost.mul(1.45));
-      const whiteCore = vec3(1.0, 0.99, 0.96).mul(uEmissiveBoost.mul(2.1));
-      const coreMix = clamp(needleCore.add(hotCenter.mul(0.85)), float(0.0), float(1.0));
-      const colGrad = mix(satCol, midCol, smoothstep(float(0.15), float(0.65), intensity));
-      const finalCol = mix(colGrad, whiteCore, smoothstep(float(0.38), float(0.92), coreMix))
+      const coolingTint = mix(vColor.rgb, uEndCol, clamp(float(0.5).sub(p.y.mul(0.45)), float(0.0), float(0.65)));
+      const satCol = pow(clamp(coolingTint, float(0.04), float(1.0)), vec3(2.1)).mul(uEmissiveBoost.mul(1.38));
+      const midCol = vColor.rgb.mul(uEmissiveBoost.mul(1.48));
+      const whiteCore = vec3(1.0, 0.99, 0.95).mul(uEmissiveBoost.mul(2.15));
+      const coreMix = clamp(needleCore.add(hotHead.mul(0.88)), float(0.0), float(1.0));
+      const colGrad = mix(satCol, midCol, smoothstep(float(0.14), float(0.62), intensity));
+      const finalCol = mix(colGrad, whiteCore, smoothstep(float(0.36), float(0.92), coreMix))
         .mul(sparkCircleMask)
         .mul(vNearFade);
       return vec4(finalCol, alpha);
@@ -1201,14 +1238,16 @@ function createBillboardShaderMaterial(
       !forceSpriteTexture &&
       (sprite === 'puff' || sprite === 'steam' || sprite === 'fume' || sprite === 'cloud' || sprite === 'dust');
 
+    const phase = vSeed.mul(2.1);
     const sampleUv = isVaporOrSmoke
       ? (() => {
-          // Animated turbulent FBM vapor swirl inside smoke, mist, steam & poison clouds
-          const phase = vSeed.mul(2.1);
-          const wX = sin(vUv.y.mul(8.5).sub(t.mul(1.8)).add(phase)).mul(0.06);
-          const wY = cos(vUv.x.mul(8.5).add(t.mul(1.5)).sub(phase)).mul(0.06);
+          // Two-octave scrolling domain-warped FBM swirl inside smoke, mist, steam & poison clouds
+          const wX1 = sin(vUv.y.mul(7.5).sub(t.mul(1.9)).add(phase)).mul(0.055);
+          const wY1 = cos(vUv.x.mul(7.5).add(t.mul(1.5)).sub(phase)).mul(0.055);
+          const wX2 = cos(vUv.y.mul(14.0).add(t.mul(2.7)).sub(phase.mul(1.3))).mul(0.024);
+          const wY2 = sin(vUv.x.mul(14.0).sub(t.mul(2.3)).add(phase)).mul(0.024);
           return clamp(
-            vUv.add(vec2(wX, wY).mul(smoothstep(float(0.98), float(0.1), r))),
+            vUv.add(vec2(wX1.add(wX2), wY1.add(wY2)).mul(smoothstep(float(0.98), float(0.08), r))),
             vec2(0.02, 0.02),
             vec2(0.98, 0.98)
           );
@@ -1216,12 +1255,21 @@ function createBillboardShaderMaterial(
       : vUv;
 
     const tex = texture(spriteTex, sampleUv);
-    const vaporNoise = isVaporOrSmoke
-      ? sin(vUv.x.mul(11.0).add(t.mul(1.4)).add(vSeed)).mul(cos(vUv.y.mul(11.0).sub(t.mul(1.6)))).mul(0.16).add(0.92)
+    const wispyDensity = isVaporOrSmoke
+      ? (() => {
+          const nA = sin(sampleUv.x.mul(10.5).add(t.mul(1.5)).add(phase))
+            .mul(cos(sampleUv.y.mul(10.5).sub(t.mul(1.7)).sub(phase.mul(0.7))));
+          const nB = sin(sampleUv.x.mul(19.0).sub(t.mul(2.2)).add(sampleUv.y.mul(13.0)))
+            .mul(0.45);
+          const fbm = nA.add(nB).mul(0.24).add(0.86);
+          // Dissolve wispy edges progressively over particle life so plumes break into curling tendrils
+          const ageDissolve = smoothstep(float(0.28), float(1.0), clamp(vLifeT, float(0.0), float(1.0))).mul(0.32);
+          const radialFade = smoothstep(float(0.18), float(0.92), r);
+          return clamp(fbm.sub(ageDissolve.mul(radialFade)), float(0.0), float(1.15));
+        })()
       : float(1.0);
 
     // Strict circular zero-cutoff well inside the quad perimeter for built-in soft sprites
-    // (fireflies, stars, smoke, dust, snowflakes, etc.) so bloom & additive glow never box out.
     // Custom uploaded images remain uncropped so arbitrary artwork silhouettes are preserved.
     const r2 = dot(p, p);
     const quadEdgeMask =
@@ -1229,19 +1277,24 @@ function createBillboardShaderMaterial(
         ? float(1.0)
         : sprite === 'star' || sprite === 'ideaSparkle' || sprite === 'ring'
         ? smoothstep(float(0.92), float(0.58), r2)
-        : smoothstep(float(0.76), float(0.18), r2);
+        : smoothstep(float(0.78), float(0.16), r2);
 
     const alpha = clamp(
-      tex.a.mul(vaporNoise).mul(quadEdgeMask).mul(vNearFade).mul(vColor.a),
+      tex.a.mul(wispyDensity).mul(quadEdgeMask).mul(vNearFade).mul(vColor.a),
       float(0.0),
       float(1.0)
     );
     alpha.lessThan(0.015).discard();
 
-    const baseCol = tex.rgb.mul(vColor.rgb).mul(uEmissiveBoost);
+    const crownLitShade = isVaporOrSmoke
+      ? mix(float(0.86), float(1.08), smoothstep(float(0.15), float(0.85), vUv.y))
+      : float(1.0);
+    const baseCol = tex.rgb.mul(vColor.rgb).mul(uEmissiveBoost).mul(crownLitShade);
     if (additive) {
       // Rich saturated chromatic corona grading into an incandescent white-hot thermal core
-      const satCorona = pow(clamp(vColor.rgb, float(0.04), float(1.0)), vec3(2.1)).mul(tex.rgb).mul(uEmissiveBoost.mul(1.25));
+      const satCorona = pow(clamp(vColor.rgb, float(0.04), float(1.0)), vec3(2.1))
+        .mul(tex.rgb)
+        .mul(uEmissiveBoost.mul(1.25));
       const hotCore = pow(clamp(float(1.0).sub(r), float(0.0), float(1.0)), float(2.4)).mul(tex.a);
       const chromaBlend = mix(satCorona, baseCol, smoothstep(float(0.15), float(0.65), tex.a));
       const finalCol = mix(
@@ -1256,7 +1309,12 @@ function createBillboardShaderMaterial(
     return vec4(baseCol.mul(quadEdgeMask), alpha);
   })();
 
-  return { material: mat, emissiveBoostUniform: uEmissiveBoost };
+  return {
+    material: mat,
+    emissiveBoostUniform: uEmissiveBoost,
+    elapsedUniform: uElapsed,
+    endColorUniform: uEndCol,
+  };
 }
 
 interface LightningMaterialHandle {
@@ -1423,16 +1481,27 @@ function createLightningTerminalFlareMaterial(
   return mat;
 }
 
+interface VolumetricFireCoreHandle {
+  group: THREE.Group;
+  elapsedUniform: { value: number };
+  startColorUniform: { value: THREE.Color };
+  endColorUniform: { value: THREE.Color };
+  emissiveUniform: { value: number };
+  fadeUniform: { value: number };
+}
+
 /**
- * Builds a 3-plane crossed volumetric TSL fire core + base ember glow for stationary fire emitters.
+ * Builds a 3-plane crossed volumetric TSL fire core + base ember heart for stationary fire emitters.
  */
-function buildVolumetricFireCoreGroup(cfg: FxEmitterConfig): THREE.Group {
+function buildVolumetricFireCoreGroup(cfg: FxEmitterConfig): VolumetricFireCoreHandle {
   const group = new THREE.Group();
   group.name = 'VolumetricFireCore';
 
   const uStartCol = uniform(new THREE.Color(cfg.startColor));
   const uEndCol = uniform(new THREE.Color(cfg.endColor));
   const uEmissive = uniform(1.0 + Math.max(0, cfg.emissiveIntensity) * 0.65);
+  const uElapsed = uniform(0);
+  const uFade = uniform(1.0);
 
   const flameMat = new MeshBasicNodeMaterial({
     transparent: true,
@@ -1447,34 +1516,45 @@ function buildVolumetricFireCoreGroup(cfg: FxEmitterConfig): THREE.Group {
     const uvCoord = uv();
     const h = clamp(uvCoord.y, float(0.0), float(1.0));
     const px = uvCoord.x.sub(0.5).mul(2.0);
-    const t = time;
+    const t = uElapsed;
 
-    // Teardrop silhouette wider near bottom, tapering to licking tongues at top
-    const widthProfile = mix(float(0.75), float(1.4), smoothstep(float(0.0), float(0.32), h)).mul(
-      mix(float(1.0), float(2.5), smoothstep(float(0.32), float(1.0), h))
+    // Teardrop silhouette wider near ember heart, tapering into sculpted licking flame tongues at tip
+    const widthProfile = mix(float(0.78), float(1.36), smoothstep(float(0.0), float(0.32), h)).mul(
+      mix(float(1.0), float(2.65), smoothstep(float(0.32), float(1.0), h))
     );
 
+    const spineSway = sin(h.mul(5.2).sub(t.mul(6.4)))
+      .mul(0.14)
+      .mul(smoothstep(float(0.08), float(0.95), h));
     const scroll = h.mul(8.2).sub(t.mul(9.6));
     const n1 = sin(scroll.add(px.mul(4.5))).mul(cos(h.mul(5.8).sub(t.mul(7.1)).sub(px.mul(3.8))));
     const n2 = sin(scroll.mul(2.25).sub(px.mul(8.6)).add(1.4)).mul(0.46);
-    const fbm = n1.add(n2).mul(0.5).add(0.5);
+    const n3 = cos(scroll.mul(4.0).add(px.mul(13.2))).mul(0.22);
+    const fbm = n1.add(n2).add(n3).mul(0.5).add(0.5);
 
-    const swayX = px.add(n1.mul(0.24).mul(smoothstep(float(0.05), float(0.95), h)));
-    const dist = length(vec2(swayX.mul(widthProfile), h.sub(0.36).mul(1.38)));
-    const erosion = fbm.mul(0.45).mul(smoothstep(float(0.14), float(0.95), h));
+    const swayX = px.add(spineSway).add(n1.mul(0.22).mul(smoothstep(float(0.05), float(0.95), h)));
+    const dist = length(vec2(swayX.mul(widthProfile), h.sub(0.36).mul(1.36)));
+    const erosion = fbm.mul(0.44).mul(smoothstep(float(0.14), float(0.95), h));
     const bottomFade = smoothstep(float(0.0), float(0.14), h);
-    const field = clamp(float(1.02).sub(dist).sub(erosion), float(0.0), float(1.0)).mul(bottomFade);
-    const mask = smoothstep(float(0.05), float(0.55), field);
+    const topFade = float(1.0).sub(smoothstep(float(0.84), float(1.0), h));
+    const sideFade = float(1.0).sub(smoothstep(float(0.75), float(0.99), px.abs()));
+    const field = clamp(float(1.02).sub(dist).sub(erosion), float(0.0), float(1.0))
+      .mul(bottomFade)
+      .mul(topFade)
+      .mul(sideFade);
+    const mask = smoothstep(float(0.05), float(0.54), field).mul(clamp(uFade, float(0.0), float(1.0)));
     mask.lessThan(0.008).discard();
 
-    const coreHeat = pow(clamp(field.mul(1.35), float(0.0), float(1.0)), float(2.4));
+    const coreHeat = pow(clamp(field.mul(1.38), float(0.0), float(1.0)), float(2.35));
     const outerCol = uEndCol.mul(uEmissive.mul(0.95));
     const midCol = uStartCol.mul(uEmissive.mul(1.35));
-    const whiteHot = vec3(1.0, 0.99, 0.92).mul(uEmissive.mul(1.85));
+    const whiteHot = mix(uStartCol, vec3(1.0, 0.99, 0.92), float(0.8)).mul(uEmissive.mul(1.85));
 
-    const c1 = mix(outerCol, midCol, smoothstep(float(0.08), float(0.6), field));
-    const finalCol = mix(c1, whiteHot, smoothstep(float(0.42), float(0.9), coreHeat));
-    return vec4(finalCol, mask.mul(0.82));
+    const c1 = mix(outerCol, midCol, smoothstep(float(0.08), float(0.58), field));
+    const finalCol = mix(c1, whiteHot, smoothstep(float(0.42), float(0.9), coreHeat)).mul(
+      clamp(uFade, float(0.0), float(1.0))
+    );
+    return vec4(finalCol, mask.mul(0.84));
   })();
 
   const baseW = Math.max(0.28, cfg.startSize * 1.45);
@@ -1490,7 +1570,14 @@ function buildVolumetricFireCoreGroup(cfg: FxEmitterConfig): THREE.Group {
     group.add(m);
   }
 
-  return group;
+  return {
+    group,
+    elapsedUniform: uElapsed,
+    startColorUniform: uStartCol,
+    endColorUniform: uEndCol,
+    emissiveUniform: uEmissive,
+    fadeUniform: uFade,
+  };
 }
 
 function buildEditorBeacon(accentHex: string): THREE.Group {
@@ -2094,11 +2181,15 @@ export class FxEmitterRuntime {
   private billboardMesh: THREE.Mesh | null = null;
   private billboardMat: MeshBasicNodeMaterial | null = null;
   private billboardEmissiveUniform: { value: number } | null = null;
+  private billboardElapsedUniform: { value: number } | null = null;
+  private billboardEndColorUniform: { value: THREE.Color } | null = null;
+  private volumetricFireCore: VolumetricFireCoreHandle | null = null;
   private aOffset: THREE.InstancedBufferAttribute | null = null;
   private aScale: THREE.InstancedBufferAttribute | null = null;
   private aColor: THREE.InstancedBufferAttribute | null = null;
   private aRoll: THREE.InstancedBufferAttribute | null = null;
   private aVel: THREE.InstancedBufferAttribute | null = null;
+  private aMeta: THREE.InstancedBufferAttribute | null = null;
   private particles: ClassicParticle[] = [];
 
   // Pool B: Instanced 3D Custom-Object particles (Falling Leaves)
@@ -2130,11 +2221,17 @@ export class FxEmitterRuntime {
   private critterGlowOffset: THREE.InstancedBufferAttribute | null = null;
   private critterGlowScale: THREE.InstancedBufferAttribute | null = null;
   private critterGlowColor: THREE.InstancedBufferAttribute | null = null;
+  private critterGlowElapsedUniform: { value: number } | null = null;
   private critters: CritterAgent[] = [];
   private flockDirProgress = 0;
 
   // Pool E: Procedural TSL Arcane, Portal & Spell Ability VFX
   private arcaneController: ArcaneVfxController | null = null;
+
+  // Dynamic Flickering Glow Light Link (lightweight non-shadow PointLight)
+  private glowLight: THREE.PointLight | null = null;
+  private glowLightStrength = 1;
+  private readonly runtimeSeedPhase: number;
 
   private activeMode: 'billboard' | 'customMesh' | 'lightning' | 'critter' | 'arcane' = 'billboard';
   private activeCap = 0;
@@ -2142,6 +2239,11 @@ export class FxEmitterRuntime {
   constructor(config: FxEmitterConfig, entityId: string, isEditor: boolean) {
     this.config = { ...config, targetOffset: [...config.targetOffset] as [number, number, number] };
     this.isEditor = isEditor;
+    let hash = 0;
+    for (let i = 0; i < entityId.length; i++) {
+      hash = (hash * 31 + entityId.charCodeAt(i)) | 0;
+    }
+    this.runtimeSeedPhase = Math.abs(hash % 997) * 0.037;
     this.group = new THREE.Group();
     this.group.userData.entityId = entityId;
     this.group.userData.isFxEmitter = true;
@@ -2259,6 +2361,14 @@ export class FxEmitterRuntime {
     if (this.billboardEmissiveUniform) {
       this.billboardEmissiveUniform.value = 1 + Math.max(0, next.emissiveIntensity) * 0.65;
     }
+    if (this.billboardEndColorUniform) {
+      this.billboardEndColorUniform.value.set(next.endColor);
+    }
+    if (this.volumetricFireCore) {
+      this.volumetricFireCore.startColorUniform.value.set(next.startColor);
+      this.volumetricFireCore.endColorUniform.value.set(next.endColor);
+      this.volumetricFireCore.emissiveUniform.value = 1.0 + Math.max(0, next.emissiveIntensity) * 0.65;
+    }
     if (this.lightningMatHandle) {
       this.lightningMatHandle.startColorUniform.value.set(next.startColor);
       this.lightningMatHandle.endColorUniform.value.set(next.endColor);
@@ -2267,6 +2377,7 @@ export class FxEmitterRuntime {
     if (this.lightningLight) {
       this.lightningLight.color.set(next.startColor);
     }
+    this.syncGlowLightObject();
   }
 
   public triggerBurst(): void {
@@ -2334,11 +2445,16 @@ export class FxEmitterRuntime {
     }
     this.billboardMesh = null;
     this.billboardMat = null;
+    this.billboardEmissiveUniform = null;
+    this.billboardElapsedUniform = null;
+    this.billboardEndColorUniform = null;
+    this.volumetricFireCore = null;
     this.aOffset = null;
     this.aScale = null;
     this.aColor = null;
     this.aRoll = null;
     this.aVel = null;
+    this.aMeta = null;
     this.particles = [];
 
     this.leafMesh = null;
@@ -2361,7 +2477,42 @@ export class FxEmitterRuntime {
     this.critterGlowOffset = null;
     this.critterGlowScale = null;
     this.critterGlowColor = null;
+    this.critterGlowElapsedUniform = null;
     this.critters = [];
+
+    if (this.glowLight) {
+      this.glowLight.dispose();
+      this.glowLight = null;
+    }
+  }
+
+  private syncGlowLightObject(): void {
+    const wantLight = Boolean(this.config.glowLightEnabled) && this.activeMode !== 'lightning';
+    if (!wantLight) {
+      if (this.glowLight) {
+        this.fxRoot.remove(this.glowLight);
+        this.glowLight.dispose();
+        this.glowLight = null;
+      }
+      return;
+    }
+    if (!this.glowLight) {
+      const light = new THREE.PointLight('#FF9E44', 0, 8.5, 1.5);
+      light.castShadow = false;
+      light.userData.ignoreInHierarchy = true;
+      this.glowLight = light;
+      this.fxRoot.add(light);
+    }
+    const sample = computeDeterministicGlowLightState({
+      elapsed: this.elapsed,
+      seedPhase: this.runtimeSeedPhase,
+      cfg: this.config,
+      envelopeStrength: this.glowLightStrength,
+    });
+    this.glowLight.color.setRGB(sample.rgb[0], sample.rgb[1], sample.rgb[2]);
+    this.glowLight.distance = sample.distance;
+    this.glowLight.intensity = sample.intensity;
+    this.glowLight.position.set(sample.swayOffset[0], sample.swayOffset[1], sample.swayOffset[2]);
   }
 
   private rebuildPools(): void {
@@ -2372,6 +2523,7 @@ export class FxEmitterRuntime {
     this.activeCap = Math.max(4, Math.min(260, Math.round(cfg.maxParticles || 64)));
     this.spawnAccum = 0;
     this.burstTimer = 0;
+    this.glowLightStrength = cfg.enabled && this.isWithinEmissionWindow() ? 1 : 0;
 
     if (mode === 'billboard') {
       this.initBillboardPool();
@@ -2385,6 +2537,7 @@ export class FxEmitterRuntime {
     } else {
       this.initCritterPool();
     }
+    this.syncGlowLightObject();
   }
 
   private initBillboardPool(): void {
@@ -2403,18 +2556,21 @@ export class FxEmitterRuntime {
     const colors = new Float32Array(cap * 4);
     const rolls = new Float32Array(cap);
     const vels = new Float32Array(cap * 3);
+    const metas = new Float32Array(cap * 2);
 
     this.aOffset = new THREE.InstancedBufferAttribute(offsets, 3);
     this.aScale = new THREE.InstancedBufferAttribute(scales, 2);
     this.aColor = new THREE.InstancedBufferAttribute(colors, 4);
     this.aRoll = new THREE.InstancedBufferAttribute(rolls, 1);
     this.aVel = new THREE.InstancedBufferAttribute(vels, 3);
+    this.aMeta = new THREE.InstancedBufferAttribute(metas, 2);
 
     geo.setAttribute('aOffset', this.aOffset);
     geo.setAttribute('aScale', this.aScale);
     geo.setAttribute('aColor', this.aColor);
     geo.setAttribute('aRoll', this.aRoll);
     geo.setAttribute('aVel', this.aVel);
+    geo.setAttribute('aMeta', this.aMeta);
 
     const stretch =
       cfg.stretchAmount !== undefined ? Math.max(0, cfg.stretchAmount) : stretchForPreset(cfg.preset);
@@ -2428,10 +2584,13 @@ export class FxEmitterRuntime {
       stretch,
       cfg.emissiveIntensity,
       customTex,
-      Boolean(customTex || hasCustomShape)
+      Boolean(customTex || hasCustomShape),
+      cfg.endColor
     );
     this.billboardMat = handle.material;
     this.billboardEmissiveUniform = handle.emissiveBoostUniform;
+    this.billboardElapsedUniform = handle.elapsedUniform;
+    this.billboardEndColorUniform = handle.endColorUniform;
 
     const mesh = new THREE.Mesh(geo, handle.material);
     mesh.frustumCulled = false;
@@ -2441,8 +2600,9 @@ export class FxEmitterRuntime {
 
     // Attach 3D crossed-ribbon volumetric TSL fire core for stationary fire emitters
     if (cfg.preset === 'fire') {
-      const fireCoreGroup = buildVolumetricFireCoreGroup(cfg);
-      this.fxRoot.add(fireCoreGroup);
+      const fireCoreHandle = buildVolumetricFireCoreGroup(cfg);
+      this.volumetricFireCore = fireCoreHandle;
+      this.fxRoot.add(fireCoreHandle.group);
     }
 
     this.particles = [];
@@ -2888,19 +3048,25 @@ export class FxEmitterRuntime {
       this.critterGlowColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
       const dummyRoll = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
       const dummyVel = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      const dummyMeta = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
 
       gGeo.setAttribute('aOffset', this.critterGlowOffset);
       gGeo.setAttribute('aScale', this.critterGlowScale);
       gGeo.setAttribute('aColor', this.critterGlowColor);
       gGeo.setAttribute('aRoll', dummyRoll);
       gGeo.setAttribute('aVel', dummyVel);
+      gGeo.setAttribute('aMeta', dummyMeta);
 
       const gHandle = createBillboardShaderMaterial(
         isFirefly ? 'glow' : 'star',
         true,
         0,
-        Math.max(1.2, cfg.emissiveIntensity)
+        Math.max(1.2, cfg.emissiveIntensity),
+        null,
+        false,
+        cfg.endColor
       );
+      this.critterGlowElapsedUniform = gHandle.elapsedUniform;
       const gMesh = new THREE.Mesh(gGeo, gHandle.material);
       gMesh.frustumCulled = false;
       gMesh.renderOrder = 9;
@@ -2965,7 +3131,7 @@ export class FxEmitterRuntime {
     } else {
       _emitConeLocal.set(
         Math.cos(theta) * sinPhi * spd,
-        Math.cos(phi) * spd,
+        Math.cos(phi) * spd * (cfg.preset === 'fire' ? THREE.MathUtils.clamp(cfg.flameHeightScale ?? 1, 0.35, 2.5) : 1),
         Math.sin(theta) * sinPhi * spd
       );
       const pitchRad = THREE.MathUtils.degToRad(cfg.emitPitch ?? 0);
@@ -3424,11 +3590,52 @@ export class FxEmitterRuntime {
     if (this.beacon) {
       this.beacon.visible = this.isEditor && this.showBeacon;
     }
-    if (!cfg.enabled || this.paused) return;
+
+    const canEmitNow = cfg.enabled && this.isWithinEmissionWindow();
+    const glowTarget = canEmitNow ? 1 : 0;
+
+    if (!cfg.enabled || this.paused) {
+      if (!cfg.enabled && this.glowLight) {
+        this.glowLight.intensity = 0;
+      }
+      if (!cfg.enabled && this.volumetricFireCore) {
+        this.volumetricFireCore.fadeUniform.value = 0;
+      }
+      return;
+    }
 
     const timeMul = THREE.MathUtils.clamp(cfg.timeScale ?? 1, 0.1, 3.0);
     const safeDt = Math.min(0.06, Math.max(0.001, dt)) * timeMul;
     this.elapsed += safeDt;
+
+    this.glowLightStrength = THREE.MathUtils.damp(this.glowLightStrength, glowTarget, 7.5, safeDt);
+    if (this.billboardElapsedUniform) {
+      this.billboardElapsedUniform.value = this.elapsed;
+    }
+    if (this.critterGlowElapsedUniform) {
+      this.critterGlowElapsedUniform.value = this.elapsed;
+    }
+    if (this.volumetricFireCore) {
+      const sizeMul = THREE.MathUtils.clamp(cfg.sizeScale ?? 1, 0.2, 4.0);
+      const heightMul = isFlamePreset(cfg.preset)
+        ? THREE.MathUtils.clamp(cfg.flameHeightScale ?? 1, 0.35, 2.5)
+        : 1;
+      this.volumetricFireCore.elapsedUniform.value = this.elapsed;
+      this.volumetricFireCore.fadeUniform.value = this.glowLightStrength;
+      this.volumetricFireCore.group.scale.set(sizeMul, sizeMul * heightMul, sizeMul);
+    }
+    if (this.glowLight && cfg.glowLightEnabled) {
+      const sample = computeDeterministicGlowLightState({
+        elapsed: this.elapsed,
+        seedPhase: this.runtimeSeedPhase,
+        cfg,
+        envelopeStrength: this.glowLightStrength,
+      });
+      this.glowLight.color.setRGB(sample.rgb[0], sample.rgb[1], sample.rgb[2]);
+      this.glowLight.distance = sample.distance;
+      this.glowLight.intensity = sample.intensity;
+      this.glowLight.position.set(sample.swayOffset[0], sample.swayOffset[1], sample.swayOffset[2]);
+    }
 
     // If custom mesh finished async loading into cache, upgrade fallingLeaves pool
     if (
@@ -3505,9 +3712,12 @@ export class FxEmitterRuntime {
     const colors = this.aColor.array as Float32Array;
     const rolls = this.aRoll.array as Float32Array;
     const vels = this.aVel.array as Float32Array;
+    const metas = this.aMeta?.array as Float32Array | undefined;
     const windRad = THREE.MathUtils.degToRad(cfg.windAngle);
     const windX = Math.cos(windRad) * cfg.windDrift;
     const windZ = Math.sin(windRad) * cfg.windDrift;
+    const flameHeightMul =
+      cfg.preset === 'fire' ? THREE.MathUtils.clamp(cfg.flameHeightScale ?? 1, 0.35, 2.5) : 1;
 
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
@@ -3614,6 +3824,10 @@ export class FxEmitterRuntime {
           colors[o4 + 2] = _colMix.b;
           colors[o4 + 3] = Math.min(1, Math.max(0, (1.0 - splashCycle) * 0.78 * opacityMul));
           rolls[i] = 60.0; // triggers isGroundSplash branch in rainStreak TSL shader
+          if (metas) {
+            metas[o2] = 60.0;
+            metas[o2 + 1] = splashCycle;
+          }
           vels[o3] = 0;
           vels[o3 + 1] = 0;
           vels[o3 + 2] = 0;
@@ -3630,6 +3844,10 @@ export class FxEmitterRuntime {
         colors[o4 + 2] = _colMix.b;
         colors[o4 + 3] = Math.min(1, Math.max(0, alpha));
         rolls[i] = cfg.preset === 'rain' && !customRainSprite ? 0 : p.roll;
+        if (metas) {
+          metas[o2] = cfg.preset === 'rain' && !customRainSprite ? 0 : p.seed;
+          metas[o2 + 1] = t;
+        }
         vels[o3] = p.vx;
         vels[o3 + 1] = p.vy;
         vels[o3 + 2] = p.vz;
@@ -3645,7 +3863,7 @@ export class FxEmitterRuntime {
       }
 
       // Classic & Splash physics + swirl turbulence
-      p.vy += cfg.gravity * dt;
+      p.vy += cfg.gravity * (cfg.preset === 'fire' ? flameHeightMul : 1) * dt;
       if (cfg.turbulence > 0.01) {
         const turb = cfg.turbulence;
         const phase = this.elapsed * 2.6 + p.seed;
@@ -3751,12 +3969,23 @@ export class FxEmitterRuntime {
           cfg.preset === 'shootingStars' ||
           cfg.preset === 'bloodMagicHit');
       scales[o2] = cfg.preset === 'auroraWisps' ? sz * 1.9 : isSparkPreset ? sz * 0.28 : sz;
-      scales[o2 + 1] = cfg.preset === 'auroraWisps' ? sz * 0.55 : isSparkPreset ? sz * 0.92 : sz;
+      scales[o2 + 1] =
+        cfg.preset === 'auroraWisps'
+          ? sz * 0.55
+          : isSparkPreset
+          ? sz * 0.92
+          : cfg.preset === 'fire'
+          ? sz * (0.85 + flameHeightMul * 0.3)
+          : sz;
       colors[o4] = _colMix.r;
       colors[o4 + 1] = _colMix.g;
       colors[o4 + 2] = _colMix.b;
       colors[o4 + 3] = Math.max(0, Math.min(1, alpha));
       rolls[i] = p.roll;
+      if (metas) {
+        metas[o2] = p.seed;
+        metas[o2 + 1] = lifeT;
+      }
       vels[o3] = p.vx;
       vels[o3 + 1] = p.vy;
       vels[o3 + 2] = p.vz;
@@ -3767,6 +3996,7 @@ export class FxEmitterRuntime {
     this.aColor.needsUpdate = true;
     this.aRoll.needsUpdate = true;
     this.aVel.needsUpdate = true;
+    if (this.aMeta) this.aMeta.needsUpdate = true;
   }
 
   private stepCustomMeshPool(dt: number): void {

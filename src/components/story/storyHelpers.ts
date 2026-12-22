@@ -18,6 +18,7 @@ import {
   type StoryHandGesturePresetId,
   type StoryHandPose,
   type StoryInstagramAspectVariant,
+  type StoryLipSyncProfile,
   type StoryLookSettings,
   type StoryMotionChainStep,
   type StoryMotionStretchMode,
@@ -1595,11 +1596,124 @@ export function evaluateDialoguePerformanceAtSec(
   };
 }
 
+export const DEFAULT_CHARACTER_LIP_SYNC_PROFILE: StoryLipSyncProfile = {
+  strength: 1,
+  jawScale: 1,
+  widthScale: 1,
+  roundScale: 1,
+  offsetMs: -40,
+  smoothness: 0.35,
+};
+
+const MOUTH_BLEND_KEYS: (keyof MouthShape)[] = [
+  'openAh',
+  'roundOo',
+  'wideEe',
+  'close',
+  'smile',
+  'snarl',
+  'teeth',
+  'pursed',
+  'jawForward',
+  'jawBoneAmount',
+  'mouthFunnelO',
+  'upperLipPurse',
+  'lowerLipPurse',
+  'upperLipRoll',
+  'lowerLipRoll',
+  'upperLipRaise',
+  'lowerLipRaise',
+  'lipFlatten',
+  'upperMouthCurve',
+  'cheekPuff',
+  'upperTeeth',
+  'lowerTeeth',
+  'upperTeethCurve',
+  'lowerTeethCurve',
+  'tongueOut',
+  'tongueLift',
+  'tongueTip',
+];
+
+export function blendMouthShapes(a: MouthShape, b: MouthShape, t: number): MouthShape {
+  const k = clampNum(t, 0, 1);
+  if (k <= 0.001) return a;
+  if (k >= 0.999) return b;
+  const inv = 1 - k;
+  const out: MouthShape = { ...a };
+  for (const key of MOUTH_BLEND_KEYS) {
+    const va = a[key];
+    const vb = b[key];
+    if (typeof va === 'number' || typeof vb === 'number') {
+      const na = typeof va === 'number' ? va : 0;
+      const nb = typeof vb === 'number' ? vb : 0;
+      (out as unknown as Record<string, number>)[key as string] = na * inv + nb * k;
+    }
+  }
+  return out;
+}
+
+export function applyCharacterLipSyncProfile(
+  shape: MouthShape,
+  profile?: Partial<StoryLipSyncProfile> | null
+): MouthShape {
+  if (!profile) return shape;
+  const strength = clampNum(profile.strength ?? 1, 0.2, 1.8);
+  const jawScale = clampNum(profile.jawScale ?? 1, 0.2, 1.8);
+  const widthScale = clampNum(profile.widthScale ?? 1, 0.2, 1.8);
+  const roundScale = clampNum(profile.roundScale ?? 1, 0.2, 1.8);
+
+  if (
+    Math.abs(strength - 1) < 0.005 &&
+    Math.abs(jawScale - 1) < 0.005 &&
+    Math.abs(widthScale - 1) < 0.005 &&
+    Math.abs(roundScale - 1) < 0.005
+  ) {
+    return shape;
+  }
+
+  const out: MouthShape = { ...shape };
+  const scaleField = (key: keyof MouthShape, mult: number, min: number, max: number) => {
+    const v = out[key];
+    if (typeof v === 'number' && Math.abs(v) > 0.0005) {
+      (out as unknown as Record<string, number>)[key as string] = clampNum(
+        v * mult * strength,
+        min,
+        max
+      );
+    }
+  };
+
+  scaleField('openAh', jawScale, 0, 1.4);
+  scaleField('jawBoneAmount', jawScale, 0, 1.35);
+  scaleField('wideEe', widthScale, 0, 1.4);
+  scaleField('smile', Math.min(1.4, 0.5 + widthScale * 0.5), -1, 1.4);
+  scaleField('roundOo', roundScale, 0, 1.4);
+  scaleField('pursed', roundScale, 0, 1);
+  scaleField('mouthFunnelO', roundScale, 0, 1);
+  scaleField('upperLipPurse', roundScale, 0, 1);
+  scaleField('lowerLipPurse', roundScale, 0, 1);
+  scaleField('close', 1, 0, 1);
+  scaleField('teeth', 1, 0, 1.4);
+  scaleField('snarl', 1, -1, 1);
+  scaleField('cheekPuff', 1, -0.35, 1);
+  scaleField('tongueOut', 1, -1, 1);
+  scaleField('tongueLift', 1, -1, 1);
+  scaleField('tongueTip', 1, -1, 1);
+  scaleField('upperLipRaise', 1, -1, 1);
+  scaleField('lowerLipRaise', 1, -1, 1);
+  scaleField('upperLipRoll', 1, -1, 1);
+  scaleField('lowerLipRoll', 1, -1, 1);
+
+  return out;
+}
+
 export function evaluateSpeechClipsAtSec(
   clips: StorySpeechTrackClip[],
   sceneTimeSec: number,
   sceneDurationSec: number,
-  library: Phoneme[] = PHONEME_LIBRARY
+  library: Phoneme[] = PHONEME_LIBRARY,
+  lipSyncProfile?: Partial<StoryLipSyncProfile> | null
 ): {
   speaking: boolean;
   mouth: MouthShape;
@@ -1610,14 +1724,37 @@ export function evaluateSpeechClipsAtSec(
   browRaiseMod: number;
   activeClipId?: string;
 } {
+  const defaultOffsetMs = lipSyncProfile?.offsetMs ?? DEFAULT_CHARACTER_LIP_SYNC_PROFILE.offsetMs;
+  const smoothness = clampNum(
+    lipSyncProfile?.smoothness ?? DEFAULT_CHARACTER_LIP_SYNC_PROFILE.smoothness,
+    0,
+    1
+  );
+
   for (const clip of clips) {
     if (!clip.words || clip.words.length === 0) continue;
     const clipStartSec = clampNum(clip.startTimeNorm, 0, 0.99) * Math.max(0.5, sceneDurationSec);
     const clipDurSec = Math.max(0.25, clip.durationSec);
-    const localSec = sceneTimeSec - clipStartSec;
-    if (localSec < -0.05 || localSec > clipDurSec + 0.14) continue;
-    const res = resolveMouthAt(clip.words, localSec, library);
-    const mouth = res.shape;
+    // Negative offsetMs (e.g. -40ms) advances the lookup so the mouth opens slightly before audio onset.
+    const offsetSec = clampNum(clip.lipSyncOffsetMs ?? defaultOffsetMs, -200, 200) / 1000;
+    const sampleLocalSec = sceneTimeSec - clipStartSec - offsetSec;
+    if (sampleLocalSec < -0.06 || sampleLocalSec > clipDurSec + 0.16) continue;
+
+    const res = resolveMouthAt(clip.words, sampleLocalSec, library);
+    let mouth = res.shape;
+
+    // Gentle 3-tap co-articulation smoothing so rapid phoneme changes flow organically.
+    if (smoothness > 0.02 && res.speaking) {
+      const dt = 0.026 + smoothness * 0.036;
+      const sideWeight = clampNum(smoothness * 0.24, 0, 0.24);
+      const prevRes = resolveMouthAt(clip.words, sampleLocalSec - dt, library);
+      const nextRes = resolveMouthAt(clip.words, sampleLocalSec + dt, library);
+      const blendedNeighbors = blendMouthShapes(prevRes.shape, nextRes.shape, 0.5);
+      mouth = blendMouthShapes(mouth, blendedNeighbors, sideWeight * 2);
+    }
+
+    mouth = applyCharacterLipSyncProfile(mouth, lipSyncProfile);
+
     const mouthOpenEnergy = clampNum(
       (mouth.openAh ?? 0) * 0.65 + (mouth.wideEe ?? 0) * 0.25 + (mouth.roundOo ?? 0) * 0.3,
       0,
@@ -1627,8 +1764,8 @@ export function evaluateSpeechClipsAtSec(
     const clean = clip.dialogueText || '';
     const hasQuestion = clean.includes('?');
     const hasExclamation = clean.includes('!');
-    const progress = clampNum(localSec / Math.max(0.4, clipDurSec), 0, 1);
-    const phrasePulse = Math.sin(localSec * 5.2) * 0.5 + 0.5;
+    const progress = clampNum(sampleLocalSec / Math.max(0.4, clipDurSec), 0, 1);
+    const phrasePulse = Math.sin(sampleLocalSec * 5.2) * 0.5 + 0.5;
     const wordAccent = res.speaking ? energy * (0.65 + 0.35 * phrasePulse) : 0;
     const exclaimScale = hasExclamation ? 1.35 : 1.0;
     const questionLift = hasQuestion && progress > 0.65 ? (progress - 0.65) / 0.35 : 0;
@@ -1638,11 +1775,11 @@ export function evaluateSpeechClipsAtSec(
       mouth,
       energy,
       headPitchMod: res.speaking
-        ? (wordAccent * 0.075 * exclaimScale - questionLift * 0.055) * Math.sin(localSec * 4.1 + 0.4)
+        ? (wordAccent * 0.075 * exclaimScale - questionLift * 0.055) * Math.sin(sampleLocalSec * 4.1 + 0.4)
         : 0,
-      headYawMod: res.speaking ? Math.sin(localSec * 1.9) * 0.055 * (0.4 + energy * 0.6) : 0,
+      headYawMod: res.speaking ? Math.sin(sampleLocalSec * 1.9) * 0.055 * (0.4 + energy * 0.6) : 0,
       headRollMod: res.speaking
-        ? Math.sin(localSec * 2.3 + 1.1) * 0.045 + questionLift * 0.09
+        ? Math.sin(sampleLocalSec * 2.3 + 1.1) * 0.045 + questionLift * 0.09
         : 0,
       browRaiseMod: res.speaking
         ? clampNum(wordAccent * 0.28 * exclaimScale + questionLift * 0.24, 0, 0.45)

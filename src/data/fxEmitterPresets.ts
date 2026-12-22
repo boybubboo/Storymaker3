@@ -143,6 +143,11 @@ export const FX_EMITTER_PRESETS: FxPresetMeta[] = [
       turbulence: 0.9,
       fadeIn: 0.08,
       fadeOut: 0.52,
+      flameHeightScale: 1,
+      glowLightEnabled: true,
+      glowLightIntensity: 2.4,
+      glowLightDistance: 8.0,
+      glowLightFlicker: 0.45,
     }
   ),
   makePreset(

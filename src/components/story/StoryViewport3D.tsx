@@ -122,6 +122,7 @@ import {
 import type { StoryAnimPreviewState } from './rightPanel/StoryAnimationImportInspector';
 import type { StoryMixPreviewState } from './rightPanel/StoryMotionMixerPanel';
 import {
+  applyCharacterLipSyncProfile,
   buildCharacterPhonemeLibrary,
   buildDialoguePerformanceTrack,
   clampNum,
@@ -370,6 +371,7 @@ interface StoryViewport3DProps {
   liveFaceCharName?: string;
   liveFacePlayheadRef?: React.MutableRefObject<number>;
   liveFaceCaptureRef?: React.MutableRefObject<LiveFaceCaptureFrame | null>;
+  previewTeethOpenCharId?: string | null;
   liveFaceTuning?: LiveFaceRigTuning;
   liveFaceCalibration?: LiveFaceCalibrationProfile | null;
   liveFaceRecenterNonce?: number;
@@ -1614,6 +1616,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   liveFaceCharName = 'Character',
   liveFacePlayheadRef,
   liveFaceCaptureRef,
+  previewTeethOpenCharId = null,
   liveFaceTuning,
   liveFaceCalibration = null,
   liveFaceRecenterNonce = 0,
@@ -1709,6 +1712,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onCommitHeadPuppetFrames,
     liveFaceCharId,
     liveFaceCaptureRef,
+    previewTeethOpenCharId,
     storyAnimPreview,
     storyMixPreview,
   });
@@ -1776,6 +1780,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onCommitHeadPuppetFrames,
     liveFaceCharId,
     liveFaceCaptureRef,
+    previewTeethOpenCharId,
     storyAnimPreview,
     storyMixPreview,
   };
@@ -5902,7 +5907,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       item.speechClips,
                       showTimeSec,
                       cur.sceneState.duration,
-                      charPhonemeLib
+                      charPhonemeLib,
+                      item.lipSyncProfile
                     )
                   : null;
 
@@ -5930,10 +5936,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   ? charPhonemeLib.find((p) => p.id === vDef.phonemeId)?.shape ??
                     getPhoneme(vDef.phonemeId).shape
                   : NEUTRAL_MOUTH;
-                mouthShape = { ...NEUTRAL_MOUTH, ...fromLib };
+                mouthShape = applyCharacterLipSyncProfile(
+                  { ...NEUTRAL_MOUTH, ...fromLib },
+                  item.lipSyncProfile
+                );
                 isSpeaking = true;
               } else if (evalMotion.mouthShape) {
-                mouthShape = { ...NEUTRAL_MOUTH, ...evalMotion.mouthShape };
+                mouthShape = applyCharacterLipSyncProfile(
+                  { ...NEUTRAL_MOUTH, ...evalMotion.mouthShape },
+                  item.lipSyncProfile
+                );
                 isSpeaking =
                   (mouthShape.jawBoneAmount ?? 0) > 0.015 ||
                   (mouthShape.openAh ?? 0) > 0.015 ||
@@ -5964,7 +5976,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     cur.sceneState.customVisemeOverrides
                   );
                   if (perf.speaking) {
-                    mouthShape = perf.mouth;
+                    mouthShape = applyCharacterLipSyncProfile(perf.mouth, item.lipSyncProfile);
                     isSpeaking = true;
                     if (life.enabled && life.dialogueHeadMotion && cur.isPlaying) {
                       speechHeadPitch = perf.headPitchMod;
@@ -5984,6 +5996,17 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   mouthShape = {
                     ...NEUTRAL_MOUTH,
                     ...cur.sceneState.customVisemeOverrides.rest,
+                  };
+                }
+                if (cur.previewTeethOpenCharId === item.id) {
+                  faceParams.attachMouth = true;
+                  faceParams.mouthClose = 0;
+                  faceParams.lowerLipDrop = Math.max(faceParams.lowerLipDrop ?? 0, 0.52);
+                  faceParams.upperLipLift = Math.max(faceParams.upperLipLift ?? 0, 0.28);
+                  mouthShape = {
+                    ...mouthShape,
+                    close: 0,
+                    openAh: Math.max(mouthShape.openAh ?? 0, 0.36),
                   };
                 }
               }
@@ -6135,7 +6158,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 lookYaw: liveCap ? 0 : extraLookYaw,
                 lookPitch: liveCap ? 0 : extraLookPitch,
                 autoBlink: liveCap ? false : life.enabled && life.autoBlink,
-                mouthIntensity: cur.sceneState.visemeStrength ?? 1.0,
+                mouthIntensity: item.lipSyncProfile
+                  ? 1.0
+                  : cur.sceneState.visemeStrength ?? 1.0,
               };
               rig.setVoiceOverride(frame);
             }
@@ -8893,23 +8918,51 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         } else {
           assetId = item.customAssetId;
         }
-        const meta = assetId ? customAssets.find((a) => a.id === assetId) : undefined;
+        const exactMeta = assetId ? customAssets.find((a) => a.id === assetId) : undefined;
+        let fallbackNameMeta: typeof exactMeta = undefined;
+        if (
+          !exactMeta &&
+          item.kind === 'character' &&
+          item.actorTarget?.kind === 'customAsset'
+        ) {
+          const wantedNames = [item.actorTarget.label, item.name]
+            .map((n) => (n ?? '').trim().toLowerCase())
+            .filter(Boolean);
+          if (wantedNames.length > 0) {
+            fallbackNameMeta = customAssets.find(
+              (a) =>
+                a.category === 'character' &&
+                wantedNames.includes((a.name ?? '').trim().toLowerCase())
+            );
+          }
+        }
+        const meta = exactMeta ?? fallbackNameMeta;
+        const effectiveActorTarget =
+          item.kind === 'character' &&
+          item.actorTarget?.kind === 'customAsset' &&
+          fallbackNameMeta
+            ? {
+                ...item.actorTarget,
+                assetId: fallbackNameMeta.id,
+                label: fallbackNameMeta.name,
+              }
+            : item.actorTarget;
         const resolvedAnimations =
-          item.kind === 'character' && item.actorTarget
+          item.kind === 'character' && effectiveActorTarget
             ? resolveStudioCustomAnimationsAndDefaults(
-                item.actorTarget,
+                effectiveActorTarget,
                 project,
                 currentLevel,
                 customAssets
               )
             : null;
         const effectiveSculpt = meta?.sculptData ?? item.sculptData;
-        const sig = `${item.kind}|${JSON.stringify(item.actorTarget ?? null)}|${item.customAssetId ?? ''}|${assetId ?? ''}|${item.entityKind ?? ''}|${meta?.createdAt ?? ''}|${meta?.updatedAt ?? ''}|${meta?.byteSize ?? ''}|${meta?.defaultScale ?? ''}|${meta?.groundOffset ?? ''}|${effectiveSculpt?.updatedAt ?? ''}|${effectiveSculpt?.layerVisible ?? true}|${effectiveSculpt?.layerStrength ?? 1}`;
+        const sig = `${item.kind}|${JSON.stringify(effectiveActorTarget ?? null)}|${item.customAssetId ?? ''}|${meta?.id ?? assetId ?? ''}|${item.entityKind ?? ''}|${meta?.createdAt ?? ''}|${meta?.updatedAt ?? ''}|${meta?.byteSize ?? ''}|${meta?.defaultScale ?? ''}|${meta?.groundOffset ?? ''}|${effectiveSculpt?.updatedAt ?? ''}|${effectiveSculpt?.layerVisible ?? true}|${effectiveSculpt?.layerStrength ?? 1}`;
         const rigSig = meta?.rigSettings
           ? JSON.stringify(meta.rigSettings)
           : project?.heroHandGesturePresets &&
-            (item.actorTarget?.kind === 'builtInHero' ||
-              item.actorTarget?.kind === 'standardHumanoid')
+            (effectiveActorTarget?.kind === 'builtInHero' ||
+              effectiveActorTarget?.kind === 'standardHumanoid')
           ? JSON.stringify(project.heroHandGesturePresets)
           : '';
         const animSig = resolvedAnimations
@@ -8963,27 +9016,50 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
         let runtime: StudioActorRuntime | undefined;
         let standingHipsLocalY: number | undefined;
-        if (item.kind === 'character' && item.actorTarget) {
-          if (assetId) {
-            const targetMeta = customAssets.find((a) => a.id === assetId);
-            if (targetMeta && !getCachedAssetSync(targetMeta.id)) {
-              await loadCustomAssetToCache(targetMeta.id, targetMeta.category).catch(() => null);
-            }
+        if (item.kind === 'character' && effectiveActorTarget) {
+          if (meta && !getCachedAssetSync(meta.id)) {
+            await loadCustomAssetToCache(meta.id, meta.category).catch(() => null);
           }
           if (cancelled) return;
-          const built = instantiateStudioActor(
+          let built = instantiateStudioActor(
             {
               id: item.id,
               label: item.name,
               subtitle: item.subtitle ?? '',
-              category: item.actorTarget.category,
+              category: effectiveActorTarget.category,
               archetype: 'humanoid',
-              target: item.actorTarget,
+              target: effectiveActorTarget,
             },
             project,
             currentLevel,
             customAssets
           );
+          if (!built) {
+            // Never leave a character as an invisible empty THREE.Group with only a BoxHelper outline.
+            console.warn(
+              `[StoryViewport3D] Character "${item.name}" (${assetId ?? 'no-asset'}) could not load its 3D mesh; rendering a visible humanoid stand-in.`
+            );
+            built = instantiateStudioActor(
+              {
+                id: item.id,
+                label: item.name,
+                subtitle: 'Missing 3D mesh — re-import character archive',
+                category: 'hero',
+                archetype: 'humanoid',
+                target: {
+                  kind: 'standardHumanoid',
+                  category: 'hero',
+                  label: item.name,
+                },
+              },
+              project,
+              currentLevel,
+              customAssets
+            );
+            if (built) {
+              root.userData.missingCharacterAsset = true;
+            }
+          }
           if (built) {
             runtime = built;
             built.instance.setAction('idle', 0);

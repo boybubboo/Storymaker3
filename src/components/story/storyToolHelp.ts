@@ -76,7 +76,80 @@ export type StoryHelpId =
   | 'tlFit'
   | 'tlCameraSelect'
   | 'tlCameraKey'
-  | 'tlLookCue';
+  | 'tlLookCue'
+  // Pin & Path (Phase 1 Effortless Blocking)
+  | 'pinEnable'
+  | 'pinGreenMark'
+  | 'pinSeatHeight'
+  | 'pinGreenSpin'
+  | 'pinSnapFeet'
+  | 'pinGreenGizmo'
+  | 'pinRedMark'
+  | 'pinRedGizmo'
+  | 'pinSnapPropTop'
+  | 'pinFaceCamera'
+  | 'pinFaceStart'
+  | 'pinWalkAndSit'
+  | 'pinLocomotionStyle'
+  | 'pinBackupBeforeSit'
+  | 'pinAutoDecelerate'
+  | 'pinAutoSeatedPose'
+  | 'pinStartAndPace'
+  | 'pinBendPath'
+  | 'pinObstacleAction'
+  | 'pinObstacleClearance'
+  | 'pinAutoDetectObstacles'
+  | 'pinProcessBake'
+  | 'pinJumpFinalContact'
+  // Voice Studio & Character Mouth Fit (Phase 2)
+  | 'voiceModeTabs'
+  | 'voiceAutoReact'
+  | 'voiceRecorder'
+  | 'voiceUpload'
+  | 'voiceTts'
+  | 'voiceSyncPolish'
+  | 'voiceRealignAudio'
+  | 'voiceClipOffset'
+  | 'mouthFitCard'
+  | 'mouthFitStrength'
+  | 'mouthFitJaw'
+  | 'mouthFitWidth'
+  | 'mouthFitRound'
+  | 'mouthFitOffset'
+  | 'mouthFitSmoothness'
+  | 'visemeSaveDefault'
+  | 'visemeControlsUsed'
+  | 'visemePinControllers'
+  // Facial Acting & Head Puppet (Phase 3)
+  | 'faceQuickBeats'
+  | 'faceBeatStrength'
+  | 'faceKeepLipSync'
+  | 'faceSaveOverBeat'
+  | 'faceResetBeat'
+  | 'faceStepKeys'
+  | 'faceSaveDefault'
+  | 'faceKeyButton'
+  | 'facePreviewPartLips'
+  | 'faceLiveCam'
+  | 'headPuppetSection'
+  | 'headPuppetPreview'
+  | 'headPuppetRecord'
+  | 'headPuppetLocks'
+  | 'headPuppetSmoothTake'
+  // Hand & Arm Gestures (Phase 4)
+  | 'gestureOverlaysSection'
+  | 'gesturePresetButtons'
+  | 'gestureMaskMode'
+  | 'gestureDuration'
+  | 'gestureStrength'
+  | 'gestureFade'
+  | 'gestureMirror'
+  | 'gestureActiveList'
+  | 'gestureApplyPoseToClip'
+  // Particle FX Fire & Glow Controls
+  | 'fxFireTemperature'
+  | 'fxFlameHeight'
+  | 'fxGlowLightLink';
 
 export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   // Top Toolbar
@@ -643,6 +716,558 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
     summary:
       'Drops a lighting mood marker at the playhead so your scene can shift look presets (like Daylight to Golden Hour) right on cue during playback.',
     tip: 'Click any yellow Sun marker on the timeline to change which Look preset it triggers.',
+    accent: 'gold',
+  },
+
+  // Pin & Path (Phase 1 Effortless Blocking)
+  pinEnable: {
+    title: 'Enable Green & Red Pins',
+    tag: 'Pin & Path',
+    summary:
+      'Turns on visual 3D blocking pins so you can send a character along a curved path, hop or vault over obstacles, slow down, and sit flush on a seat in one click.',
+    tip: 'Pins and yellow path guides are hidden automatically during Play Show and final video renders.',
+    accent: 'gold',
+  },
+  pinGreenMark: {
+    title: 'Green Character Mark (Source)',
+    tag: 'Pin & Path · Step 1',
+    summary:
+      'Chooses which part of the character locks onto the Red Destination Mark: Butt/Seat for sitting on logs or chairs, Pelvis for perched poses, or Feet for walking to a standing spot.',
+    tip: 'The F / B / L / R letters on the cross show which way your character faces when arriving.',
+    accent: 'emerald',
+  },
+  pinSeatHeight: {
+    title: 'Seat / Contact Height Tune',
+    tag: 'Pin & Path · Precision',
+    summary:
+      'Nudges the final contact height slightly up or down (in meters) so thighs or boots rest cleanly on soft cushions, uneven rocks, or curved logs without floating or sinking.',
+    tip: 'Click "Jump to Final Pin Contact" after adjusting to inspect the exact contact right away.',
+    accent: 'emerald',
+  },
+  pinGreenSpin: {
+    title: 'Green Cross Spin',
+    tag: 'Pin & Path · Orientation',
+    summary:
+      'Rotates which side of the character counts as Front when matching the Red Mark—handy for seated props or characters whose imported rig faces sideways.',
+    tip: 'Keep it at 0° for standard characters; try 90° or 180° only if they arrive facing the wrong way.',
+    accent: 'emerald',
+  },
+  pinSnapFeet: {
+    title: 'Snap Under Feet',
+    tag: 'Pin & Path · Quick Action',
+    summary:
+      'Instantly centers the Green Mark under your character’s feet and switches the ending action to Walk & Stand.',
+    tip: 'Use this whenever you want the character to walk or hop across the scene and stay standing at the destination.',
+    accent: 'emerald',
+  },
+  pinGreenGizmo: {
+    title: 'Tweak Green Pin (3D Gizmo)',
+    tag: 'Pin & Path · 3D Edit',
+    summary:
+      'Attaches the 3D Move/Rotate arrows directly to the Green Mark so you can slide it to the exact spot on your character’s hips, back legs, or boots.',
+    tip: 'Click the button again when you are done to return the gizmo to the character.',
+    accent: 'gold',
+  },
+  pinRedMark: {
+    title: 'Red Destination Mark',
+    tag: 'Pin & Path · Step 2',
+    summary:
+      'Sets where the character will finish. Click this button, then click any spot on the ground, rock, chair, or fallen log in the 3D viewport.',
+    tip: 'Switch to Top View (T) for fast, exact placement across wide outdoor sets.',
+    accent: 'amber',
+  },
+  pinRedGizmo: {
+    title: 'Tweak Red Pin (3D Gizmo)',
+    tag: 'Pin & Path · 3D Edit',
+    summary:
+      'Attaches the 3D Move/Rotate gizmo straight to the Red Cross so you can fine-tune the exact seat spot and final facing angle in the scene.',
+    tip: 'Match the Red "F" arrow to the direction you want the character looking once seated.',
+    accent: 'amber',
+  },
+  pinSnapPropTop: {
+    title: 'Snap Red Pin to Prop Top',
+    tag: 'Pin & Path · Shortcut',
+    summary:
+      'Drops the Red Mark automatically onto the top center of any prop in your scene (like a log, bench, or boulder) so you never have to guess seat height.',
+    tip: 'Slide the Red Pin slightly forward or sideways with the gizmo if two characters are sharing the same log.',
+    accent: 'amber',
+  },
+  pinFaceCamera: {
+    title: 'Face Camera',
+    tag: 'Pin & Path · Aim',
+    summary:
+      'Turns the Red Cross so its Front ("F") arrow points directly toward your active camera—perfect for dialogue beats or reaction shots.',
+    tip: 'Frame your shot first, then hit Face Camera before baking the walk and sit.',
+    accent: 'gold',
+  },
+  pinFaceStart: {
+    title: 'Face Start',
+    tag: 'Pin & Path · Aim',
+    summary:
+      'Turns the Red Cross back toward where the character begins walking so they sit facing the direction they came from.',
+    tip: 'Great when a character walks back toward a friend or fireplace and sits down.',
+    accent: 'sky',
+  },
+  pinWalkAndSit: {
+    title: 'Walk & Sit / Walk & Stand',
+    tag: 'Pin & Path · End Action',
+    summary:
+      'Choose Walk & Sit to automatically approach, pivot, settle onto a prop, and apply a seated pose—or Walk & Stand to stop upright on the ground.',
+    tip: 'Switching to Walk & Stand automatically snaps the anchor to Feet and drops the Red Mark to terrain height.',
+    accent: 'gold',
+  },
+  pinLocomotionStyle: {
+    title: 'Locomotion Style',
+    tag: 'Pin & Path · Gait',
+    summary:
+      'Sets the mood and pace of the travel path—from casual Walk and Happy/Sneaky styles to full Run, Jog, or Sprint.',
+    tip: 'When you pick a Run style with Walk & Sit, Phase 1 automatically inserts a smooth slowdown walk before the seat turn.',
+    accent: 'gold',
+  },
+  pinBackupBeforeSit: {
+    title: 'Turn & Back Up Onto Seat',
+    tag: 'Pin & Path · Natural Sit',
+    summary:
+      'Stops the character slightly in front of the seat, pivots to face away, and backs up flush onto the edge so they never clip straight through the log or chair.',
+    tip: 'Adjust Approach Clearance if the seat is extra deep (higher) or narrow like a stool (lower).',
+    accent: 'amber',
+  },
+  pinAutoDecelerate: {
+    title: 'Smooth Slowdown Before Seat',
+    tag: 'Pin & Path · Phase 1',
+    summary:
+      'Automatically transitions a Run into a short, natural Walk slowdown right before the character reaches the seat—eliminating jarring instant stops.',
+    tip: 'Keep this turned on for realistic pacing; turn it off only if you want a frantic, abrupt slide-to-sit gag.',
+    accent: 'emerald',
+  },
+  pinAutoSeatedPose: {
+    title: 'Auto Seated Pose',
+    tag: 'Pin & Path · Phase 1',
+    summary:
+      'Applies your chosen seated hand & posture preset (Hands on Lap, Hands on Knees, Folded Hands, Recline, or Upright) strictly to the generated Sit clip.',
+    tip: 'Any tweaks you saved over those presets in the Motion panel are used automatically—and your arms still blend cleanly back to neutral afterward.',
+    accent: 'emerald',
+  },
+  pinStartAndPace: {
+    title: 'Start At & Pace',
+    tag: 'Pin & Path · Timing',
+    summary:
+      'Start At chooses what second on the timeline the character begins moving. Pace multiplies speed without causing foot-skating.',
+    tip: 'If the path needs more room to avoid foot-sliding, the preview box tells you and extends the scene automatically on bake.',
+    accent: 'sky',
+  },
+  pinBendPath: {
+    title: 'Bend Path (Waypoints)',
+    tag: 'Pin & Path · Steering',
+    summary:
+      'Click the ground to add curve points that steer the yellow path gently around trees, campfires, or other characters.',
+    tip: 'You can also drag any yellow curve joint directly in the 3D viewport to reshape the route live.',
+    accent: 'gold',
+  },
+  pinObstacleAction: {
+    title: 'Obstacle Action',
+    tag: 'Pin & Path · Phase 1',
+    summary:
+      'Decides how the character handles selected logs, rocks, or props in the path: Hop Over (energetic jump arc), Vault (low athletic pass), Step Over (quick high leg lift), or Go Around (sideways ground detour).',
+    tip: 'Pick Hop Over or Vault for fallen logs in a run—the yellow path immediately updates to preview the exact arc.',
+    accent: 'gold',
+  },
+  pinObstacleClearance: {
+    title: 'Obstacle Clearance',
+    tag: 'Pin & Path · Phase 1',
+    summary:
+      'Adds extra vertical breathing room above the obstacle’s top surface so boots and knees never slice through the mesh.',
+    tip: 'Start around +0.16m for low logs; raise to +0.25m–0.35m for wider or jagged rocks.',
+    accent: 'gold',
+  },
+  pinAutoDetectObstacles: {
+    title: 'Auto-Detect Obstacles',
+    tag: 'Pin & Path · Shortcut',
+    summary:
+      'Scans every prop along your yellow path and selects any rocks or logs that intersect it automatically (excluding your destination seat).',
+    tip: 'After clicking Auto-Detect, switch between Hop Over, Vault, Step Over, or Go Around to compare paths instantly.',
+    accent: 'gold',
+  },
+  pinProcessBake: {
+    title: 'Process & Bake Motion',
+    tag: 'Pin & Path · Build Clip',
+    summary:
+      'Generates the complete multi-segment animation—Run/Walk, Hop/Vault arc, Slowdown walk, Turn & Sit, and your Seated Pose—onto the character’s timeline with foot-matched speed.',
+    tip: 'Changed a pin or obstacle height? Just adjust it and hit Process & Bake Motion again to replace the path cleanly.',
+    accent: 'emerald',
+  },
+  pinJumpFinalContact: {
+    title: 'Jump to Final Pin Contact',
+    tag: 'Pin & Path · Inspect',
+    summary:
+      'Moves the playhead straight to the final seated or standing moment so you can orbit close and verify feet, knees, and seat contact.',
+    tip: 'Pair with Seat / Contact Height Tune if you spot even a tiny gap or dip on uneven ground.',
+    accent: 'sky',
+  },
+
+  // Voice Studio & Character Mouth Fit (Phase 2)
+  voiceModeTabs: {
+    title: 'Voice Source (Record / Upload / TTS)',
+    tag: 'Voice Studio · Step 1',
+    summary:
+      'Pick how you want to give this character a voice: record live from your mic, upload an MP3/WAV/M4A file, or generate expressive character dialogue with Gemini TTS.',
+    tip: 'Every take saves privately to this character so you can compare takes before inserting onto the timeline.',
+    accent: 'gold',
+  },
+  voiceAutoReact: {
+    title: 'Auto-React Face on Insert',
+    tag: 'Voice Studio · Expressive',
+    summary:
+      'Automatically reads vocal cues (<laugh>, <gasp>, <sigh>, !, ?) and loud audio peaks to add subtle eyebrow raises, squints, and head accents on the Emotions track.',
+    tip: 'It never overrides your mouth lip-sync shapes—it layers natural brow and eye acting right on top.',
+    accent: 'amber',
+  },
+  voiceRecorder: {
+    title: 'Voice Recorder',
+    tag: 'Voice Studio · Record',
+    summary:
+      'Record scratch or final dialogue right inside Story Mode with a live level meter, optional countdown, pause/resume, and automatic speech-to-text transcription.',
+    tip: 'Try Test Mic first and aim for green/yellow bars without hitting red at the far right.',
+    accent: 'amber',
+  },
+  voiceUpload: {
+    title: 'Upload Voice Audio',
+    tag: 'Voice Studio · Import',
+    summary:
+      'Import recorded MP3, WAV, M4A, OGG, or WebM voice tracks. Story Mode analyzes the real waveform so you can transcribe and snap words to every syllable.',
+    tip: 'After uploading, click Transcribe in the Audio list, then Insert Voice + Phoneme Lip-Sync.',
+    accent: 'sky',
+  },
+  voiceTts: {
+    title: 'Google Gemini TTS',
+    tag: 'Voice Studio · AI Voice',
+    summary:
+      'Type any line—even 2-voice dialogue with tags like <gasp>, <chuckle>, or <sigh>—to generate crisp acted speech with instant word alignment.',
+    tip: 'Switch the character’s expression first or set a style note so the voice matches the mood of the scene.',
+    accent: 'gold',
+  },
+  voiceSyncPolish: {
+    title: 'On-Timeline Sync & Polish',
+    tag: 'Voice Studio · Phase 2',
+    summary:
+      'Fine-tune speech clips already on the timeline without re-inserting them: nudge lip-sync earlier or later per take, mute audio while keeping visemes, or re-align words to the waveform.',
+    tip: 'Use -40ms to -60ms lead-in so the jaw anticipates the sound—just like real human speech.',
+    accent: 'emerald',
+  },
+  voiceRealignAudio: {
+    title: 'Re-Align Words to Audio',
+    tag: 'Voice Studio · Sync Fix',
+    summary:
+      'Re-scans the clip’s actual decoded audio waveform to re-snap every word and syllable timing cleanly to the voiced spans.',
+    tip: 'Helpful after changing dialogue text or if a quiet syllable started a touch late.',
+    accent: 'gold',
+  },
+  voiceClipOffset: {
+    title: 'Per-Clip Lip-Sync Offset (ms)',
+    tag: 'Voice Studio · Sync Fix',
+    summary:
+      'Shifts just this one take’s mouth animation earlier (negative ms) or later (positive ms) relative to its audio track.',
+    tip: 'Start around -40ms (lips begin forming right before sound leaves the mouth).',
+    accent: 'emerald',
+  },
+  mouthFitCard: {
+    title: 'Character Mouth Fit & Timing',
+    tag: 'Lip-Sync · Phase 2',
+    summary:
+      'Shapes every viseme to match this character’s unique muzzle, jaw, or stylized mouth in seconds—without hand-editing individual words or affecting other characters.',
+    tip: 'Dial in Jaw Open, Wide (EE), and Round (OO/W) once while scrubbing a vowel, and every line automatically inherits the fit.',
+    accent: 'gold',
+  },
+  mouthFitStrength: {
+    title: 'Character Lip-Sync Strength',
+    tag: 'Mouth Fit',
+    summary:
+      'Overall talk intensity multiplier for this character only. Lower it for subtle realistic acting or raise it for bold cartoon exaggeration.',
+    tip: 'Changing this never alters other characters in the scene.',
+    accent: 'gold',
+  },
+  mouthFitJaw: {
+    title: 'Jaw Open Scale',
+    tag: 'Mouth Fit',
+    summary:
+      'Controls how far the jaw drops on open vowels (AH, OH, E). Lower for tight-lipped or large-muzzle rigs; raise for wider expressiveness.',
+    tip: 'Prevents chin clipping or jaw hyper-extension on stylized characters.',
+    accent: 'gold',
+  },
+  mouthFitWidth: {
+    title: 'Wide (EE) Scale',
+    tag: 'Mouth Fit',
+    summary:
+      'Scales sideways lip stretch on EE, S, and smiling sounds so wide mouths stay natural instead of pinching or stretching past the cheeks.',
+    tip: 'Pair with Round (OO/W) Scale to match narrow or broad face proportions.',
+    accent: 'gold',
+  },
+  mouthFitRound: {
+    title: 'Round (OO / W) Scale',
+    tag: 'Mouth Fit',
+    summary:
+      'Scales lip rounding and puckering for OO, OH, W, and Q sounds.',
+    tip: 'Great for giving horse muzzles, beaks, or cartoon characters readable O shapes.',
+    accent: 'gold',
+  },
+  mouthFitOffset: {
+    title: 'Timing Lead / Lag (ms)',
+    tag: 'Mouth Fit · Sync',
+    summary:
+      'Default lip-sync anticipation offset for this character. Negative values (-40ms to -60ms) open the mouth just before sound hits, which feels far more lifelike than 0ms.',
+    tip: 'Try -40ms as your sweet spot, or nudge toward 0ms/+40ms if a clip feels early.',
+    accent: 'emerald',
+  },
+  mouthFitSmoothness: {
+    title: 'Flow Smoothness (Co-articulation)',
+    tag: 'Mouth Fit · Flow',
+    summary:
+      'Gently blends neighboring phonemes together so fast speech transitions fluidly instead of popping sharply from shape to shape.',
+    tip: 'Keep around 30%–45% for crisp yet natural speech; lower to 0% for snappy puppet/stop-motion lips.',
+    accent: 'emerald',
+  },
+  visemeSaveDefault: {
+    title: 'Save as Character Default',
+    tag: 'Viseme Tuning',
+    summary:
+      'Stores your sculpted mouth shape as this character’s permanent default whenever they pronounce this sound.',
+    tip: 'Use Reset to clear back to the base shape anytime.',
+    accent: 'gold',
+  },
+  visemeControlsUsed: {
+    title: 'Controls Used',
+    tag: 'Viseme Tuning',
+    summary:
+      'Lists only the mouth, lip, teeth, and tongue channels currently active on this phoneme so tweaks stay fast and focused.',
+    tip: 'Expand All Viseme Controls below whenever you want to add another channel like Tongue Tip or Lip Roll.',
+    accent: 'gold',
+  },
+  visemePinControllers: {
+    title: 'Lip Pin Controllers',
+    tag: 'Viseme Tuning',
+    summary:
+      'Pull individual 3D lip pins directly on the character’s face for asymmetric smirks, curls, or unique muzzle shapes.',
+    tip: 'Save as Default afterward so every occurrence of that sound uses your sculpted shape.',
+    accent: 'gold',
+  },
+
+  // Facial Acting & Head Puppet (Phase 3)
+  faceQuickBeats: {
+    title: 'Quick Acting Beats',
+    tag: 'Facial Acting · Phase 3',
+    summary:
+      'Drop expressive facial moments—Warm Smile, Raise Brow, Skeptical, Surprised, Soft Blink, or Relax Neutral—straight onto the timeline at the playhead in one click.',
+    tip: 'Keep "Protect Lip-Sync" on when layering expressions over dialogue so the mouth shapes stay sharp.',
+    accent: 'gold',
+  },
+  faceBeatStrength: {
+    title: 'Beat Strength',
+    tag: 'Facial Acting',
+    summary:
+      'Scales how subtle (0.3x) or bold (1.5x) the next Quick Acting Beat keyframe will be without altering the neutral resting face.',
+    tip: 'Try 0.6x–0.8x for natural close-up dialogue acting, or 1.2x+ for comedic reactions.',
+    accent: 'gold',
+  },
+  faceKeepLipSync: {
+    title: 'Protect Lip-Sync (Upper Face)',
+    tag: 'Facial Acting · Smart Layer',
+    summary:
+      'Sets attachMouth off on expression keys so eyebrow raises, squints, and head accents layer cleanly on top of spoken dialogue without fighting the lips.',
+    tip: 'Turn it off only during silent shots where you want the expression preset to fully drive a grin or frown.',
+    accent: 'emerald',
+  },
+  faceSaveOverBeat: {
+    title: 'Save Over Acting Beat',
+    tag: 'Character Custom Preset',
+    summary:
+      'Saves your current face sliders and head pose over the selected Quick Acting Beat for this character—so every future tap matches their unique face.',
+    tip: 'Tweak brows, eyes, smile, or head tilt until it looks just right, then click Save Over. Strength resets to 1.0x so the button recalls your exact look.',
+    accent: 'gold',
+  },
+  faceResetBeat: {
+    title: 'Reset Beat to Default',
+    tag: 'Character Custom Preset',
+    summary:
+      'Clears your saved custom tweaks for this acting beat on this character and restores the factory starting pose.',
+    tip: 'Handy if you want to start fresh from the default beat.',
+    accent: 'sky',
+  },
+  facePreviewPartLips: {
+    title: 'Part Lips to Preview Teeth',
+    tag: 'Teeth Preview · Non-Destructive',
+    summary:
+      'Temporarily parts the character’s lips and drops the jaw slightly in the 3D viewport so upper and lower teeth sliders are easy to see.',
+    tip: 'Your saved facial expression, Quick Acting Beats, and timeline keyframes stay untouched—turning this off snaps the lips right back.',
+    accent: 'gold',
+  },
+  faceStepKeys: {
+    title: 'Step Between Face Keys',
+    tag: 'Facial Acting · Navigation',
+    summary:
+      'Jumps the playhead straight to the previous or next facial expression keyframe so you can check and tweak acting beats quickly.',
+    tip: 'Use with Update Key to refine any beat without sliding the playhead manually.',
+    accent: 'sky',
+  },
+  faceSaveDefault: {
+    title: 'Save Expression Default',
+    tag: 'Facial Acting',
+    summary:
+      'Saves your current slider mix as the new reusable default for this expression preset.',
+    tip: 'Great when you want every future "Happy" or "Confused" beat to match your character’s face proportions.',
+    accent: 'emerald',
+  },
+  faceKeyButton: {
+    title: 'Key / Update Face Pose',
+    tag: 'Facial Acting · Timeline',
+    summary:
+      'Stamps all active facial sliders at the current playhead onto the Emotions track so the face transitions smoothly between beats.',
+    tip: 'Drop a Relax Neutral key right before a big reaction so the expression rises sharply on cue.',
+    accent: 'gold',
+  },
+  faceLiveCam: {
+    title: 'Live Face Cam',
+    tag: 'Performance Capture',
+    summary:
+      'Uses your webcam locally to drive eyebrows, eyelids, gaze, cheeks, mouth, and head angle in real time.',
+    tip: 'No webcam needed if you prefer Quick Acting Beats or Head Puppet mouse control.',
+    accent: 'emerald',
+  },
+  headPuppetSection: {
+    title: 'Head Puppet Control (Pass 4)',
+    tag: 'Head Puppet · Separate Layer',
+    summary:
+      'Lets you steer the character’s head live with your mouse as the scene plays—recording natural nods, glances, and tilts onto its own non-destructive layer.',
+    tip: 'Because it sits on its own layer, you can re-record or smooth it without ever erasing your body walk or lip-sync.',
+    accent: 'gold',
+  },
+  headPuppetPreview: {
+    title: 'Preview Head Puppet',
+    tag: 'Head Puppet',
+    summary:
+      'Move your cursor around the viewport to rehearse natural head tilts and turns before recording.',
+    tip: 'Tune Smoothness and Range until the motion feels like your character’s personality.',
+    accent: 'sky',
+  },
+  headPuppetRecord: {
+    title: 'Record Head Puppet',
+    tag: 'Head Puppet · Live Pass',
+    summary:
+      'Arms recording on the Head Puppet layer. Position your cursor in front of the face, click the 3D viewport to begin playback + capture, and click again to stop.',
+    tip: 'Watch your friend or camera while speaking the line so eye-lines feel alive—then hit Smooth Take afterward!',
+    accent: 'amber',
+  },
+  headPuppetLocks: {
+    title: 'Lock Tilt / Lock Turn',
+    tag: 'Head Puppet · Axis Control',
+    summary:
+      'Freezes either side-to-side head tilt or left/right head turn so you can record ultra-clean nods or pans one axis at a time.',
+    tip: 'Lock Tilt while doing simple conversational turns toward a friend on a nearby rock.',
+    accent: 'sky',
+  },
+  headPuppetSmoothTake: {
+    title: 'Smooth Recorded Take',
+    tag: 'Head Puppet · Polish',
+    summary:
+      'Applies a gentle smoothing pass across your recorded Head Puppet layer to remove mouse jitter while keeping your natural timing and endpoints intact.',
+    tip: 'Tap once for a light polish, or twice for ultra-silky cinematic head drift.',
+    accent: 'emerald',
+  },
+  // Hand & Arm Gestures (Phase 4)
+  gestureOverlaysSection: {
+    title: 'Quick Gesture Overlays (Pass 5)',
+    tag: 'Hand & Arm Gestures · Layered',
+    summary:
+      'Drops non-destructive arm and hand gestures straight onto the playhead without touching your character’s legs, walk path, or seated height.',
+    tip: 'Block your walk/sit first, then layer Talk, Point, Shrug, or Sip Cup on top—every gesture automatically fades back to neutral when it ends.',
+    accent: 'gold',
+  },
+  gesturePresetButtons: {
+    title: 'One-Click Gesture Buttons',
+    tag: 'Gestures · Timeline Clip',
+    summary:
+      'Stamps a ready-made arm and hand gesture starting at the current playhead. Custom poses blend cleanly in and out over whatever motion sits underneath.',
+    tip: 'Scrub to a key word in your dialogue, then tap Explain, Shrug, or Point to hit the beat instantly.',
+    accent: 'emerald',
+  },
+  gestureMaskMode: {
+    title: 'Body Mask (Arms vs Upper Body)',
+    tag: 'Gestures · Isolation',
+    summary:
+      'Arms Only keeps your spine and seated posture untouched; Upper Body also adds gentle shoulder and chest movement for bigger acting.',
+    tip: 'Use Arms Only when seated on a log or holding a prop so your torso stays anchored.',
+    accent: 'sky',
+  },
+  gestureDuration: {
+    title: 'Gesture Length',
+    tag: 'Gestures · Timing',
+    summary:
+      'Sets how many seconds the new gesture lasts before blending smoothly back to the base motion.',
+    tip: 'Keep reactions like Shrug or Point around 1.4–2.0s; keep Talk or Sip Cup longer to cover whole lines.',
+    accent: 'sky',
+  },
+  gestureStrength: {
+    title: 'Gesture Strength',
+    tag: 'Gestures · Scale',
+    summary:
+      'Scales how big or subtle the added arm and shoulder rotations are—from restrained realism (0.5x) to bold acting (1.3x).',
+    tip: 'Lower strength slightly for calm seated conversations so elbows stay relaxed.',
+    accent: 'amber',
+  },
+  gestureFade: {
+    title: 'Smooth Blend In / Out',
+    tag: 'Gestures · Transition',
+    summary:
+      'Controls how smoothly the arms lift into the gesture and settle back to neutral afterward so nothing ever pops.',
+    tip: '0.25–0.35s feels natural for most gestures; raise to 0.5s for slower, relaxed settles.',
+    accent: 'emerald',
+  },
+  gestureMirror: {
+    title: 'Mirror Left / Right',
+    tag: 'Gestures · Handedness',
+    summary:
+      'Flips single-hand gestures like Point Out, Friendly Wave, or Sip Cup between the right and left arms.',
+    tip: 'Great when two friends sit side-by-side and you want each character gesturing with their camera-facing hand.',
+    accent: 'sky',
+  },
+  gestureActiveList: {
+    title: 'Active Gesture Overlays',
+    tag: 'Gestures · Manage',
+    summary:
+      'Lists every arm and upper-body gesture currently stacked on this character. Click a row to jump the playhead there, flip Mirror, toggle Arms/Upper, or remove it.',
+    tip: 'You can also slide or trim these clips directly on the timeline.',
+    accent: 'gold',
+  },
+  gestureApplyPoseToClip: {
+    title: 'Apply Pose to Current Clip',
+    tag: 'Pose Lock · Auto Blend-Back',
+    summary:
+      'Bakes your manual arm and hand tweaks strictly onto the active timeline clip so the arms return smoothly back to neutral once that clip finishes.',
+    tip: 'Use this for custom seated poses (like hands resting on the log) without worrying about sticky arms later in the scene.',
+    accent: 'gold',
+  },
+  // Particle FX Fire & Glow Controls
+  fxFireTemperature: {
+    title: 'Fire Color Temperature',
+    tag: 'Fire Look · Instant Palette',
+    summary:
+      'Re-themes flames, rising embers, and any linked glow light together across natural campfires or stylized fantasy flames while keeping woodsmoke untouched.',
+    tip: 'Click Azure Gas or Arcane Violet for magical forest campfires, or Campfire Gold for classic warm evening scenes.',
+    accent: 'gold',
+  },
+  fxFlameHeight: {
+    title: 'Flame Height / Lift',
+    tag: 'Fire Silhouette · Live Scale',
+    summary:
+      'Stretches or lowers the leaping flame tongues and upward buoyancy without making the campfire base wider.',
+    tip: 'Dial below 0.8x for cozy dying coals, or raise past 1.5x for roaring bonfire tongues.',
+    accent: 'amber',
+  },
+  fxGlowLightLink: {
+    title: 'Glow Light Link',
+    tag: 'Scene Lighting · Flicker Sync',
+    summary:
+      'Casts real flickering light from this FX onto nearby characters, logs, and ground—and fades out smoothly whenever the FX is muted or outside its Timeline Cue window.',
+    tip: 'Adjust Reach (meters) to wrap a warm halo around seated friends without blowing out distant trees.',
     accent: 'gold',
   },
 };

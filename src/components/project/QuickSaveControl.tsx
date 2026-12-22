@@ -91,17 +91,21 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
     ? 'bg-rose-500'
     : qs.needsPermission
     ? 'bg-amber-400'
-    : qs.linkedFileName && qs.autosaveEnabled
+    : (qs.linkedFileName || qs.lastSavedFilename) && qs.autosaveEnabled
     ? 'bg-emerald-400'
     : null;
 
+  const activeFileName = qs.linkedFileName ?? qs.lastSavedFilename;
+
   const buttonTitle = qs.linkedFileName
     ? qs.needsPermission
-      ? `Click to reconnect & save ${qs.linkedFileName} (Ctrl+S)`
-      : `Quick Save to ${qs.linkedFileName} · ${formatQuickSaveAge(qs.lastSavedAt)} (Ctrl+S)`
+      ? `Click to reconnect & QuickSave ${qs.linkedFileName} (Ctrl+S)`
+      : `QuickSave current animation to ${qs.linkedFileName} · ${formatQuickSaveAge(qs.lastSavedAt)} (Ctrl+S)`
+    : qs.lastSavedFilename
+    ? `QuickSave current animation (last saved: ${qs.lastSavedFilename}) (Ctrl+S)`
     : qs.directSaveSupported
-    ? 'Quick Save entire animation to your local drive (Ctrl+S)'
-    : 'Quick Save entire animation as a complete .zip backup (Ctrl+S)';
+    ? 'QuickSave current animation to your local drive (Ctrl+S)'
+    : 'QuickSave current animation as a complete .zip backup (Ctrl+S)';
 
   return (
     <>
@@ -128,7 +132,7 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
           ) : (
             <Save size={12} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />
           )}
-          <span>{qs.justSaved ? 'Saved' : 'Save'}</span>
+          <span>{qs.justSaved ? 'Saved' : 'QuickSave'}</span>
           {dotColor && !qs.isSaving && !qs.justSaved && (
             <span
               aria-hidden="true"
@@ -164,7 +168,7 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
                 <HardDrive size={13} aria-hidden="true" />
-                <span>Quick Save</span>
+                <span>QuickSave</span>
               </div>
               <span className="text-[10px] font-bold text-slate-500 dark:text-[#9CB0A3]">
                 Ctrl / Cmd + S
@@ -173,7 +177,11 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
 
             <div className="rounded-xl bg-[#E6F0E4] dark:bg-[#0F1C14] border-2 border-[#365B43] px-2.5 py-2 space-y-1">
               <div className="text-[11px] font-extrabold truncate">
-                {qs.linkedFileName ? qs.linkedFileName : 'No local file linked yet'}
+                {activeFileName
+                  ? activeFileName
+                  : qs.lastSavedMode === 'browser'
+                  ? 'Saved in this browser'
+                  : 'Ready to save your working animation'}
               </div>
               <div className="text-[11px] text-slate-600 dark:text-[#AFC3B4] leading-snug">
                 {qs.isSaving
@@ -181,18 +189,18 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
                   : qs.lastSavedAt
                   ? `${
                       qs.lastSavedMode === 'file'
-                        ? 'Saved to disk'
+                        ? 'Linked & saved'
                         : qs.lastSavedMode === 'download'
-                        ? 'Downloaded'
-                        : 'Saved in browser'
+                        ? 'Last saved backup'
+                        : 'Auto-saved in browser'
                     } ${formatQuickSaveAge(qs.lastSavedAt)}${
                       qs.lastSavedBytes ? ` · ${formatQuickSaveBytes(qs.lastSavedBytes)}` : ''
                     }`
-                  : 'Saves world, flora, characters, eyes, tongue, visemes, motions, audio & voice cards.'}
+                  : 'Saves your current animation, world, characters, eyes, tongue, visemes, motions & audio.'}
               </div>
               {qs.needsPermission && qs.linkedFileName && (
                 <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                  Click Save once to re-allow writing to this file.
+                  Click QuickSave once to re-allow overwriting this file.
                 </div>
               )}
               {qs.lastError && (
@@ -208,7 +216,7 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
                 <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-tight">
                   {qs.linkedFileName
                     ? 'Silently updates your linked file'
-                    : 'Saves in browser until a file is linked'}
+                    : 'Protects your work in this browser automatically'}
                 </div>
               </div>
               <input
@@ -235,7 +243,7 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
                     ? qs.linkedFileName
                       ? 'Change File'
                       : 'Choose File…'
-                    : 'Download Backup'}
+                    : 'Download .zip'}
                 </span>
               </button>
 
@@ -252,11 +260,15 @@ export const QuickSaveControl: React.FC<{ store: MakerStore }> = ({ store }) => 
               )}
             </div>
 
+            <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug px-0.5">
+              QuickSave saves your <strong>current working animation</strong>. To set the scene that
+              opens automatically on startup, use <strong>Load / Save → Default Scene</strong>.
+            </p>
             {!qs.directSaveSupported && (
-              <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug px-0.5">
-                Your current browser window doesn&apos;t allow silent disk overwrites, so Save
-                downloads a complete .zip backup and autosave protects your work inside the browser.
-                In Chrome or Edge (standalone app), it overwrites your chosen file automatically.
+              <p className="text-[10px] text-slate-500 dark:text-[#869B8E] leading-snug px-0.5">
+                Preview windows don&apos;t allow silent disk overwrites, so QuickSave downloads a
+                complete .zip backup and remembers your last save. In standalone Chrome/Edge, it
+                overwrites your chosen file directly.
               </p>
             )}
           </div>

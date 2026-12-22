@@ -8,9 +8,17 @@ import {
   RotateCw,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   UploadCloud,
   X,
 } from 'lucide-react';
+import {
+  isFireOrGlowPreset,
+  isFlamePreset,
+  resolveDefaultGlowLightDistance,
+  resolveDefaultGlowLightFlicker,
+  resolveDefaultGlowLightIntensity,
+} from '../../three/rendering/fxLookHelpers';
 import type {
   FxBlendMode,
   FxEmitterConfig,
@@ -1015,8 +1023,9 @@ export const FxTextureAndShapeCard: React.FC<{
 export const FxUniversalControlsCard: React.FC<{
   cfg: FxEmitterConfig;
   isCritter: boolean;
+  showGlowLightControls?: boolean;
   onPatch: (patch: Partial<FxEmitterConfig>) => void;
-}> = ({ cfg, isCritter, onPatch }) => {
+}> = ({ cfg, isCritter, showGlowLightControls = true, onPatch }) => {
   const handleResetUniversal = () => {
     onPatch({
       sizeScale: 1,
@@ -1136,7 +1145,74 @@ export const FxUniversalControlsCard: React.FC<{
               })}
             </div>
           </div>
+          {showGlowLightControls && isFlamePreset(cfg.preset) && (
+            <CompactSlider
+              label="Flame Height / Lift"
+              value={cfg.flameHeightScale ?? 1}
+              min={0.35}
+              max={2.5}
+              step={0.05}
+              unit="x"
+              onChange={(v) => onPatch({ flameHeightScale: v })}
+            />
+          )}
         </>
+      )}
+
+      {showGlowLightControls && (isFireOrGlowPreset(cfg.preset) || cfg.glowLightEnabled) && (
+        <div className="space-y-2 pt-2 border-t border-[#365B43]/50">
+          <label className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC] cursor-pointer">
+            <span className="inline-flex items-center gap-1.5">
+              <Sun size={12} className="text-[#F3C454]" aria-hidden="true" />
+              <span>Glow Light Link</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(cfg.glowLightEnabled)}
+              onChange={(e) =>
+                onPatch({
+                  glowLightEnabled: e.target.checked,
+                  glowLightIntensity:
+                    cfg.glowLightIntensity ?? resolveDefaultGlowLightIntensity(cfg),
+                  glowLightDistance:
+                    cfg.glowLightDistance ?? resolveDefaultGlowLightDistance(cfg),
+                  glowLightFlicker:
+                    cfg.glowLightFlicker ?? resolveDefaultGlowLightFlicker(cfg),
+                })
+              }
+              className="accent-[#F3C454] w-4 h-4"
+            />
+          </label>
+          {cfg.glowLightEnabled && (
+            <div className="space-y-2">
+              <CompactSlider
+                label="Light Brightness"
+                value={resolveDefaultGlowLightIntensity(cfg)}
+                min={0}
+                max={6}
+                step={0.1}
+                onChange={(v) => onPatch({ glowLightIntensity: v })}
+              />
+              <CompactSlider
+                label="Light Reach"
+                value={resolveDefaultGlowLightDistance(cfg)}
+                min={1}
+                max={20}
+                step={0.25}
+                unit="m"
+                onChange={(v) => onPatch({ glowLightDistance: v })}
+              />
+              <CompactSlider
+                label="Light Flicker"
+                value={resolveDefaultGlowLightFlicker(cfg)}
+                min={0}
+                max={1.2}
+                step={0.05}
+                onChange={(v) => onPatch({ glowLightFlicker: v })}
+              />
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

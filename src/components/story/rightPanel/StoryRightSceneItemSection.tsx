@@ -65,6 +65,8 @@ import {
   type StoryQuickLimbPresetKey,
 } from '../storyHelpers';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
+import { StoryGestureOverlaysCard } from './StoryGestureOverlaysCard';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
@@ -120,6 +122,7 @@ interface StoryRightSceneItemSectionProps {
     mirrorToOpposite?: boolean
   ) => void;
   onResetPuppetJoint?: (itemId: string, part: StoryPuppetPartId) => void;
+  onResetCharacterToNeutral?: (itemId: string) => void;
   onUpdateHandPose?: (
     charId: string,
     side: 'left' | 'right',
@@ -165,6 +168,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
   onSelectPuppetPart,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
+  onResetCharacterToNeutral,
   onUpdateHandPose,
   onUpdateMotionStep,
   onApplyPoseToClip,
@@ -178,6 +182,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
   inspectItemPbrChannels,
   inspectItemPbrMaterials,
 }) => {
+  const { hoverBind } = useStoryToolHelp();
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'texture'>('properties');
   const [activeLimbTab, setActiveLimbTab] = useState<'arms' | 'torso' | 'legs' | 'all'>('arms');
   const [selectedPuppetPartId, setSelectedPuppetPartId] = useState<StoryPuppetPartId>('leftArm');
@@ -335,6 +340,18 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
               onChange={(scale) => onUpdateSceneItem(sceneItem.id, { scale })}
             />
           </div>
+        )}
+
+        {sceneItem.kind === 'character' && onResetCharacterToNeutral && (
+          <button
+            type="button"
+            onClick={() => onResetCharacterToNeutral(sceneItem.id)}
+            title="Clear all bone rotations & offsets, hand/finger poses, head tilt, expression, and active clip pose back to neutral idle (keeps position & scale)"
+            className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-emerald-900 dark:text-[#F3C454]`}
+          >
+            <RotateCcw size={12} />
+            <span>Reset to Neutral (All Bones)</span>
+          </button>
         )}
       </div>
 
@@ -681,6 +698,16 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
             })()}
           </div>
 
+          {/* Quick Hand & Arm Gesture Overlays (Pass 5 — non-destructive over walk, run, or sit) */}
+          <StoryGestureOverlaysCard
+            sceneState={sceneState}
+            sceneItem={sceneItem}
+            playhead={playhead}
+            onUpdateSceneItem={onUpdateSceneItem}
+            onUpdateMotionStep={onUpdateMotionStep}
+            onJumpToTime={onJumpToTime}
+          />
+
           {/* Full Body Part & Limb Puppet Rig (Direct Body Controls & Seated Lap Positioning) */}
           {(() => {
             const activeLayer = getActiveTargetLayer(sceneItem);
@@ -775,7 +802,9 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
 
             const applyQuickLimbPreset = (presetKey: StoryQuickLimbPresetKey | 'resetAll') => {
               if (presetKey === 'resetAll') {
-                if (onResetPuppetJoint) {
+                if (onResetCharacterToNeutral) {
+                  onResetCharacterToNeutral(sceneItem.id);
+                } else if (onResetPuppetJoint) {
                   for (const p of STORY_PUPPET_PARTS) {
                     onResetPuppetJoint(sceneItem.id, p.id);
                   }
@@ -1088,6 +1117,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                           }}
                           className={`w-full py-1.5 px-2 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1.5 shadow-sm ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                           title="Bake current body & hand edits strictly onto the active timeline clip so they blend in & out cleanly with that clip"
+                          {...hoverBind('gestureApplyPoseToClip')}
                         >
                           <BookmarkCheck size={12} />
                           <span>Apply Pose to Current Clip</span>

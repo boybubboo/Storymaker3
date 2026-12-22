@@ -1397,6 +1397,20 @@ export interface FxEmitterConfig {
   fadeIn: number; // 0..0.5 normalized life fraction
   fadeOut: number; // 0..0.8 normalized life fraction
 
+  // Stylized flame & dynamic Glow Light Link controls (optional, backward-compatible)
+  /** Vertical height & buoyancy multiplier for flame plumes (default 1.0) */
+  flameHeightScale?: number;
+  /** Enables a lightweight flickering THREE.PointLight linked to this emitter */
+  glowLightEnabled?: boolean;
+  /** Base intensity of linked PointLight (0..8) */
+  glowLightIntensity?: number;
+  /** Falloff reach of linked PointLight in world meters (1..24) */
+  glowLightDistance?: number;
+  /** Organic deterministic flicker strength (0..1.5) */
+  glowLightFlicker?: number;
+  /** Optional explicit hex tint for linked PointLight; defaults to warm start/end blend */
+  glowLightColor?: string;
+
   // Custom-object particle controls (Falling Leaves, Petals, Dandelion, Shards)
   customMeshAssetId?: string;
   fallSpeed: number;

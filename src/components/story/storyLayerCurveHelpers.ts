@@ -1286,6 +1286,19 @@ export function evaluateLayeredCharacterMotionAndFace(
     }
   }
 
+  // Layer per-overlay arm/hand gesture poses weighted by each overlay's smooth fadeIn/fadeOut
+  // so custom gestures (Shrug, Point, Sip, Fold, Explain) animate in cleanly and return to neutral.
+  for (const ov of overlayClips) {
+    if (poseHasNonZeroEdits(ov.step.puppetPose)) {
+      const weightedOvPose = blendPuppetPoseMaps(undefined, ov.step.puppetPose, ov.weight);
+      clipPuppetPose = mergeAdditivePuppetPose(clipPuppetPose, weightedOvPose);
+    }
+    const ovHands = getStepHandPoses(ov.step);
+    if (ovHands) {
+      clipHandPoses = blendClipHandPoses(clipHandPoses, ovHands, layered.handPoses, ov.weight);
+    }
+  }
+
   return {
     slot: activeSpan ? activeSpan.step.slot : item.animSlot,
     speed: activeSpan ? activeSpan.step.speed : item.animSpeed,

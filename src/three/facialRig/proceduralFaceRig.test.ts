@@ -25,6 +25,7 @@ import {
   MOOD_PRESETS,
   PHONEME_LIBRARY,
   TTS_VOICE_OPTIONS,
+  buildSilentFacePoseVisemeFrame,
   buildTestDialogueSample,
   decodeBase64ToUint8Array,
   faceParamsToMouthShape,
@@ -2821,5 +2822,86 @@ test('TTS helpers expose Gemini voices, mood styles, and cleanly decode base64 W
   assert.deepEqual(Array.from(decoded), Array.from(sampleBytes));
   assert.equal(decodeBase64ToUint8Array('').byteLength, 0);
 });
+
+test('buildSilentFacePoseVisemeFrame activates silent mouth and teeth edits while keeping attachMouth protection for lips', () => {
+  const neutralFrame = buildSilentFacePoseVisemeFrame(DEFAULT_FACE);
+  assert.equal(neutralFrame.isSpeaking, false);
+
+  const attached = buildSilentFacePoseVisemeFrame({
+    ...DEFAULT_FACE,
+    lowerLipDrop: 0.65,
+    upperTeethSlide: 0.5,
+    lowerTeethDepth: -0.35,
+    attachMouth: true,
+  });
+  assert.equal(attached.isSpeaking, true);
+  assert.equal(attached.openAh, 0.65);
+  assert.equal(attached.upperTeeth, 0.5);
+  assert.equal(attached.lowerTeethDepth, -0.35);
+
+  const protectedTeethOnly = buildSilentFacePoseVisemeFrame({
+    ...DEFAULT_FACE,
+    smile: 0.8,
+    lowerLipDrop: 0.5,
+    upperTeethSlide: -0.4,
+    lowerTeethHeight: 0.3,
+    attachMouth: false,
+  });
+  assert.equal(protectedTeethOnly.isSpeaking, true);
+  assert.equal(protectedTeethOnly.smile, 0);
+  assert.equal(protectedTeethOnly.openAh, 0);
+  assert.equal(protectedTeethOnly.upperTeeth, -0.4);
+  assert.equal(protectedTeethOnly.lowerTeethThickness, 0.3);
+});
+
+test('ProceduralFaceRigController applies silent upper & lower teeth sliders even when attachMouth is false', () => {
+  const { root, head } = buildSyntheticTripoCharacter();
+  const settings = createDefaultProceduralFaceRigSettings();
+  settings.enabled = true;
+  settings.autoBlink = false;
+  settings.eyeL = { position: [0.055, 0.16, 0.13], radius: 0.028 };
+  settings.eyeR = { position: [-0.055, 0.16, 0.13], radius: 0.028 };
+  settings.upperJawPivot = { position: [0, 0.125, 0.06], radius: 0.14 };
+  settings.lowerJawPivot = { position: [0, 0.04, 0.03], radius: 0.16 };
+  settings.mouthCavity = { position: [0, 0.065, 0.095], scale: [0.06, 0.04, 0.065] };
+  settings.upperTeethStyle = 'buck';
+  settings.lowerTeethStyle = 'rounded';
+  settings.upperTeeth = { position: [0, 0.095, 0.14], scale: [0.05, 0.035, 0.08] };
+  settings.lowerTeeth = { position: [0, 0.045, 0.135], scale: [0.05, 0.035, 0.08] };
+
+  const ctrl = new ProceduralFaceRigController(root, root);
+  ctrl.applySettings(settings);
+
+  const upperBone = head.getObjectByName('Upper_Jaw')!;
+  const lowerBone = head.getObjectByName('Lower_Jaw')!;
+  const upperTeethGroup = upperBone.getObjectByName('Procedural_Upper_Teeth')!;
+  const lowerTeethGroup = lowerBone.getObjectByName('Procedural_Lower_Teeth')!;
+
+  const neutralVis = buildSilentFacePoseVisemeFrame(DEFAULT_FACE);
+  for (let i = 0; i < 30; i++) ctrl.update(1 / 30, neutralVis, DEFAULT_FACE);
+
+  const restUpperY = upperTeethGroup.position.y;
+  const restLowerZ = lowerTeethGroup.position.z;
+
+  const posedFace = {
+    ...DEFAULT_FACE,
+    attachMouth: false,
+    upperTeethSlide: 0.75,
+    lowerTeethDepth: 0.75,
+  };
+  for (let i = 0; i < 30; i++) ctrl.update(1 / 30, neutralVis, posedFace);
+
+  assert.ok(
+    upperTeethGroup.position.y < restUpperY - 0.004,
+    `Silent upperTeethSlide > 0 should slide upper teeth down even when attachMouth=false (rest=${restUpperY}, cur=${upperTeethGroup.position.y})`
+  );
+  assert.ok(
+    lowerTeethGroup.position.z > restLowerZ + 0.003,
+    `Silent lowerTeethDepth > 0 should shift lower teeth forward even when attachMouth=false (rest=${restLowerZ}, cur=${lowerTeethGroup.position.z})`
+  );
+  ctrl.dispose();
+});
+
+
 
 

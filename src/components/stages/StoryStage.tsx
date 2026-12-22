@@ -861,6 +861,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     hasVoice: boolean;
   } | null>(null);
   const liveFaceCaptureRef = useRef<LiveFaceCaptureFrame | null>(null);
+  const [previewTeethOpenCharId, setPreviewTeethOpenCharId] = useState<string | null>(null);
 
   useEffect(() => {
     saveLiveFaceRigTuning(liveFaceTuning);
@@ -1930,6 +1931,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         handPoses: payload.handPoses ? { ...payload.handPoses } : undefined,
         expressionId: payload.expressionId,
         visemeId: payload.visemeId,
+        faceParams: payload.faceParams ? { ...payload.faceParams } : undefined,
+        faceHeadPose: payload.faceHeadPose ? { ...payload.faceHeadPose } : undefined,
+        ...(kind === 'face' && existing?.mouthShape ? { mouthShape: existing.mouthShape } : {}),
       };
       return nearIdx >= 0
         ? keyframes.map((kf, idx) => (idx === nearIdx ? nextKf : kf))
@@ -1974,68 +1978,154 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             if (item.id !== id) return item;
             const activeLayer = getActiveTargetLayer(item);
             const isTransformEdit = Boolean(patch.position || patch.rotationDeg || patch.scale);
+            const isFaceEdit =
+              'faceParams' in patch ||
+              'faceHeadPose' in patch ||
+              'expressionId' in patch ||
+              'visemeId' in patch;
 
-            if (!activeLayer.isBase && isTransformEdit) {
-              // Apply transform edit into the active non-Base layer without overwriting Base root
-              const baseOnlyItem: StorySceneItem = {
-                ...item,
-                animationLayers: [{ ...createDefaultBaseLayerMeta(), keyframes: [] }],
-              };
-              const baseEval = evaluateLayeredItemTransform(baseOnlyItem, tNow, prev.duration);
-              const targetPos = patch.position ?? item.position;
-              const targetRot = patch.rotationDeg ?? item.rotationDeg;
-              const targetScale = patch.scale ?? item.scale;
-              const layerPos: [number, number, number] =
-                activeLayer.blendMode === 'additive'
-                  ? [
-                      Number((targetPos[0] - baseEval.position[0]).toFixed(2)),
-                      Number((targetPos[1] - baseEval.position[1]).toFixed(2)),
-                      Number((targetPos[2] - baseEval.position[2]).toFixed(2)),
-                    ]
-                  : targetPos;
-              const layerRot: [number, number, number] =
-                activeLayer.blendMode === 'additive'
-                  ? [
-                      Number((targetRot[0] - baseEval.rotationDeg[0]).toFixed(1)),
-                      Number((targetRot[1] - baseEval.rotationDeg[1]).toFixed(1)),
-                      Number((targetRot[2] - baseEval.rotationDeg[2]).toFixed(1)),
-                    ]
-                  : targetRot;
-              const layerScale: [number, number, number] =
-                activeLayer.blendMode === 'additive'
-                  ? [
-                      Number((targetScale[0] / Math.max(0.05, baseEval.scale[0])).toFixed(2)),
-                      Number((targetScale[1] / Math.max(0.05, baseEval.scale[1])).toFixed(2)),
-                      Number((targetScale[2] / Math.max(0.05, baseEval.scale[2])).toFixed(2)),
-                    ]
-                  : targetScale;
+            const syncFaceKeyframes = (
+              kfs: StorySceneKeyframe[],
+              source: {
+                position: [number, number, number];
+                rotationDeg: [number, number, number];
+                scale: [number, number, number];
+                puppetPose?: StorySceneItem['puppetPose'];
+                handPoses?: StorySceneItem['handPoses'];
+                expressionId?: string;
+                visemeId?: string;
+                faceParams?: StorySceneItem['faceParams'];
+                faceHeadPose?: StorySceneItem['faceHeadPose'];
+              }
+            ): StorySceneKeyframe[] => {
+              const faceKfs = kfs.filter(
+                (k) =>
+                  k.kind === 'face' ||
+                  Boolean(k.faceParams) ||
+                  Boolean(k.faceHeadPose) ||
+                  Boolean(k.expressionId) ||
+                  Boolean(k.visemeId) ||
+                  Boolean(k.mouthShape)
+              );
+              const delta = isRecording ? 0.018 : 0.025;
+              const hasNearFaceKf = faceKfs.some((k) => Math.abs(k.time - tNow) < delta);
+              const targetTime =
+                !prev.autoKey && !isRecording && !hasNearFaceKf && faceKfs.length === 1
+                  ? faceKfs[0].time
+                  : tNow;
+              if (!prev.autoKey && !isRecording && faceKfs.length === 0) {
+                return kfs;
+              }
+              return upsertKeyframeIntoList(
+                kfs,
+                {
+                  position: source.position,
+                  rotationDeg: source.rotationDeg,
+                  scale: source.scale,
+                  puppetPose: source.puppetPose,
+                  handPoses: source.handPoses,
+                  expressionId: source.expressionId,
+                  visemeId: source.visemeId,
+                  faceParams: source.faceParams,
+                  faceHeadPose: source.faceHeadPose,
+                },
+                'face',
+                targetTime,
+                delta
+              );
+            };
 
-              const nonTransformPatch = { ...patch };
-              delete nonTransformPatch.position;
-              delete nonTransformPatch.rotationDeg;
-              delete nonTransformPatch.scale;
+            if (!activeLayer.isBase && (isTransformEdit || isFaceEdit)) {
+              const nonLayerPatch = { ...patch };
+              delete nonLayerPatch.position;
+              delete nonLayerPatch.rotationDeg;
+              delete nonLayerPatch.scale;
+              delete nonLayerPatch.faceParams;
+              delete nonLayerPatch.faceHeadPose;
+              delete nonLayerPatch.expressionId;
+              delete nonLayerPatch.visemeId;
 
-              const withMeta = { ...item, ...nonTransformPatch };
+              const withMeta = { ...item, ...nonLayerPatch };
               return commitLayerPatchToItem(withMeta, activeLayer.id, (layer) => {
-                const nextKfs =
-                  prev.autoKey || isRecording || layer.keyframes.length <= 1
-                    ? upsertKeyframeIntoList(
-                        layer.keyframes,
-                        {
-                          position: layerPos,
-                          rotationDeg: layerRot,
-                          scale: layerScale,
-                          puppetPose: layer.puppetPose,
-                          handPoses: layer.handPoses,
-                          expressionId: layer.expressionId,
-                          visemeId: layer.visemeId,
-                        },
-                        'transform',
-                        tNow,
-                        isRecording ? 0.018 : 0.025
-                      )
-                    : layer.keyframes;
-                return { ...layer, keyframes: nextKfs };
+                let nextLayer: StoryAnimationLayer = {
+                  ...layer,
+                  ...('expressionId' in patch ? { expressionId: patch.expressionId } : {}),
+                  ...('visemeId' in patch ? { visemeId: patch.visemeId } : {}),
+                  ...('faceParams' in patch ? { faceParams: patch.faceParams } : {}),
+                  ...('faceHeadPose' in patch ? { faceHeadPose: patch.faceHeadPose } : {}),
+                };
+                if (isTransformEdit) {
+                  const baseOnlyItem: StorySceneItem = {
+                    ...item,
+                    animationLayers: [{ ...createDefaultBaseLayerMeta(), keyframes: [] }],
+                  };
+                  const baseEval = evaluateLayeredItemTransform(baseOnlyItem, tNow, prev.duration);
+                  const targetPos = patch.position ?? item.position;
+                  const targetRot = patch.rotationDeg ?? item.rotationDeg;
+                  const targetScale = patch.scale ?? item.scale;
+                  const layerPos: [number, number, number] =
+                    activeLayer.blendMode === 'additive'
+                      ? [
+                          Number((targetPos[0] - baseEval.position[0]).toFixed(2)),
+                          Number((targetPos[1] - baseEval.position[1]).toFixed(2)),
+                          Number((targetPos[2] - baseEval.position[2]).toFixed(2)),
+                        ]
+                      : targetPos;
+                  const layerRot: [number, number, number] =
+                    activeLayer.blendMode === 'additive'
+                      ? [
+                          Number((targetRot[0] - baseEval.rotationDeg[0]).toFixed(1)),
+                          Number((targetRot[1] - baseEval.rotationDeg[1]).toFixed(1)),
+                          Number((targetRot[2] - baseEval.rotationDeg[2]).toFixed(1)),
+                        ]
+                      : targetRot;
+                  const layerScale: [number, number, number] =
+                    activeLayer.blendMode === 'additive'
+                      ? [
+                          Number((targetScale[0] / Math.max(0.05, baseEval.scale[0])).toFixed(2)),
+                          Number((targetScale[1] / Math.max(0.05, baseEval.scale[1])).toFixed(2)),
+                          Number((targetScale[2] / Math.max(0.05, baseEval.scale[2])).toFixed(2)),
+                        ]
+                      : targetScale;
+                  const nextKfs =
+                    prev.autoKey || isRecording || nextLayer.keyframes.length <= 1
+                      ? upsertKeyframeIntoList(
+                          nextLayer.keyframes,
+                          {
+                            position: layerPos,
+                            rotationDeg: layerRot,
+                            scale: layerScale,
+                            puppetPose: nextLayer.puppetPose,
+                            handPoses: nextLayer.handPoses,
+                            expressionId: nextLayer.expressionId,
+                            visemeId: nextLayer.visemeId,
+                            faceParams: nextLayer.faceParams,
+                            faceHeadPose: nextLayer.faceHeadPose,
+                          },
+                          'transform',
+                          tNow,
+                          isRecording ? 0.018 : 0.025
+                        )
+                      : nextLayer.keyframes;
+                  nextLayer = { ...nextLayer, keyframes: nextKfs };
+                }
+                if (isFaceEdit) {
+                  nextLayer = {
+                    ...nextLayer,
+                    keyframes: syncFaceKeyframes(nextLayer.keyframes, {
+                      position: [0, 0, 0],
+                      rotationDeg: [0, 0, 0],
+                      scale: [1, 1, 1],
+                      puppetPose: nextLayer.puppetPose,
+                      handPoses: nextLayer.handPoses,
+                      expressionId: nextLayer.expressionId,
+                      visemeId: nextLayer.visemeId,
+                      faceParams: nextLayer.faceParams,
+                      faceHeadPose: nextLayer.faceHeadPose,
+                    }),
+                  };
+                }
+                return nextLayer;
               });
             }
 
@@ -2060,6 +2150,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                   },
                 ];
               }
+            }
+            if (isFaceEdit) {
+              updated.keyframes = syncFaceKeyframes(updated.keyframes, updated);
             }
             return updated;
           }),
@@ -5871,6 +5964,96 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     [syncPuppetPoseInLayer, updateStoryScene]
   );
 
+  const handleResetCharacterToNeutral = useCallback(
+    (itemId: string) => {
+      const tNow = playheadRef.current;
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== itemId) return item;
+            const neutralFaceParams = item.defaultFaceParams
+              ? { ...item.defaultFaceParams }
+              : undefined;
+
+            // Clear any pose baked onto motionChain clips that cover the current playhead.
+            const spans =
+              item.motionChain && item.motionChain.length > 0
+                ? resolveMotionChainSpans(item.motionChain)
+                : [];
+            const activeStepIds = new Set(
+              spans
+                .filter((s) => tNow >= s.startTime && tNow <= s.startTime + s.durationNorm)
+                .map((s) => s.step.id)
+            );
+            const nextMotionChain =
+              item.motionChain && activeStepIds.size > 0
+                ? item.motionChain.map((step) =>
+                    activeStepIds.has(step.id)
+                      ? {
+                          ...step,
+                          puppetPose: undefined,
+                          handPoses: undefined,
+                          mixControl: step.mixControl
+                            ? { ...step.mixControl, handPoses: undefined }
+                            : undefined,
+                        }
+                      : step
+                  )
+                : item.motionChain;
+
+            const nextKeyframes = item.keyframes.map((k) =>
+              k.puppetPose || k.handPoses || k.faceHeadPose
+                ? {
+                    ...k,
+                    puppetPose: undefined,
+                    handPoses: undefined,
+                    faceHeadPose: undefined,
+                  }
+                : k
+            );
+
+            const nextLayers = item.animationLayers?.map((layer) => ({
+              ...layer,
+              puppetPose: undefined,
+              handPoses: undefined,
+              faceHeadPose: undefined,
+              expressionId: 'neutral',
+              visemeId: 'rest',
+              faceParams: neutralFaceParams,
+              keyframes: layer.keyframes.map((k) =>
+                k.puppetPose || k.handPoses || k.faceHeadPose
+                  ? {
+                      ...k,
+                      puppetPose: undefined,
+                      handPoses: undefined,
+                      faceHeadPose: undefined,
+                    }
+                  : k
+              ),
+            }));
+
+            return {
+              ...item,
+              animSlot: 'idle',
+              puppetPose: undefined,
+              handPoses: undefined,
+              faceHeadPose: undefined,
+              expressionId: 'neutral',
+              visemeId: 'rest',
+              faceParams: neutralFaceParams,
+              motionChain: nextMotionChain,
+              keyframes: nextKeyframes,
+              ...(nextLayers ? { animationLayers: nextLayers } : {}),
+            };
+          }),
+        }),
+        { label: 'Reset Character to Neutral' }
+      );
+    },
+    [updateStoryScene]
+  );
+
   const handleUpdateHandPose = useCallback(
     (
       itemId: string,
@@ -7734,6 +7917,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             liveFaceCharName={activeCharacter?.name ?? 'Character'}
             liveFacePlayheadRef={playheadRef}
             liveFaceCaptureRef={liveFaceCaptureRef}
+            previewTeethOpenCharId={previewTeethOpenCharId}
             liveFaceTuning={liveFaceTuning}
             liveFaceCalibration={liveFaceCalibration}
             liveFaceRecenterNonce={liveFaceRecenterNonce}
@@ -7966,6 +8150,8 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               }}
               liveFaceCamOpen={liveFaceCamOpen}
               liveFaceCaptureRef={liveFaceCaptureRef}
+              previewTeethOpenCharId={previewTeethOpenCharId}
+              onChangePreviewTeethOpenCharId={setPreviewTeethOpenCharId}
               liveFaceTuning={liveFaceTuning}
               liveFaceCalibration={liveFaceCalibration}
               onChangeLiveFaceTuning={setLiveFaceTuning}
@@ -8037,7 +8223,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                             expressionId,
                             visemeId: layer.visemeId,
                             faceParams,
-                            faceHeadPose: it.faceHeadPose,
+                            faceHeadPose: layer.isBase ? it.faceHeadPose : layer.faceHeadPose,
                           },
                           'face',
                           t,
@@ -8058,6 +8244,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onSelectPuppetPart={(part) => handleSelectPuppetPart(part)}
               onUpdatePuppetJoint={handleUpdatePuppetJoint}
               onResetPuppetJoint={handleResetPuppetJoint}
+              onResetCharacterToNeutral={handleResetCharacterToNeutral}
               onUpdateHandPose={handleUpdateHandPose}
               onUpdateVisemeOverride={(visemeId, patch) => {
                 updateStoryScene(

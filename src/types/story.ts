@@ -43,6 +43,24 @@ export interface StorySpeechTrackClip {
   volume?: number;
   /** Mute audio while keeping visemes active */
   muted?: boolean;
+  /** Per-clip lip-sync timing lead/lag in milliseconds (-200..+200). Negative opens mouth earlier (anticipation). */
+  lipSyncOffsetMs?: number;
+}
+
+/** Per-character mouth calibration profile so visemes fit unique head/muzzle/jaw proportions without hand-editing every word. */
+export interface StoryLipSyncProfile {
+  /** Overall character lip-sync intensity multiplier (0.2..1.8, default 1.0) */
+  strength: number;
+  /** Scales jaw drop / openAh / jawBoneAmount (0.2..1.8, default 1.0) */
+  jawScale: number;
+  /** Scales horizontal stretch / wideEe (0.2..1.8, default 1.0) */
+  widthScale: number;
+  /** Scales roundOo, pursed, mouthFunnelO, lip purse (0.2..1.8, default 1.0) */
+  roundScale: number;
+  /** Default timing lead/lag in milliseconds (-200..+200, default -40ms natural anticipation) */
+  offsetMs: number;
+  /** Co-articulation smoothing between adjacent phonemes (0..1, default 0.35) */
+  smoothness: number;
 }
 
 export type StoryPbrChannelId =
@@ -775,6 +793,8 @@ export interface StorySceneItem {
   speechClips?: StorySpeechTrackClip[];
   /** Per-character custom phoneme/viseme default shapes saved for this character's pronunciation */
   characterVisemeDefaults?: Record<string, Partial<MouthShape>>;
+  /** Per-character mouth fit & lip-sync timing profile (jaw/width/round scales, anticipation offset, smoothing) */
+  lipSyncProfile?: StoryLipSyncProfile;
   /** Natural eye saccades, auto-blinking, subtle breathing, look-at target, and speech emphasis */
   livingLife?: StoryLivingLifeSettings;
   /** Puppet manipulation state */
@@ -995,6 +1015,16 @@ export interface StoryStoryboardDraft {
   lastNote?: string;
 }
 
+export type StoryPinObstacleActionMode = 'stepOver' | 'hopOver' | 'vaultOver' | 'goAround';
+
+export type StoryPinAutoSeatedPreset =
+  | 'none'
+  | 'handsToLap'
+  | 'handsOnKnees'
+  | 'foldedHands'
+  | 'recline'
+  | 'upright';
+
 export interface StoryPinPathPlan {
   id: string;
   charId: string;
@@ -1017,8 +1047,16 @@ export interface StoryPinPathPlan {
   endAction: StoryPinEndAction;
   /** Intermediate adjustable ground waypoints [x, z] along the walk path */
   waypoints: [number, number][];
-  /** Optional scene obstacle prop IDs that the path should climb/step OVER */
+  /** Optional scene obstacle prop IDs that the path should cross or route around */
   stepOverItemIds?: string[];
+  /** How to cross selected obstacles: stepOver, hopOver, vaultOver, or goAround */
+  obstacleActionMode?: StoryPinObstacleActionMode;
+  /** Extra vertical clearance (meters) above obstacle tops to prevent leg clipping */
+  obstacleClearance?: number;
+  /** Automatically decelerate from run/sprint into a short walk step before pivoting to sit */
+  autoDecelerateToSit?: boolean;
+  /** Seated posture & hand preset automatically applied strictly on the generated sit clip */
+  autoSeatedPreset?: StoryPinAutoSeatedPreset;
   /** Normalized start time (0..0.9) on the scene timeline */
   startTimeNorm: number;
   /** Distance in front of the Red Marker's F direction where the character stops to turn & back onto the seat */

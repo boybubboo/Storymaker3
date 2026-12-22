@@ -42,13 +42,25 @@ import {
   projectToZipFilename,
   readMakerFileAsText,
   saveBlobToDesktop,
+  triggerBlobDownload,
 } from '../../utils/storage/makerArchive';
+import {
+  assignLocalDefaultFolderAndSave,
+  DEFAULT_SCENE_ARCHIVE_FILENAME,
+  fetchDefaultSceneStatus,
+  getLocalDefaultFolderInfo,
+  saveDefaultSceneToLinkedFolder,
+  unlinkLocalDefaultFolder,
+  type BundledDefaultSceneStatus,
+  type LocalDefaultFolderInfo,
+} from '../../utils/storage/bundledDefaultScene';
 import { serializeSavePresetsFile } from '../../utils/vaults/presetVault';
 import { enrichCustomAssetVoiceMeta } from '../../three/animation/voiceDirector';
 import { formatRelativeTime } from '../ui/MakerUI';
 import { CoreMotionChartLoader } from './CoreMotionChartLoader';
 
 export type LoadSaveHubCategory =
+  | 'defaultScene'
   | 'character'
   | 'world'
   | 'animation'
@@ -69,6 +81,13 @@ const CATEGORY_TABS: {
   Icon: React.FC<{ size?: number; className?: string }>;
 }[] = [
   {
+    id: 'defaultScene',
+    label: 'Default Scene',
+    blurb: 'Startup scene, flora & full character',
+    accent: '#F59E0B',
+    Icon: Star,
+  },
+  {
     id: 'character',
     label: 'Character',
     blurb: 'Face rig, eyes, teeth, tongue & GLB',
@@ -79,7 +98,7 @@ const CATEGORY_TABS: {
     id: 'world',
     label: 'World Build',
     blurb: 'Level terrain, trees, sky & entities',
-    accent: '#F59E0B',
+    accent: '#EAB308',
     Icon: MapIcon,
   },
   {
@@ -207,6 +226,167 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
     actionLabel?: string;
     onAction?: () => void;
   } | null>(null);
+
+  // ---------------- DEFAULT STARTUP SCENE STATE ----------------
+  const [defaultSceneStatus, setDefaultSceneStatus] = useState<BundledDefaultSceneStatus | null>(
+    null
+  );
+  const [localFolderInfo, setLocalFolderInfo] = useState<LocalDefaultFolderInfo | null>(null);
+  const defaultSceneLoadInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshDefaultSceneState = async () => {
+    const [serverStatus, folderInfo] = await Promise.all([
+      fetchDefaultSceneStatus(),
+      getLocalDefaultFolderInfo(),
+    ]);
+    setDefaultSceneStatus(serverStatus);
+    setLocalFolderInfo(folderInfo);
+  };
+
+  useEffect(() => {
+    if (category !== 'defaultScene') return;
+    let active = true;
+    void (async () => {
+      const [serverStatus, folderInfo] = await Promise.all([
+        fetchDefaultSceneStatus(),
+        getLocalDefaultFolderInfo(),
+      ]);
+      if (!active) return;
+      setDefaultSceneStatus(serverStatus);
+      setLocalFolderInfo(folderInfo);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [category]);
+
+  const handleSaveDefaultSceneToApp = async () => {
+    if (!currentProject) return;
+    setBusy('def-scene-app');
+    setFeedback(null);
+    try {
+      const res = await store.saveCurrentAsDefaultScene({ target: 'app' });
+      if (!res.ok) {
+        if (res.blob) {
+          triggerBlobDownload(res.blob, DEFAULT_SCENE_ARCHIVE_FILENAME);
+          setFeedback({
+            kind: 'error',
+            text: `${res.error ?? 'Could not save to app defaults folder.'} Downloaded ${DEFAULT_SCENE_ARCHIVE_FILENAME} instead.`,
+          });
+          return;
+        }
+        throw new Error(res.error ?? 'Could not save default scene.');
+      }
+      await refreshDefaultSceneState();
+      setFeedback({
+        kind: 'ok',
+        text: `Saved "${currentProject.name}" as your Default Scene (${res.repoPath ?? DEFAULT_SCENE_ARCHIVE_FILENAME}, ${formatBytes(res.bytes ?? 0)}). It will open automatically across fresh sessions, servers, and AI agents.`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to save Default Scene.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveDefaultSceneToLocalFolder = async (forcePick = false) => {
+    if (!currentProject) return;
+    setBusy('def-scene-local');
+    setFeedback(null);
+    try {
+      const built = await store.saveCurrentAsDefaultScene({ target: 'none' });
+      if (!built.ok || !built.blob) {
+        throw new Error(built.error ?? 'Could not pack default scene archive.');
+      }
+
+      if (!localFolderInfo?.supported) {
+        triggerBlobDownload(built.blob, DEFAULT_SCENE_ARCHIVE_FILENAME);
+        setFeedback({
+          kind: 'ok',
+          text: `Downloaded ${DEFAULT_SCENE_ARCHIVE_FILENAME} (${formatBytes(built.bytes ?? 0)}). Save it in your preferred folder, or use "Save to App Defaults" so it loads automatically in preview windows too.`,
+        });
+        return;
+      }
+
+      let outcome: { ok: boolean; cancelled?: boolean; folderName?: string; needsFolder?: boolean; error?: string };
+      if (!forcePick && localFolderInfo.folderName) {
+        outcome = await saveDefaultSceneToLinkedFolder(built.blob, true);
+        if (outcome.needsFolder) {
+          outcome = await assignLocalDefaultFolderAndSave(built.blob);
+        }
+      } else {
+        outcome = await assignLocalDefaultFolderAndSave(built.blob);
+      }
+      if (outcome.cancelled) return;
+      if (!outcome.ok) {
+        throw new Error(outcome.error ?? 'Could not save default scene to local folder.');
+      }
+      await refreshDefaultSceneState();
+      setFeedback({
+        kind: 'ok',
+        text: `Saved ${DEFAULT_SCENE_ARCHIVE_FILENAME} to local default folder "${outcome.folderName}". StoryMaker will load it automatically from that folder on startup.`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to save to local default folder.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleUnlinkDefaultFolder = async () => {
+    await unlinkLocalDefaultFolder();
+    await refreshDefaultSceneState();
+    setFeedback({ kind: 'ok', text: 'Unlinked local default folder.' });
+  };
+
+  const handleLoadDefaultSceneNow = async () => {
+    setBusy('def-scene-load');
+    setFeedback(null);
+    try {
+      const res = await store.loadDefaultSceneNow({
+        preferLocalFolder: true,
+        allowPermissionPrompt: true,
+      });
+      if (!res.ok) {
+        throw new Error(res.error ?? 'No default scene found to load.');
+      }
+      setFeedback({
+        kind: 'ok',
+        text: `Loaded Default Scene from ${res.source === 'local' ? 'your local default folder' : 'app defaults (public/defaults/)'} with terrain, flora, characters, visemes & rig intact.`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to load Default Scene.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleClearBundledDefaultScene = async () => {
+    setBusy('def-scene-clear');
+    setFeedback(null);
+    try {
+      const res = await store.clearBundledDefaultScene();
+      if (!res.ok) throw new Error(res.error ?? 'Could not clear Default Scene.');
+      await refreshDefaultSceneState();
+      setFeedback({ kind: 'ok', text: 'Cleared built-in Default Scene.' });
+    } catch (err) {
+      setFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to clear Default Scene.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   // ---------------- CHARACTER STATE ----------------
   const [showAllCharAssets, setShowAllCharAssets] = useState(false);
@@ -1148,7 +1328,7 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
           <div
             role="tablist"
             aria-label="What to Save or Load"
-            className="grid grid-cols-2 sm:grid-cols-5 gap-2"
+            className="grid grid-cols-2 sm:grid-cols-6 gap-2"
           >
             {CATEGORY_TABS.map((tab) => {
               const active = category === tab.id;
@@ -1218,6 +1398,237 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
                   {feedback.actionLabel}
                 </button>
               )}
+            </div>
+          )}
+
+          {/* ===================== 0. DEFAULT STARTUP SCENE ===================== */}
+          {category === 'defaultScene' && (
+            <div className="space-y-4">
+              <section className="rounded-xl border border-amber-500/35 bg-amber-500/[0.06] dark:bg-[#1E1A12] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Star size={15} className="text-amber-500" />
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider">
+                        Startup Default Scene (Like Blender&apos;s Cube)
+                      </h3>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-[#C8BFA8] leading-relaxed max-w-xl">
+                      Save your complete starter setup — terrain, flora, world objects, sky, lights,
+                      cameras, timeline, and <strong>every character with its full mesh, textures,
+                      rig, eyes, teeth, tongue, visemes, expressions &amp; voice cards</strong>.
+                      This is completely separate from <strong>QuickSave</strong>, which saves your
+                      current working animation.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Live status cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/80 dark:border-white/[0.08] p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                        Built-in App Default
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          defaultSceneStatus?.exists
+                            ? 'bg-[#20B46A]/15 text-[#20B46A]'
+                            : 'bg-slate-200/70 dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {defaultSceneStatus?.exists ? 'Saved' : 'Not set'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#949BB0] leading-snug">
+                      {defaultSceneStatus?.exists ? (
+                        <>
+                          <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {defaultSceneStatus.sceneName || defaultSceneStatus.filename}
+                          </div>
+                          <div>
+                            {defaultSceneStatus.repoPath} · {formatBytes(defaultSceneStatus.bytes)}
+                            {defaultSceneStatus.updatedAt
+                              ? ` · ${formatRelativeTime(defaultSceneStatus.updatedAt)}`
+                              : ''}
+                          </div>
+                        </>
+                      ) : (
+                        'Travels automatically with this app across servers, preview URLs, and AI agents.'
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/80 dark:border-white/[0.08] p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                        Local Default Folder
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          localFolderInfo?.fileExists
+                            ? 'bg-[#20B46A]/15 text-[#20B46A]'
+                            : localFolderInfo?.folderName
+                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                            : 'bg-slate-200/70 dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {localFolderInfo?.fileExists
+                          ? 'Linked & Ready'
+                          : localFolderInfo?.folderName
+                          ? localFolderInfo.hasPermission
+                            ? 'Folder Empty'
+                            : 'Needs Click'
+                          : localFolderInfo?.supported
+                          ? 'Optional'
+                          : 'Preview Window'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#949BB0] leading-snug">
+                      {localFolderInfo?.folderName ? (
+                        <>
+                          <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            Folder: {localFolderInfo.folderName}
+                          </div>
+                          <div>
+                            {localFolderInfo.fileExists
+                              ? `${DEFAULT_SCENE_ARCHIVE_FILENAME} · ${formatBytes(localFolderInfo.fileBytes)}`
+                              : `Ready to save ${DEFAULT_SCENE_ARCHIVE_FILENAME}`}
+                          </div>
+                        </>
+                      ) : localFolderInfo?.supported ? (
+                        'Pick a folder on your computer to automatically load your default scene on every startup.'
+                      ) : (
+                        'Browser preview windows restrict direct folder access. Use Built-in App Default above so it opens everywhere automatically.'
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary actions */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={!currentProject || busy !== null}
+                    onClick={() => void handleSaveDefaultSceneToApp()}
+                    className="flex flex-col items-start gap-1 p-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-left disabled:opacity-50 transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                      <Star size={14} />
+                      <span>
+                        {busy === 'def-scene-app'
+                          ? 'Packing Full Default Scene…'
+                          : 'Save Current Scene as Default'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-950/80">
+                      Saves to public/defaults/ so it opens everywhere &amp; across AI agents
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!currentProject || busy !== null}
+                    onClick={() =>
+                      void handleSaveDefaultSceneToLocalFolder(!localFolderInfo?.folderName)
+                    }
+                    className="flex flex-col items-start gap-1 p-3 rounded-xl bg-white dark:bg-[#1F2430] hover:bg-slate-100 dark:hover:bg-[#272D3C] border border-slate-200/80 dark:border-white/[0.08] text-left disabled:opacity-50 transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                      <FolderOpen size={14} className="text-[#20B46A]" />
+                      <span>
+                        {busy === 'def-scene-local'
+                          ? 'Saving to Folder…'
+                          : localFolderInfo?.supported
+                          ? localFolderInfo.folderName
+                            ? `Update "${localFolderInfo.folderName}" Default`
+                            : 'Assign Local Default Folder & Save…'
+                          : 'Download default-scene.storymaker.zip'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-500 dark:text-[#949BB0]">
+                      {localFolderInfo?.supported
+                        ? 'Auto-loaded from this folder on standalone Chrome/Edge startup'
+                        : 'Save a portable copy to any folder on your computer'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Secondary actions */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={
+                      busy !== null || (!defaultSceneStatus?.exists && !localFolderInfo?.fileExists)
+                    }
+                    onClick={() => void handleLoadDefaultSceneNow()}
+                    className="px-3 py-2 rounded-xl bg-[#20B46A] hover:bg-[#1A9E5C] text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw size={13} />
+                    <span>{busy === 'def-scene-load' ? 'Loading…' : 'Load Default Scene Now'}</span>
+                  </button>
+
+                  <input
+                    ref={defaultSceneLoadInputRef}
+                    type="file"
+                    accept=".zip,.storymaker.zip,.maker,.json"
+                    onChange={(e) => void handleLoadProjectFile(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => defaultSceneLoadInputRef.current?.click()}
+                    className="px-3 py-2 rounded-xl bg-white dark:bg-[#1F2430] hover:bg-slate-100 dark:hover:bg-[#272D3C] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Upload size={13} />
+                    <span>Import Scene File…</span>
+                  </button>
+
+                  {localFolderInfo?.folderName && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void handleSaveDefaultSceneToLocalFolder(true)}
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-[#1F2430] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-bold disabled:opacity-50"
+                      >
+                        Change Local Folder…
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void handleUnlinkDefaultFolder()}
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-[#1F2430] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-bold text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                      >
+                        Unlink Folder
+                      </button>
+                    </>
+                  )}
+
+                  {defaultSceneStatus?.exists && defaultSceneStatus.writable && (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void handleClearBundledDefaultScene()}
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-[#1F2430] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-bold text-rose-500 hover:bg-rose-500/10 inline-flex items-center gap-1 disabled:opacity-50 ml-auto"
+                    >
+                      <Trash2 size={12} />
+                      <span>Reset Default</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-white/70 dark:bg-[#12151E] border border-slate-200/70 dark:border-white/[0.06] p-3 text-[11px] text-slate-600 dark:text-[#949BB0] leading-relaxed">
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    Why this keeps characters visible across servers:
+                  </strong>{' '}
+                  Default Scene saves a full self-contained <code>.storymaker.zip</code> containing
+                  every 3D GLB mesh, texture, eye/teeth/tongue setup, viseme library, face rig,
+                  terrain, flora, and voice card — unlike lightweight <code>.story.json</code>{' '}
+                  animation files, which only store timeline keyframes.
+                </div>
+              </section>
             </div>
           )}
 
@@ -1860,6 +2271,11 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
                     </span>
                   </button>
                 </div>
+                <p className="text-[10px] text-slate-500 dark:text-[#949BB0] leading-snug">
+                  Note: <code>.story.json</code> saves timeline &amp; animation data only — it does
+                  not embed 3D character meshes or visemes. Use <strong>Default Scene</strong> or{' '}
+                  <strong>Full Project (.zip)</strong> when moving to another server or AI agent.
+                </p>
               </section>
 
               {/* Save Animation Section */}

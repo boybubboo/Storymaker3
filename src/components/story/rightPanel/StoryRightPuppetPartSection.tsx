@@ -38,6 +38,7 @@ interface StoryRightPuppetPartSectionProps {
     mirrorToOpposite?: boolean
   ) => void;
   onResetPuppetJoint: (itemId: string, part: StoryPuppetPartId) => void;
+  onResetCharacterToNeutral?: (itemId: string) => void;
   onUpdateHandPose?: (
     charId: string,
     side: 'left' | 'right',
@@ -55,6 +56,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
   onSelectPuppetPart,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
+  onResetCharacterToNeutral,
   onUpdateHandPose,
 }) => {
   const targetChar =
@@ -484,6 +486,17 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
             <span>Reset Joint</span>
           </button>
         </div>
+        {onResetCharacterToNeutral && (
+          <button
+            type="button"
+            onClick={() => onResetCharacterToNeutral(targetChar.id)}
+            title="Clear all bone rotations & offsets, hand/finger poses, head tilt, expression, and active clip pose back to neutral idle"
+            className={`w-full py-1.5 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-emerald-900 dark:text-[#F3C454]`}
+          >
+            <RotateCcw size={11} />
+            <span>Reset All Bones to Neutral</span>
+          </button>
+        )}
         <div className="grid grid-cols-2 gap-1.5 pt-1">
           <button
             type="button"

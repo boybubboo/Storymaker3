@@ -16,6 +16,10 @@ import type {
   SavedVoiceMoodPreset,
 } from '../../types/motion';
 import type { CustomAssetMeta } from '../../types/maker/assets';
+import {
+  createNeutralSpeechVisemeFrame,
+  type SpeechVisemeFrame,
+} from '../../utils/audio/gibberishSpeech';
 
 /** Mouth shape described with the six morph channels the mouth animator understands. */
 export interface MouthShape {
@@ -1088,6 +1092,91 @@ export function faceParamsToMouthShape(
     lowerTeethThickness: nf.lowerTeethHeight ?? 0,
     pinOffsets: mouthPinOffsets !== undefined ? cloneFacePinOffsets(mouthPinOffsets) : filteredPins,
   };
+}
+
+/**
+ * Converts silent Face Studio facial parameters into a `SpeechVisemeFrame` for external/native
+ * `MouthAnimTargets` rigs so upper/lower teeth and lip sliders visibly pose the character even when not speaking.
+ */
+export function buildSilentFacePoseVisemeFrame(
+  rawFace: Partial<FaceParams>,
+  mouthIntensity = 1,
+  target?: SpeechVisemeFrame
+): SpeechVisemeFrame {
+  const out = target ?? createNeutralSpeechVisemeFrame();
+  const shape = faceParamsToMouthShape(rawFace);
+  const attachMouth = rawFace.attachMouth !== false;
+
+  out.openAh = attachMouth ? shape.openAh : 0;
+  out.roundOo = attachMouth ? shape.roundOo : 0;
+  out.wideEe = attachMouth ? shape.wideEe : 0;
+  out.close = attachMouth ? shape.close : 0;
+  out.smile = attachMouth ? shape.smile : 0;
+  out.snarl = attachMouth ? shape.snarl : 0;
+  out.pursed = attachMouth ? (shape.pursed ?? 0) : 0;
+  out.upperLipRaise = attachMouth ? (shape.upperLipRaise ?? 0) : 0;
+  out.lowerLipRoll = attachMouth ? (shape.lowerLipRoll ?? 0) : 0;
+  out.cheekPuff = shape.cheekPuff ?? 0;
+
+  out.upperTeeth = shape.upperTeeth ?? 0;
+  out.lowerTeeth = shape.lowerTeeth ?? 0;
+  out.upperTeethDepth = shape.upperTeethDepth ?? 0;
+  out.lowerTeethDepth = shape.lowerTeethDepth ?? 0;
+  out.upperTeethThickness = shape.upperTeethThickness ?? 0;
+  out.lowerTeethThickness = shape.lowerTeethThickness ?? 0;
+
+  out.upperMouthCurve = 0;
+  out.upperTeethCurve = 0;
+  out.lowerTeethCurve = 0;
+  out.mouthSize = 0;
+  out.jawForward = 0;
+  out.lipFlatten = 0;
+  out.upperLipPurse = 0;
+  out.lowerLipPurse = 0;
+  out.mouthFunnelO = 0;
+  out.lowerLipRaise = 0;
+  out.teeth = 0;
+  out.upperTeethWidth = 0;
+  out.lowerTeethWidth = 0;
+  out.upperTeethSize = 0;
+  out.lowerTeethSize = 0;
+  out.upperTeethPitch = 0;
+  out.lowerTeethPitch = 0;
+  out.tongueWidth = 0;
+  out.tongueRootWidth = 0;
+  out.tongueTipWidth = 0;
+  out.tongueSize = 0;
+  out.tongueOut = 0;
+  out.tongueLift = 0;
+  out.tongueTip = 0;
+  out.morphOverrides = undefined;
+  out.jawBoneAmount = undefined;
+  out.useDirectMorphs = false;
+  out.pinOffsets = shape.pinOffsets;
+  out.mouthIntensity = mouthIntensity;
+  out.energy = 0;
+  out.headBob = 0;
+  out.headTilt = 0;
+
+  out.isSpeaking =
+    Math.abs(out.openAh) > 0.005 ||
+    Math.abs(out.roundOo) > 0.005 ||
+    Math.abs(out.wideEe) > 0.005 ||
+    Math.abs(out.close) > 0.005 ||
+    Math.abs(out.smile) > 0.005 ||
+    Math.abs(out.snarl) > 0.005 ||
+    Math.abs(out.pursed) > 0.005 ||
+    Math.abs(out.upperLipRaise) > 0.005 ||
+    Math.abs(out.lowerLipRoll) > 0.005 ||
+    Math.abs(out.cheekPuff) > 0.005 ||
+    Math.abs(out.upperTeeth) > 0.005 ||
+    Math.abs(out.lowerTeeth) > 0.005 ||
+    Math.abs(out.upperTeethDepth) > 0.005 ||
+    Math.abs(out.lowerTeethDepth) > 0.005 ||
+    Math.abs(out.upperTeethThickness) > 0.005 ||
+    Math.abs(out.lowerTeethThickness) > 0.005;
+
+  return out;
 }
 
 export function sampleKeys(keys: DirectorKey[], t: number): { face: FaceParams; head: HeadParams } {

@@ -4,6 +4,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Flame,
   Layers,
   Link2,
   Lock,
@@ -11,6 +12,7 @@ import {
   Radio,
   RotateCcw,
   Sparkles,
+  Sun,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -20,6 +22,19 @@ import {
   getStoryFxControlGroup,
   STORY_FX_ADDABLE_LAYER_PRESETS,
 } from '../../../data/storyFxCatalog';
+import {
+  applyFireTemperatureToLayers,
+  applyFlameHeightToLayers,
+  findPrimaryGlowLayer,
+  FIRE_TEMPERATURE_PRESETS,
+  hasFireLayers,
+  hasFireOrGlowLayers,
+  isFlamePreset,
+  resolveDefaultGlowLightDistance,
+  resolveDefaultGlowLightFlicker,
+  resolveDefaultGlowLightIntensity,
+} from '../../../three/rendering/fxLookHelpers';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
 import type {
   BirdFlightMode,
   BirdFlightPattern,
@@ -84,6 +99,7 @@ export const StoryRightFxSection: React.FC<StoryRightFxSectionProps> = ({
   const layers = sceneItem.fxLayers ?? [];
   const [activeLayerId, setActiveLayerId] = useState<string>(layers[0]?.id ?? '');
   const [addLayerOpen, setAddLayerOpen] = useState(false);
+  const { hoverBind } = useStoryToolHelp();
 
   useEffect(() => {
     if (!layers.some((l) => l.id === activeLayerId)) {
@@ -204,6 +220,10 @@ export const StoryRightFxSection: React.FC<StoryRightFxSectionProps> = ({
   };
 
   const cfg = activeLayer?.config ?? null;
+  const showFireAndGlowCard = hasFireOrGlowLayers(layers);
+  const hasFireLayer = hasFireLayers(layers);
+  const primaryFlameLayer = layers.find((l) => isFlamePreset(l.config.preset)) ?? null;
+  const primaryGlowLayer = findPrimaryGlowLayer(layers);
 
   return (
     <div className="space-y-3">
@@ -262,6 +282,197 @@ export const StoryRightFxSection: React.FC<StoryRightFxSectionProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Contextual Fire & Glow Quick Controls */}
+      {showFireAndGlowCard && (
+        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+              <Flame size={12} aria-hidden="true" />
+              <span>Fire &amp; Glow</span>
+            </span>
+          </div>
+
+          {hasFireLayer && (
+            <div className="space-y-2.5">
+              <div className="space-y-1.5" {...hoverBind('fxFireTemperature')}>
+                <div className="text-[10px] font-extrabold text-slate-700 dark:text-[#DCE8DC]">
+                  Fire Color Temperature
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {FIRE_TEMPERATURE_PRESETS.map((temp) => {
+                    const isActive =
+                      primaryFlameLayer !== null &&
+                      primaryFlameLayer.config.startColor.toUpperCase() ===
+                        temp.flameStart.toUpperCase() &&
+                      primaryFlameLayer.config.endColor.toUpperCase() ===
+                        temp.flameEnd.toUpperCase();
+                    return (
+                      <button
+                        key={temp.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSceneItem(sceneItem.id, {
+                            fxLayers: applyFireTemperatureToLayers(layers, temp.id),
+                          })
+                        }
+                        className={`px-1.5 py-1.5 rounded-lg border text-left transition-colors flex items-center gap-1.5 min-w-0 ${
+                          isActive
+                            ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
+                            : 'bg-[#E6F0E4] dark:bg-[#102017] text-slate-800 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] font-bold'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded shrink-0 border border-black/30"
+                          style={{
+                            background: `linear-gradient(135deg, ${temp.swatchGradient[0]}, ${temp.swatchGradient[1]})`,
+                          }}
+                        />
+                        <span className="text-[9.5px] leading-tight truncate">{temp.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div {...hoverBind('fxFlameHeight')}>
+                <SliderNumericPair
+                  label="Flame Height / Lift"
+                  value={primaryFlameLayer?.config.flameHeightScale ?? 1}
+                  min={0.35}
+                  max={2.5}
+                  step={0.05}
+                  unit="x"
+                  onChange={(v) =>
+                    onUpdateSceneItem(sceneItem.id, {
+                      fxLayers: applyFlameHeightToLayers(layers, v),
+                    })
+                  }
+                />
+              </div>
+            </div>
+          )}
+
+          {primaryGlowLayer && (
+            <div
+              className={`space-y-2 ${hasFireLayer ? 'pt-2 border-t border-[#365B43]/60' : ''}`}
+              {...hoverBind('fxGlowLightLink')}
+            >
+              <label className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-800 dark:text-[#DCE8DC] cursor-pointer">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sun size={12} className="text-[#F3C454]" aria-hidden="true" />
+                  <span>Glow Light Link</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(primaryGlowLayer.config.glowLightEnabled)}
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    updateLayer(primaryGlowLayer.id, (layer) => ({
+                      ...layer,
+                      config: {
+                        ...layer.config,
+                        glowLightEnabled: enabled,
+                        glowLightIntensity:
+                          layer.config.glowLightIntensity ??
+                          resolveDefaultGlowLightIntensity(layer.config),
+                        glowLightDistance:
+                          layer.config.glowLightDistance ??
+                          resolveDefaultGlowLightDistance(layer.config),
+                        glowLightFlicker:
+                          layer.config.glowLightFlicker ??
+                          resolveDefaultGlowLightFlicker(layer.config),
+                      },
+                    }));
+                  }}
+                  className="accent-[#F3C454] w-4 h-4"
+                />
+              </label>
+
+              {primaryGlowLayer.config.glowLightEnabled && (
+                <div className="space-y-2 pt-0.5">
+                  <SliderNumericPair
+                    label="Light Brightness"
+                    value={resolveDefaultGlowLightIntensity(primaryGlowLayer.config)}
+                    min={0}
+                    max={6}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateLayer(primaryGlowLayer.id, (layer) => ({
+                        ...layer,
+                        config: { ...layer.config, glowLightIntensity: v },
+                      }))
+                    }
+                  />
+                  <SliderNumericPair
+                    label="Light Reach"
+                    value={resolveDefaultGlowLightDistance(primaryGlowLayer.config)}
+                    min={1}
+                    max={20}
+                    step={0.25}
+                    unit="m"
+                    onChange={(v) =>
+                      updateLayer(primaryGlowLayer.id, (layer) => ({
+                        ...layer,
+                        config: { ...layer.config, glowLightDistance: v },
+                      }))
+                    }
+                  />
+                  <SliderNumericPair
+                    label="Flicker"
+                    value={resolveDefaultGlowLightFlicker(primaryGlowLayer.config)}
+                    min={0}
+                    max={1.2}
+                    step={0.05}
+                    onChange={(v) =>
+                      updateLayer(primaryGlowLayer.id, (layer) => ({
+                        ...layer,
+                        config: { ...layer.config, glowLightFlicker: v },
+                      }))
+                    }
+                  />
+                  <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]">
+                    <span className="text-[10px] font-extrabold text-slate-700 dark:text-[#DCE8DC]">
+                      Light Tint
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {primaryGlowLayer.config.glowLightColor && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateLayer(primaryGlowLayer.id, (layer) => ({
+                              ...layer,
+                              config: { ...layer.config, glowLightColor: undefined },
+                            }))
+                          }
+                          className="text-[9.5px] font-bold text-[#9CB0A3] hover:text-[#F3C454]"
+                        >
+                          Auto
+                        </button>
+                      )}
+                      <input
+                        type="color"
+                        aria-label="Glow Light Tint"
+                        value={
+                          primaryGlowLayer.config.glowLightColor ??
+                          primaryGlowLayer.config.endColor
+                        }
+                        onChange={(e) =>
+                          updateLayer(primaryGlowLayer.id, (layer) => ({
+                            ...layer,
+                            config: { ...layer.config, glowLightColor: e.target.value },
+                          }))
+                        }
+                        className="w-7 h-5 rounded border border-[#365B43] bg-transparent cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Multi-Layer Tabs & Controls */}
       <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
@@ -625,6 +836,17 @@ export const StoryRightFxSection: React.FC<StoryRightFxSectionProps> = ({
             {/* CLASSIC FIRE / SMOKE / STEAM / SPARKLES / WATERFALL / EMOTES */}
             {controlGroup === 'classic' && (
               <div className="space-y-2.5">
+                {isFlamePreset(cfg.preset) && (
+                  <SliderNumericPair
+                    label="Flame Height"
+                    value={cfg.flameHeightScale ?? 1}
+                    min={0.35}
+                    max={2.5}
+                    step={0.05}
+                    unit="x"
+                    onChange={(v) => updateActiveConfig({ flameHeightScale: v })}
+                  />
+                )}
                 <SliderNumericPair
                   label="Glow / Brightness"
                   value={cfg.emissiveIntensity}
@@ -1058,6 +1280,7 @@ export const StoryRightFxSection: React.FC<StoryRightFxSectionProps> = ({
         <FxUniversalControlsCard
           cfg={cfg}
           isCritter={controlGroup === 'wildlife'}
+          showGlowLightControls={!showFireAndGlowCard}
           onPatch={updateActiveConfig}
         />
       )}

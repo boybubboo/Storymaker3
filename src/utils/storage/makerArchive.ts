@@ -26,6 +26,8 @@ export const STUDIO_EXTRAS_STORAGE_KEYS = [
   'maker_live_face_calibration_v1',
   'maker_interaction_custom_presets_v1',
   'maker_custom_fx_library_v1',
+  'story_quick_limb_presets',
+  'story_walk_gait_preset_overrides',
 ] as const;
 
 export function collectStudioExtrasLocalStorage(): Record<string, string> {
