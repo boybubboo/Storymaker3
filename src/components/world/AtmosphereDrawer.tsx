@@ -16,6 +16,7 @@ import { MakerIcon } from '../ui/IconMap';
 import { FieldLabel } from '../ui/MakerUI';
 import { PostProcessingPanel } from './PostProcessingPanel';
 import { LightShaftTunePopover } from '../shared/LightShaftTunePopover';
+import { VolumetricFogTunePopover } from '../shared/VolumetricFogTunePopover';
 import { dispatchResetSnowAccumulation } from '../../three/world/snowWeatherSystem';
 
 function formatClock(hour: number): string {
@@ -500,37 +501,108 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
               <Sun size={13} className="text-[#F59E0B]" />
             </div>
 
-            {/* Volumetric Ground Fog Toggle */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#E2E8F0]">
-                Rolling Valley Mist
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={currentLevel.volumetricFogEnabled ?? true}
-                onClick={() =>
-                  store.updateLevel(
-                    'toggle volumetric fog',
-                    (lvl) => ({ ...lvl, volumetricFogEnabled: !(lvl.volumetricFogEnabled ?? true) }),
-                    true
-                  )
-                }
-                style={{ backgroundColor: (currentLevel.volumetricFogEnabled ?? true) ? '#38BDF8' : undefined }}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                  (currentLevel.volumetricFogEnabled ?? true) ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                    (currentLevel.volumetricFogEnabled ?? true) ? 'translate-x-[18px]' : 'translate-x-[3px]'
-                  }`}
-                />
-              </button>
-            </div>
+            {/* Volumetric Ground Fog Toggle + Hover-Revealed Reset */}
+            {(() => {
+              const isVolFogModified =
+                Math.abs((currentLevel.volumetricFogDensity ?? 1.0) - 1.0) > 0.02 ||
+                Math.abs((currentLevel.volumetricFogHeight ?? 2.2) - 2.2) > 0.1 ||
+                Math.abs((currentLevel.volumetricFogSoftness ?? 8.5) - 8.5) > 0.1 ||
+                Math.abs((currentLevel.volumetricFogSharpness ?? 0.3) - 0.3) > 0.02 ||
+                Math.abs((currentLevel.volumetricFogNoise ?? 0.95) - 0.95) > 0.02 ||
+                Math.abs((currentLevel.volumetricFogPatchiness ?? 0.45) - 0.45) > 0.02 ||
+                Math.abs((currentLevel.volumetricFogSpeed ?? 0.75) - 0.75) > 0.02;
+              const mistOn = currentLevel.volumetricFogEnabled ?? true;
+              return (
+                <div className="group/volfog space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-[#E2E8F0] truncate">
+                      Rolling Valley Mist
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isVolFogModified && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            store.updateLevel(
+                              'reset volumetric fog',
+                              (lvl) => ({
+                                ...lvl,
+                                volumetricFogDensity: 1.0,
+                                volumetricFogHeight: 2.2,
+                                volumetricFogSoftness: 8.5,
+                                volumetricFogSharpness: 0.3,
+                                volumetricFogNoise: 0.95,
+                                volumetricFogPatchiness: 0.45,
+                                volumetricFogSpeed: 0.75,
+                              }),
+                              true
+                            )
+                          }
+                          title="Reset volumetric fog to defaults"
+                          aria-label="Reset volumetric fog to defaults"
+                          className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-sky-300 hover:bg-slate-200/80 dark:hover:bg-white/10 opacity-0 group-hover/volfog:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 transition-opacity duration-150"
+                        >
+                          <RotateCcw size={11} />
+                        </button>
+                      )}
+                      <VolumetricFogTunePopover
+                        theme="world"
+                        preferredSide="right"
+                        disabled={!mistOn}
+                        softness={currentLevel.volumetricFogSoftness ?? 8.5}
+                        sharpness={currentLevel.volumetricFogSharpness ?? 0.3}
+                        noise={currentLevel.volumetricFogNoise ?? 0.95}
+                        patchiness={currentLevel.volumetricFogPatchiness ?? 0.45}
+                        speed={currentLevel.volumetricFogSpeed ?? 0.75}
+                        onChange={(patch) =>
+                          store.updateLevel(
+                            'adjust volumetric fog shaping',
+                            (lvl) => ({ ...lvl, ...patch }),
+                            false
+                          )
+                        }
+                        onReset={() =>
+                          store.updateLevel(
+                            'reset volumetric fog shaping',
+                            (lvl) => ({
+                              ...lvl,
+                              volumetricFogSoftness: 8.5,
+                              volumetricFogSharpness: 0.3,
+                              volumetricFogNoise: 0.95,
+                              volumetricFogPatchiness: 0.45,
+                              volumetricFogSpeed: 0.75,
+                            }),
+                            true
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={mistOn}
+                        onClick={() =>
+                          store.updateLevel(
+                            'toggle volumetric fog',
+                            (lvl) => ({ ...lvl, volumetricFogEnabled: !(lvl.volumetricFogEnabled ?? true) }),
+                            true
+                          )
+                        }
+                        style={{ backgroundColor: mistOn ? '#38BDF8' : undefined }}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                          mistOn ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                            mistOn ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
 
-            {(currentLevel.volumetricFogEnabled ?? true) && (
-              <div className="space-y-2.5 pl-1 border-l-2 border-[#38BDF8]/30">
+                  {mistOn && (
+                    <div className="space-y-2.5 pl-1 border-l-2 border-[#38BDF8]/30">
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
                     <span className="text-slate-600 dark:text-[#C8D0E4]">Mist Density</span>
@@ -578,128 +650,11 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     className="w-full accent-[#38BDF8]"
                   />
                 </div>
-
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Edge Spread (Transition)</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
-                      {(currentLevel.volumetricFogSoftness ?? 8.5).toFixed(1)}m
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={25}
-                    step={0.5}
-                    value={currentLevel.volumetricFogSoftness ?? 8.5}
-                    onChange={(e) =>
-                      store.updateLevel(
-                        'adjust fog spread',
-                        (lvl) => ({ ...lvl, volumetricFogSoftness: Number(e.target.value) }),
-                        false
-                      )
-                    }
-                    className="w-full accent-[#38BDF8]"
-                  />
-                </div>
-
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Edge Blur &harr; Crispness</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
-                      {Math.round((currentLevel.volumetricFogSharpness ?? 0.3) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1.0}
-                    step={0.05}
-                    value={currentLevel.volumetricFogSharpness ?? 0.3}
-                    onChange={(e) =>
-                      store.updateLevel(
-                        'adjust fog edge sharpness',
-                        (lvl) => ({ ...lvl, volumetricFogSharpness: Number(e.target.value) }),
-                        false
-                      )
-                    }
-                    className="w-full accent-[#38BDF8]"
-                  />
-                </div>
-
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Noise Breakup &amp; Undulation</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
-                      {Math.round((currentLevel.volumetricFogNoise ?? 0.95) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={2.0}
-                    step={0.05}
-                    value={currentLevel.volumetricFogNoise ?? 0.95}
-                    onChange={(e) =>
-                      store.updateLevel(
-                        'adjust fog noise',
-                        (lvl) => ({ ...lvl, volumetricFogNoise: Number(e.target.value) }),
-                        false
-                      )
-                    }
-                    className="w-full accent-[#38BDF8]"
-                  />
-                </div>
-
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Patch Separation (Fog Banks)</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
-                      {Math.round((currentLevel.volumetricFogPatchiness ?? 0.45) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1.0}
-                    step={0.05}
-                    value={currentLevel.volumetricFogPatchiness ?? 0.45}
-                    onChange={(e) =>
-                      store.updateLevel(
-                        'adjust fog patchiness',
-                        (lvl) => ({ ...lvl, volumetricFogPatchiness: Number(e.target.value) }),
-                        false
-                      )
-                    }
-                    className="w-full accent-[#38BDF8]"
-                  />
-                </div>
-
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Slow Drift Speed</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
-                      {Math.round((currentLevel.volumetricFogSpeed ?? 0.75) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={3.0}
-                    step={0.05}
-                    value={currentLevel.volumetricFogSpeed ?? 0.75}
-                    onChange={(e) =>
-                      store.updateLevel(
-                        'adjust fog speed',
-                        (lvl) => ({ ...lvl, volumetricFogSpeed: Number(e.target.value) }),
-                        false
-                      )
-                    }
-                    className="w-full accent-[#38BDF8]"
-                  />
-                </div>
               </div>
             )}
+                </div>
+              );
+            })()}
 
             {/* Volumetric Light Shafts (God Rays) Toggle + Contextual Tune Popover */}
             <div className="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">

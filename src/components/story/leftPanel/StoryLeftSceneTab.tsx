@@ -74,6 +74,7 @@ export interface StoryLeftSceneTabProps {
   onAddLightShaft?: () => void;
   onAddCamera: () => void;
   onSwitchToCamera: (camId: string) => void;
+  onResetStudioCamera?: () => void;
   switchLiveOnAdd?: boolean;
   onToggleSwitchLiveOnAdd?: () => void;
   onAddBeatAtPlayhead: () => void;
@@ -104,6 +105,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
   onAddLightShaft,
   onAddCamera,
   onSwitchToCamera,
+  onResetStudioCamera,
   switchLiveOnAdd = false,
   onToggleSwitchLiveOnAdd,
   onAddBeatAtPlayhead,
@@ -911,26 +913,53 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onSwitchToCamera('studio')}
-            className={`w-full px-2.5 py-2 rounded-xl border-2 flex items-center justify-between gap-2 text-left transition-colors ${
-              sceneState.activeCameraId === 'studio'
-                ? 'bg-[#2BB673]/20 border-[#2BB673] shadow-[inset_3px_0_0_#2BB673]'
-                : 'bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#F3C454]/60'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Video size={14} className="text-[#2BB673] shrink-0" />
-              <span className="text-xs font-extrabold truncate">Studio Orbit</span>
-              {sceneState.activeCameraId === 'studio' && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-[#2BB673]/20 border border-[#2BB673]/70 text-[9px] font-black uppercase tracking-wider text-[#2BB673] shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#2BB673]" />
-                  Live
-                </span>
-              )}
-            </div>
-          </button>
+          {(() => {
+            const sc = sceneState.studioCamera;
+            const isStudioMoved = Boolean(
+              sc &&
+                (Math.hypot(sc.position[0] - 4.8, sc.position[1] - 3.2, sc.position[2] - 6.2) > 0.08 ||
+                  Math.hypot(sc.target[0], sc.target[1] - 0.85, sc.target[2]) > 0.08 ||
+                  Math.abs((sc.fov ?? 45) - 45) > 0.5)
+            );
+            return (
+              <div
+                className={`group/studio w-full rounded-xl border-2 flex items-center justify-between gap-1 transition-colors ${
+                  sceneState.activeCameraId === 'studio'
+                    ? 'bg-[#2BB673]/20 border-[#2BB673] shadow-[inset_3px_0_0_#2BB673]'
+                    : 'bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#F3C454]/60'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSwitchToCamera('studio')}
+                  className="flex-1 min-w-0 px-2.5 py-2 flex items-center gap-2 text-left"
+                >
+                  <Video size={14} className="text-[#2BB673] shrink-0" />
+                  <span className="text-xs font-extrabold truncate">Studio Orbit</span>
+                  {sceneState.activeCameraId === 'studio' && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-[#2BB673]/20 border border-[#2BB673]/70 text-[9px] font-black uppercase tracking-wider text-[#2BB673] shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#2BB673]" />
+                      Live
+                    </span>
+                  )}
+                </button>
+                {isStudioMoved && onResetStudioCamera && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onResetStudioCamera();
+                    }}
+                    title="Reset Studio Orbit to default view"
+                    aria-label="Reset Studio Orbit to default view"
+                    className="mr-1.5 p-1 rounded-lg text-emerald-900/70 dark:text-[#9CB0A3] hover:text-emerald-950 dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/studio:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150 shrink-0"
+                  >
+                    <RotateCcw size={12} />
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="space-y-1.5">
             {cameras.map((cam) =>

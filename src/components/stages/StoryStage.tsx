@@ -42,6 +42,7 @@ import {
   type StoryHandPose,
   type StoryLeftTab,
   type StoryLightItem,
+  type StoryLimbPinId,
   type StoryLightShaft,
   type StoryLookSettings,
   type StoryMotionChainStep,
@@ -108,12 +109,25 @@ import {
   synthesizePinPathAnimation,
 } from '../story/storyPinPathPlanner';
 import {
+  resolveEffectivePropSetup,
+  resolveSeatSpotLocalX,
+} from '../story/storyPropDefaults';
+import {
   regroundStoryItemsForWorldToggle,
   resolvePlantedWorldY,
   sampleStoryWorldGroundY,
   shiftStoryCamerasForWorldToggle,
   type StoryWorldBridgeItem,
 } from '../story/storyTerrainGround';
+import {
+  buildRevertCharacterToZeroPatch,
+  buildStoryCharacterDefaultsPatch,
+  extractStoryCharacterDefaults,
+  formatSavedDefaultDate,
+  resolveLinkedCustomAssetId,
+  resolveStoryCharacterDefaults,
+  saveLocalStoryCharacterDefaults,
+} from '../story/storyCharacterDefaults';
 import { StoryRightPanel } from '../story/StoryRightPanel';
 import {
   StoryTimeline,
@@ -149,6 +163,7 @@ import {
   type StoryRenderResult,
   type StoryStillPreviewResult,
 } from '../../three/story/storyCinemaExport';
+import { puppetPartToLimbPin } from '../../three/story/storyFullBodyIK';
 import {
   bakePropPhysicsKeyframes,
   buildCharacterPhonemeLibrary,
@@ -2456,6 +2471,25 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     [updateStoryScene]
   );
 
+  const isStudioCameraMoved = useMemo(() => {
+    const sc = sceneState.studioCamera;
+    if (!sc) return false;
+    return (
+      Math.hypot(sc.position[0] - 4.8, sc.position[1] - 3.2, sc.position[2] - 6.2) > 0.08 ||
+      Math.hypot(sc.target[0], sc.target[1] - 0.85, sc.target[2]) > 0.08 ||
+      Math.abs((sc.fov ?? 45) - 45) > 0.5
+    );
+  }, [sceneState.studioCamera]);
+
+  const handleResetStudioCamera = useCallback(() => {
+    setActiveViewAngle(null);
+    viewportActionsRef.current?.resetStudioCamera();
+    updateStoryScene((prev) => {
+      if (!prev.studioCamera) return prev;
+      return { ...prev, studioCamera: undefined };
+    }, false);
+  }, [updateStoryScene]);
+
   const handleAddCamera = useCallback(() => {
     const pose =
       viewportActionsRef.current?.getStudioCameraPose() ??
@@ -2648,6 +2682,13 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
           ? store.customAssets.find((a) => a.id === linkedAssetId)
           : undefined;
         const inheritedSpringChains = cloneSpringBoneChains(linkedAssetMeta?.springBoneChains);
+        const savedDefaults = resolveStoryCharacterDefaults(
+          linkedAssetMeta?.storyDefaults,
+          asset.actorTarget
+        );
+        const defaultsPatch = savedDefaults
+          ? buildStoryCharacterDefaultsPatch(savedDefaults)
+          : undefined;
         newItem = {
           id: newId,
           kind: 'character',
@@ -2678,6 +2719,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             drag: 0.35,
           },
           ...(inheritedSpringChains.length > 0 ? { springBoneChains: inheritedSpringChains } : {}),
+          ...(defaultsPatch ?? {}),
           clipStart: 0,
           clipDuration: 1,
           loop: true,
@@ -2688,8 +2730,8 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               time: 0,
               kind: 'transform',
               position: spawnPos,
-              rotationDeg: [0, 0, 0],
-              scale: [1, 1, 1],
+              rotationDeg: defaultsPatch?.rotationDeg ?? [0, 0, 0],
+              scale: defaultsPatch?.scale ?? [1, 1, 1],
             },
           ],
         };
@@ -6002,6 +6044,193 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     [syncPuppetPoseInLayer, updateStoryScene]
   );
 
+  const handleToggleLimbPin = useCallback(
+    (charId: string, pinId: StoryLimbPinId) => {
+      const liveWorldPos = viewportActionsRef.current?.getCharacterLimbWorldPos(charId, pinId) ?? null;
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== charId) return item;
+            const prevAssist = item.poseAssist ?? {};
+            const prevPins = prevAssist.pins ?? {};
+            const prevPin = prevPins[pinId];
+            const nextPinned = !prevPin?.pinned;
+            return {
+              ...item,
+              poseAssist: {
+                ...prevAssist,
+                pins: {
+                  ...prevPins,
+                  [pinId]: nextPinned
+                    ? {
+                        pinned: true,
+                        worldPos: liveWorldPos ?? prevPin?.worldPos ?? [item.position[0], item.position[1], item.position[2]],
+                        poleTwistDeg: prevPin?.poleTwistDeg ?? prevAssist.poleTwistDeg?.[pinId] ?? 0,
+                      }
+                    : {
+                        ...prevPin,
+                        pinned: false,
+                      },
+                },
+              },
+            };
+          }),
+        }),
+        { label: 'Toggle Limb Pin' }
+      );
+    },
+    [updateStoryScene]
+  );
+
+  const handleUnpinAllLimbs = useCallback(
+    (charId: string) => {
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) =>
+            item.id !== charId
+              ? item
+              : {
+                  ...item,
+                  poseAssist: {
+                    ...(item.poseAssist ?? {}),
+                    pins: {},
+                  },
+                }
+          ),
+        }),
+        { label: 'Unpin All Limbs' }
+      );
+    },
+    [updateStoryScene]
+  );
+
+  // Single-key Pose Assist limb pin shortcut:
+  // Press P to pin/unpin the currently selected arm/leg chain; Shift+P to unpin all limbs.
+  useEffect(() => {
+    if (isPreviewMode || springBoneDrawMode || shaftDrawState) return;
+    const onPinKeyDown = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key.toLowerCase() !== 'p') return;
+      const target = ev.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (!activeCharacter) return;
+      if (ev.shiftKey) {
+        const pins = activeCharacter.poseAssist?.pins;
+        const hasAnyPin = Boolean(
+          pins &&
+            (pins.leftFoot?.pinned ||
+              pins.rightFoot?.pinned ||
+              pins.leftHand?.pinned ||
+              pins.rightHand?.pinned)
+        );
+        if (hasAnyPin) {
+          ev.preventDefault();
+          handleUnpinAllLimbs(activeCharacter.id);
+        }
+        return;
+      }
+      const pinId = puppetPartToLimbPin(selectedPuppetPart);
+      if (!pinId) return;
+      ev.preventDefault();
+      handleToggleLimbPin(activeCharacter.id, pinId);
+    };
+    window.addEventListener('keydown', onPinKeyDown);
+    return () => window.removeEventListener('keydown', onPinKeyDown);
+  }, [
+    activeCharacter,
+    handleToggleLimbPin,
+    handleUnpinAllLimbs,
+    isPreviewMode,
+    selectedPuppetPart,
+    shaftDrawState,
+    springBoneDrawMode,
+  ]);
+
+  const handleCaptureRagdollPose = useCallback(
+    (charId: string) => {
+      const snapshot = viewportActionsRef.current?.captureCharacterRagdollPose(charId);
+      if (snapshot) {
+        handleBatchUpdatePuppetJoints(charId, snapshot, false);
+      }
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) =>
+            item.id !== charId
+              ? item
+              : {
+                  ...item,
+                  poseAssist: {
+                    ...(item.poseAssist ?? {}),
+                    physicsMode: 'off',
+                  },
+                }
+          ),
+        }),
+        { label: 'Capture Ragdoll Pose' }
+      );
+    },
+    [handleBatchUpdatePuppetJoints, updateStoryScene]
+  );
+
+  const handleSaveCharacterDefaults = useCallback(
+    (itemId: string) => {
+      const charItem = sceneState.items.find((i) => i.id === itemId && i.kind === 'character');
+      if (!charItem) return;
+      const defaults = extractStoryCharacterDefaults(charItem);
+      // Always mirror to localStorage fallback so even built-in heroes remember defaults.
+      saveLocalStoryCharacterDefaults(charItem.actorTarget, defaults);
+      const linkedAssetId = resolveLinkedCustomAssetId(
+        charItem.actorTarget,
+        store.currentProject?.heroCustomAssetId,
+        store.currentLevel?.entities
+      );
+      const linkedMeta = linkedAssetId
+        ? store.customAssets.find((a) => a.id === linkedAssetId)
+        : undefined;
+      if (linkedMeta) {
+        void store.updateCustomAssetMeta({
+          ...linkedMeta,
+          storyDefaults: defaults,
+          ...(charItem.springBoneChains && charItem.springBoneChains.length > 0
+            ? { springBoneChains: cloneSpringBoneChains(charItem.springBoneChains) }
+            : {}),
+        });
+      }
+    },
+    [sceneState.items, store]
+  );
+
+  const handleRevertCharacterToZero = useCallback(
+    (itemId: string) => {
+      const charItem = sceneState.items.find((i) => i.id === itemId && i.kind === 'character');
+      if (!charItem) return;
+      const zeroPatch = buildRevertCharacterToZeroPatch(charItem);
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) =>
+            item.id === itemId ? { ...item, ...zeroPatch } : item
+          ),
+        }),
+        { label: 'Revert Character to Zero' }
+      );
+    },
+    [sceneState.items, updateStoryScene]
+  );
+
   const handleResetCharacterToNeutral = useCallback(
     (itemId: string) => {
       const tNow = playheadRef.current;
@@ -6772,20 +7001,39 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         playheadRef.current,
         sceneState.duration
       ).position;
-      const nextRedPos: [number, number, number] = bounds
-        ? [
-            Number(bounds.center[0].toFixed(3)),
-            Number(bounds.max[1].toFixed(3)),
-            Number(bounds.center[2].toFixed(3)),
-          ]
-        : [
-            Number(propPos[0].toFixed(3)),
-            Number((propPos[1] + 0.45).toFixed(3)),
-            Number(propPos[2].toFixed(3)),
-          ];
+      const propSetup = resolveEffectivePropSetup(propItem);
+      const seatOffset = propSetup?.seatOffset ?? [0, 0, 0];
+      const spotLocalX =
+        seatOffset[0] !== 0
+          ? seatOffset[0]
+          : resolveSeatSpotLocalX(propSetup?.seatSpotPreset, bounds?.size[0] ?? 1.6);
+      const basePos: [number, number, number] = bounds
+        ? [bounds.center[0], bounds.max[1], bounds.center[2]]
+        : [propPos[0], propPos[1] + 0.45, propPos[2]];
+      const nextRedPos: [number, number, number] = [
+        Number(basePos[0].toFixed(3)),
+        Number((basePos[1] + seatOffset[1]).toFixed(3)),
+        Number((basePos[2] + seatOffset[2]).toFixed(3)),
+      ];
+      const propYawDeg = evaluateLayeredItemTransform(
+        propItem,
+        playheadRef.current,
+        sceneState.duration
+      ).rotationDeg[1];
       handleInitOrUpdatePinPlan(charId, {
         redTargetPos: nextRedPos,
         redTargetItemId: propId,
+        seatSpotPreset: propSetup?.seatSpotPreset ?? 'center',
+        seatShiftX: spotLocalX,
+        ...(typeof propSetup?.seatYawOffsetDeg === 'number'
+          ? { redTargetYawDeg: Number((propYawDeg + propSetup.seatYawOffsetDeg).toFixed(1)) }
+          : {}),
+        ...(typeof propSetup?.pickupHeight === 'string'
+          ? { pickupHeight: propSetup.pickupHeight }
+          : {}),
+        ...(typeof propSetup?.throwDistance === 'number'
+          ? { throwDistance: propSetup.throwDistance }
+          : {}),
         showInViewport: true,
       });
     },
@@ -6841,10 +7089,37 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       const stepOverObstacles = (plan.stepOverItemIds ?? [])
         .map((obsId) => viewportActionsRef.current?.measureItemBounds(obsId) ?? null)
         .filter((b): b is NonNullable<typeof b> => Boolean(b));
+      const targetPropItem = plan.redTargetItemId
+        ? sceneState.items.find((i) => i.id === plan.redTargetItemId) ?? null
+        : null;
+      const targetPropSetup = resolveEffectivePropSetup(targetPropItem);
+      const maxObstacleSavedClearance = (plan.stepOverItemIds ?? []).reduce((acc, obsId) => {
+        const obsItem = sceneState.items.find((i) => i.id === obsId);
+        const saved = resolveEffectivePropSetup(obsItem)?.stepOverClearance ?? 0;
+        return Math.max(acc, saved);
+      }, 0);
+      const effectivePlan: StoryPinPathPlan = {
+        ...plan,
+        seatShiftX:
+          plan.seatShiftX !== undefined
+            ? plan.seatShiftX
+            : targetPropSetup
+            ? targetPropSetup.seatOffset?.[0] ||
+              resolveSeatSpotLocalX(targetPropSetup.seatSpotPreset, targetBounds?.size[0] ?? 1.6)
+            : undefined,
+        pickupHeight: plan.pickupHeight ?? targetPropSetup?.pickupHeight,
+        throwDistance: plan.throwDistance ?? targetPropSetup?.throwDistance,
+        obstacleClearance:
+          plan.obstacleClearance !== undefined
+            ? plan.obstacleClearance
+            : maxObstacleSavedClearance > 0
+            ? maxObstacleSavedClearance
+            : undefined,
+      };
 
       const baked = synthesizePinPathAnimation({
         item: charItem,
-        plan,
+        plan: effectivePlan,
         startPos: startTr.position,
         startYawDeg: startTr.rotationDeg[1],
         sceneDurationSec: sceneState.duration,
@@ -7436,6 +7711,8 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
           cameras={sceneState.cameras}
           activeCameraId={sceneState.activeCameraId}
           onSelectCamera={handleSelectActiveCamera}
+          studioCameraMoved={isStudioCameraMoved}
+          onResetStudioCamera={handleResetStudioCamera}
           worldImported={sceneState.worldImported}
           onToggleWorldImport={() =>
             updateStoryScene(
@@ -7535,6 +7812,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onAddLightShaft={handleAddStandaloneLightShaft}
               onAddCamera={handleAddCamera}
               onSwitchToCamera={handleSelectActiveCamera}
+              onResetStudioCamera={handleResetStudioCamera}
               switchLiveOnAdd={switchLiveOnAdd}
               onToggleSwitchLiveOnAdd={handleToggleSwitchLiveOnAdd}
               onSelectAsset={(asset) => setModifyContext({ kind: 'asset', asset })}
@@ -7692,6 +7970,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onUpdatePuppetJoint={handleUpdatePuppetJoint}
               onResetPuppetJoint={handleResetPuppetJoint}
               onUpdateHandPose={handleUpdateHandPose}
+              onToggleLimbPin={handleToggleLimbPin}
               onApplyLookPreset={handleApplyLookPreset}
               onUpdateLook={handleUpdateLook}
               onUpdateLight={handleUpdateLight}
@@ -7832,6 +8111,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             onSelectPuppetPart={handleSelectPuppetPart}
             onUpdatePuppetJoint={handleUpdatePuppetJoint}
             onBatchUpdatePuppetJoints={handleBatchUpdatePuppetJoints}
+            onToggleLimbPin={handleToggleLimbPin}
+            onUnpinAllLimbs={handleUnpinAllLimbs}
+            onCaptureRagdollPose={handleCaptureRagdollPose}
             onDropAssetAt={(asset, pos) => handleAddAssetToScene(asset, pos)}
             onCollisionTriggered={handleCollisionTriggered}
             activePinCharId={activeCharacter?.id ?? null}
@@ -8237,6 +8519,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onAddAssetToScene={(asset) => handleAddAssetToScene(asset)}
               onApplyBackdrop={handleApplyBackdrop}
               onUpdateSceneItem={handleUpdateSceneItem}
+              onToggleLimbPin={handleToggleLimbPin}
+              onUnpinAllLimbs={handleUnpinAllLimbs}
+              onCaptureRagdollPose={handleCaptureRagdollPose}
               onSelectCharacterExpression={handleApplyCharacterExpression}
               onResetFaceToNeutral={handleResetFaceToNeutral}
               onKeyFaceExpression={(itemId, expressionId, faceParams) => {
@@ -8284,6 +8569,26 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onUpdatePuppetJoint={handleUpdatePuppetJoint}
               onResetPuppetJoint={handleResetPuppetJoint}
               onResetCharacterToNeutral={handleResetCharacterToNeutral}
+              onSaveCharacterDefaults={handleSaveCharacterDefaults}
+              onRevertCharacterToZero={handleRevertCharacterToZero}
+              getSavedCharacterDefaultInfo={(charItem) => {
+                const linkedAssetId = resolveLinkedCustomAssetId(
+                  charItem.actorTarget,
+                  store.currentProject?.heroCustomAssetId,
+                  store.currentLevel?.entities
+                );
+                const linkedMeta = linkedAssetId
+                  ? store.customAssets.find((a) => a.id === linkedAssetId)
+                  : undefined;
+                const resolved = resolveStoryCharacterDefaults(
+                  linkedMeta?.storyDefaults,
+                  charItem.actorTarget
+                );
+                return {
+                  hasDefault: Boolean(resolved),
+                  savedDate: formatSavedDefaultDate(resolved?.savedAt),
+                };
+              }}
               onUpdateHandPose={handleUpdateHandPose}
               onUpdateVisemeOverride={(visemeId, patch) => {
                 updateStoryScene(

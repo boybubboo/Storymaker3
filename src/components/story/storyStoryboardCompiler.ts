@@ -36,6 +36,12 @@ import {
   unwrapAngleDeg,
   type TargetPropBounds,
 } from './storyPinPathPlanner';
+import {
+  buildStepOverFootLockFrames,
+  buildTurnStepPoseFrames,
+  sampleSmoothTurnYawCurve,
+} from './storyLocomotionMotion';
+import { resolveSharedPropAnchor } from './storyPropAnchor';
 
 export interface StoryboardCompileOptions {
   measureItemBounds?: (itemId: string) => TargetPropBounds | null;
@@ -65,6 +71,57 @@ interface CharMachineState {
 
 const CROUCH_BEAT_RE =
   /\b(crouch|crouches|crouching|crouched|kneel|kneels|kneeling|squat|squats|squatting|bend down|bends down|stoop|stoops|duck|ducks)\b/i;
+
+const STEP_OVER_BEAT_RE =
+  /\b(?:steps?|stepping|climbs?|climbing|walks?|walking|cross(?:es|ing)?|vaults?|vaulting|hops?|hopping|jumps?|jumping|leaps?|leaping|strides?|striding|gets?|getting)\s+(?:right\s+)?(?:over|across)\b/i;
+
+const KEEP_WALKING_RE =
+  /\b(keep|keeps|keeping|continue|continues|continuing|onward|past it|past the)\s+(?:walking|going|moving|forward|on)\b|\bpast (?:it|the\s+\w+)\b/i;
+
+function parseCompilerTurnDeltaDeg(text: string): number | undefined {
+  const lower = text.toLowerCase();
+  if (
+    /\b(?:turns?|turning|turned|faces?|facing)\s+(?:back\s+)?(?:to|toward|towards)\s+(?:the\s+)?(?:camera|us|lens|viewer)\b/.test(
+      lower
+    ) &&
+    !/\d+\s*(?:°|deg)/.test(lower)
+  ) {
+    return undefined;
+  }
+  const wantsRight = /\b(right|clockwise|cw)\b/.test(lower);
+  const sign = wantsRight ? -1 : 1;
+  const degMatch =
+    lower.match(
+      /\b(?:turns?|turning|turned|pivots?|pivoting|rotates?|rotating|spins?|spinning)\b[^.,;]{0,28}?(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)\b/
+    ) ??
+    lower.match(
+      /\b(?:turns?|turning|turned|pivots?|pivoting|rotates?|rotating|spins?|spinning)\s+(?:around\s+)?(?:left\s+|right\s+)?(\d{2,3})\b/
+    ) ??
+    lower.match(/\b(?:does|do|doing|makes?|making)\s+a\s+(90|180|270|360)\b/);
+  if (degMatch) {
+    const rawVal = Number(degMatch[1]);
+    if (Number.isFinite(rawVal) && rawVal >= 15) {
+      return sign * clampNum(Math.round(rawVal), 15, 720);
+    }
+  }
+  if (/\b(?:spins?|spinning)\s+(?:all\s+the\s+way\s+)?around\b|\bfull\s+turn\b/.test(lower)) {
+    return sign * 360;
+  }
+  if (
+    /\b(?:turns?|turning|turned|pivots?|pivoting)\s+(?:all\s+the\s+way\s+)?(?:around|back\s+around)\b|\babout[- ]?face\b/.test(
+      lower
+    )
+  ) {
+    return sign * 180;
+  }
+  if (/\b(?:turns?|turning|turned|pivots?|pivoting)\s+(?:to\s+(?:the|his|her|their)\s+)?left\b/.test(lower)) {
+    return 90;
+  }
+  if (/\b(?:turns?|turning|turned|pivots?|pivoting)\s+(?:to\s+(?:the|his|her|their)\s+)?right\b/.test(lower)) {
+    return -90;
+  }
+  return undefined;
+}
 
 const CROUCH_PUPPET_POSE: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
   hips: { rxDeg: 14, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: -0.26, offsetZ: 0 },
@@ -104,8 +161,8 @@ export function buildSitBlendPuppetPose(
       ryDeg: 0,
       rzDeg: 0,
       offsetX: 0,
-      offsetY: Number((-0.32 * b).toFixed(3)),
-      offsetZ: Number((-0.08 * b).toFixed(3)),
+      offsetY: Number((-0.16 * b).toFixed(3)),
+      offsetZ: Number((-0.06 * b).toFixed(3)),
     },
     torso: {
       rxDeg: Number((16 * Math.sin(b * Math.PI) + 4 * b).toFixed(1)),
@@ -184,76 +241,111 @@ function resolvePropAnchor(
   bounds: TargetPropBounds | null,
   side: NonNullable<StoryStoryboardShot['propSide']>,
   propOffset: [number, number, number],
-  sampleGroundY: (x: number, z: number, excludePropId?: string) => number
+  sampleGroundY: (x: number, z: number, excludePropId?: string) => number,
+  camPosXZ?: [number, number] | null
 ): {
   targetPos: [number, number, number];
   facingYawDeg: number;
   standOffPos: [number, number, number];
   propCenterXZ: [number, number];
 } {
-  const cx = bounds ? bounds.center[0] : propItem.position[0];
-  const cz = bounds ? bounds.center[2] : propItem.position[2];
-  const topY = bounds ? bounds.max[1] : propItem.position[1] + 0.42;
-  const halfX = bounds ? Math.max(0.45, bounds.size[0] * 0.5 + 0.48) : 0.78;
-  const halfZ = bounds ? Math.max(0.45, bounds.size[2] * 0.5 + 0.48) : 0.78;
-  const propYawDeg = propItem.rotationDeg[1] ?? 0;
-
-  // Front of the prop along its local +Z axis
-  const frontDir = rotateLocalOffsetByYaw([0, 0, 1], propYawDeg);
-  const rightDir = rotateLocalOffsetByYaw([1, 0, 0], propYawDeg);
-
-  const frontStandX = cx + frontDir[0] * halfZ;
-  const frontStandZ = cz + frontDir[2] * halfZ;
-  const frontGroundY = Math.max(0, sampleGroundY(frontStandX, frontStandZ, propItem.id));
-  const standOffPos: [number, number, number] = [
-    round3(frontStandX),
-    round3(frontGroundY),
-    round3(frontStandZ),
-  ];
-
-  if (side === 'onTop') {
-    // Exact butt-to-top contact math matching storyPinPathPlanner.ts
-    const seatYawDeg = propYawDeg;
-    const buttWorldOff = rotateLocalOffsetByYaw(
-      DEFAULT_CHARACTER_PIN_METRICS.sittingButtLocal,
-      seatYawDeg
-    );
-    const sx = cx - buttWorldOff[0] + propOffset[0];
-    const sy = Math.max(0, topY - buttWorldOff[1] + propOffset[1]);
-    const sz = cz - buttWorldOff[2] + propOffset[2];
-    return {
-      targetPos: [round3(sx), round3(sy), round3(sz)],
-      facingYawDeg: seatYawDeg,
-      standOffPos,
-      propCenterXZ: [cx, cz],
-    };
-  }
-
-  let tx = cx;
-  let tz = cz;
-  if (side === 'behind') {
-    tx = cx - frontDir[0] * halfZ;
-    tz = cz - frontDir[2] * halfZ;
-  } else if (side === 'left') {
-    tx = cx - rightDir[0] * halfX;
-    tz = cz - rightDir[2] * halfX;
-  } else if (side === 'right') {
-    tx = cx + rightDir[0] * halfX;
-    tz = cz + rightDir[2] * halfX;
-  } else {
-    tx = frontStandX;
-    tz = frontStandZ;
-  }
-  tx += propOffset[0];
-  tz += propOffset[2];
-  const gy = Math.max(0, sampleGroundY(tx, tz, propItem.id) + propOffset[1]);
-  const facingYawDeg = (Math.atan2(cx - tx, cz - tz) * 180) / Math.PI;
+  const res = resolveSharedPropAnchor({
+    propPosition: propItem.position,
+    propYawDeg: propItem.rotationDeg[1] ?? 0,
+    bounds,
+    side,
+    propOffset,
+    camPosXZ,
+    sampleGroundY: (x, z) => sampleGroundY(x, z, propItem.id),
+  });
   return {
-    targetPos: [round3(tx), round3(gy), round3(tz)],
-    facingYawDeg,
-    standOffPos: [round3(tx), round3(gy), round3(tz)],
-    propCenterXZ: [cx, cz],
+    targetPos: res.targetPos,
+    facingYawDeg: res.facingYawDeg,
+    standOffPos: res.standOffPos,
+    propCenterXZ: res.propCenterXZ,
   };
+}
+
+/**
+ * Universal Post-Compile Motion-Chain Invariant Normalizer.
+ * Runs on every compiled character timeline regardless of script content:
+ * 1. Sorts full-body clips chronologically and preserves upper-body/additive overlays intact.
+ * 2. Merges back-to-back identical static hold clips (`mot_sit`+`mot_sit`, `mot_idle`+`mot_idle`).
+ * 3. Closes unintentional dead gaps between consecutive full-body clips so rigs never pop to rest pose.
+ * 4. Trims overlaps so no two full-body clips fight for ownership of the same timestamp.
+ * 5. Clamps blendIn/blendOut to the clip's actual duration in seconds.
+ */
+function normalizeCompiledMotionChain(
+  steps: StoryMotionChainStep[],
+  totalDurationSec: number
+): StoryMotionChainStep[] {
+  if (steps.length === 0) return steps;
+  const safeTotal = Math.max(1, totalDurationSec);
+  const fullBody = steps
+    .filter((s) => s.bodyMask === 'fullBody')
+    .sort((a, b) => (a.startTime ?? 0) - (b.startTime ?? 0))
+    .map((s) => ({ ...s }));
+  const overlays = steps
+    .filter((s) => s.bodyMask !== 'fullBody')
+    .map((s) => ({ ...s }));
+
+  const normalizedFull: StoryMotionChainStep[] = [];
+  for (const step of fullBody) {
+    const start = clampNum(step.startTime ?? 0, 0, 0.99);
+    const dur = clampNum(step.durationNorm ?? 0.05, 0.01, Math.max(0.01, 1 - start));
+    step.startTime = Number(start.toFixed(4));
+    step.durationNorm = Number(dur.toFixed(4));
+
+    const prev = normalizedFull[normalizedFull.length - 1];
+    if (prev) {
+      const prevStart = prev.startTime ?? 0;
+      const prevEnd = prevStart + (prev.durationNorm ?? 0.01);
+      const gap = step.startTime - prevEnd;
+
+      // Merge contiguous identical hold clips (idle/sit) with matching preset & speed
+      const isStaticHold = step.slot === 'idle' || step.slot === 'sit';
+      const sameHold =
+        isStaticHold &&
+        prev.presetId === step.presetId &&
+        prev.slot === step.slot &&
+        Boolean(prev.loop) === Boolean(step.loop) &&
+        Math.abs((prev.speed ?? 1) - (step.speed ?? 1)) < 0.05 &&
+        Math.abs(gap) <= 0.025;
+
+      if (sameHold) {
+        const mergedEnd = Math.max(prevEnd, step.startTime + step.durationNorm);
+        prev.durationNorm = Number(clampNum(mergedEnd - prevStart, 0.01, 1 - prevStart).toFixed(4));
+        prev.blendOut = step.blendOut;
+        continue;
+      }
+
+      if (gap < -0.002) {
+        // Overlap: trim previous clip cleanly so next clip owns the exact transition start
+        const trimmed = step.startTime - prevStart;
+        if (trimmed >= 0.01) {
+          prev.durationNorm = Number(trimmed.toFixed(4));
+        } else {
+          // Previous clip was completely subsumed — replace it safely
+          normalizedFull.pop();
+        }
+      } else if (gap > 0.002) {
+        // Dead gap: extend previous full-body clip to bridge right into the next clip
+        prev.durationNorm = Number(clampNum(step.startTime - prevStart, 0.01, 1 - prevStart).toFixed(4));
+      }
+    }
+
+    normalizedFull.push(step);
+  }
+
+  // Clamp blendIn/blendOut on every full-body clip so blends never overrun short clips
+  for (const step of normalizedFull) {
+    const clipSec = Math.max(0.05, (step.durationNorm ?? 0.05) * safeTotal);
+    const maxSingleBlend = Number(Math.max(0.04, Math.min(0.5, clipSec * 0.45)).toFixed(2));
+    step.blendIn = Number(clampNum(step.blendIn ?? 0.2, 0.02, maxSingleBlend).toFixed(2));
+    step.blendOut = Number(clampNum(step.blendOut ?? 0.2, 0.02, maxSingleBlend).toFixed(2));
+  }
+
+  return [...normalizedFull, ...overlays];
 }
 
 /**
@@ -575,42 +667,60 @@ export function compileStoryboardStateMachine(
       speed?: number;
       obstaclePropId?: string | null;
       obstacleCenterXZ?: [number, number] | null;
+      skipDetourPropId?: string | null;
+      stepOverObstacle?: {
+        centerXZ: [number, number];
+        halfRadius: number;
+        archHeightY: number;
+        propHeightMeters?: number;
+      } | null;
     }
   ) => {
     const spanSec = Math.max(0.3, tEnd - tStart);
     const startXZ: [number, number] = [m.pos[0], m.pos[2]];
     const endXZ: [number, number] = [destPos[0], destPos[2]];
 
-    // Check obstacle detour around target prop (or any visible prop intersecting the segment)
+    // Check obstacle detour around target prop (or any visible prop intersecting the segment),
+    // skipping the detour when the character is explicitly stepping/climbing/crossing OVER that prop.
     const waypointsXZ: [number, number][] = [startXZ];
-    const checkPropIds: string[] = [];
-    if (opts.obstaclePropId) checkPropIds.push(opts.obstaclePropId);
-    for (const [pid] of propBoundsMap) {
-      if (pid !== opts.obstaclePropId) checkPropIds.push(pid);
-    }
+    if (!opts.skipDetourPropId) {
+      const checkPropIds: string[] = [];
+      if (opts.obstaclePropId) checkPropIds.push(opts.obstaclePropId);
+      for (const [pid] of propBoundsMap) {
+        if (pid !== opts.obstaclePropId) checkPropIds.push(pid);
+      }
 
-    for (const pid of checkPropIds) {
-      const pBounds = propBoundsMap.get(pid) ?? null;
-      const pItem = sceneState.items.find((it) => it.id === pid);
-      const redXZ: [number, number] = pBounds
-        ? [pBounds.center[0], pBounds.center[2]]
-        : pItem
-        ? [pItem.position[0], pItem.position[2]]
-        : opts.obstacleCenterXZ ?? endXZ;
-      const detour = suggestObstacleDetourWaypoint({
-        startXZ,
-        approachXZ: endXZ,
-        redXZ,
-        targetBounds: pBounds,
-      });
-      if (detour) {
-        waypointsXZ.push(detour);
-        break;
+      for (const pid of checkPropIds) {
+        const pBounds = propBoundsMap.get(pid) ?? null;
+        const pItem = sceneState.items.find((it) => it.id === pid);
+        const redXZ: [number, number] = pBounds
+          ? [pBounds.center[0], pBounds.center[2]]
+          : pItem
+          ? [pItem.position[0], pItem.position[2]]
+          : opts.obstacleCenterXZ ?? endXZ;
+        const detour = suggestObstacleDetourWaypoint({
+          startXZ,
+          approachXZ: endXZ,
+          redXZ,
+          targetBounds: pBounds,
+        });
+        if (detour) {
+          waypointsXZ.push(detour);
+          break;
+        }
       }
     }
     waypointsXZ.push(endXZ);
 
-    const splineXZ = sampleCatmullRomXZ(waypointsXZ, 10);
+    const splineXZ = opts.skipDetourPropId
+      ? Array.from({ length: 13 }, (_, idx) => {
+          const u = idx / 12;
+          return [
+            startXZ[0] + (endXZ[0] - startXZ[0]) * u,
+            startXZ[1] + (endXZ[1] - startXZ[1]) * u,
+          ] as [number, number];
+        })
+      : sampleCatmullRomXZ(waypointsXZ, 10);
     const cumDist: number[] = [0];
     for (let k = 1; k < splineXZ.length; k++) {
       cumDist.push(
@@ -618,7 +728,7 @@ export function compileStoryboardStateMachine(
       );
     }
     const totalLen = Math.max(0.001, cumDist[cumDist.length - 1]);
-    const sampleCount = clampNum(Math.ceil(totalLen / 0.45), 4, 16);
+    const sampleCount = clampNum(Math.ceil(totalLen / 0.38), 6, 18);
 
     // Foot-sync walk pace so stride cadence matches real ground speed (no ice-skating or zooming)
     const stepLenScale = opts.walkGait?.stepLength ?? 1.0;
@@ -638,6 +748,54 @@ export function compileStoryboardStateMachine(
       blendOut: 0.22,
     });
 
+    // If stepping over an obstacle, project its center onto the segment and emit our
+    // 4-phase foot-lock step-over pose sequence (rear anchor -> high knee + toes up -> far plant -> rear tuck).
+    let crossCenterU = -1;
+    let crossHalfU = 0;
+    if (opts.stepOverObstacle) {
+      const segDx = endXZ[0] - startXZ[0];
+      const segDz = endXZ[1] - startXZ[1];
+      const segLenSq = segDx * segDx + segDz * segDz;
+      if (segLenSq > 0.04) {
+        const proj =
+          ((opts.stepOverObstacle.centerXZ[0] - startXZ[0]) * segDx +
+            (opts.stepOverObstacle.centerXZ[1] - startXZ[1]) * segDz) /
+          segLenSq;
+        crossCenterU = clampNum(proj, 0.15, 0.85);
+        crossHalfU = clampNum(
+          (opts.stepOverObstacle.halfRadius + 0.24) / Math.sqrt(segLenSq),
+          0.14,
+          0.34
+        );
+        const uStartSpan = clampNum(crossCenterU - crossHalfU, 0, 0.9);
+        const uEndSpan = clampNum(crossCenterU + crossHalfU, Math.min(1, uStartSpan + 0.08), 1);
+        const stepFrames = buildStepOverFootLockFrames({
+          propHeightMeters:
+            opts.stepOverObstacle.propHeightMeters ??
+            clampNum(opts.stepOverObstacle.archHeightY / 0.55, 0.18, 0.72),
+          legLengthMeters:
+            DEFAULT_CHARACTER_PIN_METRICS.legLengthMeters *
+            Math.max(0.25, Math.abs(m.item.scale[1] || 1)),
+          liftScale: opts.stepOverBoost
+            ? clampNum(0.82 + opts.stepOverBoost * 0.32, 0.82, 1.35)
+            : 1.0,
+        });
+        for (const sf of stepFrames) {
+          const u = uStartSpan + (uEndSpan - uStartSpan) * sf.u;
+          m.keyframes.push({
+            id: `kf_${uid()}`,
+            time: toNorm(tStart + spanSec * u),
+            kind: 'pose',
+            curvePreset: sf.curvePreset,
+            position: [0, 0, 0],
+            rotationDeg: [0, 0, 0],
+            scale: [1, 1, 1],
+            puppetPose: sf.puppetPose,
+          });
+        }
+      }
+    }
+
     let runningYaw = m.yawDeg;
     const isBackward = opts.walkDirection === 'backward';
     for (let s = 0; s <= sampleCount; s++) {
@@ -650,12 +808,18 @@ export function compileStoryboardStateMachine(
       const alpha = d1 > d0 + 1e-5 ? (targetD - d0) / (d1 - d0) : 1;
       const px = splineXZ[idx - 1][0] + (splineXZ[idx][0] - splineXZ[idx - 1][0]) * alpha;
       const pz = splineXZ[idx - 1][1] + (splineXZ[idx][1] - splineXZ[idx - 1][1]) * alpha;
-      const py =
+      let py =
         s === 0
           ? m.pos[1]
           : s === sampleCount
           ? destPos[1]
           : Math.max(0, sampleGroundY(px, pz, opts.obstaclePropId ?? undefined));
+
+      if (opts.stepOverObstacle && crossHalfU > 0 && Math.abs(u - crossCenterU) < crossHalfU) {
+        const arcPhase = (u - crossCenterU) / crossHalfU; // -1..1
+        const arch = Math.cos(arcPhase * Math.PI * 0.5);
+        py = Math.max(py, py + opts.stepOverObstacle.archHeightY * arch * arch);
+      }
 
       const aheadIdx = Math.min(splineXZ.length - 1, idx + 1);
       const backIdx = Math.max(0, idx - 2);
@@ -667,6 +831,235 @@ export function compileStoryboardStateMachine(
       }
       pushTransformKf(m, tStart + spanSec * u, [px, py, pz], runningYaw);
     }
+  };
+
+  /**
+   * Universal Shot-to-Shot Reposition Footwork Rule (`0.08m < dist <= 0.78m`):
+   * Calculates exact 2-beat "Step & Close" additive leg/hip pose keyframes so a character
+   * NEVER floats or slides across a short gap between shots:
+   * - Beat 1: leading foot lifts & reaches (back / forward / side) toward the target mark
+   * - Beat 2: leading foot plants as root eases ~58% across
+   * - Beat 3: trailing foot lifts & pulls squarely beside the planted foot
+   * - Beat 4: both feet planted side-by-side in neutral standing pose at targetPos
+   */
+  const emitPositionBridgeSteps = (
+    m: CharMachineState,
+    targetPos: [number, number, number],
+    targetYawDeg: number,
+    tStart: number,
+    maxDurSec: number,
+    opts?: {
+      keepBaseClip?: boolean;
+      obstaclePropId?: string | null;
+      forceBackward?: boolean;
+    }
+  ): number => {
+    const startPos: [number, number, number] = [...m.pos];
+    const dx = targetPos[0] - startPos[0];
+    const dz = targetPos[2] - startPos[2];
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 0.08 || maxDurSec < 0.35) return tStart;
+
+    const adjDur = clampNum(
+      Number((0.32 + dist * 0.82).toFixed(2)),
+      0.42,
+      Math.min(0.84, Math.max(0.42, maxDurSec))
+    );
+    const tEnd = Number((tStart + adjDur).toFixed(2));
+    const yawRad = (m.yawDeg * Math.PI) / 180;
+    const fwdX = Math.sin(yawRad);
+    const fwdZ = Math.cos(yawRad);
+    const rightX = Math.cos(yawRad);
+    const rightZ = -Math.sin(yawRad);
+
+    const forwardProj = (dx * fwdX + dz * fwdZ) / dist;
+    const rightProj = (dx * rightX + dz * rightZ) / dist;
+    const isBackward = opts?.forceBackward ?? forwardProj < -0.35;
+    const isLateral = !isBackward && Math.abs(forwardProj) <= 0.35;
+    const stepScale = clampNum(dist / 0.45, 0.45, 1.25);
+    const dirSign = isBackward ? 1 : -1; // positive thigh rx = swing back, negative = swing forward
+    const latSign = rightProj >= 0 ? -1 : 1;
+
+    if (!opts?.keepBaseClip) {
+      pushMotionStep(m, 'mot_idle', tStart, adjDur, {
+        speed: 1.0,
+        blendIn: 0.14,
+        blendOut: 0.18,
+      });
+    }
+
+    const pushPoseKf = (u: number, puppetPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>) => {
+      m.keyframes.push({
+        id: `kf_${uid()}`,
+        time: toNorm(tStart + adjDur * u),
+        kind: 'pose',
+        position: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        scale: [1, 1, 1],
+        puppetPose,
+      });
+    };
+
+    const gAt = (px: number, pz: number) =>
+      Math.max(0, sampleGroundY(px, pz, opts?.obstaclePropId ?? undefined));
+
+    const midPos: [number, number, number] = [
+      round3(startPos[0] + dx * 0.58),
+      round3(gAt(startPos[0] + dx * 0.58, startPos[2] + dz * 0.58)),
+      round3(startPos[2] + dz * 0.58),
+    ];
+    const endGroundPos: [number, number, number] = [
+      round3(targetPos[0]),
+      round3(targetPos[1]),
+      round3(targetPos[2]),
+    ];
+    const startYaw = m.yawDeg;
+    const endYaw = unwrapAngleDeg(startYaw, targetYawDeg);
+    const midYaw = startYaw + (endYaw - startYaw) * 0.55;
+
+    // Grounded root timing: holds briefly as lead foot reaches, moves during plant, settles on close
+    pushTransformKf(m, tStart, startPos, startYaw);
+    pushTransformKf(m, tStart + adjDur * 0.24, [
+      round3(startPos[0] + dx * 0.12),
+      round3(gAt(startPos[0] + dx * 0.12, startPos[2] + dz * 0.12)),
+      round3(startPos[2] + dz * 0.12),
+    ], startYaw + (endYaw - startYaw) * 0.15);
+    pushTransformKf(m, tStart + adjDur * 0.56, midPos, midYaw);
+    pushTransformKf(m, tEnd, endGroundPos, endYaw);
+
+    // Beat 0: square neutral stance
+    pushPoseKf(0.0, STANDING_PUPPET_POSE);
+
+    if (isLateral) {
+      // Beat 1: leading foot lifts & steps laterally
+      pushPoseKf(0.28, {
+        hips: { rxDeg: 2, ryDeg: 0, rzDeg: 0, offsetX: round3(0.02 * latSign), offsetY: -0.02, offsetZ: 0 },
+        torso: { rxDeg: 3, ryDeg: 0, rzDeg: round1(-2 * latSign), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLeg: { rxDeg: round1(-6 * stepScale), ryDeg: 0, rzDeg: round1(16 * latSign * stepScale), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLowerLeg: { rxDeg: round1(22 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLeg: { rxDeg: 0, ryDeg: 0, rzDeg: round1(-4 * latSign * stepScale), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLowerLeg: { rxDeg: round1(6 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      });
+      // Beat 2: lead foot plants
+      pushPoseKf(0.54, {
+        hips: { rxDeg: 1, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: -0.026, offsetZ: 0 },
+        torso: { rxDeg: 2, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLeg: { rxDeg: 0, ryDeg: 0, rzDeg: round1(8 * latSign * stepScale), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLowerLeg: { rxDeg: round1(8 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLeg: { rxDeg: 0, ryDeg: 0, rzDeg: round1(-10 * latSign * stepScale), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLowerLeg: { rxDeg: round1(10 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      });
+      // Beat 3: trailing foot lifts & closes beside planted foot
+      pushPoseKf(0.8, {
+        hips: { rxDeg: 1, ryDeg: 0, rzDeg: 0, offsetX: round3(-0.02 * latSign), offsetY: -0.018, offsetZ: 0 },
+        torso: { rxDeg: 2, ryDeg: 0, rzDeg: round1(2 * latSign), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLeg: { rxDeg: 0, ryDeg: 0, rzDeg: round1(2 * latSign), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLowerLeg: { rxDeg: round1(4 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLeg: { rxDeg: round1(-5 * stepScale), ryDeg: 0, rzDeg: round1(-4 * latSign), offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLowerLeg: { rxDeg: round1(22 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      });
+    } else {
+      // Beat 1: right foot lifts & reaches back (or forward) toward target
+      pushPoseKf(0.28, {
+        hips: { rxDeg: isBackward ? 3 : -2, ryDeg: 0, rzDeg: 0, offsetX: -0.022, offsetY: -0.018, offsetZ: 0 },
+        torso: { rxDeg: isBackward ? 4 : 3, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLeg: { rxDeg: round1(22 * dirSign * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLowerLeg: { rxDeg: round1(26 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLeg: { rxDeg: round1(-7 * dirSign * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLowerLeg: { rxDeg: round1(8 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      });
+      // Beat 2: right foot plants on mark as weight transfers across
+      pushPoseKf(0.54, {
+        hips: { rxDeg: isBackward ? 2 : -1, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: -0.026, offsetZ: 0 },
+        torso: { rxDeg: 2, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLeg: { rxDeg: round1(10 * dirSign * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLowerLeg: { rxDeg: round1(10 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLeg: { rxDeg: round1(-13 * dirSign * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLowerLeg: { rxDeg: round1(14 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      });
+      // Beat 3: left foot lifts & closes right beside the planted right foot
+      pushPoseKf(0.8, {
+        hips: { rxDeg: isBackward ? 2 : -1, ryDeg: 0, rzDeg: 0, offsetX: 0.022, offsetY: -0.018, offsetZ: 0 },
+        torso: { rxDeg: 2, ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLeg: { rxDeg: round1(2 * dirSign), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        rightLowerLeg: { rxDeg: round1(4 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLeg: { rxDeg: round1(-4 * dirSign * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+        leftLowerLeg: { rxDeg: round1(24 * stepScale), ryDeg: 0, rzDeg: 0, offsetX: 0, offsetY: 0, offsetZ: 0 },
+      });
+    }
+
+    // Beat 4: both feet planted squarely side-by-side at target mark
+    pushPoseKf(1.0, STANDING_PUPPET_POSE);
+    return tEnd;
+  };
+
+  /**
+   * Smooth Connected Multi-Step Human Turn-In-Place:
+   * - Rotates continuously across the ENTIRE signed `deltaDeg` via `sampleSmoothTurnYawCurve`.
+   * - Drives connected alternating human footsteps scaled by `turnStepHeight` (manual or speed-linked).
+   */
+  const emitTurnInPlace = (
+    m: CharMachineState,
+    deltaDeg: number,
+    tStart: number,
+    turnDurSec: number,
+    opts?: {
+      keepBaseClip?: boolean;
+      customPresetId?: string;
+      coreMotionSlotId?: string;
+      speed?: number;
+      baseClipEndSec?: number;
+      turnStepHeight?: number;
+      autoScaleStepHeight?: boolean;
+    }
+  ): number => {
+    if (!Number.isFinite(deltaDeg) || Math.abs(deltaDeg) < 10 || turnDurSec < 0.25) {
+      return tStart;
+    }
+    const clampedDur = clampNum(Number(turnDurSec.toFixed(2)), 0.35, 6.0);
+    const tEnd = Number((tStart + clampedDur).toFixed(2));
+    const startPos: [number, number, number] = [...m.pos];
+    const startYaw = m.yawDeg;
+
+    if (!opts?.keepBaseClip) {
+      const clipEnd = Math.max(tEnd, opts?.baseClipEndSec ?? tEnd);
+      pushMotionStep(m, 'mot_idle', tStart, Math.max(0.35, clipEnd - tStart), {
+        customPresetId: opts?.customPresetId,
+        coreMotionSlotId: opts?.coreMotionSlotId,
+        speed: opts?.speed ?? 1.0,
+        blendIn: 0.16,
+        blendOut: 0.18,
+      });
+    }
+
+    const yawSamples = sampleSmoothTurnYawCurve(startYaw, deltaDeg);
+    for (const ys of yawSamples) {
+      const tSample = Number((tStart + clampedDur * ys.u).toFixed(3));
+      pushTransformKf(m, tSample, startPos, ys.yawDeg, {
+        curvePreset: ys.curvePreset,
+      });
+    }
+
+    const poseFrames = buildTurnStepPoseFrames({
+      deltaDeg,
+      durationSec: clampedDur,
+      turnStepHeight: opts?.turnStepHeight,
+      autoScale: opts?.autoScaleStepHeight ?? true,
+    });
+    for (const pf of poseFrames) {
+      m.keyframes.push({
+        id: `kf_${uid()}`,
+        time: toNorm(Number((tStart + clampedDur * pf.u).toFixed(3))),
+        kind: 'pose',
+        curvePreset: pf.curvePreset,
+        position: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        scale: [1, 1, 1],
+        puppetPose: pf.puppetPose,
+      });
+    }
+
+    return tEnd;
   };
 
   const computeFramingSpec = (
@@ -843,7 +1236,8 @@ export function compileStoryboardStateMachine(
           propBounds,
           desiredSide,
           shot.propOffset ?? [0, 0, 0],
-          sampleGroundY
+          sampleGroundY,
+          [refCamPos[0], refCamPos[2]]
         )
       : null;
 
@@ -920,6 +1314,14 @@ export function compileStoryboardStateMachine(
             speed: cap.speed,
             obstaclePropId: propItem?.id ?? null,
             obstacleCenterXZ: resolvedAnchor?.propCenterXZ ?? null,
+          });
+          m.posture = 'standing';
+        } else if (typeof cap.turnDeltaDeg === 'number' && Math.abs(cap.turnDeltaDeg) >= 15) {
+          emitTurnInPlace(m, cap.turnDeltaDeg, tCur, capEnd - tCur, {
+            customPresetId: cap.customMotionPresetId,
+            speed: cap.speed,
+            baseClipEndSec: capEnd,
+            turnStepHeight: cap.turnStepHeight ?? cap.walkGait?.kneeLift,
           });
           m.posture = 'standing';
         } else {
@@ -1088,10 +1490,35 @@ export function compileStoryboardStateMachine(
       m.propId = propItem?.id ?? null;
       m.propSide = desiredSide;
       m.standOffPos = desiredPosture === 'seated' ? resolvedAnchor.standOffPos : null;
+    } else if (i === 0 && !resolvedAnchor && desiredPosture === 'standing') {
+      // Prevent Shot 1 from spawning straight on top of / inside a visible prop (e.g. the Fallen Log)
+      for (const candidateProp of sceneState.items) {
+        if (candidateProp.kind !== 'object' || !candidateProp.visible) continue;
+        const pBounds = propBoundsMap.get(candidateProp.id) ?? null;
+        const pcx = pBounds ? pBounds.center[0] : candidateProp.position[0];
+        const pcz = pBounds ? pBounds.center[2] : candidateProp.position[2];
+        const pHalfX = pBounds ? pBounds.size[0] * 0.5 + 0.08 : 0.55;
+        const pHalfZ = pBounds ? pBounds.size[2] * 0.5 + 0.08 : 0.45;
+        if (Math.abs(m.pos[0] - pcx) < pHalfX && Math.abs(m.pos[2] - pcz) < pHalfZ) {
+          const safeAnchor = resolvePropAnchor(
+            candidateProp,
+            pBounds,
+            'front',
+            [0, 0, 0],
+            sampleGroundY,
+            [refCamPos[0], refCamPos[2]]
+          );
+          pushTransformKf(m, 0, safeAnchor.standOffPos, round1(safeAnchor.facingYawDeg));
+          shotStartPos[0] = m.pos[0];
+          shotStartPos[1] = m.pos[1];
+          shotStartPos[2] = m.pos[2];
+          break;
+        }
+      }
     }
 
     // 1) Determine whether we need to relocate from current physical state
-    const destPos: [number, number, number] = resolvedAnchor ? resolvedAnchor.targetPos : [...m.pos];
+    let destPos: [number, number, number] = resolvedAnchor ? resolvedAnchor.targetPos : [...m.pos];
     const destYawRaw = resolvedAnchor ? resolvedAnchor.facingYawDeg : m.yawDeg;
     const distToDest = Math.hypot(destPos[0] - m.pos[0], destPos[2] - m.pos[2]);
     const stayingSeatedSameProp =
@@ -1107,22 +1534,58 @@ export function compileStoryboardStateMachine(
       pushTransformKf(m, endSec, destPos, lockYaw);
       pushMotionStep(m, 'mot_sit', tCur, endSec - tCur, { speed: shot.motionSpeed });
     } else {
-      // 2) If currently seated and we need to stand up or go elsewhere, emit explicit Stand-Up & Step-Off transition!
+      // 2) If currently seated and we need to stand up or go elsewhere, emit a single clean Stand-Up & Step-Off transition!
       const needsStepOff =
         m.posture === 'seated' && (desiredPosture !== 'seated' || distToDest >= 0.35);
+      let didStandUpTransition = false;
+      let standUpMotionEmitted = false;
+      const standShotStartSec = tCur;
       if (needsStepOff) {
-        const stepOffDur = Math.min(0.45, durSec * 0.22);
+        const standDur = clampNum(Number((durSec * 0.20).toFixed(2)), 0.36, 0.52);
         const stepOffPos: [number, number, number] = m.standOffPos ?? [
           m.pos[0],
           Math.max(0, sampleGroundY(m.pos[0], m.pos[2], m.propId ?? undefined)),
-          m.pos[2] + 0.55,
+          m.pos[2] + 0.45,
         ];
-        pushMotionStep(m, 'mot_idle', tCur, stepOffDur, { speed: 1.0, blendIn: 0.18, blendOut: 0.18 });
-        pushTransformKf(m, tCur, m.pos, m.yawDeg);
-        pushTransformKf(m, tCur + stepOffDur, stepOffPos, m.yawDeg);
-        tCur = Number((tCur + stepOffDur).toFixed(2));
+        const standYaw = unwrapAngleDeg(m.yawDeg, m.yawDeg);
+        // Keep the hips resting cleanly on the seat while beginning to un-bend (no downward plunge!),
+        // then smoothly ease forward & down onto the front edge at groundY as legs straighten.
+        const edgeX = round3(m.pos[0] + (stepOffPos[0] - m.pos[0]) * 0.22);
+        const edgeZ = round3(m.pos[2] + (stepOffPos[2] - m.pos[2]) * 0.22);
+        pushTransformKf(m, tCur, m.pos, standYaw);
+        pushTransformKf(m, tCur + standDur * 0.36, [edgeX, m.pos[1], edgeZ], standYaw);
+        pushTransformKf(m, tCur + standDur, stepOffPos, standYaw);
+        if (!resolvedAnchor) {
+          destPos = [...stepOffPos];
+        }
+        const postStepDist = Math.hypot(destPos[0] - stepOffPos[0], destPos[2] - stepOffPos[2]);
+        const isInPlaceStandUp =
+          desiredPosture === 'standing' &&
+          !isLocomotionPreset(shot.motionPresetId) &&
+          postStepDist <= 0.35;
+        if (isInPlaceStandUp) {
+          pushMotionStep(m, shot.motionPresetId, standShotStartSec, Math.max(0.35, endSec - standShotStartSec), {
+            customPresetId: shot.customMotionPresetId,
+            coreMotionSlotId: shot.coreMotionSlotId,
+            speed: shot.motionSpeed,
+            walkStyle: shot.walkStyle,
+            walkGait: shot.walkGait,
+            blendIn: standDur,
+            blendOut: 0.24,
+          });
+          standUpMotionEmitted = true;
+        } else {
+          // If the shot continues into a walk or another action, bridge smoothly with mot_idle during rise.
+          pushMotionStep(m, 'mot_idle', standShotStartSec, standDur, {
+            speed: 1.0,
+            blendIn: 0.38,
+            blendOut: 0.22,
+          });
+        }
+        tCur = Number((tCur + standDur).toFixed(2));
         m.posture = 'standing';
         m.standOffPos = null;
+        didStandUpTransition = true;
       }
 
       // 3) If currently crouching and we need to stand up or walk, smoothly clear crouch pose
@@ -1144,18 +1607,16 @@ export function compileStoryboardStateMachine(
       const stepOverBoost = Math.max(shot.stepOverLeft ?? 0, shot.stepOverRight ?? 0);
 
       if (desiredPosture === 'seated' && resolvedAnchor) {
-        // Walk to front approach (detouring around prop if behind it) -> Pivot & Back-Up upright -> Squat -> Sit!
         const approachPos = resolvedAnchor.standOffPos;
+        const targetSeatYaw = unwrapAngleDeg(m.yawDeg, resolvedAnchor.facingYawDeg);
         const distToApproach = Math.hypot(approachPos[0] - m.pos[0], approachPos[2] - m.pos[2]);
-        const pivotDur = Math.min(0.42, remSec * 0.16);
-        const squatDur = Math.min(0.42, remSec * 0.16);
-        const totalSettleDur = pivotDur + squatDur;
 
-        if (distToApproach > 0.3) {
+        // Phase 1: Close any gap to the prop's ground approach mark with real footwork
+        if (distToApproach > 0.78) {
           const walkDur = clampNum(
             Number((distToApproach * 0.85).toFixed(2)),
             0.55,
-            Math.max(0.55, remSec - totalSettleDur - 0.35)
+            Math.max(0.55, remSec - 0.85)
           );
           emitWalkSegment(m, approachPos, tCur, tCur + walkDur, {
             presetId: 'mot_walk',
@@ -1169,64 +1630,73 @@ export function compileStoryboardStateMachine(
             obstacleCenterXZ: resolvedAnchor.propCenterXZ,
           });
           tCur = Number((tCur + walkDur).toFixed(2));
+        } else if (distToApproach > 0.08) {
+          tCur = emitPositionBridgeSteps(
+            m,
+            approachPos,
+            targetSeatYaw,
+            tCur,
+            Math.max(0.45, remSec - 0.85),
+            { obstaclePropId: propItem?.id ?? null }
+          );
         }
 
-        // Phase A: Pivot 180° & back up to the front edge of the log while STILL STANDING (never dropping through floor!)
-        const targetSeatYaw = unwrapAngleDeg(m.yawDeg, resolvedAnchor.facingYawDeg);
-        const edgeBackPos: [number, number, number] = [
-          round3(m.pos[0] + (destPos[0] - m.pos[0]) * 0.6),
-          m.pos[1],
-          round3(m.pos[2] + (destPos[2] - m.pos[2]) * 0.6),
-        ];
-        const pivotEndTime = Number((tCur + pivotDur).toFixed(2));
-        pushMotionStep(m, 'mot_walk', tCur, pivotDur, {
-          speed: 0.65,
-          walkStyle: 'slow',
-          blendIn: 0.18,
-          blendOut: 0.18,
-        });
-        pushTransformKf(m, pivotEndTime, edgeBackPos, targetSeatYaw);
+        // Phase 2: Keep feet outside the front face of the seat (no shins clipping inside the log!).
+        // Only take the backward Step & Close if the character isn't already right at the front edge.
+        const remBeforeSit = Math.max(0.45, endSec - tCur);
+        const edgeDistX = m.pos[0] - resolvedAnchor.propCenterXZ[0];
+        const edgeDistZ = m.pos[2] - resolvedAnchor.propCenterXZ[1];
+        const rawSeatShiftX = destPos[0] - m.pos[0];
+        const rawSeatShiftZ = destPos[2] - m.pos[2];
+        const rawSeatDist = Math.hypot(rawSeatShiftX, rawSeatShiftZ);
+        const frontHalfFromBounds = propBounds?.localSize
+          ? propBounds.localSize[2] * 0.5
+          : propBounds
+          ? Math.min(propBounds.size[0], propBounds.size[2]) * 0.5
+          : 0.34;
+        const distFromPropCenter = Math.hypot(edgeDistX, edgeDistZ);
+        const extraClearanceOutsideEdge = distFromPropCenter - (frontHalfFromBounds + 0.04);
+        if (extraClearanceOutsideEdge > 0.1 && rawSeatDist > 0.14 && remBeforeSit >= 0.95) {
+          // Step backward ONLY up to the front face of the prop (never deep inside the prop mesh!)
+          const stepDist = Math.min(extraClearanceOutsideEdge, rawSeatDist * 0.5);
+          const dirX = rawSeatShiftX / rawSeatDist;
+          const dirZ = rawSeatShiftZ / rawSeatDist;
+          const seatEdgeX = round3(m.pos[0] + dirX * stepDist);
+          const seatEdgeZ = round3(m.pos[2] + dirZ * stepDist);
+          const seatEdgeGroundY = Math.max(
+            0,
+            sampleGroundY(seatEdgeX, seatEdgeZ, propItem?.id ?? undefined)
+          );
+          tCur = emitPositionBridgeSteps(
+            m,
+            [seatEdgeX, round3(seatEdgeGroundY), seatEdgeZ],
+            targetSeatYaw,
+            tCur,
+            Math.min(0.68, remBeforeSit - 0.55),
+            {
+              obstaclePropId: propItem?.id ?? null,
+              forceBackward: true,
+            }
+          );
+        }
 
-        // Phase B: Smooth squat down onto exact seat contact, then hand off cleanly to mot_sit AT log height!
-        const squatEndTime = Number((pivotEndTime + squatDur).toFixed(2));
-        pushMotionStep(m, 'mot_idle', pivotEndTime, squatDur, {
-          speed: 1.0,
-          blendIn: 0.16,
-          blendOut: 0.18,
-        });
-        m.keyframes.push({
-          id: `kf_${uid()}`,
-          time: toNorm(pivotEndTime),
-          kind: 'pose',
-          position: [0, 0, 0],
-          rotationDeg: [0, 0, 0],
-          scale: [1, 1, 1],
-          puppetPose: buildSitBlendPuppetPose(0),
-        });
-        m.keyframes.push({
-          id: `kf_${uid()}`,
-          time: toNorm(Number((pivotEndTime + squatDur * 0.7).toFixed(2))),
-          kind: 'pose',
-          position: [0, 0, 0],
-          rotationDeg: [0, 0, 0],
-          scale: [1, 1, 1],
-          puppetPose: buildSitBlendPuppetPose(0.85),
-        });
-        m.keyframes.push({
-          id: `kf_${uid()}`,
-          time: toNorm(squatEndTime),
-          kind: 'pose',
-          position: [0, 0, 0],
-          rotationDeg: [0, 0, 0],
-          scale: [1, 1, 1],
-          puppetPose: STANDING_PUPPET_POSE,
-        });
-        pushTransformKf(m, squatEndTime, destPos, targetSeatYaw);
+        // Phase 3: Clean 1:1 transition from grounded front edge onto the seat surface.
+        // No artificial front-loaded Y lift (which levitates short-legged characters off their feet
+        // before their knees bend). `blendIn` matches `sitDropSec` so knees bend & hips settle together.
+        const sitDropSec = clampNum(
+          Number(Math.min(0.46, Math.max(0.32, endSec - tCur - 0.25)).toFixed(2)),
+          0.32,
+          0.46
+        );
+        const settleEndTime = Number(Math.min(endSec - 0.25, tCur + sitDropSec).toFixed(2));
+        const startSitPos: [number, number, number] = [...m.pos];
+        pushTransformKf(m, tCur, startSitPos, m.yawDeg);
+        pushTransformKf(m, settleEndTime, destPos, targetSeatYaw);
         pushTransformKf(m, endSec, destPos, targetSeatYaw);
 
-        pushMotionStep(m, 'mot_sit', squatEndTime, Math.max(0.35, endSec - squatEndTime), {
+        pushMotionStep(m, 'mot_sit', tCur, Math.max(0.4, endSec - tCur), {
           speed: shot.motionSpeed,
-          blendIn: 0.22,
+          blendIn: sitDropSec,
           blendOut: 0.24,
         });
 
@@ -1235,22 +1705,121 @@ export function compileStoryboardStateMachine(
         m.propSide = 'onTop';
         m.standOffPos = approachPos;
       } else {
-        // Standing or crouching shot (including prop-less travel toward/away from camera!)
-        const distNow = Math.hypot(destPos[0] - m.pos[0], destPos[2] - m.pos[2]);
-        const isPureWalkShot = isLocomotionPreset(shot.motionPresetId) && !wantsCrouch;
+        // Standing or crouching shot (including in-place turns, prop-less travel & straight-over obstacle crossings!)
+        const wantsStepOver =
+          !wantsCrouch &&
+          (STEP_OVER_BEAT_RE.test(`${shot.title} ${shot.beatSummary}`) ||
+            (shot.stepOverLeft ?? 0) > 0.35 ||
+            (shot.stepOverRight ?? 0) > 0.35);
+        const wantsKeepWalking = KEEP_WALKING_RE.test(`${shot.title} ${shot.beatSummary}`);
+        const isPureWalkShot =
+          (isLocomotionPreset(shot.motionPresetId) || wantsStepOver) && !wantsCrouch;
+
+        // Explicit body turn-in-place (e.g. "turn around 180°", "turn around 270°", "turn left 90°")
+        // Executed FIRST so any subsequent walk or wave in this shot or the next shot uses the NEW facing yaw!
+        const inferredShotTurnDeg =
+          typeof shot.turnDeltaDeg === 'number' && Math.abs(shot.turnDeltaDeg) >= 15
+            ? shot.turnDeltaDeg
+            : parseCompilerTurnDeltaDeg(`${shot.title} ${shot.beatSummary}`) ??
+              (shot.coreMotionSlotId === 'turn_180'
+                ? 180
+                : shot.coreMotionSlotId === 'turn_90_left'
+                ? 90
+                : shot.coreMotionSlotId === 'turn_90_right'
+                ? -90
+                : undefined);
+        const isPureTurnShot =
+          typeof inferredShotTurnDeg === 'number' &&
+          Math.abs(inferredShotTurnDeg) >= 15 &&
+          !isPureWalkShot &&
+          !wantsCrouch &&
+          shot.motionPresetId === 'mot_idle';
+
+        let didTurnInPlace = false;
+        let turnClipCoversShotEnd = false;
+        let activeRemSec = remSec;
+        if (typeof inferredShotTurnDeg === 'number' && Math.abs(inferredShotTurnDeg) >= 15) {
+          const idealTurnSec = clampNum(
+            Number((0.55 + Math.abs(inferredShotTurnDeg) / 115).toFixed(2)),
+            0.75,
+            4.0
+          );
+          const turnDur = isPureTurnShot
+            ? Math.min(Math.max(0.55, activeRemSec * 0.94), Math.max(idealTurnSec, activeRemSec * 0.84))
+            : clampNum(idealTurnSec, 0.6, Math.max(0.6, activeRemSec * 0.62));
+          tCur = emitTurnInPlace(m, inferredShotTurnDeg, tCur, turnDur, {
+            keepBaseClip: standUpMotionEmitted,
+            customPresetId: isPureTurnShot ? shot.customMotionPresetId : undefined,
+            coreMotionSlotId: isPureTurnShot ? shot.coreMotionSlotId : undefined,
+            speed: shot.motionSpeed,
+            baseClipEndSec: isPureTurnShot ? endSec : undefined,
+            turnStepHeight: shot.turnStepHeight ?? shot.walkGait?.kneeLift,
+          });
+          didTurnInPlace = true;
+          turnClipCoversShotEnd = isPureTurnShot && !standUpMotionEmitted;
+          activeRemSec = Math.max(0.15, endSec - tCur);
+        }
+
         const explicitTravelDist =
           !resolvedAnchor && isPureWalkShot && shot.travelMode !== 'none'
             ? clampNum(
                 shot.distanceMeters ??
-                  (shot.distanceSteps ? shot.distanceSteps * 0.55 : Math.max(1.5, remSec * 1.15)),
+                  (shot.distanceSteps ? shot.distanceSteps * 0.55 : Math.max(1.5, activeRemSec * 1.15)),
                 1.2,
                 18
               )
             : 0;
 
         let effectiveDest: [number, number, number] = [...destPos];
-        let effectiveDestYaw = destYawRaw;
-        if (explicitTravelDist > 0.35) {
+        let effectiveDestYaw = didTurnInPlace && !resolvedAnchor ? m.yawDeg : destYawRaw;
+        let stepOverCfg: {
+          centerXZ: [number, number];
+          halfRadius: number;
+          archHeightY: number;
+          propHeightMeters?: number;
+        } | null = null;
+
+        if (wantsStepOver && propItem && resolvedAnchor) {
+          // Walk STRAIGHT from current position through the prop center and out the opposite far side
+          const pcx = resolvedAnchor.propCenterXZ[0];
+          const pcz = resolvedAnchor.propCenterXZ[1];
+          let crossDx = pcx - m.pos[0];
+          let crossDz = pcz - m.pos[2];
+          const crossLen = Math.hypot(crossDx, crossDz);
+          if (crossLen > 0.08) {
+            crossDx /= crossLen;
+            crossDz /= crossLen;
+          } else {
+            const yr = (m.yawDeg * Math.PI) / 180;
+            crossDx = Math.sin(yr);
+            crossDz = Math.cos(yr);
+          }
+          const propHalfCross = propBounds?.localSize
+            ? Math.min(propBounds.localSize[0], propBounds.localSize[2]) * 0.5
+            : propBounds
+            ? Math.min(propBounds.size[0], propBounds.size[2]) * 0.5
+            : 0.35;
+          const propTopY = propBounds ? propBounds.max[1] : propItem.position[1] + 0.42;
+          const propHeightMeters = Math.max(
+            0.08,
+            propTopY - Math.max(0, sampleGroundY(pcx, pcz, propItem.id))
+          );
+          const farMargin = propHalfCross + (wantsKeepWalking ? 1.85 : 1.15);
+          const tx = pcx + crossDx * farMargin;
+          const tz = pcz + crossDz * farMargin;
+          const ty = Math.max(0, sampleGroundY(tx, tz, propItem.id));
+          effectiveDest = [round3(tx), round3(ty), round3(tz)];
+          effectiveDestYaw = (Math.atan2(crossDx, crossDz) * 180) / Math.PI;
+          stepOverCfg = {
+            centerXZ: [pcx, pcz],
+            halfRadius: Math.max(0.25, propHalfCross),
+            archHeightY:
+              propHeightMeters >= 0.32
+                ? clampNum(propTopY * 0.55, 0.16, 0.42)
+                : round3(propHeightMeters * 0.18),
+            propHeightMeters: round3(propHeightMeters),
+          };
+        } else if (explicitTravelDist > 0.35) {
           const camTargetXZ: [number, number] = [refCamPos[0], refCamPos[2]];
           const toCamX = camTargetXZ[0] - m.pos[0];
           const toCamZ = camTargetXZ[1] - m.pos[2];
@@ -1267,20 +1836,26 @@ export function compileStoryboardStateMachine(
           } else if (shot.travelMode === 'awayFromCamera' && distToCam > 0.3) {
             dirX = -toCamX / distToCam;
             dirZ = -toCamZ / distToCam;
+          } else if (shot.walkDirection === 'backward') {
+            dirX = -dirX;
+            dirZ = -dirZ;
           }
 
           const tx = m.pos[0] + dirX * travelDist;
           const tz = m.pos[2] + dirZ * travelDist;
           const ty = Math.max(0, sampleGroundY(tx, tz));
           effectiveDest = [round3(tx), round3(ty), round3(tz)];
-          effectiveDestYaw = (Math.atan2(dirX, dirZ) * 180) / Math.PI;
+          effectiveDestYaw =
+            shot.walkDirection === 'backward'
+              ? (Math.atan2(-dirX, -dirZ) * 180) / Math.PI
+              : (Math.atan2(dirX, dirZ) * 180) / Math.PI;
         }
 
         const effectiveDistNow = Math.hypot(effectiveDest[0] - m.pos[0], effectiveDest[2] - m.pos[2]);
-        if (effectiveDistNow > 0.35) {
+        if (effectiveDistNow > 0.78 || (isPureWalkShot && effectiveDistNow > 0.35)) {
           const walkDur = isPureWalkShot
-            ? remSec
-            : clampNum(Number((effectiveDistNow * 0.85).toFixed(2)), 0.55, Math.max(0.55, remSec * 0.6));
+            ? activeRemSec
+            : clampNum(Number((effectiveDistNow * 0.85).toFixed(2)), 0.55, Math.max(0.55, activeRemSec * 0.6));
           emitWalkSegment(m, effectiveDest, tCur, tCur + walkDur, {
             presetId: isLocomotionPreset(shot.motionPresetId) ? shot.motionPresetId : 'mot_walk',
             customPresetId: shot.customMotionPresetId,
@@ -1288,13 +1863,34 @@ export function compileStoryboardStateMachine(
             walkStyle: shot.walkStyle ?? 'casual',
             walkDirection: shot.walkDirection ?? 'forward',
             walkGait: shot.walkGait,
-            stepOverBoost,
+            stepOverBoost: stepOverCfg ? Math.max(0.9, stepOverBoost) : stepOverBoost,
             autoSyncPace: shot.autoSyncWalkPace !== false,
             speed: isLocomotionPreset(shot.motionPresetId) ? shot.motionSpeed : 1.0,
             obstaclePropId: propItem?.id ?? null,
             obstacleCenterXZ: resolvedAnchor?.propCenterXZ ?? null,
+            skipDetourPropId: stepOverCfg && propItem ? propItem.id : null,
+            stepOverObstacle: stepOverCfg,
           });
           tCur = Number((tCur + walkDur).toFixed(2));
+        } else if (effectiveDistNow > 0.08 && !isPureWalkShot) {
+          const bridgeTargetYaw = shot.turnToLook
+            ? unwrapAngleDeg(
+                m.yawDeg,
+                (Math.atan2(refCamPos[0] - effectiveDest[0], refCamPos[2] - effectiveDest[2]) * 180) /
+                  Math.PI
+              )
+            : unwrapAngleDeg(m.yawDeg, effectiveDestYaw);
+          tCur = emitPositionBridgeSteps(
+            m,
+            effectiveDest,
+            bridgeTargetYaw,
+            tCur,
+            Math.max(0.45, activeRemSec * 0.45),
+            {
+              keepBaseClip: standUpMotionEmitted,
+              obstaclePropId: propItem?.id ?? null,
+            }
+          );
         }
 
         // Turn smoothly toward prop/camera target and play settled action (idle/talk/wave/crouch/etc.)
@@ -1304,24 +1900,30 @@ export function compileStoryboardStateMachine(
               (Math.atan2(refCamPos[0] - effectiveDest[0], refCamPos[2] - effectiveDest[2]) * 180) /
                 Math.PI
             )
+          : didTurnInPlace && !isPureWalkShot && !resolvedAnchor
+          ? m.yawDeg
           : unwrapAngleDeg(m.yawDeg, effectiveDestYaw);
         if (endSec - tCur >= 0.2) {
-          const settledPreset = isLocomotionPreset(shot.motionPresetId)
-            ? 'mot_idle'
-            : shot.motionPresetId;
-          pushMotionStep(m, settledPreset, tCur, endSec - tCur, {
-            customPresetId: isLocomotionPreset(shot.motionPresetId)
-              ? undefined
-              : shot.customMotionPresetId,
-            coreMotionSlotId: isLocomotionPreset(shot.motionPresetId)
-              ? undefined
-              : shot.coreMotionSlotId,
-            speed: shot.motionSpeed,
-            walkStyle: shot.walkStyle,
-            walkGait: shot.walkGait,
-            stepOverBoost,
-          });
+          if (!standUpMotionEmitted && !turnClipCoversShotEnd) {
+            const settledPreset = isLocomotionPreset(shot.motionPresetId)
+              ? 'mot_idle'
+              : shot.motionPresetId;
+            pushMotionStep(m, settledPreset, tCur, endSec - tCur, {
+              customPresetId: isLocomotionPreset(shot.motionPresetId)
+                ? undefined
+                : shot.customMotionPresetId,
+              coreMotionSlotId: isLocomotionPreset(shot.motionPresetId)
+                ? undefined
+                : shot.coreMotionSlotId,
+              speed: shot.motionSpeed,
+              walkStyle: shot.walkStyle,
+              walkGait: shot.walkGait,
+              stepOverBoost,
+            });
+          }
           pushTransformKf(m, Math.min(endSec, tCur + 0.25), effectiveDest, finalYaw);
+          pushTransformKf(m, endSec, effectiveDest, finalYaw);
+        } else if (didTurnInPlace) {
           pushTransformKf(m, endSec, effectiveDest, finalYaw);
         }
 
@@ -1337,8 +1939,9 @@ export function compileStoryboardStateMachine(
           });
           m.posture = 'crouching';
         } else if (
-          typeof shot.sitBlendStart === 'number' ||
-          typeof shot.sitBlendEnd === 'number'
+          !didStandUpTransition &&
+          (typeof shot.sitBlendStart === 'number' ||
+            typeof shot.sitBlendEnd === 'number')
         ) {
           const sb0 = clampNum(shot.sitBlendStart ?? 0, 0, 1);
           const sb1 = clampNum(shot.sitBlendEnd ?? sb0, 0, 1);
@@ -1363,6 +1966,33 @@ export function compileStoryboardStateMachine(
             });
           }
           m.posture = sb1 > 0.7 ? 'seated' : 'standing';
+        } else if (desiredPosture === 'seated') {
+          const settleDur = Math.min(0.42, remSec * 0.22);
+          const settleEnd = Number((tCur + settleDur).toFixed(2));
+          m.keyframes.push({
+            id: `kf_${uid()}`,
+            time: toNorm(tCur),
+            kind: 'pose',
+            position: [0, 0, 0],
+            rotationDeg: [0, 0, 0],
+            scale: [1, 1, 1],
+            puppetPose: buildSitBlendPuppetPose(0),
+          });
+          m.keyframes.push({
+            id: `kf_${uid()}`,
+            time: toNorm(settleEnd),
+            kind: 'pose',
+            position: [0, 0, 0],
+            rotationDeg: [0, 0, 0],
+            scale: [1, 1, 1],
+            puppetPose: buildSitBlendPuppetPose(0.88),
+          });
+          pushMotionStep(m, 'mot_sit', settleEnd, Math.max(0.35, endSec - settleEnd), {
+            speed: shot.motionSpeed,
+            blendIn: 0.22,
+            blendOut: 0.22,
+          });
+          m.posture = 'seated';
         } else {
           m.posture = 'standing';
         }
@@ -1508,7 +2138,8 @@ export function compileStoryboardStateMachine(
           ]
         : item.animationLayers;
 
-    const firstStep = m.motionChain[0];
+    const normalizedChain = normalizeCompiledMotionChain(m.motionChain, totalDuration);
+    const firstStep = normalizedChain[0];
     const firstTransformKf = m.keyframes.find((k) => !k.kind || k.kind === 'transform');
     return {
       ...item,
@@ -1522,7 +2153,7 @@ export function compileStoryboardStateMachine(
       animSpeed: firstStep?.speed ?? item.animSpeed,
       expressionId: m.expressionId,
       keyframes: m.keyframes,
-      motionChain: m.motionChain,
+      motionChain: normalizedChain,
       animationLayers: headLayers,
       dialogueText: m.dialogueLines.length > 0 ? m.dialogueLines.join(' ') : item.dialogueText,
       dialogueStartNorm:
@@ -1826,12 +2457,17 @@ export function stageCharacterForFirstStoryboardShot(
     : firstShot.propSide ?? 'front';
 
   const bounds = options?.measureItemBounds?.(propItem.id) ?? null;
+  const activeCam =
+    sceneState.cameras.find((c) => c.id === sceneState.activeCameraId) ??
+    sceneState.cameras[0] ??
+    null;
   const anchor = resolvePropAnchor(
     propItem,
     bounds,
     side,
     firstShot.propOffset ?? [0, 0, 0],
-    sampleGroundY
+    sampleGroundY,
+    activeCam ? [activeCam.position[0], activeCam.position[2]] : [0, 6]
   );
   const preset = resolveMotionPreset(firstShot.motionPresetId);
 

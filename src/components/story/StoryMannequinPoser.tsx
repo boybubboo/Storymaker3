@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type {
   StoryHandPose,
+  StoryLimbPinId,
   StoryPuppetJointPose,
   StoryPuppetPartId,
   StorySceneItem,
@@ -19,6 +20,8 @@ import {
   STORY_HAND_GESTURE_PRESETS,
   STORY_PUPPET_PARTS,
 } from './storyHelpers';
+import { useStoryToolHelp } from './StoryToolHelpContext';
+import { puppetPartToLimbPin } from '../../three/story/storyFullBodyIK';
 
 export interface StoryMannequinPoserProps {
   character: StorySceneItem | null;
@@ -38,6 +41,7 @@ export interface StoryMannequinPoserProps {
     pose: Partial<StoryHandPose>,
     mirrorOpposite?: boolean
   ) => void;
+  onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   activeTab?: 'body' | 'hands';
   onChangeTab?: (tab: 'body' | 'hands') => void;
   hideTabSwitcher?: boolean;
@@ -79,6 +83,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
   onSelectPart,
   onUpdatePuppetJoint,
   onUpdateHandPose,
+  onToggleLimbPin,
   activeTab: controlledTab,
   onChangeTab,
   hideTabSwitcher = false,
@@ -86,6 +91,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
   const [internalTab, setInternalTab] = useState<'body' | 'hands'>('body');
   const currentTab = controlledTab ?? internalTab;
   const setTab = onChangeTab ?? setInternalTab;
+  const { hoverBind } = useStoryToolHelp();
 
   const [hoveredPart, setHoveredPart] = useState<string | null>(null);
   const svgDragRef = useRef<{
@@ -254,6 +260,14 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                 return (
                   <g
                     key={hotspot.id}
+                    onDoubleClick={(ev) => {
+                      if (!onToggleLimbPin) return;
+                      const pinId = puppetPartToLimbPin(hotspot.id);
+                      if (!pinId) return;
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      onToggleLimbPin(character.id, pinId);
+                    }}
                     onPointerDown={(ev) => {
                       ev.preventDefault();
                       ev.stopPropagation();
@@ -363,6 +377,67 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                   </g>
                 );
               })}
+
+              {/* Direct-on-body World-Space Limb Pin Anchors (Hands & Feet) */}
+              {onToggleLimbPin &&
+                (
+                  [
+                    { pinId: 'rightHand' as StoryLimbPinId, label: 'R Hand', jx: 36, jy: 154, px: 14, py: 154, color: '#F3C454' },
+                    { pinId: 'leftHand' as StoryLimbPinId, label: 'L Hand', jx: 164, jy: 154, px: 186, py: 154, color: '#F3C454' },
+                    { pinId: 'rightFoot' as StoryLimbPinId, label: 'R Foot', jx: 72, jy: 232, px: 46, py: 232, color: '#2BB673' },
+                    { pinId: 'leftFoot' as StoryLimbPinId, label: 'L Foot', jx: 128, jy: 232, px: 154, py: 232, color: '#2BB673' },
+                  ] as const
+                ).map((p) => {
+                  const isPinned = Boolean(character.poseAssist?.pins?.[p.pinId]?.pinned);
+                  return (
+                    <g
+                      key={p.pinId}
+                      onClick={(ev) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        onToggleLimbPin(character.id, p.pinId);
+                      }}
+                      onMouseEnter={() => {
+                        setHoveredPart(isPinned ? `Unpin ${p.label}` : `Pin ${p.label}`);
+                        hoverBind('poseMannequinPin').onMouseEnter();
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredPart(null);
+                        hoverBind('poseMannequinPin').onMouseLeave();
+                      }}
+                      className="cursor-pointer transition-opacity duration-150"
+                      opacity={isPinned ? 1 : 0.62}
+                    >
+                      <title>
+                        {isPinned
+                          ? `Unpin ${p.label} from world space`
+                          : `Pin ${p.label} in world space — hips & torso will pivot around it`}
+                      </title>
+                      <line
+                        x1={p.jx}
+                        y1={p.jy}
+                        x2={p.px}
+                        y2={p.py}
+                        stroke={isPinned ? p.color : '#365B43'}
+                        strokeWidth={isPinned ? 1.6 : 1}
+                        strokeDasharray="2 2"
+                      />
+                      <circle
+                        cx={p.px}
+                        cy={p.py}
+                        r={isPinned ? 8.5 : 7}
+                        fill={isPinned ? p.color : '#15251B'}
+                        stroke={isPinned ? '#171C18' : '#365B43'}
+                        strokeWidth={isPinned ? 1.8 : 1.2}
+                      />
+                      {/* Tiny diamond pin glyph */}
+                      <polygon
+                        points={`${p.px},${p.py - 3.6} ${p.px + 3.6},${p.py} ${p.px},${p.py + 3.6} ${p.px - 3.6},${p.py}`}
+                        fill={isPinned ? '#171C18' : '#9CB0A3'}
+                      />
+                    </g>
+                  );
+                })}
             </svg>
 
             {/* Quick Helper Labels on the sides */}

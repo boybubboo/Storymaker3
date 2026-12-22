@@ -118,93 +118,177 @@ interface StoryLightShaftSectionProps {
 }
 
 /**
- * Compact contextual link card shown inside a Character's inspector.
- * Keeps the character panel uncluttered while giving one-click creation
- * and direct selection into the Scene Lights / 3D gizmo workflow.
+ * Quiet contextual link strip shown inside a Character's Modify panel ONLY
+ * when that character already has one or more light shafts attached.
+ * Keeps the Pre-Flight checklist uncluttered while offering a one-click jump
+ * into the 3D shaft inspector.
  */
 export const StoryLightShaftSection: React.FC<StoryLightShaftSectionProps> = ({
   characterItem,
+  shafts,
+  onSelectShaft,
+}) => {
+  const charShafts = shafts.filter((s) => s.anchorItemId === characterItem.id);
+  if (charShafts.length === 0 || !onSelectShaft) return null;
+
+  return (
+    <div className="px-2.5 py-1.5 rounded-lg bg-[#D1E2CE]/55 dark:bg-[#0F1C14]/70 border border-[#365B43]/70 flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900/90 dark:text-[#F3C454]/90 shrink-0">
+        <Sparkles size={11} />
+        <span>
+          {charShafts.length} {charShafts.length === 1 ? 'Light Shaft' : 'Light Shafts'}
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5 flex-wrap ml-auto">
+        {charShafts.map((shaft) => (
+          <button
+            key={shaft.id}
+            type="button"
+            onClick={() => onSelectShaft(shaft.id)}
+            title={`Select "${shaft.name}" to edit in 3D`}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#365B43] bg-[#C4D9C1]/80 dark:bg-[#132319] hover:border-[#F3C454] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE8DC] transition-colors cursor-pointer"
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0 border border-black/30"
+              style={{ backgroundColor: shaft.enabled ? shaft.color : '#64748B' }}
+            />
+            <span className="max-w-[96px] truncate">{shaft.name}</span>
+            <span className="text-emerald-800 dark:text-[#F3C454]">Edit →</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+interface StoryLookLightShaftsSectionProps {
+  characters: StorySceneItem[];
+  shafts: StoryLightShaft[];
+  onAddShaftForCharacter: (charId: string) => void;
+  onUpdateShaft: (id: string, patch: Partial<StoryLightShaft>) => void;
+  onDeleteShaft: (id: string) => void;
+  onSelectShaft?: (shaftId: string) => void;
+}
+
+/**
+ * Character-anchored custom light shaft manager shown inside Look → Rain & Rays
+ * alongside global sun shafts and volumetric beams so all lighting lives together.
+ */
+export const StoryLookLightShaftsSection: React.FC<StoryLookLightShaftsSectionProps> = ({
+  characters,
   shafts,
   onAddShaftForCharacter,
   onUpdateShaft,
   onDeleteShaft,
   onSelectShaft,
 }) => {
-  const charShafts = shafts.filter((s) => s.anchorItemId === characterItem.id);
+  const [selectedCharId, setSelectedCharId] = useState<string>('');
+  const resolvedCharId =
+    selectedCharId && characters.some((c) => c.id === selectedCharId)
+      ? selectedCharId
+      : characters[0]?.id ?? '';
 
   return (
-    <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+    <div className="space-y-2 pt-2 border-t border-[#365B43]/50">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-          <Sparkles size={12} />
-          <span>Light Shafts</span>
+          <Sparkles size={11} />
+          <span>Custom Light Shafts</span>
         </div>
-        <button
-          type="button"
-          onClick={() => onAddShaftForCharacter(characterItem.id)}
-          className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
-        >
-          <Plus size={11} />
-          <span>{charShafts.length === 0 ? 'Add Shaft' : 'Add Another'}</span>
-        </button>
+        {shafts.length > 0 && (
+          <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] tabular-nums">
+            {shafts.length}
+          </span>
+        )}
       </div>
 
-      {charShafts.length === 0 ? (
-        <p className="text-[11px] leading-snug text-slate-600 dark:text-[#9CB0A3]">
-          Add a volumetric beam anchored to{' '}
-          <span className="font-bold text-slate-900 dark:text-white">{characterItem.name}</span>. It
-          appears in <span className="font-bold">SCENE → Lights</span> so you can select and move it
-          freely in 3D.
-        </p>
+      {characters.length > 0 ? (
+        <div className="flex items-center gap-1.5">
+          <select
+            aria-label="Anchor light shaft to character"
+            value={resolvedCharId}
+            onChange={(e) => setSelectedCharId(e.target.value)}
+            className="min-w-0 flex-1 px-2 py-1 rounded-lg bg-[#E3EFE0]/85 dark:bg-[#0A150F] border border-[#365B43] text-[11px] font-bold text-slate-800 dark:text-[#DCE8DC] focus:outline-none focus:border-[#F3C454]"
+          >
+            {characters.map((char) => (
+              <option key={char.id} value={char.id}>
+                {char.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => resolvedCharId && onAddShaftForCharacter(resolvedCharId)}
+            title="Add a shaped light shaft anchored to the selected character"
+            className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+          >
+            <Plus size={11} />
+            <span>Add Shaft</span>
+          </button>
+        </div>
       ) : (
+        <p className="text-[10.5px] leading-snug text-slate-600 dark:text-[#9CB0A3]">
+          Add a character to your stage to anchor custom volumetric shafts to them.
+        </p>
+      )}
+
+      {shafts.length > 0 && (
         <div className="space-y-1.5">
-          {charShafts.map((shaft) => (
-            <div
-              key={shaft.id}
-              className="px-2 py-1.5 rounded-lg bg-[#C4D9C1]/70 dark:bg-[#132319] border border-[#365B43] flex items-center gap-1.5"
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/30"
-                style={{ backgroundColor: shaft.color }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-extrabold truncate leading-tight">{shaft.name}</div>
-                <div className="text-[10px] font-medium text-slate-600 dark:text-[#9CB0A3] truncate leading-tight">
-                  {shaft.sourceMode === 'customLine' ? 'Custom Beam' : 'Follow Sun'} ·{' '}
-                  {shaft.intensity.toFixed(1)}
+          {shafts.map((shaft) => {
+            const anchorName = shaft.anchorItemId
+              ? characters.find((c) => c.id === shaft.anchorItemId)?.name
+              : undefined;
+            return (
+              <div
+                key={shaft.id}
+                className="px-2 py-1.5 rounded-lg bg-[#C4D9C1]/70 dark:bg-[#132319] border border-[#365B43] flex items-center gap-1.5"
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/30"
+                  style={{ backgroundColor: shaft.color }}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold truncate leading-tight">
+                    {shaft.name}
+                  </div>
+                  <div className="text-[10px] font-medium text-slate-600 dark:text-[#9CB0A3] truncate leading-tight">
+                    {anchorName ? `${anchorName} · ` : ''}
+                    {shaft.sourceMode === 'customLine' ? 'Custom Beam' : 'Follow Sun'} ·{' '}
+                    {shaft.intensity.toFixed(1)}
+                  </div>
                 </div>
-              </div>
-              {onSelectShaft && (
+                {onSelectShaft && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectShaft(shaft.id)}
+                    title="Select shaft to move and edit in 3D"
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                  >
+                    <Move size={10} />
+                    <span>Edit</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => onSelectShaft(shaft.id)}
-                  title="Select shaft to move and edit in 3D"
-                  className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                  onClick={() => onUpdateShaft(shaft.id, { enabled: !shaft.enabled })}
+                  title={shaft.enabled ? 'Hide shaft' : 'Show shaft'}
+                  aria-label={shaft.enabled ? 'Hide shaft' : 'Show shaft'}
+                  className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-[#DCE8DC]"
                 >
-                  <Move size={10} />
-                  <span>Edit</span>
+                  {shaft.enabled ? <Eye size={12} /> : <EyeOff size={12} className="opacity-50" />}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onUpdateShaft(shaft.id, { enabled: !shaft.enabled })}
-                title={shaft.enabled ? 'Hide shaft' : 'Show shaft'}
-                aria-label={shaft.enabled ? 'Hide shaft' : 'Show shaft'}
-                className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-700 dark:text-[#DCE8DC]"
-              >
-                {shaft.enabled ? <Eye size={12} /> : <EyeOff size={12} className="opacity-50" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDeleteShaft(shaft.id)}
-                title="Delete light shaft"
-                aria-label="Delete light shaft"
-                className="p-1 rounded border border-[#8A3A3A]/70 bg-[#3C1B1B]/60 text-[#FF9B9B] hover:text-white"
-              >
-                <Trash2 size={11} />
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  onClick={() => onDeleteShaft(shaft.id)}
+                  title="Delete light shaft"
+                  aria-label="Delete light shaft"
+                  className="p-1 rounded border border-[#8A3A3A]/70 bg-[#3C1B1B]/60 text-[#FF9B9B] hover:text-white"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

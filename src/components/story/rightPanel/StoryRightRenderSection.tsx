@@ -175,6 +175,11 @@ const EffectRow: React.FC<{
   onToggleExpand?: () => void;
   onToggleEnabled: () => void;
   hasDetails?: boolean;
+  resetAction?: {
+    onReset: () => void;
+    title: string;
+    ariaLabel: string;
+  };
   children?: React.ReactNode;
 }> = ({
   label,
@@ -183,10 +188,11 @@ const EffectRow: React.FC<{
   expanded = false,
   onToggleExpand,
   onToggleEnabled,
+  resetAction,
   children,
   hasDetails = Boolean(children),
 }) => (
-  <div className="py-1.5 first:pt-0 last:pb-0 border-t first:border-t-0 border-[#365B43]/35">
+  <div className="group/effect py-1.5 first:pt-0 last:pb-0 border-t first:border-t-0 border-[#365B43]/35">
     <div className="flex items-center justify-between gap-2">
       {hasDetails && onToggleExpand ? (
         <button
@@ -219,7 +225,21 @@ const EffectRow: React.FC<{
         </span>
       )}
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
+        {resetAction && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              resetAction.onReset();
+            }}
+            title={resetAction.title}
+            aria-label={resetAction.ariaLabel}
+            className="p-0.5 rounded-md text-emerald-900/70 dark:text-[#9CB0A3] hover:text-emerald-950 dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/effect:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150"
+          >
+            <RotateCcw size={11} />
+          </button>
+        )}
         {enabled && summary && !expanded && (
           <span className="text-[10px] font-mono tabular-nums text-emerald-900/75 dark:text-[#F3C454]/90 whitespace-nowrap">
             {summary}
@@ -1090,6 +1110,14 @@ export const StoryRightRenderSection: React.FC<StoryRightRenderSectionProps> = (
               />
             </EffectRow>
 
+            {(() => {
+              const defCinema = createDefaultStoryCinemaRender();
+              const isDepthMistModified =
+                Math.abs(cinema.depthMistDensity - defCinema.depthMistDensity) > 0.01 ||
+                Math.abs((cinema.depthMistNearStart ?? 3.2) - (defCinema.depthMistNearStart ?? 3.2)) > 0.05 ||
+                Math.abs((cinema.depthMistFalloff ?? 1.0) - (defCinema.depthMistFalloff ?? 1.0)) > 0.02 ||
+                (cinema.depthMistColor || '#A8C7B8').toLowerCase() !== defCinema.depthMistColor.toLowerCase();
+              return (
             <EffectRow
               label="Atmospheric Depth Mist"
               enabled={cinema.depthMistEnabled}
@@ -1104,6 +1132,21 @@ export const StoryRightRenderSection: React.FC<StoryRightRenderSectionProps> = (
                 toggleEffectWithAutoExpand('depthMist', cinema.depthMistEnabled, (next) =>
                   patchCinema({ depthMistEnabled: next })
                 )
+              }
+              resetAction={
+                isDepthMistModified
+                  ? {
+                      onReset: () =>
+                        patchCinema({
+                          depthMistDensity: defCinema.depthMistDensity,
+                          depthMistNearStart: defCinema.depthMistNearStart,
+                          depthMistFalloff: defCinema.depthMistFalloff,
+                          depthMistColor: defCinema.depthMistColor,
+                        }),
+                      title: 'Reset atmospheric depth mist to defaults',
+                      ariaLabel: 'Reset atmospheric depth mist to defaults',
+                    }
+                  : undefined
               }
             >
               <SliderNumericPair
@@ -1138,6 +1181,8 @@ export const StoryRightRenderSection: React.FC<StoryRightRenderSectionProps> = (
                 onChange={(depthMistColor) => patchCinema({ depthMistColor })}
               />
             </EffectRow>
+              );
+            })()}
           </section>
 
           {/* Cinema Bokeh Focus */}

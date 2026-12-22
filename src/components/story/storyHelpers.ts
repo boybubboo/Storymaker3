@@ -327,7 +327,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Clav',
     role: 'leftShoulder',
     oppositeId: 'rightShoulder',
-    limitsDeg: { rx: [-45, 45], ry: [-45, 45], rz: [-45, 45] },
+    limitsDeg: { rx: [-25, 25], ry: [-30, 30], rz: [-35, 35] },
   },
   {
     id: 'rightShoulder',
@@ -335,7 +335,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Clav',
     role: 'rightShoulder',
     oppositeId: 'leftShoulder',
-    limitsDeg: { rx: [-45, 45], ry: [-45, 45], rz: [-45, 45] },
+    limitsDeg: { rx: [-25, 25], ry: [-30, 30], rz: [-35, 35] },
   },
   {
     id: 'leftArm',
@@ -343,7 +343,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Arm',
     role: 'leftUpperArm',
     oppositeId: 'rightArm',
-    limitsDeg: { rx: [-140, 140], ry: [-100, 100], rz: [-120, 120] },
+    limitsDeg: { rx: [-155, 75], ry: [-95, 95], rz: [-110, 110] },
   },
   {
     id: 'rightArm',
@@ -351,7 +351,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Arm',
     role: 'rightUpperArm',
     oppositeId: 'leftArm',
-    limitsDeg: { rx: [-140, 140], ry: [-100, 100], rz: [-120, 120] },
+    limitsDeg: { rx: [-155, 75], ry: [-95, 95], rz: [-110, 110] },
   },
   {
     id: 'leftLowerArm',
@@ -359,7 +359,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Forearm',
     role: 'leftLowerArm',
     oppositeId: 'rightLowerArm',
-    limitsDeg: { rx: [-145, 45], ry: [-110, 110], rz: [-120, 120] },
+    limitsDeg: { rx: [-145, 5], ry: [-95, 95], rz: [-20, 20] },
   },
   {
     id: 'rightLowerArm',
@@ -367,7 +367,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Forearm',
     role: 'rightLowerArm',
     oppositeId: 'leftLowerArm',
-    limitsDeg: { rx: [-145, 45], ry: [-110, 110], rz: [-120, 120] },
+    limitsDeg: { rx: [-145, 5], ry: [-95, 95], rz: [-20, 20] },
   },
   {
     id: 'leftHand',
@@ -375,7 +375,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Hand',
     role: 'leftHand',
     oppositeId: 'rightHand',
-    limitsDeg: { rx: [-85, 85], ry: [-75, 75], rz: [-70, 70] },
+    limitsDeg: { rx: [-75, 75], ry: [-60, 60], rz: [-45, 45] },
   },
   {
     id: 'rightHand',
@@ -383,7 +383,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Hand',
     role: 'rightHand',
     oppositeId: 'leftHand',
-    limitsDeg: { rx: [-85, 85], ry: [-75, 75], rz: [-70, 70] },
+    limitsDeg: { rx: [-75, 75], ry: [-60, 60], rz: [-45, 45] },
   },
   {
     id: 'leftLeg',
@@ -391,7 +391,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Thigh',
     role: 'leftUpperLeg',
     oppositeId: 'rightLeg',
-    limitsDeg: { rx: [-120, 90], ry: [-50, 50], rz: [-60, 60] },
+    limitsDeg: { rx: [-125, 45], ry: [-45, 45], rz: [-50, 35] },
   },
   {
     id: 'rightLeg',
@@ -399,7 +399,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Thigh',
     role: 'rightUpperLeg',
     oppositeId: 'leftLeg',
-    limitsDeg: { rx: [-120, 90], ry: [-50, 50], rz: [-60, 60] },
+    limitsDeg: { rx: [-125, 45], ry: [-45, 45], rz: [-35, 50] },
   },
   {
     id: 'leftLowerLeg',
@@ -407,7 +407,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Shin',
     role: 'leftLowerLeg',
     oppositeId: 'rightLowerLeg',
-    limitsDeg: { rx: [-15, 145], ry: [-35, 35], rz: [-30, 30] },
+    limitsDeg: { rx: [0, 145], ry: [-15, 15], rz: [-10, 10] },
   },
   {
     id: 'rightLowerLeg',
@@ -415,7 +415,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Shin',
     role: 'rightLowerLeg',
     oppositeId: 'leftLowerLeg',
-    limitsDeg: { rx: [-15, 145], ry: [-35, 35], rz: [-30, 30] },
+    limitsDeg: { rx: [0, 145], ry: [-15, 15], rz: [-10, 10] },
   },
   {
     id: 'leftFoot',
@@ -423,7 +423,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'L Foot',
     role: 'leftFoot',
     oppositeId: 'rightFoot',
-    limitsDeg: { rx: [-55, 55], ry: [-40, 40], rz: [-45, 45] },
+    limitsDeg: { rx: [-45, 50], ry: [-30, 30], rz: [-30, 30] },
   },
   {
     id: 'rightFoot',
@@ -431,7 +431,7 @@ export const STORY_PUPPET_PARTS: StoryPuppetPartDef[] = [
     shortLabel: 'R Foot',
     role: 'rightFoot',
     oppositeId: 'leftFoot',
-    limitsDeg: { rx: [-55, 55], ry: [-40, 40], rz: [-45, 45] },
+    limitsDeg: { rx: [-45, 50], ry: [-30, 30], rz: [-30, 30] },
   },
 ];
 
@@ -1083,8 +1083,8 @@ export function resolveMotionChainSpans(
         : clampNum(cursor, 0, 0.96);
     const durationNorm =
       typeof step.durationNorm === 'number'
-        ? clampNum(step.durationNorm, 0.04, 1 - startTime)
-        : clampNum(defaultLen, 0.04, 1 - startTime);
+        ? clampNum(step.durationNorm, 0.01, 1 - startTime)
+        : clampNum(defaultLen, 0.01, 1 - startTime);
     cursor = Math.min(0.96, startTime + durationNorm);
     return { step, startTime, durationNorm };
   });

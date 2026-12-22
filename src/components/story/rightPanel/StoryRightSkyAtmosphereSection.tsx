@@ -3,11 +3,13 @@ import {
   CloudFog,
   CloudRain,
   CloudSun,
+  RotateCcw,
   Sliders,
   Sun,
 } from 'lucide-react';
 import {
   createDefaultStoryCinemaRender,
+  type StoryLightShaft,
   type StoryLookSettings,
   type StorySceneState,
   type StorySkyMoodId,
@@ -26,6 +28,7 @@ import {
 } from '../storyHelpers';
 import { SliderNumericPair } from './StoryRightShared';
 import { LightShaftTunePopover } from '../../shared/LightShaftTunePopover';
+import { StoryLookLightShaftsSection } from './StoryLightShaftSection';
 
 type SkyAtmoTab = 'sky' | 'mist' | 'weather';
 
@@ -300,12 +303,20 @@ export interface StoryRightSkyAtmosphereSectionProps {
   sceneState: StorySceneState;
   onUpdateLook: (patch: Partial<StoryLookSettings>) => void;
   onOpenCinemaRender?: () => void;
+  onAddLightShaftForCharacter?: (charId: string) => void;
+  onUpdateLightShaft?: (id: string, patch: Partial<StoryLightShaft>) => void;
+  onDeleteLightShaft?: (id: string) => void;
+  onSelectLightShaft?: (shaftId: string) => void;
 }
 
 export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSectionProps> = ({
   sceneState,
   onUpdateLook,
   onOpenCinemaRender,
+  onAddLightShaftForCharacter,
+  onUpdateLightShaft,
+  onDeleteLightShaft,
+  onSelectLightShaft,
 }) => {
   const [activeTab, setActiveTab] = useState<SkyAtmoTab>('sky');
   const look = sceneState.look;
@@ -381,38 +392,65 @@ export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSec
       </div>
 
       {/* Sub-navigation */}
-      <div className="grid grid-cols-3 gap-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('sky')}
-          className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
-            activeTab === 'sky' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
-          }`}
-        >
-          <CloudSun size={11} />
-          <span>Sky &amp; Clouds</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('mist')}
-          className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
-            activeTab === 'mist' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
-          }`}
-        >
-          <CloudFog size={11} />
-          <span>Fog &amp; Mist</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('weather')}
-          className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
-            activeTab === 'weather' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
-          }`}
-        >
-          <CloudRain size={11} />
-          <span>Rain &amp; Rays</span>
-        </button>
-      </div>
+      {(() => {
+        const skyTabActive = skyDomeOn || Boolean(sceneState.worldImported);
+        const mistTabActive =
+          (look.fogDensity ?? 0) > 0.005 || Boolean(cinema.depthMistEnabled);
+        const raysTabActive =
+          weatherKind !== 'none' ||
+          Boolean(look.godRaysEnabled) ||
+          Boolean(cinema.volumetricBeamsEnabled) ||
+          (sceneState.lightShafts ?? []).some((s) => s.enabled);
+
+        const TabDot: React.FC<{ active: boolean; title: string }> = ({ active, title }) => (
+          <span
+            title={title}
+            className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${
+              active
+                ? 'bg-[#2BB673] shadow-[0_0_5px_rgba(43,182,115,0.8)]'
+                : 'bg-[#365B43]/55'
+            }`}
+          />
+        );
+
+        return (
+          <div className="grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('sky')}
+              className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                activeTab === 'sky' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+              }`}
+            >
+              <TabDot active={skyTabActive} title={skyTabActive ? 'Sky active' : 'Sky off'} />
+              <CloudSun size={11} />
+              <span>Sky &amp; Clouds</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('mist')}
+              className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                activeTab === 'mist' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+              }`}
+            >
+              <TabDot active={mistTabActive} title={mistTabActive ? 'Fog or mist active' : 'No fog or mist'} />
+              <CloudFog size={11} />
+              <span>Fog &amp; Mist</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('weather')}
+              className={`py-1.5 px-1 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                activeTab === 'weather' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+              }`}
+            >
+              <TabDot active={raysTabActive} title={raysTabActive ? 'Weather or light rays active' : 'No weather or rays'} />
+              <CloudRain size={11} />
+              <span>Rain &amp; Rays</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* TAB 1: SKY DOME, HORIZON CONTRAST, VIGNETTE & CLOUDS */}
       {activeTab === 'sky' && (
@@ -846,36 +884,84 @@ export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSec
       {activeTab === 'mist' && (
         <div className="space-y-2.5">
           {/* Scene Distance Fog */}
-          <section className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-            <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              Scene Distance Fog
-            </div>
-            <SliderNumericPair
-              label="Fog Density"
-              value={look.fogDensity}
-              min={0}
-              max={1}
-              step={0.02}
-              onChange={(fogDensity) => onUpdateLook({ fogDensity })}
-            />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC]">
-                Fog Color
-              </span>
-              <input
-                type="color"
-                aria-label="Scene fog color"
-                value={look.fogColor || '#0A1F13'}
-                onChange={(e) => onUpdateLook({ fogColor: e.target.value })}
-                className="w-7 h-6 rounded cursor-pointer border border-[#365B43] bg-transparent p-0"
-              />
-            </div>
-          </section>
+          {(() => {
+            const isDistFogModified =
+              Math.abs((look.fogDensity ?? 0) - 0) > 0.005 ||
+              (look.fogColor || '#0A1F13').toLowerCase() !== '#0a1f13';
+            return (
+              <section className="group/distfog p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+                    Scene Distance Fog
+                  </div>
+                  {isDistFogModified && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateLook({ fogDensity: 0, fogColor: '#0A1F13' })}
+                      title="Reset scene distance fog to defaults"
+                      aria-label="Reset scene distance fog to defaults"
+                      className="p-0.5 rounded-md text-emerald-900/70 dark:text-[#9CB0A3] hover:text-emerald-950 dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/distfog:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150"
+                    >
+                      <RotateCcw size={11} />
+                    </button>
+                  )}
+                </div>
+                <SliderNumericPair
+                  label="Fog Density"
+                  value={look.fogDensity}
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  onChange={(fogDensity) => onUpdateLook({ fogDensity })}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC]">
+                    Fog Color
+                  </span>
+                  <input
+                    type="color"
+                    aria-label="Scene fog color"
+                    value={look.fogColor || '#0A1F13'}
+                    onChange={(e) => onUpdateLook({ fogColor: e.target.value })}
+                    className="w-7 h-6 rounded cursor-pointer border border-[#365B43] bg-transparent p-0"
+                  />
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Depth Mist with Foreground-to-Backdrop Separation */}
-          <section className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-            <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              Atmospheric Depth Mist
+          {(() => {
+            const defCinema = createDefaultStoryCinemaRender();
+            const isDepthMistModified =
+              Math.abs(cinema.depthMistDensity - defCinema.depthMistDensity) > 0.01 ||
+              Math.abs((cinema.depthMistNearStart ?? 3.2) - (defCinema.depthMistNearStart ?? 3.2)) > 0.05 ||
+              Math.abs((cinema.depthMistFalloff ?? 1.0) - (defCinema.depthMistFalloff ?? 1.0)) > 0.02 ||
+              (cinema.depthMistColor || '#A8C7B8').toLowerCase() !== defCinema.depthMistColor.toLowerCase();
+            return (
+          <section className="group/depthmist p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+                Atmospheric Depth Mist
+              </div>
+              {isDepthMistModified && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchCinema({
+                      depthMistDensity: defCinema.depthMistDensity,
+                      depthMistNearStart: defCinema.depthMistNearStart,
+                      depthMistFalloff: defCinema.depthMistFalloff,
+                      depthMistColor: defCinema.depthMistColor,
+                    })
+                  }
+                  title="Reset atmospheric depth mist to defaults"
+                  aria-label="Reset atmospheric depth mist to defaults"
+                  className="p-0.5 rounded-md text-emerald-900/70 dark:text-[#9CB0A3] hover:text-emerald-950 dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/depthmist:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150"
+                >
+                  <RotateCcw size={11} />
+                </button>
+              )}
             </div>
             <button
               type="button"
@@ -951,6 +1037,8 @@ export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSec
               </div>
             )}
           </section>
+            );
+          })()}
         </div>
       )}
 
@@ -1124,6 +1212,17 @@ export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSec
                 </div>
               )}
             </div>
+
+            {onAddLightShaftForCharacter && onUpdateLightShaft && onDeleteLightShaft && (
+              <StoryLookLightShaftsSection
+                characters={sceneState.items.filter((i) => i.kind === 'character')}
+                shafts={sceneState.lightShafts ?? []}
+                onAddShaftForCharacter={onAddLightShaftForCharacter}
+                onUpdateShaft={onUpdateLightShaft}
+                onDeleteShaft={onDeleteLightShaft}
+                onSelectShaft={onSelectLightShaft}
+              />
+            )}
           </section>
         </div>
       )}

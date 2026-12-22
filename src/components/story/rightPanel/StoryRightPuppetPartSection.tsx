@@ -1,7 +1,8 @@
 import React from 'react';
-import { FlipHorizontal2, Hand, RotateCcw } from 'lucide-react';
+import { FlipHorizontal2, Hand, Lock, Pin, RotateCcw, Unlock } from 'lucide-react';
 import type {
   StoryHandPose,
+  StoryLimbPinId,
   StoryPuppetJointPose,
   StoryPuppetPartId,
   StorySceneItem,
@@ -19,6 +20,7 @@ import {
   STORY_PUPPET_PARTS,
 } from '../storyHelpers';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
@@ -45,7 +47,23 @@ interface StoryRightPuppetPartSectionProps {
     pose: Partial<StoryHandPose>,
     mirrorOpposite?: boolean
   ) => void;
+  onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
 }
+
+const PART_TO_LIMB_PIN: Partial<Record<StoryPuppetPartId, { pinId: StoryLimbPinId; limbLabel: string; poleLabel: string }>> = {
+  leftFoot: { pinId: 'leftFoot', limbLabel: 'Left Foot', poleLabel: 'Left Knee Aim' },
+  leftLowerLeg: { pinId: 'leftFoot', limbLabel: 'Left Foot', poleLabel: 'Left Knee Aim' },
+  leftLeg: { pinId: 'leftFoot', limbLabel: 'Left Foot', poleLabel: 'Left Knee Aim' },
+  rightFoot: { pinId: 'rightFoot', limbLabel: 'Right Foot', poleLabel: 'Right Knee Aim' },
+  rightLowerLeg: { pinId: 'rightFoot', limbLabel: 'Right Foot', poleLabel: 'Right Knee Aim' },
+  rightLeg: { pinId: 'rightFoot', limbLabel: 'Right Foot', poleLabel: 'Right Knee Aim' },
+  leftHand: { pinId: 'leftHand', limbLabel: 'Left Hand', poleLabel: 'Left Elbow Aim' },
+  leftLowerArm: { pinId: 'leftHand', limbLabel: 'Left Hand', poleLabel: 'Left Elbow Aim' },
+  leftArm: { pinId: 'leftHand', limbLabel: 'Left Hand', poleLabel: 'Left Elbow Aim' },
+  rightHand: { pinId: 'rightHand', limbLabel: 'Right Hand', poleLabel: 'Right Elbow Aim' },
+  rightLowerArm: { pinId: 'rightHand', limbLabel: 'Right Hand', poleLabel: 'Right Elbow Aim' },
+  rightArm: { pinId: 'rightHand', limbLabel: 'Right Hand', poleLabel: 'Right Elbow Aim' },
+};
 
 export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionProps> = ({
   sceneState,
@@ -58,7 +76,9 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
   onResetPuppetJoint,
   onResetCharacterToNeutral,
   onUpdateHandPose,
+  onToggleLimbPin,
 }) => {
+  const { hoverBind } = useStoryToolHelp();
   const targetChar =
     sceneState.items.find((i) => i.id === itemId) ?? activeCharacter;
   const partDef =
@@ -453,17 +473,77 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
         );
       })()}
 
+      {/* Contextual World Pin + Pole Aim for limb chains */}
+      {(() => {
+        const limbMeta = PART_TO_LIMB_PIN[partDef.id];
+        if (!limbMeta) return null;
+        const isPinned = Boolean(targetChar.poseAssist?.pins?.[limbMeta.pinId]?.pinned);
+        const poleVal = targetChar.poseAssist?.poleTwistDeg?.[limbMeta.pinId] ?? 0;
+        return (
+          <div className="p-2 rounded-lg bg-[#C3D7C0]/55 dark:bg-[#13241A] border border-[#365B43]/80 space-y-2">
+            {onToggleLimbPin && (
+              <button
+                type="button"
+                {...hoverBind('poseLimbPins')}
+                onClick={() => onToggleLimbPin(targetChar.id, limbMeta.pinId)}
+                title={
+                  isPinned
+                    ? `Unpin ${limbMeta.limbLabel} from world space`
+                    : `Lock ${limbMeta.limbLabel} at its current world spot so hips and torso pivot around it`
+                }
+                className={`w-full py-1.5 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
+                  isPinned ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
+                }`}
+              >
+                <Pin size={11} className={isPinned ? 'rotate-45' : ''} />
+                <span>{isPinned ? `${limbMeta.limbLabel} Pinned in World` : `Pin ${limbMeta.limbLabel} in World`}</span>
+              </button>
+            )}
+            <div {...hoverBind('posePoleTwist')} className="space-y-0.5">
+              <div className="flex items-center justify-between text-[10px] font-bold">
+                <span className="text-slate-700 dark:text-[#DCE8DC]">{limbMeta.poleLabel}</span>
+                <span className="font-mono text-[#D99B26] dark:text-[#F3C454]">
+                  {poleVal > 0 ? `+${Math.round(poleVal)}°` : `${Math.round(poleVal)}°`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-90}
+                max={90}
+                step={5}
+                value={poleVal}
+                onChange={(e) =>
+                  onUpdateSceneItem(targetChar.id, {
+                    poseAssist: {
+                      ...(targetChar.poseAssist ?? {}),
+                      poleTwistDeg: {
+                        ...(targetChar.poseAssist?.poleTwistDeg ?? {}),
+                        [limbMeta.pinId]: Number(e.target.value),
+                      },
+                    },
+                  })
+                }
+                className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+              />
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="space-y-1.5 pt-1 border-t border-[#365B43]/60">
         <button
           type="button"
+          {...hoverBind('poseJointLimits')}
           onClick={() =>
             onUpdateSceneItem(targetChar.id, { puppetClamp: !clamped })
           }
-          className={`w-full py-1.5 rounded-lg text-[11px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+          title="Switch between natural anatomical bipedal limits and unrestricted rotation"
+          className={`w-full py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
             clamped ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
           }`}
         >
-          Rotation Limits / Clamp: {clamped ? 'On' : 'Off'}
+          {clamped ? <Lock size={11} /> : <Unlock size={11} />}
+          <span>Joint Limits: {clamped ? 'Natural (Bipedal)' : 'Free (Unlocked)'}</span>
         </button>
         <div className="grid grid-cols-2 gap-1.5">
           <button
@@ -500,6 +580,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
         <div className="grid grid-cols-2 gap-1.5 pt-1">
           <button
             type="button"
+            {...hoverBind('poseFeetPlanted')}
             onClick={() =>
               onUpdateSceneItem(targetChar.id, {
                 keepFeetPlanted: !(targetChar.keepFeetPlanted ?? true),
@@ -513,6 +594,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
           </button>
           <button
             type="button"
+            {...hoverBind('poseAutoBalance')}
             onClick={() =>
               onUpdateSceneItem(targetChar.id, {
                 autoBalance: !(targetChar.autoBalance ?? true),

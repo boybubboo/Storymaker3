@@ -8,6 +8,8 @@ import type {
   StoryPinLocomotionStyle,
   StoryPinObstacleActionMode,
   StoryPinPathPlan,
+  StoryPinTurnStyle,
+  StoryPropPickupHeight,
   StoryPuppetJointPose,
   StoryPuppetPartId,
   StorySceneItem,
@@ -28,6 +30,14 @@ import {
   getWalkGaitPresetById,
   normalizeWalkGait,
 } from './storyWalkGait';
+import {
+  assessObstacleClearance,
+  buildStepOverFootLockFrames,
+  buildTurnStepPoseFrames,
+  resolveEffectiveTurnStepHeight,
+  sampleSmoothTurnYawCurve,
+  type ObstacleClearanceAssessment,
+} from './storyLocomotionMotion';
 
 export interface CharacterPinMetrics {
   /** Height of hips/pelvis above character root when standing */
@@ -240,6 +250,8 @@ export interface TargetPropBounds {
   max: [number, number, number];
   center: [number, number, number];
   size: [number, number, number];
+  /** Unrotated local-space extents [widthX, heightY, depthZ] for rotation-exact prop edge clearance. */
+  localSize?: [number, number, number];
 }
 
 /**
@@ -374,12 +386,23 @@ export interface ObstacleCrossingSpan {
   peakY: number;
   /** Local ground height at the crossing midpoint */
   baseY: number;
+  /** Measured height of this obstacle above local ground (meters) */
+  propHeightMeters: number;
+  /** Measured crossing thickness of this obstacle (meters) */
+  propDepthMeters: number;
   /** Normalized timeline window (0..1) relative to recommendedSceneDurationSec */
   startNorm: number;
   endNorm: number;
 }
 
 export interface PinPathComputedPlan {
+  inputMode: 'pinPath' | 'quickMove';
+  quickMoveDistanceMeters: number;
+  quickMoveEndTurnDeg: number;
+  turnStepHeight: number;
+  endTurnDurationSec: number;
+  endTurnStartNorm: number;
+  endTurnEndNorm: number;
   finalYawDeg: number;
   finalRootPos: [number, number, number];
   approachPos: [number, number, number];
@@ -391,6 +414,7 @@ export interface PinPathComputedPlan {
   obstacleActionMode: StoryPinObstacleActionMode;
   obstacleClearance: number;
   obstacleSpans: ObstacleCrossingSpan[];
+  obstacleAssessments: ObstacleClearanceAssessment[];
   decelerationActive: boolean;
   decelerationStartNorm: number | null;
   autoSeatedPreset: StoryPinAutoSeatedPreset;
@@ -408,6 +432,11 @@ export interface PinPathComputedPlan {
   slot: CustomClipSlot;
   walkGait?: StoryWalkGaitSettings;
   locomotionSpeed: number;
+  walkDirection: 'forward' | 'backward';
+  turnStyle: StoryPinTurnStyle;
+  pickupHeight: StoryPropPickupHeight;
+  throwDistance: number;
+  throwArcHeightDeg: number;
 }
 
 function buildObstacleCrossingPose(
@@ -503,6 +532,7 @@ export function computePinPathPlanPreview(params: {
   const {
     plan,
     startPos,
+    startYawDeg,
     sceneDurationSec,
     metrics = DEFAULT_CHARACTER_PIN_METRICS,
     targetBounds,
@@ -514,9 +544,24 @@ export function computePinPathPlanPreview(params: {
   const groundAt = (x: number, z: number) =>
     sampleGroundY ? Math.max(0, sampleGroundY(x, z)) : 0;
 
-  // Match Green Cross 'F' to Red Cross 'F':
-  // world(Green F) = finalYawDeg + greenYawOffsetDeg === redTargetYawDeg
-  const finalYawDeg = normalizeSignedDeg(plan.redTargetYawDeg - plan.greenYawOffsetDeg);
+  const inputMode: 'pinPath' | 'quickMove' = plan.inputMode ?? 'pinPath';
+  const walkDirection: 'forward' | 'backward' = plan.walkDirection ?? 'forward';
+  const quickMoveDistanceMeters =
+    inputMode === 'quickMove' ? clampNum(plan.quickMoveDistanceMeters ?? 2.2, 0, 18) : 0;
+  const quickMoveEndTurnDeg =
+    inputMode === 'quickMove' ? clampNum(plan.quickMoveEndTurnDeg ?? 0, -720, 720) : 0;
+
+  const startYawRad = (startYawDeg * Math.PI) / 180;
+  const travelSign = walkDirection === 'backward' ? -1 : 1;
+  const quickEndX = round3(startPos[0] + Math.sin(startYawRad) * travelSign * quickMoveDistanceMeters);
+  const quickEndZ = round3(startPos[2] + Math.cos(startYawRad) * travelSign * quickMoveDistanceMeters);
+  const quickEndY = round3(groundAt(quickEndX, quickEndZ));
+
+  // Match Green Cross 'F' to Red Cross 'F' in pinPath mode; preserve signed cumulative turn in quickMove mode
+  const finalYawDeg =
+    inputMode === 'quickMove'
+      ? round1(startYawDeg + quickMoveEndTurnDeg)
+      : normalizeSignedDeg(plan.redTargetYawDeg - plan.greenYawOffsetDeg);
   const finalYawRad = (finalYawDeg * Math.PI) / 180;
 
   const { finalPoseContactLocal } = resolvePinAnchorLocals(plan, metrics);
@@ -526,30 +571,51 @@ export function computePinPathPlanPreview(params: {
       : [plan.greenLocalOffset[0], plan.greenLocalOffset[1] + plan.seatHeightFineTune, plan.greenLocalOffset[2]];
 
   const rotatedContact = rotateLocalOffsetByYaw(effectiveContactLocal, finalYawDeg);
-  const finalRootPos: [number, number, number] = [
-    round3(plan.redTargetPos[0] - rotatedContact[0]),
-    round3(plan.redTargetPos[1] - rotatedContact[1]),
-    round3(plan.redTargetPos[2] - rotatedContact[2]),
-  ];
+  const seatShiftX =
+    plan.endAction === 'sit' ? clampNum(plan.seatShiftX ?? 0, -1.2, 1.2) : 0;
+  const shiftedSeatOffset =
+    Math.abs(seatShiftX) > 0.001
+      ? rotateLocalOffsetByYaw([seatShiftX, 0, 0], finalYawDeg)
+      : ([0, 0, 0] as [number, number, number]);
 
-  // Approach spot stands directly in front of the seat (+finalFwd) so character walks up, turns, & backs onto seat
-  const useBackup = plan.endAction === 'sit' && plan.backupBeforeSit;
+  const finalRootPos: [number, number, number] =
+    inputMode === 'quickMove'
+      ? [quickEndX, quickEndY, quickEndZ]
+      : [
+          round3(plan.redTargetPos[0] - rotatedContact[0] + shiftedSeatOffset[0]),
+          round3(plan.redTargetPos[1] - rotatedContact[1]),
+          round3(plan.redTargetPos[2] - rotatedContact[2] + shiftedSeatOffset[2]),
+        ];
+
+  const useBackup = inputMode === 'pinPath' && plan.endAction === 'sit' && plan.backupBeforeSit;
   const approachDist = useBackup ? clampNum(plan.approachDistance, 0.25, 1.5) : 0;
-  const approachX = round3(finalRootPos[0] + Math.sin(finalYawRad) * approachDist);
-  const approachZ = round3(finalRootPos[2] + Math.cos(finalYawRad) * approachDist);
-  const approachY = round3(groundAt(approachX, approachZ));
+  const approachX =
+    inputMode === 'quickMove' ? quickEndX : round3(finalRootPos[0] + Math.sin(finalYawRad) * approachDist);
+  const approachZ =
+    inputMode === 'quickMove' ? quickEndZ : round3(finalRootPos[2] + Math.cos(finalYawRad) * approachDist);
+  const approachY = inputMode === 'quickMove' ? quickEndY : round3(groundAt(approachX, approachZ));
   const approachPos: [number, number, number] = [approachX, approachY, approachZ];
 
   const startXZ: [number, number] = [startPos[0], startPos[2]];
   const approachXZ: [number, number] = [approachX, approachZ];
 
   const obstacleActionMode: StoryPinObstacleActionMode = plan.obstacleActionMode ?? 'stepOver';
-  const obstacleClearance = clampNum(plan.obstacleClearance ?? 0.16, 0.05, 0.55);
+  const obstacleClearance = clampNum(plan.obstacleClearance ?? 0.16, 0.05, 0.65);
+  const stepOverLiftScale = clampNum(plan.stepOverLiftScale ?? 1.0, 0.6, 1.5);
+  const stepOverStrideMargin = clampNum(plan.stepOverStrideMargin ?? 0.2, 0.08, 0.45);
+  const effLegLen = clampNum(metrics.legLengthMeters * Math.max(0.25, metrics.scaleY), 0.28, 1.5);
+
   const autoSeatedPreset: StoryPinAutoSeatedPreset =
-    plan.endAction === 'sit' ? plan.autoSeatedPreset ?? 'handsToLap' : 'none';
+    inputMode === 'pinPath' && plan.endAction === 'sit'
+      ? plan.autoSeatedPreset ?? 'handsToLap'
+      : 'none';
+  const turnStyle: StoryPinTurnStyle = plan.turnStyle ?? 'smooth';
+  const pickupHeight: StoryPropPickupHeight = plan.pickupHeight ?? 'waist';
+  const throwDistance = clampNum(plan.throwDistance ?? 4.5, 1.0, 12.0);
+  const throwArcHeightDeg = clampNum(plan.throwArcHeightDeg ?? 32, 5, 70);
 
   const autoDetourWaypoint =
-    plan.waypoints.length === 0
+    inputMode === 'pinPath' && plan.waypoints.length === 0
       ? obstacleActionMode === 'goAround' && stepOverObstacles.length > 0
         ? suggestObstacleDetourWaypoint({
             startXZ,
@@ -572,7 +638,9 @@ export function computePinPathPlanPreview(params: {
       : null;
 
   const activeWaypoints: [number, number][] =
-    plan.waypoints.length > 0
+    inputMode === 'quickMove'
+      ? []
+      : plan.waypoints.length > 0
       ? plan.waypoints
       : autoDetourWaypoint
       ? [autoDetourWaypoint]
@@ -593,16 +661,31 @@ export function computePinPathPlanPreview(params: {
   }
   const walkLengthMeters = cumDistXZ[cumDistXZ.length - 1] ?? 0;
 
-  // Detect continuous crossing spans for each obstacle (for smooth parabolic hop/vault arcs)
+  const crossingDirXZ: [number, number] = [
+    approachXZ[0] - startXZ[0],
+    approachXZ[1] - startXZ[1],
+  ];
+  const obstacleAssessments: ObstacleClearanceAssessment[] = stepOverObstacles.map((obs, idx) =>
+    assessObstacleClearance({
+      bounds: obs,
+      groundY: groundAt(obs.center[0], obs.center[2]),
+      crossingDirXZ,
+      legLengthMeters: effLegLen,
+      stepOverLiftScale,
+      propId: plan.stepOverItemIds?.[idx],
+    })
+  );
+
+  // Detect continuous crossing spans for each obstacle
   const modePad =
     obstacleActionMode === 'hopOver'
       ? 0.42
       : obstacleActionMode === 'vaultOver'
       ? 0.36
-      : 0.24;
+      : clampNum(stepOverStrideMargin + 0.06, 0.16, 0.48);
 
   const rawObstacleSpans: Omit<ObstacleCrossingSpan, 'startNorm' | 'endNorm'>[] = [];
-  if (crossingObstacles.length > 0 && sampledXZ.length >= 2) {
+  if (crossingObstacles.length > 0 && sampledXZ.length >= 2 && walkLengthMeters > 0.25) {
     crossingObstacles.forEach((obs, obsIdx) => {
       let firstIdx = -1;
       let lastIdx = -1;
@@ -621,8 +704,20 @@ export function computePinPathPlanPreview(params: {
       if (firstIdx !== -1 && lastIdx >= firstIdx) {
         const midIdx = Math.floor((firstIdx + lastIdx) / 2);
         const midGroundY = groundAt(sampledXZ[midIdx][0], sampledXZ[midIdx][1]);
+        const assessment = obstacleAssessments[obsIdx];
+        const propHeightMeters = assessment
+          ? assessment.propHeightMeters
+          : Math.max(0.05, obs.max[1] - midGroundY);
+        const propDepthMeters = assessment
+          ? assessment.propDepthMeters
+          : Math.min(obs.size[0], obs.size[2]);
+
         const minArcHalf =
-          obstacleActionMode === 'hopOver' ? 0.48 : obstacleActionMode === 'vaultOver' ? 0.42 : 0.26;
+          obstacleActionMode === 'hopOver'
+            ? 0.48
+            : obstacleActionMode === 'vaultOver'
+            ? 0.42
+            : clampNum(propDepthMeters * 0.5 + stepOverStrideMargin, 0.34, 0.85);
         const rawStart = cumDistXZ[firstIdx];
         const rawEnd = cumDistXZ[lastIdx];
         const centerDist = (rawStart + rawEnd) * 0.5;
@@ -631,13 +726,14 @@ export function computePinPathPlanPreview(params: {
           Math.max(0.1, walkLengthMeters - 0.05),
           Math.max(rawEnd, centerDist + minArcHalf)
         );
-        const extraLift =
+        const stepHeightRatio = (propHeightMeters / effLegLen) * stepOverLiftScale;
+        const stepHipAssist = Math.max(0, stepHeightRatio - 0.52) * 0.16;
+        const peakY =
           obstacleActionMode === 'hopOver'
-            ? obstacleClearance + 0.14
+            ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.14)
             : obstacleActionMode === 'vaultOver'
-            ? obstacleClearance + 0.08
-            : obstacleClearance;
-        const peakY = Math.max(midGroundY + 0.12, obs.max[1] + extraLift);
+            ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.08)
+            : round3(midGroundY + stepHipAssist);
         rawObstacleSpans.push({
           index: obsIdx,
           mode: obstacleActionMode === 'goAround' ? 'stepOver' : obstacleActionMode,
@@ -645,6 +741,8 @@ export function computePinPathPlanPreview(params: {
           endDist: Math.max(startDist + 0.18, endDist),
           peakY: round3(peakY),
           baseY: round3(midGroundY),
+          propHeightMeters: round3(propHeightMeters),
+          propDepthMeters: round3(propDepthMeters),
         });
       }
     });
@@ -656,13 +754,11 @@ export function computePinPathPlanPreview(params: {
     for (const span of rawObstacleSpans) {
       if (distAlong >= span.startDist && distAlong <= span.endDist) {
         const u = clampNum((distAlong - span.startDist) / Math.max(0.05, span.endDist - span.startDist), 0, 1);
-        // Smooth parabolic jump/vault arc peaking squarely over the obstacle top
         const arc = Math.sin(u * Math.PI);
         const shapedArc = span.mode === 'hopOver' ? Math.pow(arc, 0.85) : arc;
         const arcY = baseY + (span.peakY - baseY) * shapedArc;
         bestY = Math.max(bestY, arcY);
       } else if (span.mode === 'hopOver' || span.mode === 'vaultOver') {
-        // Subtle takeoff anticipation crouch and landing squat dip just outside the arc
         const dipWindow = 0.24;
         if (distAlong >= span.startDist - dipWindow && distAlong < span.startDist) {
           const t = (distAlong - (span.startDist - dipWindow)) / dipWindow;
@@ -685,7 +781,7 @@ export function computePinPathPlanPreview(params: {
   }
 
   const virtualJointsXZ: [number, number][] = [];
-  if (plan.waypoints.length === 0 && walkPathPoints.length >= 6 && walkLengthMeters > 0.75) {
+  if (inputMode === 'pinPath' && plan.waypoints.length === 0 && walkPathPoints.length >= 6 && walkLengthMeters > 0.75) {
     if (autoDetourWaypoint) {
       virtualJointsXZ.push(autoDetourWaypoint);
     } else {
@@ -700,7 +796,11 @@ export function computePinPathPlanPreview(params: {
 
   const locoOpt = getPinLocomotionOption(plan.locomotionStyle);
   const gaitPreset = locoOpt.gaitId ? getWalkGaitPresetById(locoOpt.gaitId) : undefined;
-  const walkGait = gaitPreset ? normalizeWalkGait(gaitPreset.gait) : undefined;
+  const mergedGaitRaw =
+    gaitPreset || plan.customGait
+      ? { ...(gaitPreset?.gait ?? {}), ...(plan.customGait ?? {}) }
+      : undefined;
+  const walkGait = mergedGaitRaw ? normalizeWalkGait(mergedGaitRaw) : undefined;
   const locoSpeed = clampNum(
     locoOpt.baseSpeed * clampNum(plan.speedMultiplier, 0.4, 2.0),
     0.35,
@@ -713,49 +813,96 @@ export function computePinPathPlanPreview(params: {
       slot: locoOpt.slot,
       speed: locoSpeed,
       stepLengthScale: walkGait?.stepLength ?? 1.0,
-      legLengthMeters: metrics.legLengthMeters * Math.max(0.25, metrics.scaleY),
+      legLengthMeters: effLegLen,
     }).metersPerSecond;
   } else {
-    // Low crouch sneak moves at ~0.72 m/s * speed
     metersPerSecond = 0.72 * locoSpeed;
   }
   metersPerSecond = Math.max(0.28, metersPerSecond);
 
   const decelerationActive =
+    inputMode === 'pinPath' &&
     locoOpt.slot === 'run' &&
     plan.endAction === 'sit' &&
     (plan.autoDecelerateToSit ?? true) &&
     walkLengthMeters > 1.1;
 
-  // Give hop/vault arcs a slight extra hang time and deceleration a gentle final slowdown
   const baseWalkSec =
     walkLengthMeters > 0.08 ? walkLengthMeters / metersPerSecond : 0;
   const extraHopSec = rawObstacleSpans.reduce(
-    (sum, s) => sum + (s.mode === 'hopOver' ? 0.24 : s.mode === 'vaultOver' ? 0.2 : 0.08),
+    (sum, s) => sum + (s.mode === 'hopOver' ? 0.24 : s.mode === 'vaultOver' ? 0.2 : 0.22),
     0
   );
   const extraDecelSec = decelerationActive ? 0.32 : 0;
   const walkDurationSec =
     walkLengthMeters > 0.08 ? clampNum(baseWalkSec + extraHopSec + extraDecelSec, 0.45, 32) : 0;
 
-  // Compute arrival yaw to estimate pivot turn angle before backing onto log
-  let arrivalYawDeg = finalYawDeg;
-  if (walkPathPoints.length >= 2) {
+  let arrivalYawDeg = inputMode === 'quickMove' ? startYawDeg : finalYawDeg;
+  if (walkPathPoints.length >= 2 && walkLengthMeters > 0.08) {
     const prevPt = walkPathPoints[Math.max(0, walkPathPoints.length - 3)];
     const lastPt = walkPathPoints[walkPathPoints.length - 1];
     const adx = lastPt[0] - prevPt[0];
     const adz = lastPt[2] - prevPt[2];
     if (Math.hypot(adx, adz) > 0.03) {
-      arrivalYawDeg = (Math.atan2(adx, adz) * 180) / Math.PI;
+      let yaw = (Math.atan2(adx, adz) * 180) / Math.PI;
+      if (walkDirection === 'backward') yaw = normalizeSignedDeg(yaw + 180);
+      arrivalYawDeg = yaw;
     }
   }
-  const turnAngleAbs = Math.abs(normalizeSignedDeg(finalYawDeg - arrivalYawDeg));
+
+  const endTurnDeltaDeg =
+    inputMode === 'quickMove'
+      ? quickMoveEndTurnDeg
+      : plan.endAction === 'stand' && Math.abs(normalizeSignedDeg(finalYawDeg - arrivalYawDeg)) >= 18
+      ? normalizeSignedDeg(finalYawDeg - arrivalYawDeg)
+      : 0;
+  const turnAngleAbs =
+    inputMode === 'quickMove'
+      ? Math.abs(quickMoveEndTurnDeg)
+      : Math.abs(normalizeSignedDeg(finalYawDeg - arrivalYawDeg));
+
+  const endTurnDurationSec =
+    Math.abs(endTurnDeltaDeg) >= 10
+      ? clampNum(
+          Number(
+            (
+              (0.55 + Math.abs(endTurnDeltaDeg) / 115) /
+              clampNum(plan.speedMultiplier, 0.5, 1.8)
+            ).toFixed(2)
+          ),
+          0.55,
+          4.5
+        )
+      : 0;
+
+  const turnStepHeight = resolveEffectiveTurnStepHeight({
+    absDeg: Math.max(45, turnAngleAbs),
+    durationSec: Math.max(0.9, endTurnDurationSec || 1.4),
+    manualTurnStepHeight: plan.turnStepHeight,
+    autoScale: plan.turnStepAutoScale ?? true,
+  });
+
+  const pivotBonus = turnStyle === 'pivot' ? 0.3 : turnStyle === 'tight' ? 0.08 : 0;
+  const endActionExtraSec =
+    inputMode === 'quickMove'
+      ? endTurnDurationSec > 0
+        ? endTurnDurationSec
+        : 0.2
+      : plan.endAction === 'pickUp'
+      ? pickupHeight === 'floor'
+        ? 1.15
+        : 0.85
+      : plan.endAction === 'throw'
+      ? 0.95
+      : 0;
   const pivotBackupSec = useBackup
-    ? clampNum(0.48 + (turnAngleAbs / 180) * 0.45 + (approachDist / 1.2) * 0.35, 0.52, 1.35)
-    : plan.endAction === 'sit'
-    ? 0.55
+    ? clampNum(0.48 + (turnAngleAbs / 180) * 0.45 + (approachDist / 1.2) * 0.35 + pivotBonus, 0.52, 1.55)
+    : inputMode === 'pinPath' && plan.endAction === 'sit'
+    ? 0.55 + pivotBonus * 0.5
+    : endActionExtraSec > 0
+    ? endActionExtraSec
     : turnAngleAbs > 15
-    ? clampNum(0.25 + (turnAngleAbs / 180) * 0.35, 0.25, 0.65)
+    ? Math.max(endTurnDurationSec, clampNum(0.25 + (turnAngleAbs / 180) * 0.35 + pivotBonus, 0.25, 0.85))
     : 0.2;
 
   const totalActionSec = walkDurationSec + pivotBackupSec;
@@ -763,16 +910,14 @@ export function computePinPathPlanPreview(params: {
   const startSec = startTimeNorm * safeSceneDur;
   const recommendedSceneDurationSec = Math.max(
     safeSceneDur,
-    Math.ceil((startSec + totalActionSec + 1.2) * 2) / 2
+    Math.ceil((startSec + totalActionSec + 1.0) * 2) / 2
   );
 
-  // Normalized spans relative to `recommendedSceneDurationSec` (so baking never compresses strides into skating)
   const targetDur = recommendedSceneDurationSec;
   const walkEndSec = startSec + walkDurationSec;
   const settleEndSec = startSec + totalActionSec;
-  // Blend into sit during the final ~55% of the pivot/backup window so knees bend cleanly onto the log
   const sitBlendLeadSec =
-    plan.endAction === 'sit'
+    inputMode === 'pinPath' && plan.endAction === 'sit'
       ? Math.min(pivotBackupSec * 0.65, 0.58)
       : 0;
   const settleStartSec = Math.max(startSec, settleEndSec - sitBlendLeadSec);
@@ -780,6 +925,11 @@ export function computePinPathPlanPreview(params: {
   const walkEndNorm = clampNum(walkEndSec / targetDur, startTimeNorm, 0.96);
   const settleStartNorm = clampNum(settleStartSec / targetDur, startTimeNorm, 0.96);
   const settleEndNorm = clampNum(settleEndSec / targetDur, Math.max(walkEndNorm, settleStartNorm) + 0.02, 0.98);
+  const endTurnStartNorm = walkEndNorm;
+  const endTurnEndNorm =
+    endTurnDurationSec > 0
+      ? clampNum((walkEndSec + endTurnDurationSec) / targetDur, endTurnStartNorm + 0.02, 0.98)
+      : walkEndNorm;
 
   const walkNormSpan = Math.max(0.01, walkEndNorm - startTimeNorm);
   const obstacleSpans: ObstacleCrossingSpan[] = rawObstacleSpans.map((span) => {
@@ -803,7 +953,6 @@ export function computePinPathPlanPreview(params: {
       )
     : null;
 
-  // Measure terrain height directly under seated feet vs under the seat base for sloped-terrain diagnostics
   const seatGroundY = groundAt(finalRootPos[0], finalRootPos[2]);
   const footWorldX = finalRootPos[0] + Math.sin(finalYawRad) * 0.42;
   const footWorldZ = finalRootPos[2] + Math.cos(finalYawRad) * 0.42;
@@ -815,6 +964,13 @@ export function computePinPathPlanPreview(params: {
     : null;
 
   return {
+    inputMode,
+    quickMoveDistanceMeters,
+    quickMoveEndTurnDeg,
+    turnStepHeight: round3(turnStepHeight),
+    endTurnDurationSec: round3(endTurnDurationSec),
+    endTurnStartNorm: round3(endTurnStartNorm),
+    endTurnEndNorm: round3(endTurnEndNorm),
     finalYawDeg,
     finalRootPos,
     approachPos,
@@ -826,6 +982,7 @@ export function computePinPathPlanPreview(params: {
     obstacleActionMode,
     obstacleClearance,
     obstacleSpans,
+    obstacleAssessments,
     decelerationActive,
     decelerationStartNorm,
     autoSeatedPreset,
@@ -843,6 +1000,11 @@ export function computePinPathPlanPreview(params: {
     slot: locoOpt.slot,
     walkGait,
     locomotionSpeed: locoSpeed,
+    walkDirection,
+    turnStyle,
+    pickupHeight,
+    throwDistance,
+    throwArcHeightDeg,
   };
 }
 
@@ -940,14 +1102,19 @@ export function synthesizePinPathAnimation(params: {
       const py = pts[idx - 1][1] + (pts[idx][1] - pts[idx - 1][1]) * localAlpha;
       const pz = pts[idx - 1][2] + (pts[idx][2] - pts[idx - 1][2]) * localAlpha;
 
-      // Tangent direction along spline (or initial turn blend on first sample)
-      const aheadIdx = Math.min(pts.length - 1, idx + 1);
-      const backIdx = Math.max(0, idx - 2);
+      // Tangent direction along spline (tight/pivot sharpen lookahead; backward flips facing 180°)
+      const aheadSpan = computed.turnStyle === 'tight' ? 1 : computed.turnStyle === 'pivot' ? 0 : 1;
+      const backSpan = computed.turnStyle === 'tight' ? 1 : computed.turnStyle === 'pivot' ? 1 : 2;
+      const aheadIdx = Math.min(pts.length - 1, idx + aheadSpan);
+      const backIdx = Math.max(0, idx - backSpan);
       const tdx = pts[aheadIdx][0] - pts[backIdx][0];
       const tdz = pts[aheadIdx][2] - pts[backIdx][2];
       let sampleYawRaw = initialTangentYaw;
       if (Math.hypot(tdx, tdz) > 0.02) {
         sampleYawRaw = (Math.atan2(tdx, tdz) * 180) / Math.PI;
+      }
+      if (computed.walkDirection === 'backward') {
+        sampleYawRaw = normalizeSignedDeg(sampleYawRaw + 180);
       }
       lastYaw = unwrapAngleDeg(lastYaw, sampleYawRaw);
 
@@ -955,7 +1122,7 @@ export function synthesizePinPathAnimation(params: {
         id: `kf_${uid()}`,
         time: round3(computed.startTimeNorm + walkSpanNorm * u),
         kind: 'transform',
-        curvePreset: 'smooth',
+        curvePreset: computed.turnStyle === 'tight' || computed.turnStyle === 'pivot' ? 'linear' : 'smooth',
         position: [round3(px), round3(py), round3(pz)],
         rotationDeg: [0, round1(lastYaw), 0],
         scale: [...item.scale] as [number, number, number],
@@ -963,9 +1130,59 @@ export function synthesizePinPathAnimation(params: {
     }
   }
 
-  // Pivot & Back-Up / Sit Settle keyframes
-  const unwrappedFinalYaw = unwrapAngleDeg(lastYaw, computed.finalYawDeg);
-  if (plan.endAction === 'sit' && plan.backupBeforeSit) {
+  // Pivot & Back-Up / Sit Settle OR Smooth Quick-Move / Stand End Turn
+  const hasQuickEndTurn =
+    computed.endTurnDurationSec > 0.2 && Math.abs(computed.quickMoveEndTurnDeg) >= 10;
+  const standTurnDelta =
+    !hasQuickEndTurn &&
+    plan.endAction === 'stand' &&
+    computed.endTurnDurationSec > 0.2 &&
+    Math.abs(normalizeSignedDeg(computed.finalYawDeg - lastYaw)) >= 18
+      ? normalizeSignedDeg(computed.finalYawDeg - lastYaw)
+      : 0;
+  const activeEndTurnDelta = hasQuickEndTurn ? computed.quickMoveEndTurnDeg : standTurnDelta;
+  const unwrappedFinalYaw = hasQuickEndTurn
+    ? round1(lastYaw + activeEndTurnDelta)
+    : unwrapAngleDeg(lastYaw, computed.finalYawDeg);
+
+  if (Math.abs(activeEndTurnDelta) >= 10 && computed.endTurnDurationSec > 0.2) {
+    const turnStartNorm = computed.endTurnStartNorm;
+    const turnEndNorm = computed.endTurnEndNorm;
+    const turnSpanNorm = Math.max(0.02, turnEndNorm - turnStartNorm);
+    const turnPos: [number, number, number] = [...computed.finalRootPos];
+    const yawCurve = sampleSmoothTurnYawCurve(lastYaw, activeEndTurnDelta);
+    for (const ys of yawCurve) {
+      if (ys.u === 0) continue;
+      generatedKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(turnStartNorm + turnSpanNorm * ys.u),
+        kind: 'transform',
+        curvePreset: ys.curvePreset,
+        position: turnPos,
+        rotationDeg: [0, ys.yawDeg, 0],
+        scale: [...item.scale] as [number, number, number],
+      });
+    }
+    const turnPoseFrames = buildTurnStepPoseFrames({
+      deltaDeg: activeEndTurnDelta,
+      durationSec: computed.endTurnDurationSec,
+      turnStepHeight: plan.turnStepHeight,
+      autoScale: plan.turnStepAutoScale ?? true,
+    });
+    for (const pf of turnPoseFrames) {
+      nonTransformKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(turnStartNorm + turnSpanNorm * pf.u),
+        kind: 'pose',
+        curvePreset: pf.curvePreset,
+        position: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        scale: [1, 1, 1],
+        puppetPose: pf.puppetPose,
+      });
+    }
+    lastYaw = round1(lastYaw + activeEndTurnDelta);
+  } else if (plan.endAction === 'sit' && plan.backupBeforeSit) {
     // Mid-pivot keyframe: turn toward final facing & take first step back while standing at ground height
     const pivotMidTime = round3(
       computed.walkEndNorm + (computed.settleEndNorm - computed.walkEndNorm) * 0.42
@@ -987,18 +1204,27 @@ export function synthesizePinPathAnimation(params: {
         scale: [...item.scale] as [number, number, number],
       });
     }
+    // Final contact-pinned keyframe (butt lands directly on Red Marker!)
+    generatedKfs.push({
+      id: `kf_${uid()}`,
+      time: round3(computed.settleEndNorm),
+      kind: 'transform',
+      curvePreset: 'smooth',
+      position: [...computed.finalRootPos],
+      rotationDeg: [0, round1(unwrappedFinalYaw), 0],
+      scale: [...item.scale] as [number, number, number],
+    });
+  } else {
+    generatedKfs.push({
+      id: `kf_${uid()}`,
+      time: round3(computed.settleEndNorm),
+      kind: 'transform',
+      curvePreset: 'smooth',
+      position: [...computed.finalRootPos],
+      rotationDeg: [0, round1(unwrappedFinalYaw), 0],
+      scale: [...item.scale] as [number, number, number],
+    });
   }
-
-  // Final contact-pinned keyframe (butt lands directly on Red Marker!)
-  generatedKfs.push({
-    id: `kf_${uid()}`,
-    time: round3(computed.settleEndNorm),
-    kind: 'transform',
-    curvePreset: 'smooth',
-    position: [...computed.finalRootPos],
-    rotationDeg: [0, round1(unwrappedFinalYaw), 0],
-    scale: [...item.scale] as [number, number, number],
-  });
 
   // Merge and sort keyframes cleanly
   const allKfs = [...priorKfs, ...generatedKfs, ...nonTransformKfs].sort((a, b) => a.time - b.time);
@@ -1036,8 +1262,12 @@ export function synthesizePinPathAnimation(params: {
   const nextFullSteps: StoryMotionChainStep[] = [...priorFull];
 
   // Segment the travel window across obstacle crossings (run/walk -> hop/vault/stepOver -> walk slowdown)
+  const hasSeparateEndTurn =
+    Math.abs(activeEndTurnDelta) >= 10 && computed.endTurnDurationSec > 0.2;
   const travelStart = computed.startTimeNorm;
-  const travelEnd = Math.max(travelStart, computed.settleStartNorm);
+  const travelEnd = hasSeparateEndTurn
+    ? Math.max(travelStart, computed.endTurnStartNorm)
+    : Math.max(travelStart, computed.settleStartNorm);
   const decelStart = computed.decelerationStartNorm;
 
   const pushLocoStep = (
@@ -1063,12 +1293,26 @@ export function synthesizePinPathAnimation(params: {
       loop: true,
       autoTravel: false,
       walkGait: slot === locoOpt.slot ? computed.walkGait : undefined,
+      actionSettings: {
+        stepOverHeight: computed.obstacleClearance,
+        turnStyle: computed.turnStyle,
+        ...(plan.endAction === 'sit' && plan.seatSpotPreset
+          ? { seatSpotPreset: plan.seatSpotPreset }
+          : {}),
+        ...(plan.endAction === 'pickUp'
+          ? { pickupHeight: computed.pickupHeight }
+          : {}),
+        ...(plan.endAction === 'throw'
+          ? { throwDistance: computed.throwDistance }
+          : {}),
+      },
       startTime: round3(segStart),
       durationNorm: round3(dur),
     });
   };
 
   if (computed.obstacleSpans.length > 0 && travelEnd - travelStart >= 0.04) {
+    const effLegLen = clampNum((params.metrics?.legLengthMeters ?? 0.78) * Math.max(0.25, params.metrics?.scaleY ?? 1), 0.28, 1.5);
     let cursor = travelStart;
     for (const span of computed.obstacleSpans) {
       const sStart = clampNum(span.startNorm, cursor, travelEnd);
@@ -1079,31 +1323,67 @@ export function synthesizePinPathAnimation(params: {
       const crossingDur = sEnd - sStart;
       if (crossingDur >= 0.02) {
         const isJumpArc = span.mode === 'hopOver' || span.mode === 'vaultOver';
-        const crossingPose = buildObstacleCrossingPose(span.mode);
-        nextFullSteps.push({
-          id: `chain_${uid()}`,
-          presetId: isJumpArc ? 'mot_jump' : locoOpt.slot === 'run' ? 'mot_run' : 'mot_walk',
-          label:
-            span.mode === 'vaultOver'
-              ? 'Vault Over Obstacle'
-              : span.mode === 'hopOver'
-              ? 'Hop Over Obstacle'
-              : 'Step Over Obstacle',
-          slot: isJumpArc ? 'jump' : locoOpt.slot,
-          bodyMask: 'fullBody',
-          speed: isJumpArc ? 1.05 : Number(computed.locomotionSpeed.toFixed(2)),
-          blendIn: 0.12,
-          blendOut: 0.16,
-          mirror: false,
-          loop: false,
-          autoTravel: false,
-          puppetPose: crossingPose,
-          startTime: round3(sStart),
-          durationNorm: round3(crossingDur),
-        });
+        if (isJumpArc) {
+          const crossingPose = buildObstacleCrossingPose(span.mode);
+          nextFullSteps.push({
+            id: `chain_${uid()}`,
+            presetId: 'mot_jump',
+            label: span.mode === 'vaultOver' ? 'Vault Over Obstacle' : 'Hop Over Obstacle',
+            slot: 'jump',
+            bodyMask: 'fullBody',
+            speed: 1.05,
+            blendIn: 0.12,
+            blendOut: 0.16,
+            mirror: false,
+            loop: false,
+            autoTravel: false,
+            puppetPose: crossingPose,
+            startTime: round3(sStart),
+            durationNorm: round3(crossingDur),
+          });
+        } else {
+          // Grounded 4-phase Foot-Lock Step-Over: rear foot stays pinned while lead foot climbs,
+          // ankle tilts toes clear over crest, weight transfers onto far foot, then rear foot pulls over!
+          const stepFrames = buildStepOverFootLockFrames({
+            propHeightMeters: span.propHeightMeters,
+            legLengthMeters: effLegLen,
+            liftScale: plan.stepOverLiftScale ?? 1.0,
+          });
+          for (const sf of stepFrames) {
+            allKfs.push({
+              id: `kf_${uid()}`,
+              time: round3(sStart + crossingDur * sf.u),
+              kind: 'pose',
+              curvePreset: sf.curvePreset,
+              position: [0, 0, 0],
+              rotationDeg: [0, 0, 0],
+              scale: [1, 1, 1],
+              puppetPose: sf.puppetPose,
+            });
+          }
+          nextFullSteps.push({
+            id: `chain_${uid()}`,
+            presetId: 'mot_idle',
+            label: 'Step Over Obstacle',
+            slot: 'idle',
+            bodyMask: 'fullBody',
+            speed: 1.0,
+            blendIn: 0.14,
+            blendOut: 0.16,
+            mirror: false,
+            loop: true,
+            autoTravel: false,
+            actionSettings: {
+              stepOverHeight: computed.obstacleClearance,
+            },
+            startTime: round3(sStart),
+            durationNorm: round3(crossingDur),
+          });
+        }
       }
       cursor = sEnd;
     }
+    allKfs.sort((a, b) => a.time - b.time);
     if (decelStart !== null && decelStart > cursor + 0.025 && travelEnd > decelStart + 0.025) {
       pushLocoStep(cursor, decelStart);
       pushLocoStep(decelStart, travelEnd, 'walk', '(Slowdown)', 0.92);
@@ -1125,9 +1405,38 @@ export function synthesizePinPathAnimation(params: {
     }
   }
 
+  const endTurnHandledTrailer =
+    hasSeparateEndTurn && (computed.inputMode === 'quickMove' || plan.endAction === 'stand');
+  if (hasSeparateEndTurn) {
+    const turnClipStart = round3(Math.min(0.96, computed.endTurnStartNorm));
+    const turnClipEnd = endTurnHandledTrailer
+      ? 1.0
+      : round3(Math.min(0.98, computed.endTurnEndNorm));
+    const turnClipDur = round3(Math.max(0.03, turnClipEnd - turnClipStart));
+    nextFullSteps.push({
+      id: `chain_${uid()}`,
+      presetId: 'mot_idle',
+      label: `Turn ${activeEndTurnDelta >= 0 ? '+' : ''}${Math.round(activeEndTurnDelta)}°`,
+      slot: 'idle',
+      bodyMask: 'fullBody',
+      speed: 1.0,
+      blendIn: 0.16,
+      blendOut: 0.18,
+      mirror: false,
+      loop: true,
+      autoTravel: false,
+      actionSettings: {
+        turnDeltaDeg: Math.round(activeEndTurnDelta),
+        turnStepHeight: computed.turnStepHeight,
+      },
+      startTime: turnClipStart,
+      durationNorm: turnClipDur,
+    });
+  }
+
   const endClipStart = round3(Math.min(0.96, computed.settleStartNorm));
   const endClipDur = clampNum(1 - endClipStart, 0.04, 1 - endClipStart);
-  if (plan.endAction === 'sit') {
+  if (computed.inputMode === 'pinPath' && plan.endAction === 'sit') {
     const lapPoseData = resolveAutoSeatedPresetData(computed.autoSeatedPreset);
     nextFullSteps.push({
       id: `chain_${uid()}`,
@@ -1150,7 +1459,67 @@ export function synthesizePinPathAnimation(params: {
       startTime: endClipStart,
       durationNorm: round3(endClipDur),
     });
-  } else {
+  } else if (computed.inputMode === 'pinPath' && plan.endAction === 'pickUp') {
+    const reachBend =
+      computed.pickupHeight === 'floor'
+        ? 46
+        : computed.pickupHeight === 'table'
+        ? 18
+        : computed.pickupHeight === 'overhead'
+        ? -14
+        : 12;
+    const armRx =
+      computed.pickupHeight === 'overhead'
+        ? -138
+        : computed.pickupHeight === 'floor'
+        ? -62
+        : -48;
+    nextFullSteps.push({
+      id: `chain_${uid()}`,
+      presetId: 'mot_idle',
+      label: `Pick Up (${computed.pickupHeight})`,
+      slot: 'idle',
+      bodyMask: 'fullBody',
+      speed: 1.0,
+      blendIn: 0.24,
+      blendOut: 0.24,
+      mirror: false,
+      loop: false,
+      actionSettings: {
+        pickupHeight: computed.pickupHeight,
+      },
+      puppetPose: {
+        torso: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: reachBend },
+        rightArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: armRx },
+        rightLowerArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: 28 },
+      },
+      startTime: endClipStart,
+      durationNorm: round3(endClipDur),
+    });
+  } else if (computed.inputMode === 'pinPath' && plan.endAction === 'throw') {
+    nextFullSteps.push({
+      id: `chain_${uid()}`,
+      presetId: 'mot_action',
+      label: `Throw (${computed.throwDistance.toFixed(1)}m)`,
+      slot: 'idle',
+      bodyMask: 'fullBody',
+      speed: 1.05,
+      blendIn: 0.16,
+      blendOut: 0.22,
+      mirror: false,
+      loop: false,
+      actionSettings: {
+        throwDistance: computed.throwDistance,
+      },
+      puppetPose: {
+        torso: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: 14, ryDeg: -16 },
+        rightArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: -96, rzDeg: 14 },
+        rightLowerArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: 20 },
+      },
+      startTime: endClipStart,
+      durationNorm: round3(endClipDur),
+    });
+  } else if (!endTurnHandledTrailer) {
     nextFullSteps.push({
       id: `chain_${uid()}`,
       presetId: 'mot_idle',
@@ -1171,7 +1540,7 @@ export function synthesizePinPathAnimation(params: {
     computed,
     keyframes: allKfs,
     motionChain: [...nextFullSteps, ...overlays],
-    keepFeetPlanted: plan.endAction === 'sit' ? computed.finalRootPos[1] >= 0 : true,
+    keepFeetPlanted: computed.inputMode === 'pinPath' && plan.endAction === 'sit' ? computed.finalRootPos[1] >= 0 : true,
     position: computed.startTimeNorm <= 0.02 ? [...startPos] : item.position,
     rotationDeg: computed.startTimeNorm <= 0.02 ? [0, round1(startYawDeg), 0] : item.rotationDeg,
   };
@@ -1219,5 +1588,12 @@ export function createDefaultPinPathPlan(params: {
     backupBeforeSit: true,
     speedMultiplier: 1.0,
     seatHeightFineTune: 0,
+    inputMode: 'pinPath',
+    quickMoveDistanceMeters: 2.2,
+    quickMoveEndTurnDeg: 0,
+    turnStepHeight: 1.0,
+    turnStepAutoScale: true,
+    stepOverLiftScale: 1.0,
+    stepOverStrideMargin: 0.2,
   };
 }

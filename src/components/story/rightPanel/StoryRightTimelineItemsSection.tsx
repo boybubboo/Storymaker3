@@ -57,6 +57,7 @@ import {
 import { StoryMixamoClipControls } from './StoryMixamoClipControls';
 import { SliderNumericPair } from './StoryRightShared';
 import { StoryWalkGaitControls } from './StoryWalkGaitControls';
+import { StoryActionSettingsCard } from './StoryActionSettingsCard';
 
 interface StoryRightMotionClipSectionProps {
   sceneState: StorySceneState;
@@ -512,6 +513,15 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
           }
         />
       )}
+      <StoryActionSettingsCard
+        slot={step.slot}
+        presetId={step.presetId}
+        label={step.label}
+        settings={step.actionSettings}
+        onChange={(actionSettings) =>
+          onUpdateMotionStep(item.id, step.id, { actionSettings })
+        }
+      />
       <StoryMixamoClipControls
         step={step}
         onChange={(patch) => onUpdateMotionStep(item.id, step.id, patch)}

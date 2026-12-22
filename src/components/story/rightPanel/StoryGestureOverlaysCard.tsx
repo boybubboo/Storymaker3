@@ -40,6 +40,9 @@ interface StoryGestureOverlaysCardProps {
     patch: Partial<StoryMotionChainStep>
   ) => void;
   onJumpToTime?: (tNorm: number) => void;
+  defaultCollapsed?: boolean;
+  isOpen?: boolean;
+  onToggleOpen?: () => void;
 }
 
 export const StoryGestureOverlaysCard: React.FC<StoryGestureOverlaysCardProps> = ({
@@ -49,9 +52,14 @@ export const StoryGestureOverlaysCard: React.FC<StoryGestureOverlaysCardProps> =
   onUpdateSceneItem,
   onUpdateMotionStep,
   onJumpToTime,
+  defaultCollapsed = false,
+  isOpen: controlledOpen,
+  onToggleOpen,
 }) => {
   const { hoverBind } = useStoryToolHelp();
-  const [collapsed, setCollapsed] = useState(false);
+  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed);
+  const collapsed = controlledOpen !== undefined ? !controlledOpen : internalCollapsed;
+  const toggleCollapsed = onToggleOpen ?? (() => setInternalCollapsed((v) => !v));
   const [showTips, setShowTips] = useState(false);
   const [maskMode, setMaskMode] = useState<'armsOnly' | 'upperBody'>('armsOnly');
   const [durationSec, setDurationSec] = useState(2.2);
@@ -130,17 +138,29 @@ export const StoryGestureOverlaysCard: React.FC<StoryGestureOverlaysCardProps> =
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Sparkles size={13} className="text-[#365B43] dark:text-[#F3C454] shrink-0" />
-          <div className="min-w-0">
-            <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight truncate">
-              Quick Gesture Overlays
-            </div>
-            <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
-              Pass 5 · Layer arms &amp; hands cleanly over walk, run, or sit
-            </div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
+              activeOverlays.length > 0
+                ? 'bg-[#2BB673] shadow-[0_0_6px_rgba(43,182,115,0.7)]'
+                : 'bg-[#365B43]/60'
+            }`}
+            title={activeOverlays.length > 0 ? `${activeOverlays.length} active overlay(s)` : 'None added yet'}
+          />
+          <Sparkles size={12} className="text-[#365B43] dark:text-[#F3C454] shrink-0" />
+          <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] truncate">
+            Gesture Overlays
+          </span>
+          {activeOverlays.length > 0 && (
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-[#6EE7B7] shrink-0">
+              {activeOverlays.length} active
+            </span>
+          )}
+        </button>
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -153,15 +173,15 @@ export const StoryGestureOverlaysCard: React.FC<StoryGestureOverlaysCardProps> =
             title="Show tips for Quick Gesture Overlays"
             aria-label="Show gesture overlay tips"
           >
-            <Info size={13} />
+            <Info size={12} />
           </button>
           <button
             type="button"
-            onClick={() => setCollapsed((v) => !v)}
+            onClick={toggleCollapsed}
             className="p-1 rounded-lg text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454] transition-colors"
             title={collapsed ? 'Expand gesture overlays' : 'Collapse gesture overlays'}
           >
-            {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+            {collapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
           </button>
         </div>
       </div>

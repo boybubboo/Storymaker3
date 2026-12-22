@@ -36,6 +36,11 @@ import {
   type StoryFxCategoryId,
 } from '../../../data/storyFxCatalog';
 import { CORE_MOTION_CATEGORIES } from '../../../data/coreMotionManifest';
+import {
+  formatSavedDefaultDate,
+  resolveLinkedCustomAssetId,
+  resolveStoryCharacterDefaults,
+} from '../storyCharacterDefaults';
 import { buildNativeStoryAnimationLibrary } from '../../../data/motionLibrary';
 import {
   convertClipToMotionPreset,
@@ -1071,6 +1076,26 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               asset.kind === 'animation'
                 ? CORE_CATEGORY_SHORT_LABELS[inferUnifiedCoreCategory(asset.preset)]
                 : null;
+            const savedCharDefault =
+              asset.kind === 'character'
+                ? (() => {
+                    const linkedAssetId = resolveLinkedCustomAssetId(
+                      asset.actorTarget,
+                      store.currentProject?.heroCustomAssetId,
+                      store.currentLevel?.entities
+                    );
+                    const linkedMeta = linkedAssetId
+                      ? store.customAssets.find((a) => a.id === linkedAssetId)
+                      : undefined;
+                    return resolveStoryCharacterDefaults(
+                      linkedMeta?.storyDefaults,
+                      asset.actorTarget
+                    );
+                  })()
+                : null;
+            const savedCharDefaultDate = savedCharDefault
+              ? formatSavedDefaultDate(savedCharDefault.savedAt)
+              : null;
             return (
               <div
                 key={asset.id}
@@ -1167,6 +1192,23 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     >
                       <Box size={24} />
                     </div>
+                  )}
+
+                  {asset.kind === 'character' && savedCharDefault && (
+                    <span
+                      title={
+                        savedCharDefaultDate
+                          ? `Saved character default (${savedCharDefaultDate}) — auto-applies when added`
+                          : 'Saved character default — auto-applies when added'
+                      }
+                      aria-label="Saved character default"
+                      className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#07130C]/85 border border-[#2BB673]/65 shadow pointer-events-none"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#2BB673] shadow-[0_0_5px_rgba(43,182,115,0.9)]" />
+                      <span className="text-[8.5px] font-black uppercase tracking-wide text-[#A7F3D0] leading-none">
+                        Ready
+                      </span>
+                    </span>
                   )}
 
                   {asset.kind === 'animation' && asset.formatBadge !== 'NATIVE' && (

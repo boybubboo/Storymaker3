@@ -9,6 +9,7 @@ import type {
   StoryBeatMarker,
   StoryHandPose,
   StoryLeftTab,
+  StoryLimbPinId,
   StoryLookSettings,
   StoryPinPathPlan,
   StoryPuppetJointPose,
@@ -77,6 +78,7 @@ interface StoryLeftPanelProps {
   onAddLightShaft?: () => void;
   onAddCamera: () => void;
   onSwitchToCamera: (camId: string) => void;
+  onResetStudioCamera?: () => void;
   switchLiveOnAdd?: boolean;
   onToggleSwitchLiveOnAdd?: () => void;
   onSelectAsset: (asset: StoryAssetPreviewTarget) => void;
@@ -119,6 +121,7 @@ interface StoryLeftPanelProps {
     pose: Partial<StoryHandPose>,
     mirrorOpposite?: boolean
   ) => void;
+  onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   onApplyLookPreset: (presetId: string) => void;
   onUpdateLook: (patch: Partial<StoryLookSettings>) => void;
   onUpdateLight?: (id: string, patch: Partial<import('../../types/maker').StoryLightItem>) => void;
@@ -214,6 +217,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onAddLightShaft,
   onAddCamera,
   onSwitchToCamera,
+  onResetStudioCamera,
   switchLiveOnAdd = false,
   onToggleSwitchLiveOnAdd,
   onSelectAsset,
@@ -246,6 +250,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onUpdatePuppetJoint,
   onResetPuppetJoint,
   onUpdateHandPose: _onUpdateHandPose,
+  onToggleLimbPin,
   onApplyLookPreset,
   onUpdateLook,
   onUpdateLight,
@@ -408,6 +413,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onAddLightShaft={onAddLightShaft}
             onAddCamera={onAddCamera}
             onSwitchToCamera={onSwitchToCamera}
+            onResetStudioCamera={onResetStudioCamera}
             switchLiveOnAdd={switchLiveOnAdd}
             onToggleSwitchLiveOnAdd={onToggleSwitchLiveOnAdd}
             onAddBeatAtPlayhead={onAddBeatAtPlayhead}
@@ -486,6 +492,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onResetPuppetPose={onResetPuppetPose}
             onUpdatePuppetJoint={onUpdatePuppetJoint}
             onResetPuppetJoint={onResetPuppetJoint}
+            onToggleLimbPin={onToggleLimbPin}
             pinClickMode={pinClickMode}
             selectedPinTarget={selectedPinTarget}
             onSelectPinTarget={onSelectPinTarget}

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Armchair,
   ArrowDownToLine,
   ChevronDown,
   Eye,
@@ -15,6 +16,7 @@ import {
   RotateCw,
   Scale3d,
   Send,
+  Shield,
   Sparkles,
   Trash2,
   Unlink,
@@ -29,11 +31,23 @@ import type {
   StoryCollisionTriggerRule,
   StoryHandPose,
   StoryMaterialFinish,
+  StoryPropColliderSettings,
+  StoryPropColliderShape,
+  StoryPropHandShape,
   StoryPropPhysicsSettings,
+  StoryPropPickupHeight,
+  StoryPropSetup,
+  StoryPropSetupRole,
   StorySceneItem,
   StorySceneState,
+  StorySeatSpotPreset,
   StorySecondaryMotionSettings,
 } from '../../../types/maker';
+import {
+  DEFAULT_PROP_COLLIDER,
+  normalizePropCollider,
+} from '../../../three/story/storyBodyCollision';
+import { useStoryToolHelp } from '../StoryToolHelpContext';
 import { uid } from '../../../utils/terrain';
 import {
   EMBOSSED_TAB_BASE,
@@ -47,6 +61,13 @@ import {
   STORY_ATTACH_JOINTS,
   STORY_EXPRESSION_PRESETS,
 } from '../storyHelpers';
+import {
+  createDefaultPropSetup,
+  getHandShapeCurlPreset,
+  resolveEffectivePropSetup,
+  resolveSeatSpotLocalX,
+  saveLocalStoryPropDefaults,
+} from '../storyPropDefaults';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
 import { normalizeStoryHandGripValue } from './StoryHandGripControllerCard';
 import { MOTION_SLOTS, SliderNumericPair, TEXTURE_FINISHES } from './StoryRightShared';
@@ -188,8 +209,31 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
   };
   const isDynamic = phys.mode === 'dynamic';
 
+  const { hoverBind } = useStoryToolHelp();
+  const propCol = normalizePropCollider(sceneItem.propCollider);
+  const updatePropCol = (patch: Partial<StoryPropColliderSettings>) =>
+    onUpdateSceneItem(sceneItem.id, {
+      propCollider: { ...propCol, ...patch },
+    });
+
+  // Reusable one-time Prop Setup (seat spot, step-over height, throw distance, pick-up height, grip preset)
+  const propSetup: StoryPropSetup = useMemo(
+    () => ({
+      ...createDefaultPropSetup(sceneItem.name),
+      ...(resolveEffectivePropSetup(sceneItem) ?? {}),
+    }),
+    [sceneItem]
+  );
+  const updatePropSetup = (patch: Partial<StoryPropSetup>) => {
+    const next: StoryPropSetup = { ...propSetup, ...patch };
+    onUpdateSceneItem(sceneItem.id, { propSetup: next });
+  };
+  const [propSetupSavedFlash, setPropSetupSavedFlash] = useState(false);
+
   // Progressive disclosure — keep the panel calm and uncluttered
+  const [openPropSetup, setOpenPropSetup] = useState(false);
   const [openTransform, setOpenTransform] = useState(!isAttachedNow);
+  const [openCollider, setOpenCollider] = useState(propCol.enabled);
   const [openPhysics, setOpenPhysics] = useState(isDynamic);
   const [openAppearance, setOpenAppearance] = useState(false);
   const [openMotionTriggers, setOpenMotionTriggers] = useState(false);
@@ -813,6 +857,270 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
         )}
       </div>
 
+      {/* 2B. ONE-TIME PROP SETUP & PRESETS (SEAT SPOT · STEP-OVER · THROW · GRIP) */}
+      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setOpenPropSetup((v) => !v)}
+            className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] text-left"
+          >
+            <Armchair size={12} className="shrink-0" />
+            <span className="truncate">Prop Setup &amp; Presets</span>
+            <ChevronDown
+              size={12}
+              className={`text-[#9CB0A3] shrink-0 transition-transform ${openPropSetup ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <span
+            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 ${
+              propSetup.savedAt
+                ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/60'
+                : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43]'
+            }`}
+          >
+            {propSetup.role ?? 'obstacle'}
+            {propSetup.savedAt ? ' ✓' : ''}
+          </span>
+        </div>
+
+        {openPropSetup && (
+          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
+            <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+              Save these once for this prop so Storyboard, Pin &amp; Path, and manual clips automatically reuse the right seat spot, step-over height, throw distance, and grip.
+            </p>
+
+            {/* Role Selector */}
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                Prop Role
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {(
+                  [
+                    { id: 'seat', label: 'Seat' },
+                    { id: 'obstacle', label: 'Obst.' },
+                    { id: 'handheld', label: 'Hand' },
+                    { id: 'surface', label: 'Table' },
+                    { id: 'interactive', label: 'Use' },
+                  ] as { id: StoryPropSetupRole; label: string }[]
+                ).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => updatePropSetup({ role: r.id })}
+                    className={`py-1 rounded-md text-[9.5px] font-extrabold border transition-colors ${
+                      propSetup.role === r.id
+                        ? 'bg-[#F3C454] text-[#07140C] border-[#B48A22]'
+                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Seat Location Controls */}
+            {propSetup.role === 'seat' && (
+              <div className="p-2 rounded-lg bg-[#E6F0E4]/70 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-2">
+                <div className="text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+                  Sitting Location
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['left', 'center', 'right'] as StorySeatSpotPreset[]).map((spot) => (
+                    <button
+                      key={spot}
+                      type="button"
+                      onClick={() => {
+                        const lx = resolveSeatSpotLocalX(spot, 1.8);
+                        const cur = propSetup.seatOffset ?? [0, 0, 0];
+                        updatePropSetup({
+                          seatSpotPreset: spot,
+                          seatOffset: [lx, cur[1], cur[2]],
+                        });
+                      }}
+                      className={`py-1 rounded text-[10px] font-extrabold capitalize border ${
+                        (propSetup.seatSpotPreset ?? 'center') === spot
+                          ? 'bg-[#2BB673] text-[#07140C] border-[#1E8E5A]'
+                          : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                      }`}
+                    >
+                      {spot}
+                    </button>
+                  ))}
+                </div>
+                <SliderNumericPair
+                  label="Seat Offset X (L/R)"
+                  value={propSetup.seatOffset?.[0] ?? 0}
+                  min={-1.2}
+                  max={1.2}
+                  step={0.02}
+                  unit="m"
+                  onChange={(x) => {
+                    const cur = propSetup.seatOffset ?? [0, 0, 0];
+                    updatePropSetup({ seatOffset: [x, cur[1], cur[2]] });
+                  }}
+                />
+                <SliderNumericPair
+                  label="Seat Height Tune Y"
+                  value={propSetup.seatOffset?.[1] ?? 0}
+                  min={-0.35}
+                  max={0.35}
+                  step={0.01}
+                  unit="m"
+                  onChange={(y) => {
+                    const cur = propSetup.seatOffset ?? [0, 0, 0];
+                    updatePropSetup({ seatOffset: [cur[0], y, cur[2]] });
+                  }}
+                />
+                <SliderNumericPair
+                  label="Facing Offset"
+                  value={propSetup.seatYawOffsetDeg ?? 0}
+                  min={-180}
+                  max={180}
+                  step={5}
+                  unit="°"
+                  onChange={(seatYawOffsetDeg) => updatePropSetup({ seatYawOffsetDeg })}
+                />
+              </div>
+            )}
+
+            {/* Step-Over Height (for Obstacles & Seats like fallen logs) */}
+            {(propSetup.role === 'obstacle' || propSetup.role === 'seat') && (
+              <SliderNumericPair
+                label="Default Step-Over Height"
+                value={propSetup.stepOverClearance ?? 0.18}
+                min={0.05}
+                max={0.65}
+                step={0.02}
+                unit="m"
+                onChange={(stepOverClearance) => updatePropSetup({ stepOverClearance })}
+              />
+            )}
+
+            {/* Handheld Pick-Up Height, Throw Distance & Grip Preset */}
+            {(propSetup.role === 'handheld' || propSetup.role === 'interactive') && (
+              <div className="p-2 rounded-lg bg-[#E6F0E4]/70 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-2">
+                <div className="space-y-1">
+                  <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+                    Pick-Up Height
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['floor', 'waist', 'table', 'overhead'] as StoryPropPickupHeight[]).map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => updatePropSetup({ pickupHeight: h })}
+                        className={`py-1 rounded text-[9px] font-extrabold capitalize border ${
+                          (propSetup.pickupHeight ?? 'waist') === h
+                            ? 'bg-[#38BDF8] text-[#07140C] border-[#0284C7]'
+                            : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                        }`}
+                      >
+                        {h === 'overhead' ? 'High' : h}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {propSetup.role === 'handheld' && (
+                  <>
+                    <SliderNumericPair
+                      label="Default Throw Distance"
+                      value={propSetup.throwDistance ?? 4.5}
+                      min={1.0}
+                      max={12.0}
+                      step={0.2}
+                      unit="m"
+                      onChange={(throwDistance) => updatePropSetup({ throwDistance })}
+                    />
+                    <div className="space-y-1">
+                      <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+                        Grip Hand Shape
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['cup', 'fist', 'pinch', 'palm'] as StoryPropHandShape[]).map((sh) => (
+                          <button
+                            key={sh}
+                            type="button"
+                            onClick={() => {
+                              const nextGrip = {
+                                joint:
+                                  propSetup.gripPreset?.joint ??
+                                  (effectiveJoint === 'leftHand' ? 'leftHand' : 'rightHand'),
+                                localPosition: propSetup.gripPreset?.localPosition ?? [...activeFitPos],
+                                localRotationDeg: propSetup.gripPreset?.localRotationDeg ?? [...activeFitRot],
+                                handShape: sh,
+                              };
+                              updatePropSetup({ gripPreset: nextGrip });
+                              if (isAttachedNow && onUpdateHandPose && effectiveCharId) {
+                                const side = effectiveJoint === 'leftHand' ? 'left' : 'right';
+                                onUpdateHandPose(
+                                  effectiveCharId,
+                                  side,
+                                  getHandShapeCurlPreset(sh),
+                                  false,
+                                  { forceKey: true, ignoreSymmetry: true }
+                                );
+                              }
+                            }}
+                            className={`py-1 rounded text-[9.5px] font-extrabold capitalize border ${
+                              (propSetup.gripPreset?.handShape ?? 'cup') === sh
+                                ? 'bg-[#F3C454] text-[#07140C] border-[#B48A22]'
+                                : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                            }`}
+                          >
+                            {sh}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {isAttachedNow && (effectiveJoint === 'leftHand' || effectiveJoint === 'rightHand') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updatePropSetup({
+                            gripPreset: {
+                              joint: effectiveJoint,
+                              localPosition: [...activeFitPos],
+                              localRotationDeg: [...activeFitRot],
+                              handShape: propSetup.gripPreset?.handShape ?? 'cup',
+                            },
+                          });
+                        }}
+                        className={`w-full py-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} text-[#F3C454]`}
+                      >
+                        Capture Current Hand Fit as Grip Point
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const saved: StoryPropSetup = {
+                  ...propSetup,
+                  savedAt: new Date().toISOString(),
+                };
+                onUpdateSceneItem(sceneItem.id, { propSetup: saved });
+                saveLocalStoryPropDefaults(sceneItem, saved);
+                setPropSetupSavedFlash(true);
+                setTimeout(() => setPropSetupSavedFlash(false), 1800);
+              }}
+              className={`w-full py-1.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+            >
+              <Sparkles size={12} />
+              <span>{propSetupSavedFlash ? '✓ Saved as Prop Default!' : 'Save as Prop Default'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* 3. WORLD TRANSFORM SLIDERS (MOVE / ROTATE / SCALE) */}
       <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
         <button
@@ -892,6 +1200,238 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                   <span>Reset 1×</span>
                 </button>
               )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3B. SOLID SURFACE COLLISION (FOR SITTING ON LOGS, RESTING HANDS, STEPPING ON PROPS) */}
+      <div
+        {...hoverBind('propSolidCollision')}
+        className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden"
+      >
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setOpenCollider((v) => !v)}
+            className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] text-left"
+          >
+            <Shield size={12} className="text-sky-600 dark:text-[#38BDF8] shrink-0" />
+            <span className="truncate">Solid Collision</span>
+            <ChevronDown
+              size={12}
+              className={`text-[#9CB0A3] shrink-0 transition-transform ${openCollider ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {propCol.enabled && (
+              <button
+                type="button"
+                onClick={() => updatePropCol({ showCollider: !propCol.showCollider })}
+                title={propCol.showCollider ? 'Hide 3D collider preview' : 'Show 3D collider wireframe'}
+                className={`p-1 rounded-md border transition-colors ${
+                  propCol.showCollider
+                    ? 'bg-[#38BDF8]/25 border-[#38BDF8] text-[#7DD3FC]'
+                    : 'bg-[#15251B] border-[#365B43] text-[#9CB0A3] hover:text-[#F3C454]'
+                }`}
+              >
+                {propCol.showCollider ? <Eye size={11} /> : <EyeOff size={11} />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !propCol.enabled;
+                updatePropCol({
+                  enabled: next,
+                  ...(next ? {} : { showCollider: false }),
+                });
+                if (next) setOpenCollider(true);
+              }}
+              className={`px-2 py-0.5 rounded text-[10px] font-black ${EMBOSSED_TAB_BASE} ${
+                propCol.enabled ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
+              }`}
+            >
+              {propCol.enabled ? 'Solid' : 'Off'}
+            </button>
+          </div>
+        </div>
+
+        {openCollider && (
+          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
+            {/* Shape Selector */}
+            <div {...hoverBind('propColliderShape')} className="space-y-1">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                Collision Shape
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'box', label: 'Box' },
+                    { id: 'cylinder', label: 'Log / Cyl' },
+                    { id: 'sphere', label: 'Sphere' },
+                  ] as { id: StoryPropColliderShape; label: string }[]
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => updatePropCol({ enabled: true, shape: s.id })}
+                    className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold border transition-colors ${
+                      propCol.shape === s.id
+                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
+                        : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Cylinder Orientation Axis (e.g., Horizontal Fallen Log vs Upright Stump) */}
+            {propCol.shape === 'cylinder' && (
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { axis: 'x', label: 'X Length' },
+                    { axis: 'y', label: 'Y Upright' },
+                    { axis: 'z', label: 'Z Depth' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.axis}
+                    type="button"
+                    onClick={() => updatePropCol({ axis: opt.axis })}
+                    className={`py-1 px-1 rounded-lg text-[9.5px] font-extrabold border transition-colors ${
+                      (propCol.axis ?? 'y') === opt.axis
+                        ? 'bg-[#2BB673]/25 text-emerald-950 dark:text-[#6EE7B7] border-[#2BB673]'
+                        : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70 hover:border-[#F3C454]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Sit Surface & Show 3D Wireframe Controls */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                {...hoverBind('propSitSurface')}
+                onClick={() =>
+                  updatePropCol({
+                    enabled: true,
+                    allowSitSurface: !(propCol.allowSitSurface !== false),
+                  })
+                }
+                className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 border transition-colors ${
+                  propCol.allowSitSurface !== false
+                    ? 'bg-[#F3C454]/20 text-amber-950 dark:text-[#F3C454] border-[#F3C454]'
+                    : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70'
+                }`}
+              >
+                <Armchair size={11} />
+                <span>Sit Surface</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updatePropCol({ showCollider: !propCol.showCollider })}
+                className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 border transition-colors ${
+                  propCol.showCollider
+                    ? 'bg-[#38BDF8]/25 text-sky-950 dark:text-[#7DD3FC] border-[#38BDF8]'
+                    : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70 hover:border-[#F3C454]'
+                }`}
+              >
+                {propCol.showCollider ? <Eye size={11} /> : <EyeOff size={11} />}
+                <span>{propCol.showCollider ? 'Shell Shown' : 'Show Shell'}</span>
+              </button>
+            </div>
+
+            {/* Size Scale Sliders */}
+            <div className="space-y-2 pt-1.5 border-t border-[#365B43]/50">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                <span>Collider Fit (Size &amp; Offset)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePropCol({
+                      sizeScale: [...DEFAULT_PROP_COLLIDER.sizeScale],
+                      offset: [...DEFAULT_PROP_COLLIDER.offset],
+                    })
+                  }
+                  className="inline-flex items-center gap-0.5 text-[9.5px] font-bold hover:text-[#F3C454]"
+                >
+                  <RotateCcw size={9} />
+                  <span>Reset Fit</span>
+                </button>
+              </div>
+              <SliderNumericPair
+                label="Width (X)"
+                value={Number(propCol.sizeScale[0].toFixed(2))}
+                min={0.25}
+                max={2.2}
+                step={0.05}
+                unit="×"
+                onChange={(v) =>
+                  updatePropCol({ sizeScale: [v, propCol.sizeScale[1], propCol.sizeScale[2]] })
+                }
+              />
+              <SliderNumericPair
+                label="Height (Y)"
+                value={Number(propCol.sizeScale[1].toFixed(2))}
+                min={0.25}
+                max={2.2}
+                step={0.05}
+                unit="×"
+                onChange={(v) =>
+                  updatePropCol({ sizeScale: [propCol.sizeScale[0], v, propCol.sizeScale[2]] })
+                }
+              />
+              <SliderNumericPair
+                label="Depth (Z)"
+                value={Number(propCol.sizeScale[2].toFixed(2))}
+                min={0.25}
+                max={2.2}
+                step={0.05}
+                unit="×"
+                onChange={(v) =>
+                  updatePropCol({ sizeScale: [propCol.sizeScale[0], propCol.sizeScale[1], v] })
+                }
+              />
+              <SliderNumericPair
+                label="Offset Y (Top Height)"
+                value={Number(propCol.offset[1].toFixed(2))}
+                min={-1.5}
+                max={1.5}
+                step={0.02}
+                unit="m"
+                onChange={(v) =>
+                  updatePropCol({ offset: [propCol.offset[0], v, propCol.offset[2]] })
+                }
+              />
+              <SliderNumericPair
+                label="Offset X"
+                value={Number(propCol.offset[0].toFixed(2))}
+                min={-1.5}
+                max={1.5}
+                step={0.02}
+                unit="m"
+                onChange={(v) =>
+                  updatePropCol({ offset: [v, propCol.offset[1], propCol.offset[2]] })
+                }
+              />
+              <SliderNumericPair
+                label="Offset Z"
+                value={Number(propCol.offset[2].toFixed(2))}
+                min={-1.5}
+                max={1.5}
+                step={0.02}
+                unit="m"
+                onChange={(v) =>
+                  updatePropCol({ offset: [propCol.offset[0], propCol.offset[1], v] })
+                }
+              />
             </div>
           </div>
         )}

@@ -1,9 +1,13 @@
-import { loadAiPreferences } from '../../ai/aiPreferences';
+import { loadAiPreferences, runContextualAiGeneration } from '../../ai/aiPreferences';
 import {
   CORE_MOTION_BY_ID,
   buildCoreMotionPromptCatalog,
 } from '../../data/coreMotionManifest';
-import type { StorySceneState, StoryStoryboardShot } from '../../types/maker';
+import type {
+  StorySceneState,
+  StoryScriptActionOverride,
+  StoryStoryboardShot,
+} from '../../types/maker';
 import type {
   CoreMotionSlotBinding,
   CustomMotionPreset,
@@ -38,6 +42,8 @@ const VALID_MOVES = new Set(['static', 'follow', 'pushIn', 'pullOut']);
 const VALID_TRAVEL_MODES = new Set(['none', 'towardCamera', 'awayFromCamera', 'forward']);
 
 const SITTABLE_NAME_RE = /log|bench|chair|seat|stump|crate|sofa|couch|stool|rock/i;
+const STEP_OVER_BEAT_RE =
+  /\b(?:steps?|stepping|climbs?|climbing|walks?|walking|cross(?:es|ing)?|vaults?|vaulting|hops?|hopping|jumps?|jumping|leaps?|leaping|strides?|striding|gets?|getting)\s+(?:right\s+)?(?:over|across)\b/i;
 
 function round1(n: number): number {
   return Number(n.toFixed(1));
@@ -47,18 +53,99 @@ function formatVec3(v: [number, number, number]): string {
   return `[${round1(v[0])}, ${round1(v[1])}, ${round1(v[2])}]`;
 }
 
-function extractJsonObject(text: string): Record<string, unknown> | null {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    return JSON.parse(candidate.slice(start, end + 1)) as Record<string, unknown>;
-  } catch {
-    return null;
+/**
+ * Splits a narrative or sequential-action script into individual executable beats.
+ * Handles line breaks, sentence boundaries, semicolons, and chained connectors
+ * like "then", "and then", "after that", "next", "finally", or commas before
+ * action verbs—while keeping quoted dialogue intact.
+ */
+export function splitScriptIntoSequentialBeats(scriptText: string): string[] {
+  // Temporarily protect quoted dialogue so commas / "then" inside quotes don't split a line.
+  const quotes: string[] = [];
+  const masked = scriptText.replace(/["“][^"”]*["”]/g, (m) => {
+    const token = `__QUOTE_${quotes.length}__`;
+    quotes.push(m);
+    return token;
+  });
+
+  const actionVerbLookahead =
+    '(?:stands?\\s+up|gets?\\s+up|sits?\\s+down|sits?|seats?|waves?|walks?|runs?|jumps?|dances?|talks?|speaks?|turns?|pivots?|spins?|rotates?|looks?|smiles?|laughs?|kneels?|crouches?|bows?|claps?|points?|stops?|waits?|holds?|pauses?)';
+
+  // Insert clean beat boundaries after explicit step/degree counts when the user omits commas/periods
+  // e.g. "turn around 180° walk another 10 steps turn around 270° and wave"
+  const normalizedMasked = masked
+    .replace(
+      /(\b\d+(?:\.\d+)?\s*(?:°|deg(?:rees?)?|steps?|paces?))(?:\s+and\s+|\s+)(?=(?:walks?|runs?|turns?|pivots?|spins?|rotates?|sits?|stands?|gets?\s+up|waves?|jumps?|dances?|talks?|speaks?|stops?|bows?|claps?|crouches?|kneels?)\b)/gi,
+      '$1; '
+    )
+    .replace(
+      /(\b(?:turns?|pivots?|spins?)\s+(?:all\s+the\s+way\s+)?(?:around|left|right))(?:\s+and\s+|\s+)(?=(?:walks?|runs?|sits?|stands?|waves?|jumps?|dances?|talks?|stops?)\b)/gi,
+      '$1; '
+    );
+
+  const splitRe = new RegExp(
+    `\\n+|(?<=[.!?])\\s+|\\s*;\\s*|\\s*,?\\s*\\b(?:and\\s+then|then|after\\s+that|next|finally)\\b\\s*,?\\s+|\\s*,\\s+(?=${actionVerbLookahead}\\b)`,
+    'i'
+  );
+
+  const rawChunks = normalizedMasked
+    .split(splitRe)
+    .map((chunk) =>
+      chunk
+        .replace(/__QUOTE_(\d+)__/g, (_, i) => quotes[Number(i)] ?? '')
+        .replace(/^[,;\s-]+|[,;\s]+$/g, '')
+        .trim()
+    )
+    .filter((s) => s.length > 2);
+
+  return rawChunks;
+}
+
+function summarizeExpectedTimedBeats(scriptText: string): {
+  beatCount: number;
+  timedCount: number;
+  totalExplicitSec: number;
+} {
+  const beats = splitScriptIntoSequentialBeats(scriptText);
+  let timedCount = 0;
+  let totalExplicitSec = 0;
+  for (const beat of beats) {
+    const sec = parseExplicitDurationSec(beat.toLowerCase());
+    if (sec !== undefined) {
+      timedCount += 1;
+      totalExplicitSec += sec;
+    }
   }
+  return {
+    beatCount: beats.length,
+    timedCount,
+    totalExplicitSec: Number(totalExplicitSec.toFixed(1)),
+  };
+}
+
+function buildStoryboardValidationNote(
+  scriptText: string,
+  shots: StoryStoryboardShot[],
+  prefix: string
+): string {
+  const expected = summarizeExpectedTimedBeats(scriptText);
+  const actualSec = Number(shots.reduce((sum, s) => sum + (s.durationSec || 0), 0).toFixed(1));
+  const beatCountMismatch =
+    expected.beatCount >= 2 && Math.abs(shots.length - expected.beatCount) >= 1;
+  const durationMismatch =
+    expected.timedCount >= 2 &&
+    Math.abs(actualSec - expected.totalExplicitSec) > 1.0;
+
+  if (beatCountMismatch || durationMismatch) {
+    const expLabel =
+      expected.timedCount >= 2
+        ? `${expected.beatCount} beats (${expected.totalExplicitSec.toFixed(1)}s)`
+        : `${expected.beatCount} beats`;
+    return `${prefix} · Check: script has ~${expLabel}, got ${shots.length} ${
+      shots.length === 1 ? 'shot' : 'shots'
+    } (${actualSec.toFixed(1)}s).`;
+  }
+  return `${prefix} · ${shots.length} ${shots.length === 1 ? 'shot' : 'shots'} · ${actualSec.toFixed(1)}s total.`;
 }
 
 export function buildSceneManifestForAi(
@@ -156,9 +243,77 @@ function parseDistanceSteps(lower: string): number | undefined {
   return undefined;
 }
 
+/**
+ * Parses an explicit body turn angle from natural script text.
+ * Positive degrees = left / counter-clockwise (+Y), negative = right / clockwise (-Y).
+ * Preserves full sweep magnitudes like 180°, 270°, 360° without collapsing 270° to -90°.
+ */
+export function parseTurnDeltaDeg(text: string): number | undefined {
+  const lower = text.toLowerCase();
+  // "turns to camera / looks at us" is gaze/face-camera, not a fixed degree turn
+  if (
+    /\b(?:turns?|turning|turned|faces?|facing)\s+(?:back\s+)?(?:to|toward|towards)\s+(?:the\s+)?(?:camera|us|lens|viewer)\b/.test(
+      lower
+    ) &&
+    !/\d+\s*(?:°|deg)/.test(lower)
+  ) {
+    return undefined;
+  }
+
+  const wantsRight = /\b(right|clockwise|cw)\b/.test(lower);
+  const sign = wantsRight ? -1 : 1;
+
+  // 1. Explicit angle with degree symbol or word ("turn around 180°", "turn 270 degrees", "rotate right 90°", "spin 360°")
+  const degMatch =
+    lower.match(
+      /\b(?:turns?|turning|turned|pivots?|pivoting|rotates?|rotating|spins?|spinning)\b[^.,;]{0,28}?(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)\b/
+    ) ??
+    lower.match(
+      /\b(?:turns?|turning|turned|pivots?|pivoting|rotates?|rotating|spins?|spinning)\s+(?:around\s+)?(?:left\s+|right\s+)?(\d{2,3})\b/
+    ) ??
+    lower.match(/\b(?:does|do|doing|makes?|making)\s+a\s+(90|180|270|360)\b/);
+  if (degMatch) {
+    const rawVal = Number(degMatch[1]);
+    if (Number.isFinite(rawVal) && rawVal >= 15) {
+      const clamped = clampNum(Math.round(rawVal), 15, 720);
+      return sign * clamped;
+    }
+  }
+
+  // 2. Named turn directions without numeric degrees
+  if (/\b(?:spins?|spinning)\s+(?:all\s+the\s+way\s+)?around\b|\bfull\s+turn\b/.test(lower)) {
+    return sign * 360;
+  }
+  if (
+    /\b(?:turns?|turning|turned|pivots?|pivoting)\s+(?:all\s+the\s+way\s+)?(?:around|back\s+around)\b|\babout[- ]?face\b/.test(
+      lower
+    )
+  ) {
+    return sign * 180;
+  }
+  if (/\b(?:turns?|turning|turned|pivots?|pivoting)\s+(?:to\s+(?:the|his|her|their)\s+)?left\b/.test(lower)) {
+    return 90;
+  }
+  if (/\b(?:turns?|turning|turned|pivots?|pivoting)\s+(?:to\s+(?:the|his|her|their)\s+)?right\b/.test(lower)) {
+    return -90;
+  }
+
+  return undefined;
+}
+
+export function formatTurnLabel(turnDeltaDeg: number): string {
+  const abs = Math.round(Math.abs(turnDeltaDeg));
+  if (abs === 180) return 'Turn Around 180°';
+  if (abs === 270) return `Turn Around ${abs}°`;
+  if (abs === 360) return 'Spin 360°';
+  return turnDeltaDeg < 0 ? `Turn Right ${abs}°` : `Turn Left ${abs}°`;
+}
+
 function inferMotionAndEmotionFromBeat(beat: string): {
   motionPresetId: string;
   walkStyle?: string;
+  walkDirection?: 'forward' | 'backward';
+  turnDeltaDeg?: number;
   expressionId: string;
   propSide: StoryStoryboardShot['propSide'];
   cameraFraming: StoryStoryboardShot['cameraFraming'];
@@ -178,6 +333,8 @@ function inferMotionAndEmotionFromBeat(beat: string): {
   const lower = beat.toLowerCase();
   let motionPresetId = 'mot_idle';
   let walkStyle: string | undefined;
+  let walkDirection: 'forward' | 'backward' | undefined;
+  const turnDeltaDeg = parseTurnDeltaDeg(beat);
 
   const hasSitVerb = /\b(sit|sits|sitting|sat|seat|seats|seated)\b/.test(lower);
   const hasStandUpVerb = /\b(gets? up|got up|stands? up|standing up|stood up|rises?|rising|steps? off)\b/.test(lower);
@@ -195,8 +352,17 @@ function inferMotionAndEmotionFromBeat(beat: string): {
     motionPresetId = 'mot_sit';
   } else if (hasStopAndWave) {
     motionPresetId = 'mot_wave';
+  } else if (STEP_OVER_BEAT_RE.test(lower)) {
+    motionPresetId = /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/.test(lower)
+      ? 'mot_jump'
+      : 'mot_walk';
   } else if (hasWalkVerb) {
     motionPresetId = 'mot_walk';
+    if (/\b(walk(?:s|ing)?\s+backwards?|back\s+up|backs?\s+up|step(?:s|ping)?\s+back(?:wards?)?|retreats?)\b/.test(lower)) {
+      walkDirection = 'backward';
+    } else {
+      walkDirection = 'forward';
+    }
     if (/\b(happy|joy|skip|bounce)\b/.test(lower)) walkStyle = 'happy';
     else if (/\b(sad|slump|tired|slow)\b/.test(lower)) walkStyle = 'sad';
     else if (/\b(sneak|tiptoe|creep)\b/.test(lower)) walkStyle = 'sneaky';
@@ -333,6 +499,8 @@ function inferMotionAndEmotionFromBeat(beat: string): {
   return {
     motionPresetId,
     walkStyle,
+    walkDirection,
+    turnDeltaDeg,
     expressionId,
     propSide,
     cameraFraming,
@@ -343,8 +511,8 @@ function inferMotionAndEmotionFromBeat(beat: string): {
     travelMode,
     distanceSteps,
     startInDistance,
-    turnToLook,
-    lookAtCamera,
+    turnToLook: turnDeltaDeg !== undefined ? false : turnToLook,
+    lookAtCamera: turnDeltaDeg !== undefined ? false : lookAtCamera,
     explicitDurationSec,
     headTiltLRDeg,
     headTurnLRDeg,
@@ -407,13 +575,41 @@ function applyStoryboardContinuity(
       shot.motionPresetId === 'mot_dance';
 
     let nextMotion = shot.motionPresetId;
-    let nextTargetPropId = shot.targetPropId ?? prev?.propId ?? null;
-    let nextTargetPropName = shot.targetPropName ?? prev?.propName ?? null;
+    const hasExplicitTurn =
+      typeof shot.turnDeltaDeg === 'number' && Math.abs(shot.turnDeltaDeg) >= 15;
+    const isMovingAwayOrOpenStage =
+      (isLoco || hasExplicitTurn) &&
+      !shot.targetPropId &&
+      (hasExplicitTurn ||
+        shot.travelMode === 'awayFromCamera' ||
+        shot.travelMode === 'towardCamera' ||
+        shot.travelMode === 'forward' ||
+        /\b(away|distance|across|off[- ]?screen|room|street|path|hall|door|ahead)\b/.test(
+          lowerBeat
+        ));
+    const shouldInheritPrevProp =
+      !isMovingAwayOrOpenStage &&
+      (Boolean(prev?.seated && !isLoco) ||
+        standsUp ||
+        Boolean(shot.propSide));
+    let nextTargetPropId =
+      shot.targetPropId ?? (shouldInheritPrevProp ? prev?.propId ?? null : null);
+    let nextTargetPropName =
+      shot.targetPropName ?? (shouldInheritPrevProp ? prev?.propName ?? null : null);
     const explicitSide = shot.propSide;
-    let nextPropSide = explicitSide ?? prev?.propSide ?? (nextMotion === 'mot_sit' ? 'onTop' : 'front');
+    let nextPropSide =
+      explicitSide ??
+      (nextTargetPropId && nextTargetPropId === prev?.propId ? prev?.propSide : undefined) ??
+      (nextMotion === 'mot_sit' ? 'onTop' : 'front');
 
     const explicitSideChanged = Boolean(
       prev && explicitSide && nextTargetPropId && explicitSide !== prev.propSide
+    );
+    const changedHorizontalSide = Boolean(
+      explicitSideChanged &&
+        explicitSide &&
+        explicitSide !== 'onTop' &&
+        !(prev?.propSide === 'onTop' && explicitSide === 'front')
     );
 
     // Stay seated if already seated unless explicitly standing up, locomoting, or changing side
@@ -421,16 +617,17 @@ function applyStoryboardContinuity(
       prev?.seated &&
       !standsUp &&
       !isLoco &&
-      !explicitSideChanged &&
+      !changedHorizontalSide &&
       (nextMotion === 'mot_idle' || nextMotion === 'mot_talk')
     ) {
       nextMotion = 'mot_sit';
       nextPropSide = 'onTop';
     }
 
+    // Only promote to walk when actually relocating to a different horizontal side (behind/left/right).
+    // Never hijack stand-up or wave-in-front-of-seat into a walk shot!
     if (
-      explicitSideChanged &&
-      explicitSide !== 'onTop' &&
+      changedHorizontalSide &&
       nextMotion !== 'mot_sit' &&
       !isLoco &&
       nextTargetPropId
@@ -441,9 +638,11 @@ function applyStoryboardContinuity(
     let sitBlendStart = shot.sitBlendStart;
     let sitBlendEnd = shot.sitBlendEnd;
     if (prev?.seated && standsUp && nextMotion === 'mot_idle') {
-      sitBlendStart = 1;
-      sitBlendEnd = 0;
+      // Hand the seated -> standing transition strictly to the compiler's clip state machine
+      // so stale sitBlendStart/sitBlendEnd never double-animate over mot_sit -> mot_idle.
       nextPropSide = 'front';
+      sitBlendStart = undefined;
+      sitBlendEnd = undefined;
     }
 
     if (nextMotion === 'mot_sit') {
@@ -496,7 +695,9 @@ function applyStoryboardContinuity(
     });
 
     const motionLabel =
-      STORY_MOTION_PRESETS.find((m) => m.id === nextMotion)?.label ?? 'Beat';
+      hasExplicitTurn && nextMotion === 'mot_idle'
+        ? formatTurnLabel(shot.turnDeltaDeg!)
+        : STORY_MOTION_PRESETS.find((m) => m.id === nextMotion)?.label ?? 'Beat';
     const syncedTitle = /^Shot \d+ · /.test(shot.title)
       ? `Shot ${idx + 1} · ${motionLabel}`
       : shot.title;
@@ -669,12 +870,9 @@ export function buildHeuristicStoryboard(
 ): StoryStoryboardShot[] {
   const chars = sceneState.items.filter((i) => i.kind === 'character');
   const defaultChar = chars[0] ?? null;
-  const rawChunks = scriptText
-    .split(/\n+|(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 2);
+  const rawChunks = splitScriptIntoSequentialBeats(scriptText);
   const beats =
-    rawChunks.length > 0 ? rawChunks.slice(0, 12) : ['Character stands ready and looks around'];
+    rawChunks.length > 0 ? rawChunks.slice(0, 16) : ['Character stands ready and looks around'];
 
   let lastProp: { id: string; name: string } | null = null;
   const rawShots: StoryStoryboardShot[] = beats.map((beat, idx) => {
@@ -692,10 +890,16 @@ export function buildHeuristicStoryboard(
         ? lastProp ?? findMentionedProp('log bench chair seat', sceneState)
         : null);
 
+    const isPureTurnBeat =
+      typeof inferred.turnDeltaDeg === 'number' &&
+      Math.abs(inferred.turnDeltaDeg) >= 15 &&
+      inferred.motionPresetId === 'mot_idle';
     const dur = inferred.explicitDurationSec
       ? inferred.explicitDurationSec
       : dialogueText
       ? clampNum(Number((1.6 + dialogueText.split(/\s+/).length * 0.38).toFixed(1)), 2.2, 8)
+      : isPureTurnBeat
+      ? clampNum(Number((0.65 + Math.abs(inferred.turnDeltaDeg!) / 110).toFixed(1)), 1.2, 4.2)
       : inferred.distanceSteps &&
         (inferred.motionPresetId === 'mot_walk' || inferred.motionPresetId === 'mot_run')
       ? clampNum(Number((inferred.distanceSteps * 0.45).toFixed(1)), 2.5, 14)
@@ -715,10 +919,18 @@ export function buildHeuristicStoryboard(
       matchedCore.maskCompatibility === 'upper_only' ||
       matchedCore.maskCompatibility === 'additive_head_arms';
     const explicitOverlay = inferOverlaySlotFromBeat(beat, inferred.motionPresetId);
+    const turnCoreSlot = isPureTurnBeat
+      ? Math.abs(inferred.turnDeltaDeg!) >= 135
+        ? 'turn_180'
+        : inferred.turnDeltaDeg! < 0
+        ? 'turn_90_right'
+        : 'turn_90_left'
+      : undefined;
     const coreMotionSlotId =
-      matchedIsOverlay && inferred.motionPresetId !== 'mot_wave' && inferred.motionPresetId !== 'mot_talk'
+      turnCoreSlot ??
+      (matchedIsOverlay && inferred.motionPresetId !== 'mot_wave' && inferred.motionPresetId !== 'mot_talk'
         ? defaultCoreSlotForPreset(inferred.motionPresetId)
-        : matchedCore.id;
+        : matchedCore.id);
     const overlayMotionSlotId =
       explicitOverlay && explicitOverlay !== coreMotionSlotId
         ? explicitOverlay
@@ -733,11 +945,17 @@ export function buildHeuristicStoryboard(
       customMotionLibrary
     );
 
+    const isStandUpBeat =
+      /\b(gets? up|got up|stands? up|standing up|stood up|rises?|rising|steps? off)\b/i.test(beat);
+    const defaultLabel = isPureTurnBeat
+      ? formatTurnLabel(inferred.turnDeltaDeg!)
+      : isStandUpBeat && inferred.motionPresetId === 'mot_idle'
+      ? 'Stand Up'
+      : STORY_MOTION_PRESETS.find((m) => m.id === inferred.motionPresetId)?.label ?? 'Beat';
+
     return {
       id: `shot_${uid()}`,
-      title: `Shot ${idx + 1} · ${
-        STORY_MOTION_PRESETS.find((m) => m.id === inferred.motionPresetId)?.label ?? 'Beat'
-      }`,
+      title: `Shot ${idx + 1} · ${defaultLabel}`,
       beatSummary: beat,
       durationSec: dur,
       characterId: matchedChar?.id ?? null,
@@ -752,6 +970,8 @@ export function buildHeuristicStoryboard(
       overlayMotionSlotId,
       overlayCustomPresetId: matchedCustom.overlayCustomId,
       walkStyle: inferred.walkStyle,
+      walkDirection: inferred.walkDirection,
+      turnDeltaDeg: inferred.turnDeltaDeg,
       motionSpeed: 1.0,
       expressionId: inferred.expressionId,
       headTiltLRDeg: inferred.headTiltLRDeg,
@@ -830,9 +1050,25 @@ function sanitizeShotFromAi(
   const fallbackFromCustom = matchedCustomObj
     ? defaultMotionPresetForCustomClip(matchedCustomObj)
     : undefined;
-  const motionPresetId = STORY_MOTION_PRESETS.some((m) => m.id === motionIdRaw)
+  const rawBeatText = `${typeof raw.title === 'string' ? raw.title : ''} ${
+    typeof raw.beatSummary === 'string' ? raw.beatSummary : ''
+  }`;
+  const isStepOverBeat = STEP_OVER_BEAT_RE.test(rawBeatText);
+  let motionPresetId = STORY_MOTION_PRESETS.some((m) => m.id === motionIdRaw)
     ? motionIdRaw
     : fallbackFromCustom ?? fallbackFromCore ?? 'mot_idle';
+  // Never allow AI to map "step over / climb over / cross over" to Sword/Action Strike (`mot_action`)
+  // or a stationary stand/talk clip.
+  if (
+    isStepOverBeat &&
+    (motionPresetId === 'mot_action' ||
+      motionPresetId === 'mot_idle' ||
+      motionPresetId === 'mot_talk')
+  ) {
+    motionPresetId = /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/i.test(rawBeatText)
+      ? 'mot_jump'
+      : 'mot_walk';
+  }
 
   const expRaw = typeof raw.expressionId === 'string' ? raw.expressionId : 'neutral';
   const expressionId = STORY_EXPRESSION_PRESETS.some((e) => e.id === expRaw)
@@ -902,6 +1138,65 @@ function sanitizeShotFromAi(
       ? rawOverlayCustomId
       : beatFallbackCustom.overlayCustomId);
 
+  const rawTurnDelta = Number(raw.turnDeltaDeg);
+  const parsedBeatTurn = parseTurnDeltaDeg(rawBeatText);
+  const turnDeltaDeg =
+    Number.isFinite(rawTurnDelta) && Math.abs(rawTurnDelta) >= 15
+      ? clampNum(Math.round(rawTurnDelta), -720, 720)
+      : parsedBeatTurn;
+
+  const hasExplicitWalkVerbInBeat =
+    /\b(walk|walks|walking|walked|stroll|strolls|run|runs|running|sprint|jog|march|step(?:s|ping)?\s+(?:over|across|forward|back))\b/i.test(
+      rawBeatText
+    );
+  const isPureTurnShot =
+    turnDeltaDeg !== undefined &&
+    !hasExplicitWalkVerbInBeat &&
+    !/\b(sit|sits|wave|waves|jump|jumps|dance|dances)\b/i.test(rawBeatText);
+  if (isPureTurnShot && (motionPresetId === 'mot_walk' || motionPresetId === 'mot_run')) {
+    motionPresetId = 'mot_idle';
+  }
+
+  const explicitlyBackwardWalk =
+    /\b(walk(?:s|ing)?\s+backwards?|back\s+up|backs?\s+up|step(?:s|ping)?\s+back(?:wards?)?|retreats?)\b/i.test(
+      rawBeatText
+    );
+  const walkDirection: 'forward' | 'backward' | undefined =
+    raw.walkDirection === 'backward' && explicitlyBackwardWalk
+      ? 'backward'
+      : motionPresetId === 'mot_walk' || motionPresetId === 'mot_walk_brisk' || motionPresetId === 'mot_run'
+      ? 'forward'
+      : undefined;
+
+  const effectiveCoreSlotId =
+    coreMotionSlotId === 'walk_backward' && !explicitlyBackwardWalk
+      ? 'walk_casual'
+      : coreMotionSlotId ??
+        (isPureTurnShot && turnDeltaDeg !== undefined
+          ? Math.abs(turnDeltaDeg) >= 135
+            ? 'turn_180'
+            : turnDeltaDeg < 0
+            ? 'turn_90_right'
+            : 'turn_90_left'
+          : undefined);
+
+  const explicitCameraGaze =
+    /\b(to|toward|towards|at)\s+(?:the\s+)?(?:camera|us|lens|viewer)\b/i.test(rawBeatText);
+  const effectiveTurnToLook =
+    turnDeltaDeg !== undefined && !explicitCameraGaze ? false : Boolean(raw.turnToLook);
+
+  const effectiveTravelMode: NonNullable<StoryStoryboardShot['travelMode']> | undefined =
+    isPureTurnShot
+      ? 'none'
+      : (motionPresetId === 'mot_walk' ||
+          motionPresetId === 'mot_walk_brisk' ||
+          motionPresetId === 'mot_run' ||
+          motionPresetId === 'mot_sprint') &&
+        !matchedProp &&
+        (!travelMode || travelMode === 'none')
+      ? 'forward'
+      : travelMode;
+
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : `shot_${uid()}`,
     title:
@@ -912,7 +1207,13 @@ function sanitizeShotFromAi(
       typeof raw.beatSummary === 'string' && raw.beatSummary.trim()
         ? raw.beatSummary.trim()
         : `Beat ${idx + 1}`,
-    durationSec: clampNum(Number(raw.durationSec) || 2.8, 1.0, 15),
+    durationSec: clampNum(
+      isPureTurnShot && turnDeltaDeg !== undefined
+        ? Math.max(Number(raw.durationSec) || 2.5, Number((0.65 + Math.abs(turnDeltaDeg) / 110).toFixed(1)))
+        : Number(raw.durationSec) || 2.8,
+      1.0,
+      15
+    ),
     characterId: matchedChar?.id ?? null,
     characterName: matchedChar?.name ?? (charNameRaw || 'Character'),
     targetPropId: matchedProp?.id ?? null,
@@ -925,10 +1226,18 @@ function sanitizeShotFromAi(
     propOffset: [0, 0, 0],
     motionPresetId,
     customMotionPresetId,
-    coreMotionSlotId,
+    coreMotionSlotId: effectiveCoreSlotId,
     overlayMotionSlotId,
     overlayCustomPresetId,
     walkStyle: typeof raw.walkStyle === 'string' ? raw.walkStyle : undefined,
+    walkDirection,
+    turnDeltaDeg,
+    stepOverLeft: isStepOverBeat
+      ? Math.max(0.85, clampNum(Number(raw.stepOverLeft) || 0, 0, 1))
+      : undefined,
+    stepOverRight: isStepOverBeat
+      ? Math.max(0.85, clampNum(Number(raw.stepOverRight) || 0, 0, 1))
+      : undefined,
     motionSpeed: clampNum(Number(raw.motionSpeed) || 1.0, 0.5, 1.8),
     expressionId,
     headTiltLRDeg: clampNum(Number(raw.headTiltLRDeg) || 0, -45, 45),
@@ -944,12 +1253,12 @@ function sanitizeShotFromAi(
     cameraSide,
     cameraMove,
     cameraFollow,
-    explicitCameraCut: raw.explicitCameraCut === true || Boolean(VALID_FRAMINGS.has(framingRaw)),
-    travelMode,
+    explicitCameraCut: raw.explicitCameraCut === true,
+    travelMode: effectiveTravelMode,
     distanceSteps,
     distanceMeters,
     startInDistance: Boolean(raw.startInDistance),
-    turnToLook: Boolean(raw.turnToLook),
+    turnToLook: effectiveTurnToLook,
     lookAtTargetName:
       typeof raw.lookAtTargetName === 'string' && raw.lookAtTargetName.trim()
         ? raw.lookAtTargetName.trim()
@@ -963,20 +1272,55 @@ export async function generateStoryboardFromScript(
   options?: {
     coreMotionBindings?: Record<string, CoreMotionSlotBinding>;
     customMotionLibrary?: CustomMotionPreset[];
+    selectedCharacterIds?: string[];
+    selectedPropIds?: string[];
+    actionOverrides?: Record<number, StoryScriptActionOverride>;
   }
 ): Promise<{ shots: StoryStoryboardShot[]; usedAi: boolean; note?: string }> {
   const prefs = loadAiPreferences();
   const coreMotionBindings = options?.coreMotionBindings;
   const customMotionLibrary = options?.customMotionLibrary;
+  const filteredSceneState: StorySceneState =
+    options?.selectedCharacterIds || options?.selectedPropIds !== undefined
+      ? {
+          ...sceneState,
+          items: sceneState.items.filter((item) => {
+            if (item.kind === 'character' && options.selectedCharacterIds?.length) {
+              return options.selectedCharacterIds.includes(item.id);
+            }
+            if (item.kind === 'object' && options.selectedPropIds !== undefined) {
+              return options.selectedPropIds.includes(item.id);
+            }
+            return true;
+          }),
+        }
+      : sceneState;
+  const applyActionOverrides = (shots: StoryStoryboardShot[]): StoryStoryboardShot[] => {
+    const ovMap = options?.actionOverrides;
+    if (!ovMap || Object.keys(ovMap).length === 0) return shots;
+    return shots.map((shot, idx) => {
+      const ov = ovMap[idx];
+      if (!ov) return shot;
+      return {
+        ...shot,
+        ...(ov.motionPresetId ? { motionPresetId: ov.motionPresetId } : {}),
+        ...(ov.coreMotionSlotId ? { coreMotionSlotId: ov.coreMotionSlotId } : {}),
+        ...(ov.customMotionPresetId ? { customMotionPresetId: ov.customMotionPresetId } : {}),
+      };
+    });
+  };
   const manifest = buildSceneManifestForAi(
-    sceneState,
+    filteredSceneState,
     coreMotionBindings,
     customMotionLibrary
   );
   const systemPrompt = `You are a 3D Film Director & Storyboarder. Break the user's narrative/dialogue script into a clear, executable sequence of camera & acting shots grounded in the EXACT scene manifest.
 
 Rules:
-- Respect exact camera directions from the script:
+- Emit ONE sequential shot for EACH distinct action clause in order. When a script chains actions with "then", "and then", "after that", "next", "finally", commas, or explicit durations (e.g. "stand up for 3 seconds then sit down for 3 seconds then stand up for 3 seconds then wave for 3 seconds then sit down for 3 seconds"), ALWAYS output every single beat as its own separate shot—NEVER merge, skip, or collapse repeated actions!
+- Honor exact stated durations (e.g. "for 3 seconds" -> durationSec: 3.0).
+- Only set explicitCameraCut: true when the script explicitly specifies a camera cut, framing, angle, or camera move. If the script gives NO camera directions, keep explicitCameraCut: false, cameraFraming: "medium", cameraSide: "front", and cameraMove: "static".
+- Respect exact camera directions from the script when given:
   - "establishing" / "very wide" -> cameraFraming: "establishing"
   - "wide" / "full shot" -> cameraFraming: "wide"
   - "medium" / "waist up" -> cameraFraming: "medium"
@@ -984,12 +1328,14 @@ Rules:
   - "close up" -> cameraFraming: "closeup"
   - "extreme close up" / "tight close up" -> cameraFraming: "extremeCloseup"
   - "low angle" -> cameraFraming: "lowAngle"
-- Set explicitCameraCut: true whenever the script specifies a cut, framing, angle, or camera move.
 - Set cameraMove: "follow" (and cameraFollow: true) when the script says follow, track, or stay with a moving character; "pushIn" / "pullOut" for dolly/zoom moves; else "static".
 - If the script says "in the distance" on Shot 1, set startInDistance: true.
-- For walks without a destination prop (e.g. "walks towards the camera about 20 steps"), set travelMode: "towardCamera" (or "awayFromCamera" / "forward") and distanceSteps (e.g. 20) with a realistic durationSec (~0.45s per step, clamped 2.5..14).
-- When sitting on a prop (log, bench, chair), set motionPresetId: "mot_sit", targetPropName to the EXACT prop name from SCENE PROPS, and propSide: "onTop". Preserve seated continuity until the character explicitly stands up or walks away.
-- When the character "turns to camera", "looks at us", or "waves to us", set turnToLook: true and lookAtTargetName: "camera".
+- For walks without a destination prop (e.g. "walk forward 10 steps" or "walk another 10 steps"), set motionPresetId: "mot_walk", travelMode: "forward" (or "towardCamera" / "awayFromCamera" ONLY when camera/us is mentioned), walkDirection: "forward" (NEVER "walk_backward" unless the script explicitly says "walk backward" or "back up"!), and distanceSteps (e.g. 10) with realistic durationSec (~0.45s per step, clamped 2.5..14).
+- When turning in place by an angle or direction (e.g. "turn around", "turn around 180°", "turn left 90°", "turn right 90°", "turn around 270°", "spin 360°"): emit a shot with motionPresetId: "mot_idle", travelMode: "none", coreMotionSlotId: "turn_180" (or "turn_90_left" / "turn_90_right"), and turnDeltaDeg set to the EXACT signed rotation in degrees (positive = left/counter-clockwise, negative = right/clockwise; e.g. 180, 270, 90, -90, 360). After turning, the next "walk another 10 steps" shot uses travelMode: "forward" so the character walks forward in their new facing direction!
+- When sitting down: if a sittable prop (log, bench, chair, stump, stool, crate) exists in SCENE PROPS, set motionPresetId: "mot_sit", targetPropName to that EXACT prop name, and propSide: "onTop". If NO sittable prop exists in SCENE PROPS, still set motionPresetId: "mot_sit" and coreMotionSlotId: "sit_on_ground". Preserve seated continuity until the character explicitly stands up or walks away.
+- When standing up: set motionPresetId: "mot_idle" and coreMotionSlotId: "sit_to_stand" (if coming from a seated beat) or "idle_neutral_breathing".
+- When stepping over, climbing over, walking over, or crossing over a prop (e.g. "walk to the log and step over it and keep walking"): set motionPresetId: "mot_walk" (or "mot_jump" only for an explicit jump/leap/hop over) and targetPropName to that exact prop. NEVER use "mot_action" (that is a sword/attack lunge!) and NEVER stop standing in front of the prop if the beat crosses over it.
+- ONLY set turnToLook: true when the script explicitly mentions "camera", "us", "lens", or "viewer" (e.g. "turns to camera", "waves to us"). Do NOT set turnToLook: true on a generic "wave" after an explicit degree turn like "turn around 270° and wave".
 - Pick the best matching coreMotionSlotId from CORE MOTION LIBRARY for the main action. When IMPORTED CUSTOM & EXTRA CLIPS contains an expressive variant that fits the beat/mood (e.g. a Happy Walk, Sad Walk, Turn Left, Swagger, Defeat, etc.), set customMotionPresetId to that exact clip id (while keeping motionPresetId accurate for locomotion/sitting continuity). When combining travel or sitting with an upper-body hand/head gesture, put the gesture ID in overlayMotionSlotId or overlayCustomPresetId.
 - Only set cameraId to one of EXISTING SCENE CAMERAS if the user already staged a matching camera angle; otherwise omit cameraId so the compiler builds an auto stage camera.
 
@@ -1009,6 +1355,8 @@ Return ONLY valid JSON:
       "overlayMotionSlotId"?: "optional upper/add id from CORE MOTION LIBRARY",
       "overlayCustomPresetId"?: "optional upper-body clip id from IMPORTED CUSTOM & EXTRA CLIPS",
       "walkStyle"?: "casual" | "optimistic" | "happy" | "sad" | "babySteps" | "slow" | "strut" | "sneaky",
+      "walkDirection"?: "forward" | "backward",
+      "turnDeltaDeg"?: number (signed degrees for in-place turns: e.g. 90, -90, 180, 270, 360),
       "motionSpeed": 1.0,
       "expressionId": "neutral" | "happy" | "surprised" | "angry" | "sad" | "confused" | "smirk" | "excited",
       "headTiltLRDeg"?: number (-30..30),
@@ -1036,65 +1384,70 @@ SCRIPT:
 ${scriptText}`;
 
   try {
-    const resp = await fetch('/api/ai/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider: prefs.provider,
-        model: prefs.provider === 'gemini' ? prefs.geminiModel : prefs.openaiModel,
-        apiKey: prefs.provider === 'gemini' ? prefs.geminiApiKey : prefs.openaiApiKey,
-        systemPrompt,
-        userPrompt,
-        temperature: 0.35,
-      }),
+    const aiRes = await runContextualAiGeneration({
+      prefs: { ...prefs, temperature: 0.25 },
+      systemPrompt,
+      userPrompt,
     });
-    if (!resp.ok) {
-      return {
-        shots: buildHeuristicStoryboard(
-          scriptText,
-          sceneState,
-          coreMotionBindings,
-          customMotionLibrary
-        ),
-        usedAi: false,
-        note: 'Local Draft: add a Gemini/OpenAI key in AI Preferences for full AI directing.',
-      };
-    }
-    const data = (await resp.json()) as { text?: string };
-    const parsed = data.text ? extractJsonObject(data.text) : null;
+    const parsed = aiRes.data;
     const rawShots = parsed && Array.isArray(parsed.shots) ? parsed.shots : null;
     if (!rawShots || rawShots.length === 0) {
-      return {
-        shots: buildHeuristicStoryboard(
+      const fallbackShots = applyActionOverrides(
+        buildHeuristicStoryboard(
           scriptText,
-          sceneState,
+          filteredSceneState,
           coreMotionBindings,
           customMotionLibrary
-        ),
+        )
+      );
+      return {
+        shots: fallbackShots,
         usedAi: false,
-        note: 'Local Draft: AI response was unreadable, parsed locally from your script.',
+        note: buildStoryboardValidationNote(
+          scriptText,
+          fallbackShots,
+          `Local Draft (AI returned no shots)`
+        ),
       };
     }
-    return {
-      shots: applyStoryboardContinuity(
+    const directedShots = applyActionOverrides(
+      applyStoryboardContinuity(
         rawShots
           .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
-          .map((s, idx) => sanitizeShotFromAi(s, idx, sceneState, customMotionLibrary)),
-        sceneState
-      ),
-      usedAi: true,
-      note: 'AI Directed from your scene cast, props, and cameras.',
-    };
-  } catch {
+          .map((s, idx) => sanitizeShotFromAi(s, idx, filteredSceneState, customMotionLibrary)),
+        filteredSceneState
+      )
+    );
     return {
-      shots: buildHeuristicStoryboard(
+      shots: directedShots,
+      usedAi: true,
+      note: buildStoryboardValidationNote(
         scriptText,
-        sceneState,
+        directedShots,
+        `AI Directed (${aiRes.modelUsed})`
+      ),
+    };
+  } catch (err) {
+    const reason =
+      err instanceof Error && err.message.trim()
+        ? err.message.trim().slice(0, 140)
+        : 'could not reach AI service';
+    const fallbackShots = applyActionOverrides(
+      buildHeuristicStoryboard(
+        scriptText,
+        filteredSceneState,
         coreMotionBindings,
         customMotionLibrary
-      ),
+      )
+    );
+    return {
+      shots: fallbackShots,
       usedAi: false,
-      note: 'Local Draft: could not reach AI service, parsed locally from your script.',
+      note: buildStoryboardValidationNote(
+        scriptText,
+        fallbackShots,
+        `Local Draft (${reason})`
+      ),
     };
   }
 }
@@ -1144,30 +1497,20 @@ DIRECTOR NOTE:
 ${instruction}`;
 
   try {
-    const resp = await fetch('/api/ai/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider: prefs.provider,
-        model: prefs.provider === 'gemini' ? prefs.geminiModel : prefs.openaiModel,
-        apiKey: prefs.provider === 'gemini' ? prefs.geminiApiKey : prefs.openaiApiKey,
-        systemPrompt,
-        userPrompt,
-        temperature: 0.3,
-      }),
+    const aiRes = await runContextualAiGeneration({
+      prefs: { ...prefs, temperature: 0.25 },
+      systemPrompt,
+      userPrompt,
     });
-    if (resp.ok) {
-      const data = (await resp.json()) as { text?: string };
-      const parsed = data.text ? extractJsonObject(data.text) : null;
-      if (parsed) {
-        return {
-          ...sanitizeShotFromAi(parsed, 0, sceneState, options?.customMotionLibrary),
-          id: shot.id,
-          thumbnailUrl: shot.thumbnailUrl,
-          actions: shot.actions,
-          shotKeys: shot.shotKeys,
-        };
-      }
+    const parsed = aiRes.data;
+    if (parsed) {
+      return {
+        ...sanitizeShotFromAi(parsed, 0, sceneState, options?.customMotionLibrary),
+        id: shot.id,
+        thumbnailUrl: shot.thumbnailUrl,
+        actions: shot.actions,
+        shotKeys: shot.shotKeys,
+      };
     }
   } catch {
     // fall through to local refinement

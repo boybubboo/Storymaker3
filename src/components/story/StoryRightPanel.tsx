@@ -33,6 +33,7 @@ import type {
   StoryCinemaPresetId,
   StoryHandPose,
   StoryLightItem,
+  StoryLimbPinId,
   StoryLightShaft,
   StoryLookSettings,
   StoryMotionChainStep,
@@ -143,6 +144,12 @@ interface StoryRightPanelProps {
   ) => void;
   onResetPuppetJoint: (itemId: string, part: StoryPuppetPartId) => void;
   onResetCharacterToNeutral?: (itemId: string) => void;
+  onSaveCharacterDefaults?: (itemId: string) => void;
+  onRevertCharacterToZero?: (itemId: string) => void;
+  getSavedCharacterDefaultInfo?: (charItem: StorySceneItem) => {
+    hasDefault: boolean;
+    savedDate: string | null;
+  };
   onUpdateHandPose?: (
     charId: string,
     side: 'left' | 'right',
@@ -150,6 +157,9 @@ interface StoryRightPanelProps {
     mirrorOpposite?: boolean,
     options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
+  onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
+  onUnpinAllLimbs?: (charId: string) => void;
+  onCaptureRagdollPose?: (charId: string) => void;
   onUpdateVisemeOverride: (visemeId: string, patch: Partial<MouthShape>) => void;
   onResetVisemeOverride: (visemeId: string) => void;
   onChangeVisemeStrength: (strength: number) => void;
@@ -391,7 +401,13 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onUpdatePuppetJoint,
   onResetPuppetJoint,
   onResetCharacterToNeutral,
+  onSaveCharacterDefaults,
+  onRevertCharacterToZero,
+  getSavedCharacterDefaultInfo,
   onUpdateHandPose,
+  onToggleLimbPin,
+  onUnpinAllLimbs,
+  onCaptureRagdollPose,
   onUpdateVisemeOverride,
   onResetVisemeOverride,
   onChangeVisemeStrength,
@@ -791,7 +807,17 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                   onUpdatePuppetJoint={onUpdatePuppetJoint}
                   onResetPuppetJoint={onResetPuppetJoint}
                   onResetCharacterToNeutral={onResetCharacterToNeutral}
+                  onSaveCharacterDefaults={onSaveCharacterDefaults}
+                  onRevertCharacterToZero={onRevertCharacterToZero}
+                  savedCharacterDefaultInfo={
+                    sceneItem.kind === 'character' && getSavedCharacterDefaultInfo
+                      ? getSavedCharacterDefaultInfo(sceneItem)
+                      : undefined
+                  }
                   onUpdateHandPose={onUpdateHandPose}
+                  onToggleLimbPin={onToggleLimbPin}
+                  onUnpinAllLimbs={onUnpinAllLimbs}
+                  onCaptureRagdollPose={onCaptureRagdollPose}
                   onUpdateMotionStep={onUpdateMotionStep}
                   onApplyPoseToClip={onApplyPoseToClip}
                   onBakePropPhysics={onBakePropPhysics}
@@ -927,6 +953,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onResetPuppetJoint={onResetPuppetJoint}
             onResetCharacterToNeutral={onResetCharacterToNeutral}
             onUpdateHandPose={onUpdateHandPose}
+            onToggleLimbPin={onToggleLimbPin}
           />
         )}
 
@@ -1095,6 +1122,10 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
               sceneState={sceneState}
               onUpdateLook={onUpdateLook}
               onOpenCinemaRender={onOpenCinemaRender}
+              onAddLightShaftForCharacter={onAddLightShaftForCharacter}
+              onUpdateLightShaft={onUpdateLightShaft}
+              onDeleteLightShaft={onDeleteLightShaft}
+              onSelectLightShaft={onSelectLightShaft}
             />
           )}
         {!faceStudioActive &&

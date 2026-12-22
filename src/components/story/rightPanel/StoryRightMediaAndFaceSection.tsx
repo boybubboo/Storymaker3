@@ -10,6 +10,7 @@ import type {
   StoryAnimLayerMask,
   StoryLipSyncProfile,
   StoryMotionChainStep,
+  StoryPropActionSettings,
   StorySceneItem,
   StorySceneState,
   StoryWalkGaitSettings,
@@ -38,6 +39,7 @@ import {
 import { StoryFacePinControllers } from './StoryFacePinControllers';
 import { SliderNumericPair } from './StoryRightShared';
 import { StoryWalkGaitControls } from './StoryWalkGaitControls';
+import { StoryActionSettingsCard } from './StoryActionSettingsCard';
 
 interface StoryRightMotionPresetSectionProps {
   store: MakerStore;
@@ -72,6 +74,7 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
     const def = initialLocoPreset();
     return def ? { ...def.gait } : { stepLength: 1, bob: 1, sway: 0.45, posture: 0, shouldersBack: 0.15, armSwing: 1, kneeLift: 1, feetSpreadDeg: -2, headTilt: 0 };
   });
+  const [presetActionSettings, setPresetActionSettings] = useState<StoryPropActionSettings>({});
 
   useEffect(() => {
     const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
@@ -82,6 +85,7 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
     setPresetLoop(true);
     setPresetMask('fullBody');
     setPresetAutoTravel(true);
+    setPresetActionSettings({});
     if (def) {
       setPresetWalkGait({ ...def.gait });
     }
@@ -195,6 +199,14 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
           />
         )}
 
+        <StoryActionSettingsCard
+          slot={preset.slot}
+          presetId={preset.id}
+          label={preset.label}
+          settings={presetActionSettings}
+          onChange={setPresetActionSettings}
+        />
+
         <div className="space-y-1.5 pt-1">
           <button
             type="button"
@@ -212,6 +224,9 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
                 bodyMask: presetMask,
                 autoTravel: isLocoPreset ? presetAutoTravel : undefined,
                 walkGait: isLocoPreset ? { ...presetWalkGait } : undefined,
+                ...(Object.keys(presetActionSettings).length > 0
+                  ? { actionSettings: { ...presetActionSettings } }
+                  : {}),
               })
             }
             className={`w-full py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}

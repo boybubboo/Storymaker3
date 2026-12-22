@@ -69,6 +69,7 @@ interface StoryHandGripControllerCardProps {
   onToggleOpen?: () => void;
   editedLabel?: string;
   subtitle?: string;
+  configured?: boolean;
 }
 
 const FINGER_FIELDS: Array<{
@@ -98,6 +99,7 @@ export const StoryHandGripControllerCard: React.FC<
   onToggleOpen,
   editedLabel,
   subtitle,
+  configured,
 }) => {
   const [internalSide, setInternalSide] = useState<'left' | 'right' | 'both'>('right');
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
@@ -384,6 +386,16 @@ export const StoryHandGripControllerCard: React.FC<
           className="w-full px-2.5 py-2 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]"
         >
           <span className="inline-flex items-center gap-1.5">
+            {configured !== undefined && (
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
+                  configured
+                    ? 'bg-[#2BB673] shadow-[0_0_6px_rgba(43,182,115,0.7)]'
+                    : 'bg-[#365B43]/60'
+                }`}
+                title={configured ? 'Configured' : 'Default'}
+              />
+            )}
             <Hand size={12} />
             <span>Hand &amp; Grip Controller</span>
           </span>

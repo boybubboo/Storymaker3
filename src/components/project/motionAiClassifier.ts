@@ -552,6 +552,7 @@ Return ONLY valid JSON: { "items": [ { "id": "...", ... } ] }`;
         body: JSON.stringify({
           provider: prefs.provider,
           model: prefs.provider === 'gemini' ? prefs.geminiModel : prefs.openaiModel,
+          customBaseUrl: prefs.provider === 'openaiCompat' ? prefs.openaiBaseUrl : undefined,
           apiKey,
           systemPrompt,
           userPrompt: `Classify these ${compactInput.length} motion clips:\n${JSON.stringify(compactInput)}`,
@@ -559,8 +560,13 @@ Return ONLY valid JSON: { "items": [ { "id": "...", ... } ] }`;
         }),
       });
       if (resp.ok) {
-        const data = (await resp.json()) as { text?: string };
-        const parsed = data.text ? extractJsonObject(data.text) : null;
+        const data = (await resp.json()) as {
+          data?: Record<string, unknown>;
+          rawText?: string;
+          text?: string;
+        };
+        const rawStr = data.rawText ?? data.text ?? '';
+        const parsed = data.data ?? (rawStr ? extractJsonObject(rawStr) : null);
         const items = parsed && Array.isArray(parsed.items) ? parsed.items : null;
         if (items && items.length > 0) {
           anyAiSuccess = true;

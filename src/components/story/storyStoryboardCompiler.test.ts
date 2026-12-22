@@ -6,8 +6,14 @@ import {
   bakeSingleStoryboardShotToScene,
   compileStoryboardStateMachine,
 } from './storyStoryboardCompiler';
-import { buildHeuristicStoryboard } from './storyStoryboarder';
+import {
+  buildHeuristicStoryboard,
+  compileStoryboardToScene,
+  parseTurnDeltaDeg,
+  splitScriptIntoSequentialBeats,
+} from './storyStoryboarder';
 import type { TargetPropBounds } from './storyPinPathPlanner';
+import { resolveSharedPropAnchor } from './storyPropAnchor';
 
 function makeTestScene(): { scene: StorySceneState; logBounds: TargetPropBounds } {
   // Nigel starts ~3m (10ft) behind the log, which is in front-right at [1.5, 0, 1.5]
@@ -388,8 +394,8 @@ test('script breakdown preserves seated continuity and distinguishes standing up
   assert.equal(shots[1].motionPresetId, 'mot_sit', 'Shot 2: stays seated during "where is the sound coming from?"');
   assert.equal(shots[2].motionPresetId, 'mot_sit', 'Shot 3: stays seated while looking left and right');
   assert.equal(shots[3].motionPresetId, 'mot_idle', 'Shot 4: gets up / stands up in place -> Balanced Idle, NOT walk');
-  assert.equal(shots[3].sitBlendStart, 1, 'Shot 4: smooth Stand-Up blend starts seated');
-  assert.equal(shots[3].sitBlendEnd, 0, 'Shot 4: smooth Stand-Up blend ends standing');
+  assert.equal(shots[3].sitBlendStart, undefined, 'Shot 4: compiler handles clean stand-up without frozen full-shot sitBlend');
+  assert.equal(shots[3].sitBlendEnd, undefined, 'Shot 4: compiler handles clean stand-up without frozen full-shot sitBlend');
   assert.equal(shots[4].motionPresetId, 'mot_idle', 'Shot 5: thinking while standing -> Balanced Idle, NOT walk');
 });
 
@@ -554,4 +560,374 @@ test('storyboarder skips archived clips and prefers starred go-to takes on equal
   assert.notEqual(shots[1].customMotionPresetId, 'mixamo_sad_archived');
 });
 
+function assertFullBodyMotionInvariants(
+  chain: NonNullable<StorySceneState['items'][number]['motionChain']>,
+  totalDurationSec: number
+) {
+  const fullBody = chain.filter((s) => s.bodyMask === 'fullBody');
+  assert.ok(fullBody.length > 0, 'Expected at least one fullBody clip');
+  for (let i = 0; i < fullBody.length; i++) {
+    const s = fullBody[i];
+    const start = s.startTime ?? 0;
+    const dur = s.durationNorm ?? 0;
+    const clipSec = dur * totalDurationSec;
+    assert.ok(dur > 0, `Clip ${s.id} must have positive duration`);
+    assert.ok(
+      (s.blendIn ?? 0) <= clipSec * 0.5 + 0.05 && (s.blendOut ?? 0) <= clipSec * 0.5 + 0.05,
+      `Clip ${s.id} blend windows (${s.blendIn}/${s.blendOut}s) must fit inside clip (${clipSec.toFixed(2)}s)`
+    );
+    if (i > 0) {
+      const prev = fullBody[i - 1];
+      const prevEnd = (prev.startTime ?? 0) + (prev.durationNorm ?? 0);
+      const gap = start - prevEnd;
+      assert.ok(Math.abs(gap) <= 0.003, `Unexpected gap/overlap (${gap.toFixed(4)}) between ${prev.presetId} and ${s.presetId}`);
+      const isHold = s.slot === 'idle' || s.slot === 'sit';
+      if (isHold) {
+        assert.notEqual(
+          `${prev.presetId}|${prev.speed}`,
+          `${s.presetId}|${s.speed}`,
+          `Adjacent identical hold clips should be merged (${s.presetId})`
+        );
+      }
+    }
+  }
+}
+
+test('universal invariants: repeated sit/stand/wave script stays gap-free, close to edge, and free of double transitions', () => {
+  const { scene, logBounds } = makeTestScene();
+  const script =
+    'stand up for 3 seconds then sit down for 3 seconds then stand up for 3 seconds then wave for 3 seconds then sit down for 3 seconds.';
+  const shots = buildHeuristicStoryboard(script, scene);
+  assert.equal(shots.length, 5, 'Should preserve all 5 explicit sequential beats');
+
+  const { nextScene } = compileStoryboardStateMachine(shots, scene, {
+    measureItemBounds: (id) => (id === 'prop_log' ? logBounds : null),
+    sampleGroundY: () => 0,
+  });
+
+  const nigel = nextScene.items.find((i) => i.id === 'char_nigel')!;
+  assertFullBodyMotionInvariants(nigel.motionChain ?? [], nextScene.duration);
+
+  // Check stand-up Shot 3 (6s..9s) emits a single clean idle transition (no redundant mot_sit inside Shot 3)
+  const sitClips = (nigel.motionChain ?? []).filter((s) => s.slot === 'sit');
+  assert.equal(sitClips.length, 2, `Expected exactly 2 sit clips (Shots 2 & 5), got ${sitClips.length}`);
+
+  // Standing in front of the log stays tight against the front edge (not 2–3 ft away)
+  const standOff = resolveSharedPropAnchor({
+    propPosition: [1.5, 0, 1.5],
+    propYawDeg: 0,
+    bounds: logBounds,
+    side: 'front',
+    camPosXZ: [4, 5],
+  });
+  const distFromLogEdge = Math.hypot(standOff.targetPos[0] - 1.5, standOff.targetPos[2] - 1.5) - logBounds.size[2] * 0.5;
+  assert.ok(distFromLogEdge < 0.25, `Expected tight front edge clearance (<0.25m), got ${distFromLogEdge.toFixed(3)}m`);
+});
+
+test('rotated props keep tight edge clearance and leaving a prop releases sticky targetPropId', () => {
+  const { scene } = makeTestScene();
+  // Long log rotated 90° and 45°: AABB expands, but resolved edge distance stays tight
+  const log90 = resolveSharedPropAnchor({
+    propPosition: [0, 0, 0],
+    propYawDeg: 90,
+    bounds: {
+      min: [-0.35, 0, -1.2],
+      max: [0.35, 0.48, 1.2],
+      center: [0, 0.24, 0],
+      size: [0.7, 0.48, 2.4],
+    },
+    side: 'front',
+    camPosXZ: [5, 0],
+  });
+  assert.ok(log90.halfDepthAlongFront < 0.45, `90° rotated log should use thin depth, got ${log90.halfDepthAlongFront}`);
+
+  const log45 = resolveSharedPropAnchor({
+    propPosition: [0, 0, 0],
+    propYawDeg: 45,
+    bounds: {
+      min: [-1.1, 0, -1.1],
+      max: [1.1, 0.48, 1.1],
+      center: [0, 0.24, 0],
+      size: [2.2, 0.48, 2.2],
+      localSize: [2.4, 0.48, 0.7],
+    },
+    side: 'front',
+    camPosXZ: [4, 4],
+  });
+  assert.ok(log45.halfDepthAlongFront < 0.45, `45° rotated log should use true local depth, got ${log45.halfDepthAlongFront}`);
+
+  // Sit on log -> stand up -> walk away 10 steps: Shot 3 must NOT stay glued to the log
+  const walkAwayScript =
+    'Nigel sits on the Fallen Log. Then he stands up. Then he walks away 10 steps toward the camera.';
+  const shots = buildHeuristicStoryboard(walkAwayScript, scene);
+  assert.equal(shots.length, 3);
+  assert.equal(shots[0].motionPresetId, 'mot_sit');
+  assert.equal(shots[1].motionPresetId, 'mot_idle');
+  assert.equal(shots[2].motionPresetId, 'mot_walk');
+  assert.equal(shots[2].targetPropId, null, 'Walking away should release sticky prop target');
+});
+
+test('universal Step-and-Close bridge emits 2-beat footwork before Shot 5 sit-down and on short standing gaps', () => {
+  const { scene, logBounds } = makeTestScene();
+  const script =
+    'stand up for 3 seconds then sit down for 3 seconds then stand up for 3 seconds then wave for 3 seconds then sit down for 3 seconds.';
+  const shots = buildHeuristicStoryboard(script, scene);
+  const { nextScene } = compileStoryboardStateMachine(shots, scene, {
+    measureItemBounds: (id) => (id === 'prop_log' ? logBounds : null),
+    sampleGroundY: () => 0,
+  });
+
+  const nigel = nextScene.items.find((i) => i.id === 'char_nigel')!;
+  const chain = nigel.motionChain ?? [];
+  assertFullBodyMotionInvariants(chain, nextScene.duration);
+
+  // Shot 5 starts at t = 12s / 15s = 0.80. Before mot_sit begins, Nigel must take a grounded 2-beat backward step!
+  const poseKfsShot5 = (nigel.keyframes ?? []).filter(
+    (k) => k.kind === 'pose' && k.time >= 0.79 && k.time < 0.88
+  );
+  assert.ok(
+    poseKfsShot5.length >= 4,
+    `Expected 2-beat Step-and-Close pose keyframes before Shot 5 sit, got ${poseKfsShot5.length}`
+  );
+  const rightSwingsBack = poseKfsShot5.some((k) => (k.puppetPose?.rightLeg?.rxDeg ?? 0) > 8);
+  const endsSquare = poseKfsShot5.some(
+    (k) =>
+      Math.abs(k.puppetPose?.rightLeg?.rxDeg ?? 99) < 0.5 &&
+      Math.abs(k.puppetPose?.leftLeg?.rxDeg ?? 99) < 0.5
+  );
+  assert.ok(rightSwingsBack, 'Step 1 must swing leading right leg backward');
+  assert.ok(endsSquare, 'Step 2 must close trailing leg squarely beside lead leg before lowering');
+
+  // General standing-to-standing 0.45m mismatch also bridges with Step & Close (no walk hijack, no float)
+  const gapScene: StorySceneState = {
+    ...scene,
+    items: scene.items.map((it) =>
+      it.id === 'char_nigel' ? { ...it, position: [1.5, 0, 2.45], rotationDeg: [0, 0, 0] } : it
+    ),
+  };
+  const shortGapShots: StoryStoryboardShot[] = [
+    {
+      id: 'sg1',
+      title: 'Shot 1 · Stand',
+      beatSummary: 'Stands near log.',
+      durationSec: 2.0,
+      characterId: 'char_nigel',
+      characterName: 'Nigel',
+      motionPresetId: 'mot_idle',
+      motionSpeed: 1,
+      expressionId: 'neutral',
+      cameraFraming: 'medium',
+      cameraSide: 'front',
+      cameraFollow: false,
+    },
+    {
+      id: 'sg2',
+      title: 'Shot 2 · Wave at front edge',
+      beatSummary: 'Steps up to log front and waves.',
+      durationSec: 3.0,
+      characterId: 'char_nigel',
+      characterName: 'Nigel',
+      targetPropId: 'prop_log',
+      targetPropName: 'Fallen Log',
+      propSide: 'front',
+      motionPresetId: 'mot_wave',
+      motionSpeed: 1,
+      expressionId: 'happy',
+      cameraFraming: 'medium',
+      cameraSide: 'front',
+      cameraFollow: false,
+    },
+  ];
+  const { nextScene: gapOut } = compileStoryboardStateMachine(shortGapShots, gapScene, {
+    measureItemBounds: (id) => (id === 'prop_log' ? logBounds : null),
+    sampleGroundY: () => 0,
+  });
+  const gapNigel = gapOut.items.find((i) => i.id === 'char_nigel')!;
+  const gapPoses = (gapNigel.keyframes ?? []).filter((k) => k.kind === 'pose' && k.time >= 0.39);
+  assert.ok(gapPoses.length >= 4, `Expected Step-and-Close poses on short standing gap, got ${gapPoses.length}`);
+  assert.ok(
+    !(gapNigel.motionChain ?? []).some((s) => s.slot === 'walk'),
+    'Short <=0.78m gap should use Step-and-Close footwork instead of spinning into a full walk'
+  );
+  assertFullBodyMotionInvariants(gapNigel.motionChain ?? [], gapOut.duration);
+});
+
+test('step-over script walks straight over the prop (no detour, no mot_action sword strike) and continues past', () => {
+  const { scene, logBounds } = makeTestScene();
+  // Place Nigel behind the Fallen Log (log center at [1.5, 0, 1.5], minZ=1.15, maxZ=1.85)
+  const behindScene: StorySceneState = {
+    ...scene,
+    items: scene.items.map((it) =>
+      it.id === 'char_nigel' ? { ...it, position: [1.5, 0, 0.2], rotationDeg: [0, 0, 0] } : it
+    ),
+  };
+
+  const script = 'walk to the Fallen Log and step over it and keep walking';
+  const shots = buildHeuristicStoryboard(script, behindScene);
+  assert.ok(shots.length >= 1);
+  assert.equal(shots[0].motionPresetId, 'mot_walk', 'Step-over must map to mot_walk, never mot_action sword strike');
+
+  const { nextScene } = compileStoryboardStateMachine(shots, behindScene, {
+    measureItemBounds: (id) => (id === 'prop_log' ? logBounds : null),
+    sampleGroundY: () => 0,
+  });
+  const nigel = nextScene.items.find((i) => i.id === 'char_nigel')!;
+  const chain = nigel.motionChain ?? [];
+  assertFullBodyMotionInvariants(chain, nextScene.duration);
+  assert.ok(!chain.some((s) => s.slot === 'attack'), 'Step-over must never emit an attack/sword strike clip');
+  assert.ok(chain.some((s) => s.slot === 'walk' && (s.walkGait?.kneeLift ?? 0) > 1.4), 'Step-over walk must boost kneeLift');
+
+  // Verify straight midline crossing (never detours sideways around the 2.4m log!)
+  const midTransform = evaluateItemTransformAtTime(nigel, 0.38);
+  assert.ok(
+    Math.abs(midTransform.position[0] - logBounds.center[0]) < 0.2,
+    `Should cross straight over log midline (x≈${logBounds.center[0]}), got x=${midTransform.position[0]}`
+  );
+  // Verify feet/root arch cleanly above ground while crossing the log
+  const kfs = (nigel.keyframes ?? []).filter((k) => !k.kind || k.kind === 'transform');
+  const maxY = Math.max(...kfs.map((k) => k.position[1]));
+  assert.ok(maxY > 0.15, `Expected upward step-over arch over the log, got maxY=${maxY}`);
+
+  // Verify Nigel ends cleanly on the opposite (front) side past the log
+  const endPos = evaluateItemTransformAtTime(nigel, 0.99).position;
+  assert.ok(
+    endPos[2] > logBounds.max[2] + 0.8,
+    `Expected character to continue walking past the far side of the log (z > ${logBounds.max[2] + 0.8}), got z=${endPos[2]}`
+  );
+});
+
+test('turns in place by exact degrees (180° and 270°), walks forward along new facing, and waves without snapping back', () => {
+  const script =
+    'walk forward 10 steps and then turn around 180° walk another 10 steps turn around 270° and wave';
+  const beats = splitScriptIntoSequentialBeats(script);
+  assert.equal(beats.length, 5, `Expected 5 sequential beats, got ${JSON.stringify(beats)}`);
+
+  assert.equal(parseTurnDeltaDeg('turn around 180°'), 180);
+  assert.equal(parseTurnDeltaDeg('turn around 270°'), 270);
+  assert.equal(parseTurnDeltaDeg('turn right 90°'), -90);
+
+  const { scene } = makeTestScene();
+  const stageScene: StorySceneState = {
+    ...scene,
+    items: scene.items
+      .filter((it) => it.id === 'char_nigel')
+      .map((it) => ({ ...it, position: [0, 0, 0], rotationDeg: [0, 0, 0] })),
+  };
+
+  const shots = buildHeuristicStoryboard(script, stageScene);
+  assert.equal(shots.length, 5);
+  assert.equal(shots[0].motionPresetId, 'mot_walk');
+  assert.equal(shots[0].walkDirection, 'forward');
+  assert.equal(shots[1].motionPresetId, 'mot_idle');
+  assert.equal(shots[1].turnDeltaDeg, 180);
+  assert.equal(shots[2].motionPresetId, 'mot_walk');
+  assert.equal(shots[2].walkDirection, 'forward');
+  assert.equal(shots[3].motionPresetId, 'mot_idle');
+  assert.equal(shots[3].turnDeltaDeg, 270);
+  assert.equal(shots[4].motionPresetId, 'mot_wave');
+
+  const compiled = compileStoryboardToScene(shots, stageScene, {
+    sampleGroundY: () => 0,
+  });
+  const nigel = compiled.nextScene.items.find((i) => i.id === 'char_nigel')!;
+  const totalDur = compiled.nextScene.duration;
+
+  let cursor = 0;
+  const ends = shots.map((s) => {
+    cursor += Math.max(1.0, s.durationSec);
+    return cursor / totalDur;
+  });
+
+  // End of Shot 1: walked ~5.5m along +Z, yaw=0
+  const at1 = evaluateItemTransformAtTime(nigel, ends[0]);
+  assert.ok(at1.position[2] > 4.5, `Shot 1 should walk forward along +Z, got z=${at1.position[2]}`);
+  assert.ok(Math.abs(at1.rotationDeg[1]) < 5, `Shot 1 yaw should stay ~0, got ${at1.rotationDeg[1]}`);
+
+  // End of Shot 2: turned in place 180° (z stays ~5.5, yaw ~180°)
+  const at2 = evaluateItemTransformAtTime(nigel, ends[1]);
+  assert.ok(
+    Math.abs(at2.position[2] - at1.position[2]) < 0.1,
+    `Shot 2 should turn in place, moved ${Math.abs(at2.position[2] - at1.position[2])}`
+  );
+  assert.ok(Math.abs(at2.rotationDeg[1] - 180) < 5, `Shot 2 yaw should be ~180, got ${at2.rotationDeg[1]}`);
+
+  // End of Shot 3: walked forward 10 steps along the new 180° facing (back to z ≈ 0!)
+  const at3 = evaluateItemTransformAtTime(nigel, ends[2]);
+  assert.ok(at3.position[2] < 1.0, `Shot 3 should walk back along -Z when facing 180°, got z=${at3.position[2]}`);
+  assert.ok(Math.abs(at3.rotationDeg[1] - 180) < 5, `Shot 3 yaw should stay ~180, got ${at3.rotationDeg[1]}`);
+
+  // End of Shot 4: turned full +270° in place -> yaw = 180 + 270 = 450°
+  const at4 = evaluateItemTransformAtTime(nigel, ends[3]);
+  assert.ok(Math.abs(at4.rotationDeg[1] - 450) < 5, `Shot 4 yaw should be ~450 (180+270), got ${at4.rotationDeg[1]}`);
+
+  // End of Shot 5: waving in place while keeping the 450° facing
+  const at5 = evaluateItemTransformAtTime(nigel, 0.99);
+  assert.ok(Math.abs(at5.rotationDeg[1] - 450) < 5, `Shot 5 wave should hold turned yaw ~450, got ${at5.rotationDeg[1]}`);
+
+  // Verify grounded pivot-turn leg pose keyframes were emitted with clear foot lifts and no mid-turn stops
+  const poseKfs = (nigel.keyframes ?? []).filter((k) => k.kind === 'pose' && k.puppetPose?.leftLeg);
+  assert.ok(poseKfs.length >= 6, `Expected grounded pivot-turn leg keyframes, got ${poseKfs.length}`);
+
+  const leftLiftCount = poseKfs.filter(
+    (k) => (k.puppetPose?.leftLeg?.rxDeg ?? 0) <= -20 && (k.puppetPose?.leftLowerLeg?.rxDeg ?? 0) >= 40
+  ).length;
+  const rightLiftCount = poseKfs.filter(
+    (k) => (k.puppetPose?.rightLeg?.rxDeg ?? 0) <= -20 && (k.puppetPose?.rightLowerLeg?.rxDeg ?? 0) >= 40
+  ).length;
+  assert.ok(leftLiftCount >= 3 && rightLiftCount >= 3, `Expected visible alternating foot lifts (L=${leftLiftCount}, R=${rightLiftCount})`);
+
+  // Verify the 270° turn (Shot 4) rotates smoothly & continuously through the middle without 45° start-stop jerks
+  const turn270Start = ends[2];
+  const turn270End = ends[3];
+  const midSamples = 10;
+  const midDeltas: number[] = [];
+  for (let i = 0; i < midSamples; i++) {
+    const t0 = turn270Start + (turn270End - turn270Start) * (0.2 + (i / midSamples) * 0.55);
+    const t1 = turn270Start + (turn270End - turn270Start) * (0.2 + ((i + 1) / midSamples) * 0.55);
+    const y0 = evaluateItemTransformAtTime(nigel, t0).rotationDeg[1];
+    const y1 = evaluateItemTransformAtTime(nigel, t1).rotationDeg[1];
+    midDeltas.push(y1 - y0);
+  }
+  const minDelta = Math.min(...midDeltas);
+  const maxDelta = Math.max(...midDeltas);
+  assert.ok(
+    minDelta > 8 && maxDelta / minDelta < 1.8,
+    `Expected smooth continuous 270° mid-turn rotation without 45° start-stop stalls, got step deltas=${JSON.stringify(midDeltas.map((d) => Number(d.toFixed(1))))}`
+  );
+});
+
+test('turnStepHeight scales turn-in-place foot lift amplitude (low quick step vs high deliberate step)', () => {
+  const { scene } = makeTestScene();
+  const baseScene: StorySceneState = {
+    ...scene,
+    items: scene.items
+      .filter((it) => it.id === 'char_nigel')
+      .map((it) => ({ ...it, position: [0, 0, 0], rotationDeg: [0, 0, 0] })),
+  };
+  const lowShots = buildHeuristicStoryboard('turn around 180°', baseScene).map((s) => ({
+    ...s,
+    turnStepHeight: 0.3,
+  }));
+  const highShots = buildHeuristicStoryboard('turn around 180°', baseScene).map((s) => ({
+    ...s,
+    turnStepHeight: 1.5,
+  }));
+
+  const lowNigel = compileStoryboardToScene(lowShots, baseScene, { sampleGroundY: () => 0 })
+    .nextScene.items.find((i) => i.id === 'char_nigel')!;
+  const highNigel = compileStoryboardToScene(highShots, baseScene, { sampleGroundY: () => 0 })
+    .nextScene.items.find((i) => i.id === 'char_nigel')!;
+
+  const maxKnee = (it: typeof lowNigel) =>
+    Math.max(
+      ...(it.keyframes ?? [])
+        .filter((k) => k.kind === 'pose')
+        .map((k) => Math.max(k.puppetPose?.leftLowerLeg?.rxDeg ?? 0, k.puppetPose?.rightLowerLeg?.rxDeg ?? 0))
+    );
+
+  const lowKnee = maxKnee(lowNigel);
+  const highKnee = maxKnee(highNigel);
+  assert.ok(lowKnee > 8 && lowKnee < 35, `expected low quick turn knee bend ~12-30°, got ${lowKnee}`);
+  assert.ok(highKnee > 55, `expected high deliberate turn knee bend >55°, got ${highKnee}`);
+});
 

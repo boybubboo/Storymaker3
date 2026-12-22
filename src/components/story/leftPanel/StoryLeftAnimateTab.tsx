@@ -25,6 +25,7 @@ import {
 import type {
   AudioClipMeta,
   StoryAnimationLayer,
+  StoryLimbPinId,
   StoryMotionChainStep,
   StoryPinPathPlan,
   StoryPuppetJointPose,
@@ -101,6 +102,7 @@ export interface StoryLeftAnimateTabProps {
     mirrorOpposite?: boolean
   ) => void;
   onResetPuppetJoint?: (charId: string, partId: StoryPuppetPartId) => void;
+  onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   pinClickMode?: 'none' | 'placeRed' | 'addWaypoint';
   selectedPinTarget?: 'none' | 'green' | 'red';
   onSelectPinTarget?: (target: 'none' | 'green' | 'red') => void;
@@ -159,6 +161,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onResetPuppetPose,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
+  onToggleLimbPin,
   pinClickMode = 'none',
   selectedPinTarget = 'none',
   onSelectPinTarget,
@@ -410,6 +413,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 onResetPuppetJoint(charId, partId);
               }
             }}
+            onToggleLimbPin={onToggleLimbPin}
             onResetAllPuppetJoints={onResetPuppetPose}
           />
         </div>

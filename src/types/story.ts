@@ -379,12 +379,57 @@ export interface StoryMotionChainStep {
   autoTravel?: boolean;
   /** Expressive walk/run gait customization (bob, sway, posture, shoulders back, step length, mood tilt) */
   walkGait?: StoryWalkGaitSettings;
+  /** Optional scene-ready action settings (step-over height, throw distance, sitting spot, turn style, pick-up height) */
+  actionSettings?: StoryPropActionSettings;
   /** Fine-grained per-joint isolation, root-motion/hip locks, exaggeration, offsets, and live override controls */
   mixControl?: StoryMotionClipControls;
   /** Per-clip puppet joint pose overrides (e.g. hands on lap, tilted head, torso recline) */
   puppetPose?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
   /** Per-clip hand grip and finger curls */
   handPoses?: { left?: StoryHandPose; right?: StoryHandPose };
+}
+
+export type StoryPropSetupRole = 'seat' | 'obstacle' | 'handheld' | 'surface' | 'interactive';
+export type StoryPropPickupHeight = 'floor' | 'waist' | 'table' | 'overhead';
+export type StoryPropHandShape = 'cup' | 'fist' | 'pinch' | 'palm';
+export type StorySeatSpotPreset = 'left' | 'center' | 'right';
+export type StoryPinTurnStyle = 'smooth' | 'tight' | 'pivot';
+
+export interface StoryPropGripPreset {
+  joint: 'rightHand' | 'leftHand';
+  localPosition: [number, number, number];
+  localRotationDeg: [number, number, number];
+  handShape: StoryPropHandShape;
+}
+
+export interface StoryPropSetup {
+  role?: StoryPropSetupRole;
+  /** Local X/Y/Z offset from prop top/center where the character's hips land */
+  seatOffset?: [number, number, number];
+  /** Default sitting spot preset across wide seats (bench/log) */
+  seatSpotPreset?: StorySeatSpotPreset;
+  /** Local front facing offset in degrees for sitting */
+  seatYawOffsetDeg?: number;
+  /** Extra vertical clearance (meters) above this prop when stepping/hopping over */
+  stepOverClearance?: number;
+  /** Target throw distance (meters) when tossed or thrown */
+  throwDistance?: number;
+  /** Pick-up height hint so the right reach/clip is chosen automatically */
+  pickupHeight?: StoryPropPickupHeight;
+  /** Saved grip placement and hand shape for handheld props */
+  gripPreset?: StoryPropGripPreset;
+  savedAt?: string;
+}
+
+export interface StoryPropActionSettings {
+  stepOverHeight?: number;
+  throwDistance?: number;
+  seatSpotPreset?: StorySeatSpotPreset;
+  pickupHeight?: StoryPropPickupHeight;
+  turnStyle?: StoryPinTurnStyle;
+  turnStepHeight?: number;
+  turnStepSpeed?: number;
+  turnDeltaDeg?: number;
 }
 
 export interface StoryLivingLifeSettings {
@@ -739,6 +784,85 @@ export interface StoryFxTiming {
   endNorm: number; // 0..1
 }
 
+export type StoryLimbPinId = 'leftFoot' | 'rightFoot' | 'leftHand' | 'rightHand';
+
+export interface StoryLimbPinState {
+  pinned: boolean;
+  /** World-space XYZ position captured when the limb was pinned */
+  worldPos?: [number, number, number];
+  /** Optional knee/elbow pole aim twist in degrees (-90..90) */
+  poleTwistDeg?: number;
+}
+
+export type StoryPoseIntentId = 'neutral' | 'walk' | 'action' | 'seated' | 'social';
+
+export type StoryRagdollMode = 'off' | 'settle' | 'ragdoll';
+
+export interface StoryPoseAssistSettings {
+  /** Per-extremity world-space IK anchors (feet and hands) */
+  pins?: Partial<Record<StoryLimbPinId, StoryLimbPinState>>;
+  /** Lightweight pose prior / intent bias blended into Full-Body IK */
+  intent?: StoryPoseIntentId;
+  /** Automatic collarbone lift when raising hands above shoulder height */
+  autoClavicle?: boolean;
+  /** Show subtle floor Center-of-Mass balance dot while posing */
+  showBalanceDot?: boolean;
+  /** Gaze / Look-At magnet target ('camera' or another scene item id, or null/'' for off) */
+  gazeTargetId?: string | null;
+  /** 0..1 gentle human asymmetry / relaxation polish */
+  naturalize?: number;
+  /** Physics assist mode: off, springy follow-through settle, or active drop ragdoll */
+  physicsMode?: StoryRagdollMode;
+  /** Show faint 3D ghost onion-skin of previous/next keyframe pose */
+  onionSkin?: boolean;
+  /** Show subtle 3D motion arc trail for the selected limb across keyframes */
+  motionArc?: boolean;
+  /** Optional per-limb knee/elbow pole aim twist in degrees (-90..90) */
+  poleTwistDeg?: Partial<Record<StoryLimbPinId, number>>;
+}
+
+export interface StoryBodyCollisionSettings {
+  /** Master enable for live character body collision */
+  enabled: boolean;
+  /** Prevent hands, wrists & forearms from clipping into belly, chest, head & thighs */
+  selfCollision: boolean;
+  /** Allow hips/seat, hands & feet to rest solidly on collision-enabled props (logs, benches, tables) */
+  propCollision: boolean;
+  /** Preview translucent 3D body collision capsules in the viewport while fitting */
+  showColliders?: boolean;
+  /** Overall surface clearance padding in meters (-0.06..0.18, default 0.02) */
+  clearance: number;
+  /** Per-zone capsule thickness multipliers (0.5..2.0, default 1.0) */
+  bellyScale: number;
+  chestScale: number;
+  hipsScale: number;
+  headScale: number;
+  thighScale: number;
+  /** Forward/back belly fit offset in meters (-0.15..0.22) */
+  bellyForwardOffset: number;
+  /** Vertical seat/bottom contact offset in meters (-0.20..0.20) for sitting flush on logs & benches */
+  seatHeightOffset: number;
+}
+
+export type StoryPropColliderShape = 'box' | 'cylinder' | 'sphere';
+
+export interface StoryPropColliderSettings {
+  /** Recognize this prop as a solid surface for characters (sitting, resting hands, stepping) */
+  enabled: boolean;
+  /** Primitive collision shell shape */
+  shape: StoryPropColliderShape;
+  /** Show translucent 3D collider wireframe in viewport while adjusting fit */
+  showCollider?: boolean;
+  /** Size multipliers relative to the prop's auto-measured bounds (0.2..2.5) */
+  sizeScale: [number, number, number];
+  /** Local-space center offset in meters (-2..2) */
+  offset: [number, number, number];
+  /** Cylinder orientation axis ('x' | 'y' | 'z') */
+  axis?: 'x' | 'y' | 'z';
+  /** Allow a character's hips/seat to sit solidly on top of this prop */
+  allowSitSurface?: boolean;
+}
+
 export type StorySceneItemKind = 'character' | 'object' | 'audio' | 'fx';
 
 export interface StorySceneItem {
@@ -808,6 +932,10 @@ export interface StorySceneItem {
   puppetClamp?: boolean;
   keepFeetPlanted?: boolean;
   autoBalance?: boolean;
+  /** Cascadeur / HumanIK-style world-space limb pins, intent bias, balance, gaze, and physics assist */
+  poseAssist?: StoryPoseAssistSettings;
+  /** Per-character anatomical capsule self-collision & solid-prop seat/limb contact */
+  bodyCollision?: StoryBodyCollisionSettings;
   puppetPose?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
   handPoses?: { left?: StoryHandPose; right?: StoryHandPose };
   /** Non-destructive stacked animation layers */
@@ -819,6 +947,10 @@ export interface StorySceneItem {
   /** Last World Maker terrain Y observed at this item's X/Z so terrain sculpting tracks uphill and downhill cleanly on Sync */
   lastWorldTerrainY?: number;
   propPhysics?: StoryPropPhysicsSettings;
+  /** Solid surface collider so characters can sit on logs/benches and rest hands/feet on props */
+  propCollider?: StoryPropColliderSettings;
+  /** Reusable one-time prop setup (role, seat spot, step-over height, throw distance, pick-up height, grip preset) */
+  propSetup?: StoryPropSetup;
   collisionRules?: StoryCollisionTriggerRule[];
   clipStart: number; // normalized 0..1
   clipDuration: number; // normalized 0.05..1
@@ -835,6 +967,41 @@ export interface StorySceneItem {
   /** Show subtle 3D emitter locator beacon in viewport when unlocked/editing */
   fxShowBeacon?: boolean;
   keyframes: StorySceneKeyframe[];
+}
+
+/**
+ * Reusable per-character Story Modify defaults saved from the bottom of the
+ * Character Modify Pre-Flight panel and automatically applied whenever the
+ * character is loaded into a new animation or movie scene.
+ */
+export interface StoryCharacterDefaults {
+  scale?: [number, number, number];
+  rotationDeg?: [number, number, number];
+  animSlot?: CustomClipSlot;
+  animSpeed?: number;
+  animMirror?: boolean;
+  expressionId?: string;
+  defaultFaceParams?: Partial<FaceParams>;
+  faceParams?: Partial<FaceParams>;
+  faceHeadPose?: StoryFaceHeadPose;
+  faceTeethConfig?: StoryFaceTeethConfig;
+  characterVisemeDefaults?: Record<string, Partial<MouthShape>>;
+  lipSyncProfile?: StoryLipSyncProfile;
+  livingLife?: StoryLivingLifeSettings;
+  puppetMode?: 'FK' | 'IK';
+  puppetSymmetry?: boolean;
+  puppetClamp?: boolean;
+  keepFeetPlanted?: boolean;
+  autoBalance?: boolean;
+  poseAssist?: StoryPoseAssistSettings;
+  bodyCollision?: StoryBodyCollisionSettings;
+  puppetPose?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
+  handPoses?: { left?: StoryHandPose; right?: StoryHandPose };
+  secondaryMotion?: StorySecondaryMotionSettings;
+  springBoneChains?: StorySpringBoneChain[];
+  motionChain?: StoryMotionChainStep[];
+  motionChainLoop?: boolean;
+  savedAt?: string;
 }
 
 export type StorySpringFalloffCurve = 'linear' | 'easeIn' | 'tipWhip';
@@ -902,7 +1069,7 @@ export type StoryPinLocomotionStyle =
   | 'run'
   | 'sprint';
 
-export type StoryPinEndAction = 'sit' | 'stand';
+export type StoryPinEndAction = 'sit' | 'stand' | 'pickUp' | 'throw';
 
 export type StoryShotKeyCategory = 'camera' | 'movement' | 'body';
 export type StoryShotCameraMode = 'static' | 'manual' | 'autoFollow';
@@ -924,6 +1091,8 @@ export interface StoryShotActionCapsule {
   usePinPath?: boolean;
   sitBlendStart?: number;
   sitBlendEnd?: number;
+  turnDeltaDeg?: number;
+  turnStepHeight?: number;
   headTurnLRDeg?: number;
   headTiltLRDeg?: number;
   expressionId?: string;
@@ -1007,10 +1176,22 @@ export interface StoryStoryboardShot {
   distanceSteps?: number;
   distanceMeters?: number;
   startInDistance?: boolean;
+  /** Relative body yaw turn in degrees (+ = left/CCW, - = right/CW, e.g. 180, 270, -90) */
+  turnDeltaDeg?: number;
+  /** Relative turn foot-lift scale (0.25 = subtle fast skim, 1.0 = natural, 1.5 = high slow step) */
+  turnStepHeight?: number;
   /** Rotate head or body toward lookAtTargetName for this shot */
   turnToLook?: boolean;
   lookAtTargetName?: string | null;
   thumbnailUrl?: string;
+}
+
+export interface StoryScriptActionOverride {
+  beatIndex: number;
+  motionPresetId?: string;
+  coreMotionSlotId?: string;
+  customMotionPresetId?: string;
+  acceptedStandIn?: boolean;
 }
 
 export interface StoryStoryboardDraft {
@@ -1018,6 +1199,14 @@ export interface StoryStoryboardDraft {
   shots: StoryStoryboardShot[];
   generatedBy?: 'ai' | 'local';
   lastNote?: string;
+  /** Optional explicit character IDs selected inside 1. Script */
+  selectedCharacterIds?: string[];
+  /** Optional explicit prop IDs selected inside 1. Script */
+  selectedPropIds?: string[];
+  /** Optional user-approved stand-in or substitute motion overrides from 2. Check */
+  actionOverrides?: Record<number, StoryScriptActionOverride>;
+  /** True once the user has run 2. Check for the current scriptText */
+  checkedScriptText?: string;
 }
 
 export type StoryPinObstacleActionMode = 'stepOver' | 'hopOver' | 'vaultOver' | 'goAround';
@@ -1072,6 +1261,36 @@ export interface StoryPinPathPlan {
   speedMultiplier: number;
   /** Fine vertical contact offset (meters) when seated/landed */
   seatHeightFineTune: number;
+  /** Travel direction along the drawn path */
+  walkDirection?: 'forward' | 'backward';
+  /** Custom gait & stance overrides layered over the chosen locomotionStyle preset */
+  customGait?: Partial<StoryWalkGaitSettings>;
+  /** How turns and bends are navigated: wide smooth curve, tight corner, or stop-pivot */
+  turnStyle?: StoryPinTurnStyle;
+  /** Quick seat location preset along a wide prop (bench/log) */
+  seatSpotPreset?: StorySeatSpotPreset;
+  /** Fine left/right shift (meters) along the seat axis relative to the Red pin */
+  seatShiftX?: number;
+  /** Reach height hint when endAction is 'pickUp' */
+  pickupHeight?: StoryPropPickupHeight;
+  /** Target throw range (meters) when endAction is 'throw' */
+  throwDistance?: number;
+  /** Launch arc elevation angle (degrees) when endAction is 'throw' */
+  throwArcHeightDeg?: number;
+  /** Walk Designer input mode: full Pin & Path spline or Quick Move & Turn (no path drawing) */
+  inputMode?: 'pinPath' | 'quickMove';
+  /** Distance (meters) for Quick Move forward/backward walk (0 = turn in place) */
+  quickMoveDistanceMeters?: number;
+  /** End rotation angle (degrees, + = left, - = right) for Quick Move / Turn */
+  quickMoveEndTurnDeg?: number;
+  /** Relative turn foot-lift height (0.25..1.5); auto-scales from turn speed if turnStepAutoScale is true */
+  turnStepHeight?: number;
+  /** When true, quick turns lower foot lift and slow turns raise foot lift automatically */
+  turnStepAutoScale?: boolean;
+  /** Multiplier for 4-phase obstacle step-over knee & toe lift (0.6..1.5) */
+  stepOverLiftScale?: number;
+  /** Extra approach/landing clearance (meters) in front of and behind obstacles during step-over */
+  stepOverStrideMargin?: number;
 }
 
 export interface StoryStudioCameraPose {

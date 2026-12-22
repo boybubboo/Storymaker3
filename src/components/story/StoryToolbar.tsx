@@ -17,6 +17,7 @@ import {
   Play,
   Plus,
   Redo2,
+  RotateCcw,
   RotateCw,
   Search,
   Sparkles,
@@ -49,6 +50,8 @@ interface StoryToolbarProps {
   cameras: StoryCameraItem[];
   activeCameraId: string;
   onSelectCamera: (id: string) => void;
+  studioCameraMoved?: boolean;
+  onResetStudioCamera?: () => void;
   worldImported: boolean;
   onToggleWorldImport: () => void;
   onEditWorldFromStory?: () => void;
@@ -176,6 +179,8 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
   cameras,
   activeCameraId,
   onSelectCamera,
+  studioCameraMoved = false,
+  onResetStudioCamera,
   worldImported,
   onToggleWorldImport,
   onEditWorldFromStory,
@@ -566,22 +571,41 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
             <div className="px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#F3C454]">
               Active Camera View
             </div>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onSelectCamera('studio');
-                setSwitcherOpen(false);
-              }}
-              className={`w-full px-3 py-1.5 flex items-center justify-between text-xs font-bold text-left ${
+            <div
+              className={`group/studio flex items-center justify-between ${
                 activeCameraId === 'studio'
                   ? 'bg-[#F3C454]/20 text-[#F3C454]'
                   : 'text-[#DCE8DC] hover:bg-[#1E3628]'
               }`}
             >
-              <span>Studio Orbit (Free)</span>
-              {activeCameraId === 'studio' && <span className="w-2 h-2 rounded-full bg-[#F3C454]" />}
-            </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSelectCamera('studio');
+                  setSwitcherOpen(false);
+                }}
+                className="flex-1 min-w-0 px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-left"
+              >
+                <span className="truncate">Studio Orbit (Free)</span>
+                {activeCameraId === 'studio' && <span className="w-2 h-2 rounded-full bg-[#F3C454] shrink-0" />}
+              </button>
+              {studioCameraMoved && onResetStudioCamera && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onResetStudioCamera();
+                    setSwitcherOpen(false);
+                  }}
+                  title="Reset Studio Orbit to default view"
+                  aria-label="Reset Studio Orbit to default view"
+                  className="mr-1.5 p-1 rounded-md text-[#9CB0A3] hover:text-[#F3C454] hover:bg-white/10 opacity-0 group-hover/studio:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150 shrink-0"
+                >
+                  <RotateCcw size={11} />
+                </button>
+              )}
+            </div>
             {cameras.map((cam) => {
               const active = activeCameraId === cam.id;
               return (

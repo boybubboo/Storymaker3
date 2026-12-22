@@ -149,7 +149,34 @@ export type StoryHelpId =
   // Particle FX Fire & Glow Controls
   | 'fxFireTemperature'
   | 'fxFlameHeight'
-  | 'fxGlowLightLink';
+  | 'fxGlowLightLink'
+  // Pose Assist, Full-Body IK, Limb Pinning & Physics
+  | 'poseAssistCard'
+  | 'poseJointLimits'
+  | 'poseLimbPins'
+  | 'poseIntent'
+  | 'poseAutoBalance'
+  | 'poseFeetPlanted'
+  | 'posePhysicsMode'
+  | 'poseCaptureRagdoll'
+  | 'posePolishPopover'
+  | 'poseAutoClavicle'
+  | 'poseNaturalize'
+  | 'poseGazeMagnet'
+  | 'posePoleTwist'
+  | 'poseGuideCom'
+  | 'poseGuideGhosts'
+  | 'poseGuideArc'
+  | 'poseMannequinPin'
+  // Character Body Collision & Solid Prop Surface Contact
+  | 'bodyCollisionCard'
+  | 'bodySelfCollision'
+  | 'bodyPropCollision'
+  | 'bodyShowColliders'
+  | 'bodyCollisionSliders'
+  | 'propSolidCollision'
+  | 'propColliderShape'
+  | 'propSitSurface';
 
 export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   // Top Toolbar
@@ -1268,6 +1295,210 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
     summary:
       'Casts real flickering light from this FX onto nearby characters, logs, and ground—and fades out smoothly whenever the FX is muted or outside its Timeline Cue window.',
     tip: 'Adjust Reach (meters) to wrap a warm halo around seated friends without blowing out distant trees.',
+    accent: 'gold',
+  },
+  // Pose Assist, Full-Body IK, Limb Pinning & Physics
+  poseAssistCard: {
+    title: 'Pose Assist (Full-Body IK & Physics)',
+    tag: 'Posing · Cascadeur / HumanIK',
+    summary:
+      'Brings natural biomechanics to posing: pin hands or feet in world space, respect human joint limits, bias drags with Pose Intent, and add live Settle or Ragdoll physics.',
+    tip: 'Open Polish for Auto-Clavicle lift, Gaze Magnet, Naturalize, Knee/Elbow Aim, and 3D viewport guides.',
+    accent: 'emerald',
+  },
+  poseJointLimits: {
+    title: 'Bipedal Joint Limits (Natural / Free)',
+    tag: 'Anatomy · Safety Guard',
+    summary:
+      'Natural enforces realistic human joint ranges (one-way knee and elbow hinges, natural shoulder and ankle bounds) so poses never hyper-extend. Switch to Free anytime for stylized or extreme poses.',
+    tip: 'Leave on Natural while blocking everyday scenes so dragging limbs always folds like a real body.',
+    accent: 'emerald',
+  },
+  poseLimbPins: {
+    title: 'World-Space Limb Pins',
+    tag: 'Full-Body IK · Anchors',
+    shortcut: 'P · Dbl-Click Limb',
+    summary:
+      'Locks Left/Right Foot or Hand to its exact spot in 3D world space. Lower the hips or torso while feet are pinned and the knees fold naturally into a squat or sit while feet stay glued.',
+    tip: 'Double-click any hand, foot, limb, or glowing 3D pin diamond right in the viewport to pin or release on the spot—or press P with a limb selected (Shift+P unpins all).',
+    accent: 'gold',
+  },
+  poseIntent: {
+    title: 'Pose Intent Bias',
+    tag: 'Biomechanics · Smart Drag',
+    summary:
+      'Guides how the rest of the body responds as you drag: Walk swings the opposite arm and twists the pelvis when you pull a foot forward; Seated folds arms toward the lap as you lower the hips; Action shifts into an athletic crouch; Social adds relaxed contrapposto.',
+    tip: 'Try pinning one foot, switching to Walk, and pulling the other foot forward to block a stride in one drag.',
+    accent: 'gold',
+  },
+  poseAutoBalance: {
+    title: 'Auto-Balance (Center of Mass)',
+    tag: 'Cascadeur · Weight & Gravity',
+    summary:
+      'Continuously tracks the character’s weighted Center of Mass (pelvis, chest, head) over their feet and adds subtle counter-balance spine tilt so leans feel grounded.',
+    tip: 'Turn on CoM Dot inside Polish to see the live balance marker projected onto the floor beneath the character.',
+    accent: 'emerald',
+  },
+  poseFeetPlanted: {
+    title: 'Feet Planted (Floor Grounding)',
+    tag: 'IK · Ground Contact',
+    summary:
+      'Keeps soles flush with the floor or terrain and automatically bends the knees when you lower the hips—even if you haven’t pinned individual feet yet.',
+    tip: 'Turn off only when posing mid-air jumps, flying, or dangling legs off a high ledge.',
+    accent: 'emerald',
+  },
+  posePhysicsMode: {
+    title: 'Physics Assist (Off / Settle / Ragdoll)',
+    tag: 'Dynamics · Follow-Through',
+    summary:
+      'Settle adds damped spring follow-through on torso, head, and arms during motion. Ragdoll drops the character into a live gravity collapse with floor bounce.',
+    tip: 'In Ragdoll mode, click Capture Ragdoll Pose at any instant to freeze the collapse into editable joints and keyframes.',
+    accent: 'amber',
+  },
+  poseCaptureRagdoll: {
+    title: 'Capture Ragdoll Pose',
+    tag: 'Physics · Bake to Joints',
+    summary:
+      'Snapshots the live Ragdoll collapse directly into your character’s editable joint pose (and keyframes if Auto-Key is on), then hands control back to manual posing.',
+    tip: 'Great for dramatic falls, stumbles, or slumped rest poses without manually posing every limb.',
+    accent: 'gold',
+  },
+  posePolishPopover: {
+    title: 'Pose Polish & 3D Guides',
+    tag: 'Secondary Controls · Hover / Click',
+    summary:
+      'Houses fine anatomical polish and viewport helpers: Auto-Clavicle lift, Naturalize relax slider, Gaze Magnet, Knee/Elbow Aim (Pole Twist), Floor CoM Dot, Onion-Skin Ghosts, and 3D Motion Arc.',
+    tip: 'Hover to peek or click Polish to pin the panel open while dialing sliders.',
+    accent: 'emerald',
+  },
+  poseAutoClavicle: {
+    title: 'Auto-Clavicle Shoulder Lift',
+    tag: 'Anatomy · Overhead Reach',
+    summary:
+      'Automatically lifts the collarbone and adds a gentle upper-chest lean whenever a hand rises above shoulder height, eliminating stiff robotic arms.',
+    tip: 'Keep enabled for waving, pointing upward, climbing, or overhead reaches.',
+    accent: 'emerald',
+  },
+  poseNaturalize: {
+    title: 'Naturalize / Relax',
+    tag: 'Organic Polish · Asymmetry',
+    summary:
+      'Blends subtle human asymmetry, soft shoulder drop, and relaxed elbow bend onto your pose so characters look alive rather than mirror-stiff.',
+    tip: 'A gentle 20–40% instantly softens stiff T-poses or static dialogue stances without fighting your edits.',
+    accent: 'gold',
+  },
+  poseGazeMagnet: {
+    title: 'Gaze / Look-At Magnet',
+    tag: 'Staging · Eye Contact',
+    summary:
+      'Smoothly turns the neck (35%) and head (65%) within a natural human viewing cone to keep locked onto the Active Camera or any other character or prop in the scene.',
+    tip: 'Point two characters at each other during conversations so they keep natural eye contact even as they move.',
+    accent: 'sky',
+  },
+  posePoleTwist: {
+    title: 'Knee & Elbow Aim (Pole Twist)',
+    tag: 'IK Swivel · Limb Direction',
+    summary:
+      'Swivels which direction knees or elbows point (-90° to +90°) while keeping pinned hands and feet locked in place.',
+    tip: 'Use slight outward knee aim (+15° to +25°) for natural squats and relaxed seated poses.',
+    accent: 'gold',
+  },
+  poseGuideCom: {
+    title: '3D Floor Balance Dot (CoM)',
+    tag: '3D Guide · Center of Mass',
+    summary:
+      'Projects the character’s live Center of Mass onto the floor with a tether to their support base—emerald when balanced, warm amber when leaning past equilibrium.',
+    tip: 'Automatically hides during Preview Mode and final cinema renders.',
+    accent: 'emerald',
+  },
+  poseGuideGhosts: {
+    title: '3D Ghost Onion-Skin',
+    tag: '3D Guide · Keyframe Spacing',
+    summary:
+      'Displays faint 3D silhouettes of the previous keyframe (sky blue) and next keyframe (warm gold) around the playhead so you can judge spacing and posture transitions.',
+    tip: 'Add at least two keyframes on the timeline, then scrub between them to refine arcs and poses.',
+    accent: 'sky',
+  },
+  poseGuideArc: {
+    title: '3D Motion Arc Trail',
+    tag: '3D Guide · Trajectory',
+    summary:
+      'Draws a clean gold path curve through the character’s hip trajectory across timeline keyframes so you can spot stiff lines or sudden pops.',
+    tip: 'Automatically hidden during Preview Mode and final renders.',
+    accent: 'gold',
+  },
+  poseMannequinPin: {
+    title: 'Direct Limb Pin Anchor',
+    tag: 'Full-Body IK · 1-Click Lock',
+    shortcut: 'P · Dbl-Click',
+    summary:
+      'Pins or unpins this hand or foot at its exact current spot in the 3D scene. Green diamonds mark pinned feet; gold diamonds mark pinned hands.',
+    tip: 'You can also double-click any limb directly on the character in the 3D viewport (or press P) to pin and unpin without leaving the canvas.',
+    accent: 'gold',
+  },
+  // Character Body Collision & Solid Prop Surface Contact
+  bodyCollisionCard: {
+    title: 'Character Body Collision',
+    tag: 'Pre-Flight Setup · Live Shells',
+    summary:
+      'Wraps smooth anatomical capsules around this character’s belly, chest, seat/hips, head, and thighs so hands glide naturally over the body instead of sinking inside—and so the character’s bottom, hands, and feet recognize solid props like logs and benches.',
+    tip: 'Click Show 3D Body Shells once right after importing a character to fit Slim, Average, or Full proportions, then hide the shells and animate worry-free.',
+    accent: 'emerald',
+  },
+  bodySelfCollision: {
+    title: 'Self-Body Collision (Hands vs. Belly & Legs)',
+    tag: 'Anatomical Capsules · 60 FPS',
+    summary:
+      'Automatically deflects hands, wrists, and forearms out onto the surface of the belly, chest, head, and thighs (and prevents legs from clipping through each other) using live 2-bone IK.',
+    tip: 'Turn off temporarily only if you intentionally want tightly crossed arms or a hand tucked deep inside a pocket.',
+    accent: 'emerald',
+  },
+  bodyPropCollision: {
+    title: 'Solid Prop Contact (Sit & Rest on Objects)',
+    tag: 'Character ↔ Prop Interaction',
+    summary:
+      'Lets this character’s bottom/seat, hands, and feet recognize any scene prop with Solid Collision enabled—so lowering the hips onto a log or bench rests them solidly on top instead of clipping through.',
+    tip: 'Select a log, rock, or bench and enable Solid Collision in its Modify panel, then lower your character’s hips onto it!',
+    accent: 'gold',
+  },
+  bodyShowColliders: {
+    title: 'Show 3D Body Shells',
+    tag: 'Visual Fit Guide · Auto-Hides',
+    summary:
+      'Displays translucent emerald capsules for torso, chest, head, and thighs—and a warm gold capsule for the Seat/Bottom contact pad—so you can dial sliders to match any body shape visually.',
+    tip: 'Shells automatically vanish during Preview Mode and final Cinema Renders.',
+    accent: 'emerald',
+  },
+  bodyCollisionSliders: {
+    title: 'Body Shell Fit Sliders',
+    tag: 'Custom Proportions · Live Update',
+    summary:
+      'Fine-tune surface clearance, belly fullness, belly forward depth, seat/bottom contact height, chest, thighs, and head thickness in real time.',
+    tip: 'Use Seat Contact Height to settle your character’s bottom cleanly onto a log or chair without floating or sinking.',
+    accent: 'gold',
+  },
+  propSolidCollision: {
+    title: 'Prop Solid Surface Collision',
+    tag: 'Object Setup · Sit & Support',
+    summary:
+      'Makes this prop recognizable as a solid surface for any character with Body Collision enabled—allowing characters to sit solidly on logs or benches, rest hands on tables, and step onto rocks.',
+    tip: 'Moving, rotating, or scaling this prop with the top toolbar gizmos updates its collision shell automatically!',
+    accent: 'sky',
+  },
+  propColliderShape: {
+    title: 'Collision Shell Shape',
+    tag: 'Primitive Fit · Box / Log / Sphere',
+    summary:
+      'Pick Box for tables, benches, and crates; Log / Cyl for fallen logs, stumps, and barrels (with X/Y/Z axis orientation); or Sphere for boulders and rounded rocks.',
+    tip: 'Turn on Show Shell while picking a shape so you can see the exact translucent contact surface wrapped around your prop.',
+    accent: 'sky',
+  },
+  propSitSurface: {
+    title: 'Allow Sitting On Top (Sit Surface)',
+    tag: 'Seat Contact · Hips Support',
+    summary:
+      'When enabled, a character’s gold Seat/Hips shell stops flush on the top surface of this prop instead of sinking inside—while their feet stay grounded on the floor below.',
+    tip: 'Keep on for logs, benches, stools, and rocks; turn off for thin walls or overhead props you don’t want characters perching on.',
     accent: 'gold',
   },
 };

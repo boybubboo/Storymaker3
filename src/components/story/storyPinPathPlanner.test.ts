@@ -12,6 +12,10 @@ import {
   synthesizePinPathAnimation,
   unwrapAngleDeg,
 } from './storyPinPathPlanner';
+import {
+  assessObstacleClearance,
+  resolveEffectiveTurnStepHeight,
+} from './storyLocomotionMotion';
 
 function approx(actual: number, expected: number, eps = 1e-3, label = 'value') {
   assert.ok(
@@ -364,3 +368,256 @@ test('Phase 1 autoSeatedPreset=none omits lap pose and computes sloped ground de
   approx(result.computed.seatedGroundSlopeDelta, -0.15, 0.01, 'seatedGroundSlopeDelta');
 });
 
+test('customGait, walkDirection backward, turnStyle pivot, and seatShiftX are honored', () => {
+  const charItem = makeTestCharacter({ position: [0, 0, 2.5], rotationDeg: [0, 0, 0] });
+  const plan = createDefaultPinPathPlan({
+    charItem,
+    redTargetPos: [0, 0.45, 0],
+    redTargetYawDeg: 0,
+    redTargetItemId: 'prop_log',
+    startTimeNorm: 0,
+  });
+  plan.walkDirection = 'backward';
+  plan.turnStyle = 'pivot';
+  plan.seatSpotPreset = 'left';
+  plan.seatShiftX = -0.45;
+  plan.customGait = { stepLength: 0.75, kneeLift: 1.4, posture: 0.25 };
+
+  const result = synthesizePinPathAnimation({
+    item: charItem,
+    plan,
+    startPos: charItem.position,
+    startYawDeg: charItem.rotationDeg[1],
+    sceneDurationSec: 6,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    sampleGroundY: () => 0,
+  });
+
+  assert.equal(result.computed.walkDirection, 'backward');
+  assert.equal(result.computed.turnStyle, 'pivot');
+  approx(result.computed.walkGait?.stepLength ?? 0, 0.75, 0.01, 'customGait.stepLength');
+  approx(result.computed.walkGait?.kneeLift ?? 0, 1.4, 0.01, 'customGait.kneeLift');
+  approx(result.computed.finalRootPos[0], -0.45, 0.01, 'seatShiftX applied along X when yaw=0');
+
+  const walkStep = result.motionChain.find((s) => s.slot === 'walk');
+  assert.ok(walkStep?.actionSettings, 'walk step should carry actionSettings');
+  assert.equal(walkStep?.actionSettings?.turnStyle, 'pivot');
+});
+
+test('endAction pickUp and throw emit dedicated end clips with height/distance settings', () => {
+  const charItem = makeTestCharacter({ position: [0, 0, 2.0], rotationDeg: [0, 180, 0] });
+  const pickPlan = createDefaultPinPathPlan({
+    charItem,
+    redTargetPos: [0, 0, 0],
+    redTargetYawDeg: 180,
+    redTargetItemId: 'prop_ball',
+    startTimeNorm: 0,
+  });
+  pickPlan.endAction = 'pickUp';
+  pickPlan.anchorPart = 'feet';
+  pickPlan.pickupHeight = 'floor';
+
+  const pickRes = synthesizePinPathAnimation({
+    item: charItem,
+    plan: pickPlan,
+    startPos: charItem.position,
+    startYawDeg: charItem.rotationDeg[1],
+    sceneDurationSec: 6,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    sampleGroundY: () => 0,
+  });
+  assert.equal(pickRes.computed.pickupHeight, 'floor');
+  const pickClip = pickRes.motionChain.find((s) => /pick/i.test(s.label));
+  assert.ok(pickClip, 'pickUp end action should emit a pick-up clip');
+  assert.equal(pickClip?.actionSettings?.pickupHeight, 'floor');
+
+  const throwPlan = createDefaultPinPathPlan({
+    charItem,
+    redTargetPos: [0, 0, 0],
+    redTargetYawDeg: 180,
+    redTargetItemId: 'prop_ball',
+    startTimeNorm: 0,
+  });
+  throwPlan.endAction = 'throw';
+  throwPlan.anchorPart = 'feet';
+  throwPlan.throwDistance = 7.5;
+  throwPlan.throwArcHeightDeg = 42;
+
+  const throwRes = synthesizePinPathAnimation({
+    item: charItem,
+    plan: throwPlan,
+    startPos: charItem.position,
+    startYawDeg: charItem.rotationDeg[1],
+    sceneDurationSec: 6,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    sampleGroundY: () => 0,
+  });
+  assert.equal(throwRes.computed.throwDistance, 7.5);
+  assert.equal(throwRes.computed.throwArcHeightDeg, 42);
+  const throwClip = throwRes.motionChain.find((s) => /throw/i.test(s.label));
+  assert.ok(throwClip, 'throw end action should emit a throw clip');
+  assert.equal(throwClip?.actionSettings?.throwDistance, 7.5);
+});
+
+test('assessObstacleClearance classifies clearable, tight, tooTall, and tooWide props vs leg length', () => {
+  const lowCurb = assessObstacleClearance({
+    bounds: {
+      min: [-0.8, 0, -0.18],
+      max: [0.8, 0.22, 0.18],
+      center: [0, 0.11, 0],
+      size: [1.6, 0.22, 0.36],
+    },
+    legLengthMeters: 0.78,
+  });
+  assert.equal(lowCurb.status, 'clearable');
+  assert.equal(lowCurb.recommendedMode, 'stepOver');
+
+  const medLog = assessObstacleClearance({
+    bounds: {
+      min: [-1, 0, -0.24],
+      max: [1, 0.41, 0.24],
+      center: [0, 0.205, 0],
+      size: [2, 0.41, 0.48],
+    },
+    legLengthMeters: 0.78,
+  });
+  assert.equal(medLog.status, 'tight');
+  assert.equal(medLog.recommendedMode, 'stepOver');
+
+  const tallBarrier = assessObstacleClearance({
+    bounds: {
+      min: [-1, 0, -0.25],
+      max: [1, 0.62, 0.25],
+      center: [0, 0.31, 0],
+      size: [2, 0.62, 0.5],
+    },
+    legLengthMeters: 0.78,
+  });
+  assert.equal(tallBarrier.status, 'tooTall');
+  assert.equal(tallBarrier.recommendedMode, 'hopOver');
+
+  const widePitWall = assessObstacleClearance({
+    bounds: {
+      min: [-1, 0, -0.6],
+      max: [1, 0.26, 0.6],
+      center: [0, 0.13, 0],
+      size: [2, 0.26, 1.2],
+    },
+    legLengthMeters: 0.78,
+  });
+  assert.equal(widePitWall.status, 'tooWide');
+  assert.equal(widePitWall.recommendedMode, 'vaultOver');
+});
+
+test('4-phase foot-lock stepOver keeps rear foot anchored while lead foot climbs with toes up, then tucks rear leg over', () => {
+  const charItem = makeTestCharacter({ position: [0, 0, -2.5], rotationDeg: [0, 0, 0] });
+  const plan = createDefaultPinPathPlan({
+    charItem,
+    redTargetPos: [0, 0, 2.5],
+    redTargetYawDeg: 0,
+    redTargetItemId: null,
+    startTimeNorm: 0,
+  });
+  plan.endAction = 'stand';
+  plan.anchorPart = 'feet';
+  plan.obstacleActionMode = 'stepOver';
+  plan.stepOverItemIds = ['prop_curb'];
+  plan.stepOverLiftScale = 1.1;
+  plan.stepOverStrideMargin = 0.22;
+
+  const lowCurb = {
+    min: [-1.0, 0, -0.15] as [number, number, number],
+    max: [1.0, 0.24, 0.15] as [number, number, number],
+    center: [0, 0.12, 0] as [number, number, number],
+    size: [2.0, 0.24, 0.3] as [number, number, number],
+  };
+
+  const result = synthesizePinPathAnimation({
+    item: charItem,
+    plan,
+    startPos: charItem.position,
+    startYawDeg: charItem.rotationDeg[1],
+    sceneDurationSec: 6,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    stepOverObstacles: [lowCurb],
+    sampleGroundY: () => 0,
+  });
+
+  // Grounded walk path (no cartoon sky-floating over a low curb)
+  const peakY = Math.max(...result.computed.walkPathPoints.map((p) => p[1]));
+  assert.ok(peakY <= 0.05, `low curb step-over should stay grounded, got peakY=${peakY}`);
+
+  const stepPoses = result.keyframes.filter((k) => k.kind === 'pose' && k.puppetPose?.leftLeg);
+  assert.ok(stepPoses.length >= 6, `expected 4-phase step-over frames, got ${stepPoses.length}`);
+
+  // Phase 2: Lead leg climbs high with toes pitched up while rear foot stays anchored behind
+  const climbPose = stepPoses.find(
+    (k) =>
+      (k.puppetPose?.leftLeg?.rxDeg ?? 0) <= -35 &&
+      (k.puppetPose?.leftFoot?.rxDeg ?? 0) <= -8 &&
+      (k.puppetPose?.rightLeg?.rxDeg ?? 0) >= 10
+  );
+  assert.ok(climbPose, 'expected climb phase with high lead leg, toes-up ankle, and anchored rear foot');
+
+  // Phase 4: Rear foot bends tightly backward & pulls over top after lead foot plants
+  const tuckPose = stepPoses.find(
+    (k) =>
+      (k.puppetPose?.leftLeg?.rxDeg ?? 0) >= 0 &&
+      (k.puppetPose?.rightLowerLeg?.rxDeg ?? 0) >= 58 &&
+      (k.puppetPose?.rightFoot?.rxDeg ?? 0) >= 12
+  );
+  assert.ok(tuckPose, 'expected rear-foot release & knee-tuck clearance phase');
+});
+
+test('Quick Move mode walks straight distance, steps over prop, and executes smooth 270deg end turn without Pin targets', () => {
+  const charItem = makeTestCharacter({ position: [0, 0, -2.0], rotationDeg: [0, 0, 0] });
+  const plan = createDefaultPinPathPlan({
+    charItem,
+    startTimeNorm: 0,
+  });
+  plan.inputMode = 'quickMove';
+  plan.quickMoveDistanceMeters = 4.0;
+  plan.quickMoveEndTurnDeg = 270;
+  plan.turnStepHeight = 0.55;
+  plan.turnStepAutoScale = false;
+  plan.obstacleActionMode = 'stepOver';
+  plan.stepOverItemIds = ['prop_log'];
+
+  const log = {
+    min: [-1.0, 0, -0.22] as [number, number, number],
+    max: [1.0, 0.32, 0.22] as [number, number, number],
+    center: [0, 0.16, 0] as [number, number, number],
+    size: [2.0, 0.32, 0.44] as [number, number, number],
+  };
+
+  const result = synthesizePinPathAnimation({
+    item: charItem,
+    plan,
+    startPos: charItem.position,
+    startYawDeg: charItem.rotationDeg[1],
+    sceneDurationSec: 8,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    stepOverObstacles: [log],
+    sampleGroundY: () => 0,
+  });
+
+  approx(result.computed.finalRootPos[0], 0, 0.02, 'quickMove x');
+  approx(result.computed.finalRootPos[2], 2.0, 0.02, 'quickMove z (+4.0m forward)');
+  approx(result.computed.finalYawDeg, 270, 0.5, 'quickMove finalYawDeg');
+
+  const lastTransform = [...result.keyframes]
+    .reverse()
+    .find((k) => !k.kind || k.kind === 'transform');
+  approx(lastTransform?.rotationDeg[1] ?? 0, 270, 1, 'final keyframe yaw=270');
+
+  assert.equal(result.motionChain.some((s) => s.slot === 'sit'), false, 'quickMove must never emit mot_sit');
+  const turnClip = result.motionChain.find((s) => /Turn \+270°/.test(s.label));
+  assert.ok(turnClip, 'quickMove should emit dedicated Turn +270° mot_idle clip');
+  assert.equal(turnClip?.slot, 'idle');
+  approx(turnClip?.actionSettings?.turnStepHeight ?? 0, 0.55, 0.02, 'turnStepHeight preserved');
+
+  // Speed-linked auto-scale comparison
+  const fastLift = resolveEffectiveTurnStepHeight({ absDeg: 180, durationSec: 1.0, autoScale: true });
+  const slowLift = resolveEffectiveTurnStepHeight({ absDeg: 180, durationSec: 3.6, autoScale: true });
+  assert.ok(slowLift > fastLift + 0.3, `expected slow turn lift (${slowLift}) > fast turn lift (${fastLift})`);
+});

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import {
+  Activity,
+  Anchor,
   Armchair,
   ArrowDownToLine,
   BookmarkCheck,
   ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   FlipHorizontal2,
@@ -24,6 +25,8 @@ import {
   Trash2,
   Unlock,
   User,
+  Wind,
+  Zap,
 } from 'lucide-react';
 import {
   createDefaultLivingLife,
@@ -32,6 +35,7 @@ import {
   type StoryAttachJoint,
   type StoryCollisionTriggerRule,
   type StoryHandPose,
+  type StoryLimbPinId,
   type StoryLivingLifeSettings,
   type StoryMotionChainStep,
   type StoryPbrChannelPreview,
@@ -65,12 +69,15 @@ import {
   type StoryQuickLimbPresetKey,
 } from '../storyHelpers';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
+import { getActiveGestureOverlays } from '../storyGestureHelpers';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
 import { StoryGestureOverlaysCard } from './StoryGestureOverlaysCard';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
 } from './StoryHandGripControllerCard';
+import { StoryBodyCollisionCard } from './StoryBodyCollisionCard';
+import { StoryPoseAssistCard } from './StoryPoseAssistCard';
 import { StoryRightFxSection } from './StoryRightFxSection';
 import { StoryRightObjectSection } from './StoryRightObjectSection';
 import {
@@ -123,6 +130,9 @@ interface StoryRightSceneItemSectionProps {
   ) => void;
   onResetPuppetJoint?: (itemId: string, part: StoryPuppetPartId) => void;
   onResetCharacterToNeutral?: (itemId: string) => void;
+  onSaveCharacterDefaults?: (itemId: string) => void;
+  onRevertCharacterToZero?: (itemId: string) => void;
+  savedCharacterDefaultInfo?: { hasDefault: boolean; savedDate: string | null };
   onUpdateHandPose?: (
     charId: string,
     side: 'left' | 'right',
@@ -130,6 +140,9 @@ interface StoryRightSceneItemSectionProps {
     mirrorOpposite?: boolean,
     options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
+  onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
+  onUnpinAllLimbs?: (charId: string) => void;
+  onCaptureRagdollPose?: (charId: string) => void;
   onBakePropPhysics: (itemId: string) => void;
   onSmoothItemPath: (itemId: string, strength: number) => void;
   onDropItemToSurface?: (itemId: string) => void;
@@ -146,6 +159,117 @@ interface StoryRightSceneItemSectionProps {
   inspectItemPbrChannels?: (itemId: string) => StoryPbrChannelPreview[];
   inspectItemPbrMaterials?: (itemId: string) => StoryPbrMaterialSlot[];
 }
+
+type PreFlightSectionKey =
+  | 'transform'
+  | 'blocking'
+  | 'motionFace'
+  | 'gestures'
+  | 'bodyRig'
+  | 'hands'
+  | 'livingLife'
+  | 'poseAssist'
+  | 'bodyCollision'
+  | 'followThrough'
+  | 'pathSmooth'
+  | 'collisionTriggers';
+
+const DEFAULT_PREFLIGHT_OPEN: Record<PreFlightSectionKey, boolean> = {
+  transform: true,
+  blocking: false,
+  motionFace: false,
+  gestures: false,
+  bodyRig: false,
+  hands: false,
+  livingLife: false,
+  poseAssist: false,
+  bodyCollision: false,
+  followThrough: false,
+  pathSmooth: false,
+  collisionTriggers: false,
+};
+
+const PreFlightStatusDot: React.FC<{ configured: boolean; title?: string }> = ({
+  configured,
+  title,
+}) => (
+  <span
+    className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
+      configured
+        ? 'bg-[#2BB673] shadow-[0_0_6px_rgba(43,182,115,0.7)]'
+        : 'bg-[#365B43]/60'
+    }`}
+    title={title ?? (configured ? 'Configured' : 'Default')}
+  />
+);
+
+const PreFlightSection: React.FC<{
+  title: string;
+  icon: React.ReactNode;
+  configured: boolean;
+  configuredTitle?: string;
+  readout?: string | null;
+  open: boolean;
+  onToggle: () => void;
+  rightSlot?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({
+  title,
+  icon,
+  configured,
+  configuredTitle,
+  readout,
+  open,
+  onToggle,
+  rightSlot,
+  children,
+}) => (
+  <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+    <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex-1 min-w-0 flex items-center gap-1.5 text-left"
+      >
+        <PreFlightStatusDot configured={configured} title={configuredTitle} />
+        <span className="text-emerald-800 dark:text-[#F3C454] shrink-0">{icon}</span>
+        <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] truncate">
+          {title}
+        </span>
+      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        {readout && (
+          <span
+            className={`text-[10px] font-bold truncate max-w-[100px] ${
+              configured
+                ? 'text-emerald-700 dark:text-[#6EE7B7]'
+                : 'text-slate-500 dark:text-[#869B8D]'
+            }`}
+          >
+            {readout}
+          </span>
+        )}
+        {rightSlot}
+        <button
+          type="button"
+          onClick={onToggle}
+          className="text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454] transition-colors p-0.5"
+          aria-label={open ? `Collapse ${title}` : `Expand ${title}`}
+        >
+          <ChevronDown
+            size={13}
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </div>
+    </div>
+    {open && (
+      <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
+        {children}
+      </div>
+    )}
+  </div>
+);
 
 export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProps> = ({
   sceneState,
@@ -169,7 +293,13 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
   onUpdatePuppetJoint,
   onResetPuppetJoint,
   onResetCharacterToNeutral,
+  onSaveCharacterDefaults,
+  onRevertCharacterToZero,
+  savedCharacterDefaultInfo,
   onUpdateHandPose,
+  onToggleLimbPin,
+  onUnpinAllLimbs,
+  onCaptureRagdollPose,
   onUpdateMotionStep,
   onApplyPoseToClip,
   onBakePropPhysics,
@@ -186,7 +316,15 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'texture'>('properties');
   const [activeLimbTab, setActiveLimbTab] = useState<'arms' | 'torso' | 'legs' | 'all'>('arms');
   const [selectedPuppetPartId, setSelectedPuppetPartId] = useState<StoryPuppetPartId>('leftArm');
-  const [bodyRigCollapsed, setBodyRigCollapsed] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<PreFlightSectionKey, boolean>>(
+    DEFAULT_PREFLIGHT_OPEN
+  );
+  const [defaultSavedFlash, setDefaultSavedFlash] = useState(false);
+  const [zeroedFlash, setZeroedFlash] = useState(false);
+  const toggleSection = (key: PreFlightSectionKey) =>
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  const setSectionOpen = (key: PreFlightSectionKey, next: boolean) =>
+    setOpenSections((prev) => (prev[key] === next ? prev : { ...prev, [key]: next }));
   const [lockPoseFeedback, setLockPoseFeedback] = useState<string | null>(null);
   const [activeLimbPresetKey, setActiveLimbPresetKey] =
     useState<StoryQuickLimbPresetKey>('handsToLap');
@@ -276,8 +414,8 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
         />
       ) : (
         <>
-      {/* Name + Eye + Lock */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+      {/* Name + Eye + Lock Identity Header */}
+      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
         <div className="flex items-center gap-1.5">
           <input
             type="text"
@@ -307,8 +445,154 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
           </button>
         </div>
 
-        {sceneItem.kind !== 'audio' && (
-          <div className="space-y-2.5">
+        {/* Character Pre-Flight Checklist Summary Bar */}
+        {sceneItem.kind === 'character' && (() => {
+          const activeLayerPF = getActiveTargetLayer(sceneItem);
+          const posChanged =
+            Math.abs(sceneItem.position[0]) > 0.01 ||
+            Math.abs(sceneItem.position[1]) > 0.01 ||
+            Math.abs(sceneItem.position[2]) > 0.01 ||
+            Math.abs(sceneItem.rotationDeg[0]) > 0.5 ||
+            Math.abs(sceneItem.rotationDeg[1]) > 0.5 ||
+            Math.abs(sceneItem.rotationDeg[2]) > 0.5 ||
+            Math.abs(sceneItem.scale[0] - 1) > 0.01 ||
+            Math.abs(sceneItem.scale[1] - 1) > 0.01 ||
+            Math.abs(sceneItem.scale[2] - 1) > 0.01;
+          const blockingDone =
+            sceneItem.keyframes.length > 0 ||
+            Boolean(sceneState.pinPathPlans?.[sceneItem.id]?.enabled);
+          const defFacePF = sceneItem.defaultFaceParams ?? {};
+          const lidsDone =
+            Math.abs((defFacePF.upperLidOpen ?? 1) - 1) > 0.01 ||
+            Math.abs((defFacePF.lowerLidOpen ?? 1) - 1) > 0.01;
+          const motionFaceDone =
+            sceneItem.animSlot !== 'idle' ||
+            (sceneItem.expressionId ?? 'neutral') !== 'neutral' ||
+            Math.abs(sceneItem.animSpeed - 1) > 0.01 ||
+            Boolean(sceneItem.animMirror) ||
+            lidsDone;
+          const gesturesDone = getActiveGestureOverlays(sceneItem.motionChain).length > 0;
+          const jointsDone = Object.values(activeLayerPF?.puppetPose ?? {}).some(
+            (p) =>
+              p &&
+              (Math.abs(p.rxDeg ?? 0) > 0.05 ||
+                Math.abs(p.ryDeg ?? 0) > 0.05 ||
+                Math.abs(p.rzDeg ?? 0) > 0.05 ||
+                Math.abs(p.offsetX ?? 0) > 0.005 ||
+                Math.abs(p.offsetY ?? 0) > 0.005 ||
+                Math.abs(p.offsetZ ?? 0) > 0.005)
+          );
+          const hs = activeLayerPF?.handPoses ?? sceneItem.handPoses;
+          const handsDone = Boolean(
+            (hs?.left && (Math.abs(hs.left.fingerBend) > 0.02 || Math.abs(hs.left.wristBendDeg ?? 0) > 0.5 || Math.abs(hs.left.wristRotateDeg ?? 0) > 0.5)) ||
+              (hs?.right && (Math.abs(hs.right.fingerBend) > 0.02 || Math.abs(hs.right.wristBendDeg ?? 0) > 0.5 || Math.abs(hs.right.wristRotateDeg ?? 0) > 0.5))
+          );
+          const lifePF = { ...createDefaultLivingLife(), ...(sceneItem.livingLife ?? {}) };
+          const livingDone =
+            Boolean(lifePF.lookAtTargetId) ||
+            Boolean(sceneItem.dialogueText?.trim() || sceneItem.speechAudioClipId) ||
+            !lifePF.autoBlink ||
+            !lifePF.eyeSaccades ||
+            !lifePF.breathing ||
+            !lifePF.dialogueHeadMotion;
+          const paPF = sceneItem.poseAssist ?? {};
+          const paPinCount = (['leftFoot', 'rightFoot', 'leftHand', 'rightHand'] as StoryLimbPinId[]).filter(
+            (pid) => Boolean(paPF.pins?.[pid]?.pinned)
+          ).length;
+          const poseAssistDone =
+            paPinCount > 0 ||
+            (paPF.intent ?? 'neutral') !== 'neutral' ||
+            (paPF.physicsMode ?? 'off') !== 'off' ||
+            sceneItem.puppetClamp === false ||
+            sceneItem.autoBalance === false ||
+            sceneItem.keepFeetPlanted === false ||
+            (paPF.naturalize ?? 0) > 0.01 ||
+            Boolean(paPF.gazeTargetId && paPF.gazeTargetId !== 'none') ||
+            Boolean(paPF.showBalanceDot || paPF.onionSkin || paPF.motionArc);
+          const bodyColDone = Boolean(sceneItem.bodyCollision?.enabled);
+          const followDone = Boolean(sceneItem.secondaryMotion?.enabled);
+
+          const checklistFlags = [
+            posChanged,
+            blockingDone,
+            motionFaceDone,
+            livingDone,
+            gesturesDone,
+            jointsDone,
+            handsDone,
+            poseAssistDone,
+            bodyColDone,
+            followDone,
+          ];
+          const doneCount = checklistFlags.filter(Boolean).length;
+          const totalCount = checklistFlags.length;
+          const anyExpanded = Object.values(openSections).some(Boolean);
+
+          return (
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#365B43]/45 text-[10px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <PreFlightStatusDot configured={doneCount > 0} title="Pre-flight configured items" />
+                <span className="font-black uppercase tracking-wider text-slate-700 dark:text-[#CBE0D2] truncate">
+                  Pre-Flight
+                </span>
+                <span className="font-bold text-emerald-700 dark:text-[#6EE7B7] tabular-nums">
+                  {doneCount}/{totalCount}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = !anyExpanded;
+                  setOpenSections({
+                    transform: target,
+                    blocking: target,
+                    motionFace: target,
+                    gestures: target,
+                    bodyRig: target,
+                    hands: target,
+                    livingLife: target,
+                    poseAssist: target,
+                    bodyCollision: target,
+                    followThrough: target,
+                    pathSmooth: target,
+                    collisionTriggers: target,
+                  });
+                }}
+                className="px-2 py-0.5 rounded-md bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[9.5px] font-extrabold text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454] transition-colors whitespace-nowrap"
+              >
+                {anyExpanded ? 'Collapse All' : 'Expand All'}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* Collapsible Transform Card */}
+      {sceneItem.kind !== 'audio' && (() => {
+        const transformEdited =
+          Math.abs(sceneItem.position[0]) > 0.01 ||
+          Math.abs(sceneItem.position[1]) > 0.01 ||
+          Math.abs(sceneItem.position[2]) > 0.01 ||
+          Math.abs(sceneItem.rotationDeg[0]) > 0.5 ||
+          Math.abs(sceneItem.rotationDeg[1]) > 0.5 ||
+          Math.abs(sceneItem.rotationDeg[2]) > 0.5 ||
+          Math.abs(sceneItem.scale[0] - 1) > 0.01 ||
+          Math.abs(sceneItem.scale[1] - 1) > 0.01 ||
+          Math.abs(sceneItem.scale[2] - 1) > 0.01;
+        return (
+          <PreFlightSection
+            title="Transform"
+            icon={<Move size={12} />}
+            configured={transformEdited}
+            configuredTitle={transformEdited ? 'Custom position, rotation, or scale' : 'At stage origin'}
+            readout={
+              transformEdited
+                ? `${sceneItem.position[0].toFixed(1)}, ${sceneItem.position[2].toFixed(1)}`
+                : 'Origin'
+            }
+            open={openSections.transform}
+            onToggle={() => toggleSection('transform')}
+          >
             <Vec3Inputs
               label="Position"
               value={sceneItem.position}
@@ -339,21 +623,21 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
               max={10}
               onChange={(scale) => onUpdateSceneItem(sceneItem.id, { scale })}
             />
-          </div>
-        )}
 
-        {sceneItem.kind === 'character' && onResetCharacterToNeutral && (
-          <button
-            type="button"
-            onClick={() => onResetCharacterToNeutral(sceneItem.id)}
-            title="Clear all bone rotations & offsets, hand/finger poses, head tilt, expression, and active clip pose back to neutral idle (keeps position & scale)"
-            className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-emerald-900 dark:text-[#F3C454]`}
-          >
-            <RotateCcw size={12} />
-            <span>Reset to Neutral (All Bones)</span>
-          </button>
-        )}
-      </div>
+            {sceneItem.kind === 'character' && onResetCharacterToNeutral && (
+              <button
+                type="button"
+                onClick={() => onResetCharacterToNeutral(sceneItem.id)}
+                title="Clear all bone rotations & offsets, hand/finger poses, head tilt, expression, and active clip pose back to neutral idle (keeps position & scale)"
+                className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-emerald-900 dark:text-[#F3C454]`}
+              >
+                <RotateCcw size={12} />
+                <span>Reset to Neutral (All Bones)</span>
+              </button>
+            )}
+          </PreFlightSection>
+        );
+      })()}
 
       {/* Quick Blocking Actions (Drop Flush / Walk To / Sit On Prop / Converse Overlay) */}
       {sceneItem.kind !== 'audio' && (onDropItemToSurface || onQuickWalkToTarget) && (() => {
@@ -368,25 +652,38 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
             ? faceTargetId
             : otherChars[0]?.id ?? '';
 
+        const blockingConfigured =
+          sceneItem.keyframes.length > 0 ||
+          Boolean(sceneState.pinPathPlans?.[sceneItem.id]?.enabled);
+
         return (
-          <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-                <Footprints size={12} />
-                <span>Quick Blocking</span>
-              </div>
-              {onDropItemToSurface && (
+          <PreFlightSection
+            title="Quick Blocking"
+            icon={<Footprints size={12} />}
+            configured={blockingConfigured}
+            readout={
+              sceneItem.keyframes.length > 0
+                ? `${sceneItem.keyframes.length} keys`
+                : sceneState.pinPathPlans?.[sceneItem.id]?.enabled
+                ? 'Path'
+                : null
+            }
+            open={openSections.blocking}
+            onToggle={() => toggleSection('blocking')}
+            rightSlot={
+              onDropItemToSurface ? (
                 <button
                   type="button"
                   onClick={() => onDropItemToSurface(sceneItem.id)}
-                  className={`px-2 py-0.5 rounded text-[10px] font-extrabold inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold inline-flex items-center gap-0.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                   title="Drop vertically to rest flush on terrain or prop below"
                 >
-                  <ArrowDownToLine size={10} />
-                  <span>Drop to Surface</span>
+                  <ArrowDownToLine size={9} />
+                  <span>Drop</span>
                 </button>
-              )}
-            </div>
+              ) : undefined
+            }
+          >
 
             {sceneItem.kind === 'character' && otherTargets.length > 0 && (
               <div className="space-y-1.5">
@@ -488,14 +785,38 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                 )}
               </div>
             )}
-          </div>
+          </PreFlightSection>
         );
       })()}
 
       {/* Character Motion & Appearance */}
       {sceneItem.kind === 'character' && (
         <>
-          <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+          {(() => {
+            const defFaceMF = sceneItem.defaultFaceParams ?? {};
+            const lidsCustomized =
+              Math.abs((defFaceMF.upperLidOpen ?? 1) - 1) > 0.01 ||
+              Math.abs((defFaceMF.lowerLidOpen ?? 1) - 1) > 0.01;
+            const motionFaceDone =
+              sceneItem.animSlot !== 'idle' ||
+              (sceneItem.expressionId ?? 'neutral') !== 'neutral' ||
+              Math.abs(sceneItem.animSpeed - 1) > 0.01 ||
+              Boolean(sceneItem.animMirror) ||
+              lidsCustomized;
+            const expLabel =
+              STORY_EXPRESSION_PRESETS.find((e) => e.id === (sceneItem.expressionId ?? 'neutral'))
+                ?.label ?? 'Neutral';
+            const motLabel =
+              MOTION_SLOTS.find((m) => m.slot === sceneItem.animSlot)?.label ?? sceneItem.animSlot;
+            return (
+          <PreFlightSection
+            title="Motion & Face"
+            icon={<Activity size={12} />}
+            configured={motionFaceDone}
+            readout={`${motLabel} · ${expLabel}`}
+            open={openSections.motionFace}
+            onToggle={() => toggleSection('motionFace')}
+          >
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1 text-[10px] font-bold">
                 <span className="text-slate-600 dark:text-[#9CB0A3]">Active Motion</span>
@@ -591,7 +912,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
               <button
                 type="button"
                 onClick={() => {
-                  setBodyRigCollapsed(false);
+                  setSectionOpen('bodyRig', true);
                   setActiveLimbTab('torso');
                   setSelectedPuppetPartId('head');
                 }}
@@ -696,7 +1017,9 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                 </div>
               );
             })()}
-          </div>
+          </PreFlightSection>
+            );
+          })()}
 
           {/* Quick Hand & Arm Gesture Overlays (Pass 5 — non-destructive over walk, run, or sit) */}
           <StoryGestureOverlaysCard
@@ -706,6 +1029,8 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
             onUpdateSceneItem={onUpdateSceneItem}
             onUpdateMotionStep={onUpdateMotionStep}
             onJumpToTime={onJumpToTime}
+            isOpen={openSections.gestures}
+            onToggleOpen={() => toggleSection('gestures')}
           />
 
           {/* Full Body Part & Limb Puppet Rig (Direct Body Controls & Seated Lap Positioning) */}
@@ -951,33 +1276,18 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                 ? (handSource?.right ?? DEFAULT_HAND_POSE)
                 : DEFAULT_HAND_POSE;
 
-            return (
-              <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <User size={13} className="text-[#365B43] dark:text-[#F3C454]" />
-                    <div>
-                      <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight">
-                        Body & Limb Rig
-                      </div>
-                      <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">
-                        {sceneItem.name} · Direct Joint & Lap Control
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setBodyRigCollapsed(!bodyRigCollapsed)}
-                      className="p-1 rounded-lg text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454] transition-colors"
-                      title={bodyRigCollapsed ? 'Expand body controls' : 'Collapse body controls'}
-                    >
-                      {bodyRigCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-                    </button>
-                  </div>
-                </div>
+            const editedJointCount = STORY_PUPPET_PARTS.filter((p) => hasJointEdits(p.id)).length;
 
-                {!bodyRigCollapsed && (
+            return (
+              <PreFlightSection
+                title="Body & Limb Rig"
+                icon={<User size={12} />}
+                configured={editedJointCount > 0}
+                readout={editedJointCount > 0 ? `${editedJointCount} joints` : null}
+                open={openSections.bodyRig}
+                onToggle={() => toggleSection('bodyRig')}
+              >
+                {true && (
                   <>
                     {/* 1-Click Seated & Lap Presets */}
                     <div className="p-2 rounded-xl bg-[#E6F0E4]/80 dark:bg-[#15251B]/90 border border-[#365B43]/70 space-y-1.5">
@@ -1560,7 +1870,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                     </div>
                   </>
                 )}
-              </div>
+              </PreFlightSection>
             );
           })()}
 
@@ -1569,12 +1879,22 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
             const handSource = activeLayer.handPoses ?? sceneItem.handPoses;
             const lVal = normalizeStoryHandGripValue(handSource?.left);
             const rVal = normalizeStoryHandGripValue(handSource?.right);
+            const handsEdited =
+              Math.abs(lVal.fingerBend) > 0.02 ||
+              Math.abs(lVal.wristBendDeg) > 0.5 ||
+              Math.abs(lVal.wristRotateDeg) > 0.5 ||
+              Math.abs(rVal.fingerBend) > 0.02 ||
+              Math.abs(rVal.wristBendDeg) > 0.5 ||
+              Math.abs(rVal.wristRotateDeg) > 0.5;
             return (
               <StoryHandGripControllerCard
                 left={lVal}
                 right={rVal}
                 collapsible
-                defaultOpen
+                configured={handsEdited}
+                editedLabel={handsEdited ? 'Custom' : undefined}
+                isOpen={openSections.hands}
+                onToggleOpen={() => toggleSection('hands')}
                 onUpdateSide={(targetSide, patch) => {
                   if (targetSide === 'both') {
                     onUpdateHandPose(sceneItem.id, 'left', { ...lVal, ...patch }, false);
@@ -1627,11 +1947,31 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
               1 - dlgStartNorm
             );
 
+            const livingConfigured =
+              Boolean(life.lookAtTargetId) ||
+              hasDialogue ||
+              !life.autoBlink ||
+              !life.eyeSaccades ||
+              !life.breathing ||
+              !life.dialogueHeadMotion;
+            const lookReadout =
+              life.lookAtTargetId === 'camera'
+                ? 'Look: Cam'
+                : life.lookAtTargetId
+                ? `Look: ${lookTargets.find((t) => t.id === life.lookAtTargetId)?.name ?? 'Target'}`
+                : hasDialogue
+                ? 'Dialogue'
+                : null;
+
             return (
-              <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-                <div className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-                  Living Life &amp; Eye-Line
-                </div>
+              <PreFlightSection
+                title="Living Life & Eye-Line"
+                icon={<Eye size={12} />}
+                configured={livingConfigured}
+                readout={lookReadout}
+                open={openSections.livingLife}
+                onToggle={() => toggleSection('livingLife')}
+              >
 
                 <label className="space-y-1 text-[10px] font-bold block">
                   <span className="text-slate-600 dark:text-[#9CB0A3]">Look-At Target</span>
@@ -1761,44 +2101,63 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                     />
                   </div>
                 )}
-              </div>
+              </PreFlightSection>
             );
           })()}
 
-          {/* Balance & Grounding Assist */}
-          <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-            <div className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              Balance &amp; Grounding
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSceneItem(sceneItem.id, {
-                    keepFeetPlanted: !(sceneItem.keepFeetPlanted ?? true),
-                  })
-                }
-                className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
-                  sceneItem.keepFeetPlanted !== false ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
-                }`}
+          {/* Full-Body IK, Limb Pinning, Bipedal Joint Limits, Pose Intent & Physics Assist */}
+          {(() => {
+            const pa = sceneItem.poseAssist ?? {};
+            const paPins = (['leftFoot', 'rightFoot', 'leftHand', 'rightHand'] as StoryLimbPinId[]).filter(
+              (pid) => Boolean(pa.pins?.[pid]?.pinned)
+            ).length;
+            const paConfigured =
+              paPins > 0 ||
+              (pa.intent ?? 'neutral') !== 'neutral' ||
+              (pa.physicsMode ?? 'off') !== 'off' ||
+              sceneItem.puppetClamp === false ||
+              sceneItem.autoBalance === false ||
+              sceneItem.keepFeetPlanted === false ||
+              (pa.naturalize ?? 0) > 0.01 ||
+              Boolean(pa.gazeTargetId && pa.gazeTargetId !== 'none') ||
+              Boolean(pa.showBalanceDot || pa.onionSkin || pa.motionArc);
+            const paReadout =
+              (pa.physicsMode ?? 'off') === 'ragdoll'
+                ? 'Ragdoll'
+                : paPins > 0
+                ? `${paPins} pinned`
+                : (pa.intent ?? 'neutral') !== 'neutral'
+                ? pa.intent
+                : null;
+            return (
+              <PreFlightSection
+                title="Pose Assist (IK)"
+                icon={<Anchor size={12} />}
+                configured={paConfigured}
+                readout={paReadout}
+                open={openSections.poseAssist}
+                onToggle={() => toggleSection('poseAssist')}
               >
-                Keep Feet Planted: {sceneItem.keepFeetPlanted !== false ? 'On' : 'Off'}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSceneItem(sceneItem.id, {
-                    autoBalance: !(sceneItem.autoBalance ?? true),
-                  })
-                }
-                className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
-                  sceneItem.autoBalance !== false ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
-                }`}
-              >
-                Auto-Balance: {sceneItem.autoBalance !== false ? 'On' : 'Off'}
-              </button>
-            </div>
-          </div>
+                <StoryPoseAssistCard
+                  embedded
+                  character={sceneItem}
+                  sceneItems={sceneState.items}
+                  onUpdateSceneItem={onUpdateSceneItem}
+                  onToggleLimbPin={(charId, pinId) => onToggleLimbPin?.(charId, pinId)}
+                  onUnpinAllLimbs={(charId) => onUnpinAllLimbs?.(charId)}
+                  onCaptureRagdollPose={(charId) => onCaptureRagdollPose?.(charId)}
+                />
+              </PreFlightSection>
+            );
+          })()}
+
+          {/* Collapsible Anatomical Body Self-Collision & Solid Prop Seat/Limb Contact */}
+          <StoryBodyCollisionCard
+            character={sceneItem}
+            onUpdateSceneItem={onUpdateSceneItem}
+            isOpen={openSections.bodyCollision}
+            onToggleOpen={() => toggleSection('bodyCollision')}
+          />
         </>
       )}
 
@@ -1813,59 +2172,69 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
         const updateSec = (patch: Partial<StorySecondaryMotionSettings>) =>
           onUpdateSceneItem(sceneItem.id, { secondaryMotion: { ...sec, ...patch } });
         return (
-          <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-                Follow-Through
-              </span>
+          <PreFlightSection
+            title="Follow-Through"
+            icon={<Wind size={12} />}
+            configured={sec.enabled}
+            readout={sec.enabled ? 'On' : 'Off'}
+            open={openSections.followThrough}
+            onToggle={() => toggleSection('followThrough')}
+            rightSlot={
               <button
                 type="button"
-                onClick={() => updateSec({ enabled: !sec.enabled })}
-                className={`px-2.5 py-0.5 rounded text-[10px] font-black ${EMBOSSED_TAB_BASE} ${
+                onClick={() => {
+                  const next = !sec.enabled;
+                  updateSec({ enabled: next });
+                  if (next) setSectionOpen('followThrough', true);
+                }}
+                className={`px-2 py-0.5 rounded text-[9.5px] font-black ${EMBOSSED_TAB_BASE} ${
                   sec.enabled ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                 }`}
               >
-                {sec.enabled ? 'Enabled' : 'Off'}
+                {sec.enabled ? 'On' : 'Off'}
               </button>
+            }
+          >
+            <div className="space-y-2">
+              <SliderNumericPair
+                label="Bounciness"
+                value={sec.bounciness}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(bounciness) => updateSec({ bounciness })}
+              />
+              <SliderNumericPair
+                label="Damping"
+                value={sec.damping}
+                min={0.05}
+                max={1}
+                step={0.05}
+                onChange={(damping) => updateSec({ damping })}
+              />
+              <SliderNumericPair
+                label="Drag"
+                value={sec.drag}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(drag) => updateSec({ drag })}
+              />
             </div>
-            {sec.enabled && (
-              <div className="space-y-2 pt-0.5">
-                <SliderNumericPair
-                  label="Bounciness"
-                  value={sec.bounciness}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  onChange={(bounciness) => updateSec({ bounciness })}
-                />
-                <SliderNumericPair
-                  label="Damping"
-                  value={sec.damping}
-                  min={0.05}
-                  max={1}
-                  step={0.05}
-                  onChange={(damping) => updateSec({ damping })}
-                />
-                <SliderNumericPair
-                  label="Drag"
-                  value={sec.drag}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  onChange={(drag) => updateSec({ drag })}
-                />
-              </div>
-            )}
-          </div>
+          </PreFlightSection>
         );
       })()}
 
       {/* Path Smoothing (when recorded/multiple keyframes exist) */}
       {sceneItem.kind !== 'audio' && sceneItem.keyframes.length >= 3 && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-            Motion Path Smooth
-          </div>
+        <PreFlightSection
+          title="Motion Path Smooth"
+          icon={<Sparkles size={12} />}
+          configured={sceneItem.keyframes.length >= 3}
+          readout={`${sceneItem.keyframes.length} keys`}
+          open={openSections.pathSmooth}
+          onToggle={() => toggleSection('pathSmooth')}
+        >
           <SliderNumericPair
             label="Smooth Path Strength"
             value={smoothStrength}
@@ -1882,7 +2251,7 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
             <Sparkles size={11} className="text-[#F3C454]" />
             <span>Smooth Recorded Keyframes ({sceneItem.keyframes.length})</span>
           </button>
-        </div>
+        </PreFlightSection>
       )}
 
       {/* Collision Trigger Builder (Slapstick / Reaction Rule) */}
@@ -1894,10 +2263,14 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
             : otherTargets[0]?.id ?? '';
         const existingRules = sceneItem.collisionRules ?? [];
         return (
-          <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-            <div className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              Collision Trigger
-            </div>
+          <PreFlightSection
+            title="Collision Trigger"
+            icon={<Zap size={12} />}
+            configured={existingRules.length > 0}
+            readout={existingRules.length > 0 ? `${existingRules.length} rules` : null}
+            open={openSections.collisionTriggers}
+            onToggle={() => toggleSection('collisionTriggers')}
+          >
             <div className="space-y-1.5 text-[10px] font-bold">
               <div className="flex items-center gap-1">
                 <span className="text-slate-600 dark:text-[#9CB0A3] shrink-0">When touches</span>
@@ -2028,9 +2401,74 @@ export const StoryRightSceneItemSection: React.FC<StoryRightSceneItemSectionProp
                 })}
               </div>
             )}
-          </div>
+          </PreFlightSection>
         );
       })()}
+
+      {/* Character Default & Revert Footer */}
+      {sceneItem.kind === 'character' && (onSaveCharacterDefaults || onRevertCharacterToZero) && (
+        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <PreFlightStatusDot
+                configured={Boolean(savedCharacterDefaultInfo?.hasDefault || defaultSavedFlash)}
+                title={
+                  savedCharacterDefaultInfo?.hasDefault
+                    ? 'Character has saved default settings'
+                    : 'No saved default yet'
+                }
+              />
+              <span className="font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] truncate">
+                Character Default
+              </span>
+            </div>
+            <span className="text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3] whitespace-nowrap">
+              {defaultSavedFlash
+                ? 'Saved!'
+                : savedCharacterDefaultInfo?.hasDefault
+                ? savedCharacterDefaultInfo.savedDate
+                  ? `Saved · ${savedCharacterDefaultInfo.savedDate}`
+                  : 'Saved'
+                : 'Not saved yet'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {onSaveCharacterDefaults && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveCharacterDefaults(sceneItem.id);
+                  setDefaultSavedFlash(true);
+                  setZeroedFlash(false);
+                  window.setTimeout(() => setDefaultSavedFlash(false), 2200);
+                }}
+                title="Save all current Modify settings, face/eyelid defaults, pose, hand grips, Pose Assist, body collision, and living-life tweaks as this character's default whenever loaded into new animations or movies."
+                className={`flex-1 py-1.5 px-2 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+              >
+                <Save size={12} />
+                <span>{defaultSavedFlash ? 'Saved Default ✓' : 'Save as Character Default'}</span>
+              </button>
+            )}
+            {onRevertCharacterToZero && (
+              <button
+                type="button"
+                onClick={() => {
+                  onRevertCharacterToZero(sceneItem.id);
+                  setZeroedFlash(true);
+                  setDefaultSavedFlash(false);
+                  window.setTimeout(() => setZeroedFlash(false), 2200);
+                }}
+                title="Zero out all customized poses, expressions, eyelid defaults, hand grips, Pose Assist, body collision, and secondary motion back to the clean uncustomized state. (Undoable with Ctrl+Z.)"
+                className={`py-1.5 px-2.5 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+              >
+                <RotateCcw size={11} />
+                <span>{zeroedFlash ? 'Zeroed' : 'Revert to Zero'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Audio Item */}
       {sceneItem.kind === 'audio' && (
