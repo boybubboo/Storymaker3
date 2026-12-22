@@ -246,20 +246,42 @@ export function upgradeToNodeMaterial(mat: THREE.Material): NodeMaterial {
     phys.aoMap = src.aoMap ?? null;
     phys.aoMapIntensity = src.aoMapIntensity ?? 1;
     phys.envMapIntensity = src.envMapIntensity ?? 1;
+    // Clearcoat (KHR_materials_clearcoat)
     phys.clearcoat = src.clearcoat ?? 0;
+    phys.clearcoatMap = src.clearcoatMap ?? null;
     phys.clearcoatRoughness = src.clearcoatRoughness ?? 0;
+    phys.clearcoatRoughnessMap = src.clearcoatRoughnessMap ?? null;
+    phys.clearcoatNormalMap = src.clearcoatNormalMap ?? null;
+    if (src.clearcoatNormalScale) phys.clearcoatNormalScale.copy(src.clearcoatNormalScale);
+    // IOR, Specular & Dispersion (KHR_materials_ior, KHR_materials_specular, KHR_materials_dispersion)
     phys.ior = src.ior ?? 1.5;
+    phys.dispersion = src.dispersion ?? 0;
+    phys.specularIntensity = src.specularIntensity ?? 1;
+    phys.specularIntensityMap = src.specularIntensityMap ?? null;
+    if (src.specularColor) phys.specularColor.copy(src.specularColor);
+    phys.specularColorMap = src.specularColorMap ?? null;
+    // Iridescence (KHR_materials_iridescence)
     phys.iridescence = src.iridescence ?? 0;
+    phys.iridescenceMap = src.iridescenceMap ?? null;
     phys.iridescenceIOR = src.iridescenceIOR ?? 1.3;
     phys.iridescenceThicknessMinimum = src.iridescenceThicknessMinimum ?? 100;
     phys.iridescenceThicknessMaximum = src.iridescenceThicknessMaximum ?? 400;
+    phys.iridescenceThicknessMap = src.iridescenceThicknessMap ?? null;
+    // Sheen (KHR_materials_sheen)
     phys.sheen = src.sheen ?? 0;
     phys.sheenRoughness = src.sheenRoughness ?? 1;
+    phys.sheenRoughnessMap = src.sheenRoughnessMap ?? null;
     if (src.sheenColor) phys.sheenColor.copy(src.sheenColor);
+    phys.sheenColorMap = src.sheenColorMap ?? null;
+    // Anisotropy (KHR_materials_anisotropy)
     phys.anisotropy = src.anisotropy ?? 0;
     phys.anisotropyRotation = src.anisotropyRotation ?? 0;
+    phys.anisotropyMap = src.anisotropyMap ?? null;
+    // Transmission & Volume (KHR_materials_transmission, KHR_materials_volume)
     phys.transmission = src.transmission ?? 0;
+    phys.transmissionMap = src.transmissionMap ?? null;
     phys.thickness = src.thickness ?? 0;
+    phys.thicknessMap = src.thicknessMap ?? null;
     if (src.attenuationColor) phys.attenuationColor.copy(src.attenuationColor);
     phys.attenuationDistance = src.attenuationDistance ?? Infinity;
     target = phys;

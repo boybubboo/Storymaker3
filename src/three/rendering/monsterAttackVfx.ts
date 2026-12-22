@@ -382,7 +382,9 @@ function createHelicalBeamMaterial(): {
     const ndotv = clamp(abs(dot(normalView, positionViewDirection)), float(0.0), float(1.0));
     const edgeFeather = pow(ndotv, float(1.35));
     const coreBeam = pow(ndotv, float(3.6));
-    const endCaps = smoothstep(float(0.0), float(0.08), v).mul(smoothstep(float(1.0), float(0.86), v));
+    const endCaps = smoothstep(float(0.0), float(0.08), v).mul(
+      float(1.0).sub(smoothstep(float(0.86), float(1.0), v))
+    );
 
     // Dual counter-scrolling helical plasma filaments along the beam shaft
     const helix1 = sin(u.mul(25.13).add(v.mul(18.0)).sub(t.mul(26.0))).mul(0.5).add(0.5);

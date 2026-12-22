@@ -720,6 +720,7 @@ export class CreatureSpecialVfxInstance {
       map: spriteTex ?? undefined,
       vertexColors: true,
       transparent: true,
+      alphaTest: 0.015,
       opacity: isSmokeLike ? 0.78 : 0.94,
       depthWrite: false,
       sizeAttenuation: true,

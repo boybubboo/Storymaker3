@@ -504,10 +504,12 @@ export interface StoryCinemaRenderSettings {
   gtaoEnabled: boolean;
   gtaoIntensity: number; // 0.1..1.6
   gtaoRadius: number; // 0.25..2.0
+  gtaoSpecularOcclusion?: boolean;
   contactShadowsEnabled: boolean;
   contactShadowIntensity: number; // 0.1..1.0
   ssrEnabled: boolean;
   ssrIntensity: number; // 0.1..1.2
+  ssrStochastic?: boolean;
   shadowQuality: StoryShadowQuality;
   rimLightIntensity: number; // 0..2.2
   rimLightColor: string;
@@ -530,6 +532,8 @@ export interface StoryCinemaRenderSettings {
   chromaticAberrationIntensity: number; // 0.05..0.5
   filmGrainEnabled: boolean;
   filmGrainIntensity: number; // 0.02..0.22
+  motionBlurEnabled?: boolean;
+  motionBlurStrength?: number; // 0.1..1.2
   // Phase 2: Tactile Character Shaders (Subsurface Scattering, Velvet Fuzz, Wet Cornea Eyes)
   skinSssEnabled: boolean;
   skinSssStrength: number; // 0..1.5
@@ -541,6 +545,7 @@ export interface StoryCinemaRenderSettings {
   // Phase 2: 3D Volumetric Sunbeams & Sunlit Forest Dust Motes
   volumetricBeamsEnabled: boolean;
   volumetricBeamIntensity: number; // 0.05..1.5
+  volumetricBeamSoftness?: number; // 0.15..1.0 (default 0.62; higher = softer diffused beam edges)
   volumetricBeamColor: string;
   dustMotesEnabled: boolean;
   dustMotesDensity: number; // 0.1..1.5
@@ -1069,10 +1074,18 @@ export interface StoryPinPathPlan {
   seatHeightFineTune: number;
 }
 
+export interface StoryStudioCameraPose {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+}
+
 export interface StorySceneState {
   cameras: StoryCameraItem[];
   lights: StoryLightItem[];
   activeCameraId: string; // 'studio' for the default orbit camera or a StoryCameraItem.id
+  /** Persisted free Studio Orbit camera pose so returning to Studio Orbit restores the exact last view */
+  studioCamera?: StoryStudioCameraPose;
   items: StorySceneItem[];
   worldImported: boolean;
   showGrid: boolean;
@@ -1245,10 +1258,12 @@ export function createDefaultStoryCinemaRender(): StoryCinemaRenderSettings {
     gtaoEnabled: false,
     gtaoIntensity: 0.72,
     gtaoRadius: 0.75,
+    gtaoSpecularOcclusion: true,
     contactShadowsEnabled: false,
     contactShadowIntensity: 0.5,
     ssrEnabled: false,
     ssrIntensity: 0.4,
+    ssrStochastic: true,
     shadowQuality: 'medium',
     rimLightIntensity: 0.45,
     rimLightColor: '#F3C454',
@@ -1270,6 +1285,8 @@ export function createDefaultStoryCinemaRender(): StoryCinemaRenderSettings {
     chromaticAberrationIntensity: 0.12,
     filmGrainEnabled: false,
     filmGrainIntensity: 0.06,
+    motionBlurEnabled: false,
+    motionBlurStrength: 0.45,
     skinSssEnabled: false,
     skinSssStrength: 0.55,
     skinSssTint: '#E86442',
@@ -1279,6 +1296,7 @@ export function createDefaultStoryCinemaRender(): StoryCinemaRenderSettings {
     wetEyesEnabled: false,
     volumetricBeamsEnabled: false,
     volumetricBeamIntensity: 0.55,
+    volumetricBeamSoftness: 0.62,
     volumetricBeamColor: '#FFE6A8',
     dustMotesEnabled: false,
     dustMotesDensity: 0.65,

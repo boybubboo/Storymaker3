@@ -113,8 +113,8 @@ function buildProceduralIblScene(preset: Exclude<StoryCinemaIblPresetId, 'studio
   const envScene = new THREE.Scene();
   const disposables: { dispose: () => void }[] = [];
 
-  // Gradient sky-to-ground dome sphere
-  const domeGeo = new THREE.SphereGeometry(14, 24, 16);
+  // Higher-resolution gradient sky-to-ground dome sphere with smooth horizon scatter band
+  const domeGeo = new THREE.SphereGeometry(14, 32, 24);
   const posAttr = domeGeo.attributes.position;
   const colors = new Float32Array(posAttr.count * 3);
   const cZenith = new THREE.Color(recipe.zenith);
@@ -129,7 +129,9 @@ function buildProceduralIblScene(preset: Exclude<StoryCinemaIblPresetId, 'studio
     } else {
       tmp.copy(cHorizon).lerp(cNadir, Math.pow(-ny, 0.65));
     }
-    tmp.multiplyScalar(recipe.domeGain);
+    // Subtle atmospheric horizon glow boost for natural rim wrap across matte & glossy surfaces
+    const horizonAirglow = Math.exp(-Math.pow(ny * 4.2, 2)) * 0.14;
+    tmp.multiplyScalar(recipe.domeGain + horizonAirglow);
     colors[i * 3] = tmp.r;
     colors[i * 3 + 1] = tmp.g;
     colors[i * 3 + 2] = tmp.b;
@@ -150,7 +152,7 @@ function buildProceduralIblScene(preset: Exclude<StoryCinemaIblPresetId, 'studio
   for (const panel of recipe.panels) {
     const geo =
       panel.shape === 'disc'
-        ? new THREE.CircleGeometry(panel.size[0] * 0.5, 24)
+        ? new THREE.CircleGeometry(panel.size[0] * 0.5, 28)
         : new THREE.PlaneGeometry(panel.size[0], panel.size[1]);
     const hdrCol = new THREE.Color(panel.color).multiplyScalar(panel.hdrGain);
     const mat = new THREE.MeshBasicMaterial({
@@ -201,11 +203,12 @@ export class StoryCinemaEnvironmentRig {
             const pmrem = new PMREMGenerator(renderer);
             if (preset === 'studioNeutral') {
               const room = new RoomEnvironment();
-              tex = pmrem.fromScene(room, 0.04).texture;
+              tex = pmrem.fromScene(room, 0.032).texture;
               room.dispose();
             } else {
               const { envScene, disposables } = buildProceduralIblScene(preset);
-              tex = pmrem.fromScene(envScene, 0.035).texture;
+              // Tighter sigma (0.024) preserves sharp eye catchlights and softbox edges on glossy materials
+              tex = pmrem.fromScene(envScene, 0.024).texture;
               for (const d of disposables) d.dispose();
             }
             pmrem.dispose();

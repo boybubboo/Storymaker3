@@ -1806,6 +1806,7 @@ export interface GameLevel {
   platformerTuning?: PlatformerMovementConfig;
   godRaysEnabled?: boolean;
   godRaysIntensity?: number; // 0..1.5 (default 0.75)
+  godRaysSoftness?: number; // 0.15..1.0 (default 0.65; higher = softer diffused shaft edges)
   atmosphericDust?: number; // 0..1.0 (default 0.5)
   vistaItems?: VistaPropItem[];
   canopyEngine?: StylizedCanopyConfig;
@@ -1875,16 +1876,21 @@ export interface PostProcessingConfig {
   vignetteEnabled?: boolean;
   vignette: number; // 0..1.0
   vignetteSoftness?: number; // 0.1..1.0
-  // Screen-Space Reflections (r187 SSRNode, OFF by default)
+  // Screen-Space Reflections (r188 SSRNode with stochastic glossy GGX + binary refinement)
   ssrEnabled?: boolean;
   ssrIntensity?: number; // 0..1.5
   ssrMaxRoughness?: number; // 0.1..0.9
+  ssrStochastic?: boolean; // true = roughness-aware glossy reflections, false = crisp mirror
   // Tone Mapping curve ('agx' for creamy AAA highlight roll-off, or 'aces')
   toneMapping?: 'agx' | 'aces';
-  // Half-Res Ground-Truth Ambient Occlusion (r187 GTAONode)
+  // Half-Res Ground-Truth Ambient Occlusion (r188 XeGTAO + specular crevice occlusion)
   gtaoEnabled?: boolean;
   gtaoIntensity?: number; // 0..2.0
   gtaoRadius?: number; // 0.2..2.5
+  gtaoSpecularOcclusion?: boolean; // darkens stray specular highlights in shadowed crevices
+  // Velocity-Driven Cinema Motion Blur (r188 MotionBlur TSL node)
+  motionBlurEnabled?: boolean;
+  motionBlurStrength?: number; // 0..1.5
   // Screen-Space Volumetric Sun Shafts (God Rays)
   godRaysEnabled?: boolean;
   godRaysIntensity?: number; // 0..1.5
@@ -1898,30 +1904,30 @@ export interface PostProcessingConfig {
   volumetricFogPatchiness?: number; // 0..1.0
   volumetricFogSpeed?: number; // 0.1..3.0
   atmosphericDust?: number; // 0..1.0
-  // Opt-In Temporal Reprojection Anti-Aliasing (r187 TRAANode, OFF by default)
+  // Opt-In Temporal Reprojection Anti-Aliasing (r188 TRAANode, OFF by default)
   traaEnabled?: boolean;
-  // Resolution Upscaling (r187 FSR1Node / TAAUNode + PassNode.setResolutionScale)
+  // Resolution Upscaling (r188 FSR1Node / TAAUNode + PassNode.setResolutionScale)
   upscaleMode?: 'off' | 'fsr1' | 'taau';
   upscaleScale?: number; // 0.55..0.95
-  // Contrast-Adaptive Sharpening (r187 SharpenNode / RCAS)
+  // Contrast-Adaptive Sharpening (r188 SharpenNode / RCAS)
   sharpenEnabled?: boolean;
   sharpenStrength?: number; // 0..1.0
-  // Screen-Space Global Illumination Bounce Lighting (r187 SSGINode, opt-in)
+  // Screen-Space Global Illumination Bounce Lighting (r188 SSGINode, opt-in)
   ssgiEnabled?: boolean;
   ssgiIntensity?: number; // 0..3.0
   ssgiRadius?: number; // 2..16m
-  // Screen-Space Contact Shadows (r187 SSSNode complementing CSM shadows)
+  // Screen-Space Contact Shadows (r188 SSSNode complementing CSM shadows)
   contactShadowsEnabled?: boolean;
   contactShadowIntensity?: number; // 0..1.0
-  // Bokeh Depth of Field (r187 DepthOfFieldNode)
+  // Bokeh Depth of Field (r188 DepthOfFieldNode)
   dofEnabled?: boolean;
   dofFocusDistance?: number; // 2..120m
   dofFocalLength?: number; // 2..60m
   dofBokehScale?: number; // 0.5..5.0
-  // Filmic 3D Lookup Table Color Grading (r187 Lut3DNode)
+  // Filmic 3D Lookup Table Color Grading (r188 Lut3DNode)
   lutEnabled?: boolean;
   lutIntensity?: number; // 0..1.0
-  // Subtle Lens Chromatic Aberration (r187 ChromaticAberrationNode)
+  // Subtle Lens Chromatic Aberration (r188 ChromaticAberrationNode)
   chromaticAberrationEnabled?: boolean;
   chromaticAberrationIntensity?: number; // 0..1.0
 }

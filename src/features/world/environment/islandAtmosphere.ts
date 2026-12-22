@@ -599,7 +599,7 @@ export function ensureSkyDome(scene: THREE.Scene) {
         .add(vec2(uTime.mul(0.012), uTime.mul(0.008)));
       const noiseVal = skyFbmCloudTsl(cloudSampleCoord);
       const horizonFade = smoothstep(0.02, 0.28, elev);
-      const topFade = smoothstep(0.92, 0.45, elev);
+      const topFade = float(1.0).sub(smoothstep(0.45, 0.92, elev));
       const cloudMask = clamp(
         noiseVal.sub(float(1.0).sub(uCloudDensity)).div(0.42),
         0.0,
@@ -668,10 +668,30 @@ export function ensureSkyDome(scene: THREE.Scene) {
     starGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(starCount * 2), 2));
     starGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
 
+    let starSpriteMap: THREE.CanvasTexture | undefined;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 32;
+      c.height = 32;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+        g.addColorStop(0.75, 'rgba(255,255,255,0.12)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 32, 32);
+        starSpriteMap = new THREE.CanvasTexture(c);
+        starSpriteMap.needsUpdate = true;
+      }
+    }
     const starMat = new THREE.PointsMaterial({
       size: 14,
+      map: starSpriteMap,
       vertexColors: true,
       transparent: true,
+      alphaTest: 0.015,
       opacity: 0,
       depthWrite: false,
       sizeAttenuation: true,

@@ -6,9 +6,16 @@ import {
   Gauge,
   Palette,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
+  SplitSquareHorizontal,
   Sun,
+  Wind,
 } from 'lucide-react';
+import {
+  toggleSplitCompare,
+  useSplitCompare,
+} from '../../three/rendering/splitCompareStore';
 import {
   COLOR_GRADING_PRESETS,
   createDefaultPostProcessingConfig,
@@ -103,6 +110,9 @@ const SliderControl: React.FC<SliderControlProps> = ({
 export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) => {
   const { currentProject } = store;
   const [expanded, setExpanded] = useState(true);
+  const [showColorTune, setShowColorTune] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const splitCompare = useSplitCompare();
 
   if (!currentProject) return null;
 
@@ -157,110 +167,6 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
 
   return (
     <div className="p-3 rounded-2xl bg-slate-100 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.06] space-y-3">
-      {/* Live WebGPU Renderer Quality Controls */}
-      <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-extrabold">
-            <Gauge size={13} className="text-[#20B46A]" />
-            <span>Renderer Quality</span>
-          </div>
-          <span className="text-[10px] font-mono font-bold text-[#20B46A] tabular-nums">
-            {store.viewportResolutionScale}× · {store.viewportShadowQuality.toUpperCase()}
-          </span>
-        </div>
-
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
-            <span>Resolution Scale</span>
-            <span className="font-mono tabular-nums">{Math.round(store.viewportResolutionScale * 100)}%</span>
-          </div>
-          <div className="grid grid-cols-5 gap-1">
-            {resolutionOptions.map((scale) => {
-              const active = store.viewportResolutionScale === scale;
-              return (
-                <button
-                  key={scale}
-                  type="button"
-                  onClick={() => store.setViewportResolutionScale(scale)}
-                  className={`py-1 rounded-lg text-[10px] font-bold tabular-nums border transition-colors ${
-                    active
-                      ? 'border-[#20B46A] bg-[#20B46A]/18 text-[#16A34A] dark:text-[#20B46A]'
-                      : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {scale}×
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
-            <span>Shadow Map Quality</span>
-            <span className="font-mono">
-              {store.viewportShadowQuality === 'off'
-                ? 'Disabled'
-                : store.viewportShadowQuality === 'low'
-                ? '512px'
-                : store.viewportShadowQuality === 'medium'
-                ? '1024px'
-                : '2048px'}
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-1">
-            {shadowOptions.map((opt) => {
-              const active = store.viewportShadowQuality === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => store.setViewportShadowQuality(opt.id)}
-                  className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                    active
-                      ? 'border-[#7C5CFF] bg-[#7C5CFF]/18 text-[#7C5CFF]'
-                      : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
-            <span>Terrain LOD &amp; Shader</span>
-            <span className="font-mono capitalize">{store.terrainQuality}</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1">
-            {(
-              [
-                { id: 'performance', label: 'Performance' },
-                { id: 'balanced', label: 'Balanced' },
-                { id: 'ultra', label: 'Ultra' },
-              ] as { id: TerrainQualityTier; label: string }[]
-            ).map((opt) => {
-              const active = store.terrainQuality === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => store.setTerrainQuality(opt.id)}
-                  className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                    active
-                      ? 'border-[#EA580C] bg-[#EA580C]/18 text-[#EA580C]'
-                      : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
         <button
@@ -273,18 +179,35 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
           ) : (
             <ChevronRight size={13} className="text-slate-400 shrink-0" />
           )}
-          <FieldLabel text="Post-Processing" />
-          <span className="px-1.5 py-0.5 rounded-md bg-[#7C5CFF]/15 text-[#7C5CFF] text-[9px] font-extrabold uppercase tracking-wider shrink-0">
-            Global
-          </span>
+          <FieldLabel text="Visual Look & FX" />
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              const next = toggleSplitCompare();
+              if (next && !cfg.enabled) {
+                patchPost({ enabled: true }, true);
+                setExpanded(true);
+              }
+            }}
+            aria-pressed={splitCompare.active}
+            title="Compare Before / After split preview"
+            className={`h-6 px-2 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+              splitCompare.active
+                ? 'bg-[#7C5CFF] text-white'
+                : 'bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-[#B8C0D4] hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <SplitSquareHorizontal size={11} />
+            <span>Compare</span>
+          </button>
           {cfg.enabled && expanded && (
             <button
               type="button"
               onClick={handleReset}
-              title="Reset post-processing to defaults"
+              title="Reset visual look to defaults"
               className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.06] transition-colors"
             >
               <RotateCcw size={12} />
@@ -297,26 +220,183 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
               if (next) setExpanded(true);
             }}
             accent="#7C5CFF"
-            ariaLabel="Toggle Global Post-Processing"
+            ariaLabel="Toggle Global Visual Look"
           />
         </div>
       </div>
 
       {!cfg.enabled && expanded && (
         <p className="text-[11px] text-slate-500 dark:text-[#8E96AB] leading-snug">
-          Enable bloom, optical sun lens flare, and atmospheric color grading across every level in
-          your game world.
+          Turn on scene lighting, glossy reflections, grounded shadows, and color moods across your
+          world.
         </p>
       )}
 
       {cfg.enabled && expanded && (
-        <div className="space-y-3 pt-1 border-t border-slate-200/70 dark:border-white/[0.06]">
-          {/* 1. Bloom Section */}
+        <div className="space-y-2.5 pt-1 border-t border-slate-200/70 dark:border-white/[0.06]">
+          {/* 1. Color Mood Presets */}
+          <div className="space-y-2.5 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                <Palette size={13} className="text-[#EC4899]" />
+                <span>Color Mood</span>
+              </div>
+              <ToggleSwitch
+                checked={cfg.colorGradingEnabled}
+                onChange={(next) => patchPost({ colorGradingEnabled: next }, true)}
+                accent="#EC4899"
+                ariaLabel="Toggle Color Mood"
+              />
+            </div>
+
+            {cfg.colorGradingEnabled && (
+              <div className="space-y-2 pt-0.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  {COLOR_GRADING_PRESETS.map((preset) => {
+                    const active = cfg.colorGradingPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.blurb}
+                        onClick={() => applyPreset(preset.id)}
+                        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition-colors ${
+                          active
+                            ? 'border-[#EC4899] bg-[#EC4899]/15 text-[#EC4899]'
+                            : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                          style={{
+                            background: `linear-gradient(135deg, ${preset.swatchA}, ${preset.swatchB})`,
+                          }}
+                        />
+                        <span className="truncate">{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                  <button
+                    type="button"
+                    onClick={() => setShowColorTune((v) => !v)}
+                    className="w-full flex items-center justify-between py-0.5 text-[10px] font-bold text-slate-500 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white"
+                  >
+                    <span>Fine-Tune Balance</span>
+                    {showColorTune ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  </button>
+
+                  {showColorTune && (
+                    <div className="space-y-2 pt-1.5">
+                      <SliderControl
+                        label="Exposure"
+                        value={cfg.exposure}
+                        min={0.5}
+                        max={1.8}
+                        step={0.02}
+                        display={`${cfg.exposure.toFixed(2)}×`}
+                        accent="#EC4899"
+                        onChange={(v) => patchPost({ exposure: v })}
+                      />
+                      <SliderControl
+                        label="Contrast"
+                        value={cfg.contrast}
+                        min={-0.5}
+                        max={0.6}
+                        step={0.02}
+                        display={formatSignedPct(cfg.contrast)}
+                        accent="#EC4899"
+                        onChange={(v) => patchPost({ contrast: v })}
+                      />
+                      <SliderControl
+                        label="Saturation"
+                        value={cfg.saturation}
+                        min={-1.0}
+                        max={0.8}
+                        step={0.02}
+                        display={formatSignedPct(cfg.saturation)}
+                        accent="#EC4899"
+                        onChange={(v) => patchPost({ saturation: v })}
+                      />
+                      <SliderControl
+                        label="Temperature"
+                        value={cfg.temperature}
+                        min={-1.0}
+                        max={1.0}
+                        step={0.02}
+                        display={
+                          cfg.temperature > 0.02
+                            ? `Warm ${Math.round(cfg.temperature * 100)}%`
+                            : cfg.temperature < -0.02
+                            ? `Cool ${Math.round(Math.abs(cfg.temperature) * 100)}%`
+                            : 'Neutral'
+                        }
+                        accent={cfg.temperature >= 0 ? '#F59E0B' : '#38BDF8'}
+                        onChange={(v) => patchPost({ temperature: v })}
+                      />
+                      <SliderControl
+                        label="Tint"
+                        value={cfg.tint}
+                        min={-1.0}
+                        max={1.0}
+                        step={0.02}
+                        display={
+                          cfg.tint > 0.02
+                            ? `Magenta ${Math.round(cfg.tint * 100)}%`
+                            : cfg.tint < -0.02
+                            ? `Green ${Math.round(Math.abs(cfg.tint) * 100)}%`
+                            : 'Neutral'
+                        }
+                        accent={cfg.tint >= 0 ? '#EC4899' : '#20B46A'}
+                        onChange={(v) => patchPost({ tint: v })}
+                      />
+                      <div className="grid grid-cols-2 gap-2 pt-0.5">
+                        <SliderControl
+                          label="Highlights"
+                          value={cfg.highlightsWarmth}
+                          min={-0.5}
+                          max={0.5}
+                          step={0.02}
+                          display={formatSignedPct(cfg.highlightsWarmth)}
+                          accent="#F59E0B"
+                          onChange={(v) => patchPost({ highlightsWarmth: v })}
+                        />
+                        <SliderControl
+                          label="Shadows"
+                          value={cfg.shadowsCoolness}
+                          min={-0.5}
+                          max={0.5}
+                          step={0.02}
+                          display={formatSignedPct(cfg.shadowsCoolness)}
+                          accent="#6366F1"
+                          onChange={(v) => patchPost({ shadowsCoolness: v })}
+                        />
+                      </div>
+                      <SliderControl
+                        label="Vignette"
+                        value={cfg.vignette}
+                        min={0}
+                        max={1.0}
+                        step={0.02}
+                        display={`${Math.round(cfg.vignette * 100)}%`}
+                        accent="#7C5CFF"
+                        onChange={(v) => patchPost({ vignetteEnabled: v > 0.005, vignette: v })}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Soft Bloom Glow */}
           <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
                 <Sparkles size={13} className="text-[#F59E0B]" />
-                <span>Bloom Glow</span>
+                <span>Soft Bloom Glow</span>
               </div>
               <ToggleSwitch
                 checked={cfg.bloomEnabled}
@@ -329,7 +409,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
             {cfg.bloomEnabled && (
               <div className="space-y-2 pt-1">
                 <SliderControl
-                  label="Bloom Intensity"
+                  label="Glow Strength"
                   value={cfg.bloomIntensity}
                   min={0}
                   max={2.2}
@@ -362,110 +442,18 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
             )}
           </div>
 
-          {/* 2. Lens Flare Section */}
-          <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Sun size={13} className="text-[#38BDF8]" />
-                <span>Lens Flare</span>
-              </div>
-              <ToggleSwitch
-                checked={cfg.lensFlareEnabled}
-                onChange={(next) => patchPost({ lensFlareEnabled: next }, true)}
-                accent="#38BDF8"
-                ariaLabel="Toggle Lens Flare"
-              />
-            </div>
-
-            {cfg.lensFlareEnabled && (
-              <div className="space-y-2 pt-1">
-                <SliderControl
-                  label="Flare Intensity"
-                  value={cfg.lensFlareIntensity}
-                  min={0}
-                  max={2.0}
-                  step={0.02}
-                  display={`${Math.round(cfg.lensFlareIntensity * 100)}%`}
-                  accent="#38BDF8"
-                  onChange={(v) => patchPost({ lensFlareIntensity: v })}
-                />
-                <SliderControl
-                  label="Optical Ghosts"
-                  value={cfg.lensFlareGhosts}
-                  min={0}
-                  max={1.5}
-                  step={0.02}
-                  display={`${Math.round(cfg.lensFlareGhosts * 100)}%`}
-                  accent="#38BDF8"
-                  onChange={(v) => patchPost({ lensFlareGhosts: v })}
-                />
-                <SliderControl
-                  label="Halo & Streaks"
-                  value={cfg.lensFlareHalo}
-                  min={0}
-                  max={1.5}
-                  step={0.02}
-                  display={`${Math.round(cfg.lensFlareHalo * 100)}%`}
-                  accent="#38BDF8"
-                  onChange={(v) => patchPost({ lensFlareHalo: v })}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 2b. Screen-Space Reflections (Optional, OFF by default) */}
-          <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Droplets size={13} className="text-[#06B6D4]" />
-                <span>Screen-Space Reflections</span>
-              </div>
-              <ToggleSwitch
-                checked={Boolean(cfg.ssrEnabled)}
-                onChange={(next) => patchPost({ ssrEnabled: next }, true)}
-                accent="#06B6D4"
-                ariaLabel="Toggle Screen-Space Reflections"
-              />
-            </div>
-
-            {cfg.ssrEnabled && (
-              <div className="space-y-2 pt-1">
-                <SliderControl
-                  label="Reflection Intensity"
-                  value={cfg.ssrIntensity ?? 0.65}
-                  min={0}
-                  max={1.5}
-                  step={0.02}
-                  display={`${Math.round((cfg.ssrIntensity ?? 0.65) * 100)}%`}
-                  accent="#06B6D4"
-                  onChange={(v) => patchPost({ ssrIntensity: v })}
-                />
-                <SliderControl
-                  label="Max Roughness"
-                  value={cfg.ssrMaxRoughness ?? 0.55}
-                  min={0.1}
-                  max={0.9}
-                  step={0.02}
-                  display={(cfg.ssrMaxRoughness ?? 0.55).toFixed(2)}
-                  accent="#06B6D4"
-                  onChange={(v) => patchPost({ ssrMaxRoughness: v })}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 2c. Half-Res Ambient Occlusion (GTAO) */}
+          {/* 3. Grounded Crevice Shadows (r188 XeGTAO) */}
           <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
                 <Sparkles size={13} className="text-[#8B5CF6]" />
-                <span>Ambient Occlusion (GTAO)</span>
+                <span>Grounded Crevice Shadows</span>
               </div>
               <ToggleSwitch
                 checked={cfg.gtaoEnabled ?? true}
                 onChange={(next) => patchPost({ gtaoEnabled: next }, true)}
                 accent="#8B5CF6"
-                ariaLabel="Toggle Ambient Occlusion"
+                ariaLabel="Toggle Grounded Crevice Shadows"
               />
             </div>
 
@@ -482,7 +470,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   onChange={(v) => patchPost({ gtaoIntensity: v })}
                 />
                 <SliderControl
-                  label="AO Radius"
+                  label="Shadow Reach"
                   value={cfg.gtaoRadius ?? 0.85}
                   min={0.2}
                   max={2.4}
@@ -491,300 +479,437 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   accent="#8B5CF6"
                   onChange={(v) => patchPost({ gtaoRadius: v })}
                 />
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-[#C8D0E4]">
+                    Block Glare in Crevices
+                  </span>
+                  <ToggleSwitch
+                    checked={cfg.gtaoSpecularOcclusion ?? true}
+                    onChange={(next) => patchPost({ gtaoSpecularOcclusion: next }, true)}
+                    accent="#8B5CF6"
+                    ariaLabel="Toggle Crevice Specular Occlusion"
+                  />
+                </div>
               </div>
             )}
           </div>
 
-          {/* 2d. Volumetric Sun Shafts & Filmic Tone Mapper */}
+          {/* 4. Surface Reflections (r188 Stochastic SSR) */}
           <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Sun size={13} className="text-[#F59E0B]" />
-                <span>Volumetric Sun Shafts</span>
+                <Droplets size={13} className="text-[#06B6D4]" />
+                <span>Surface Reflections</span>
               </div>
               <ToggleSwitch
-                checked={cfg.godRaysEnabled ?? true}
-                onChange={(next) => patchPost({ godRaysEnabled: next }, true)}
-                accent="#F59E0B"
-                ariaLabel="Toggle Volumetric Sun Shafts"
+                checked={Boolean(cfg.ssrEnabled)}
+                onChange={(next) => patchPost({ ssrEnabled: next }, true)}
+                accent="#06B6D4"
+                ariaLabel="Toggle Surface Reflections"
               />
             </div>
 
-            {(cfg.godRaysEnabled ?? true) && (
+            {cfg.ssrEnabled && (
               <div className="space-y-2 pt-1">
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => patchPost({ ssrStochastic: true }, true)}
+                    className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                      (cfg.ssrStochastic ?? true)
+                        ? 'border-[#06B6D4] bg-[#06B6D4]/15 text-[#06B6D4]'
+                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                    }`}
+                  >
+                    Soft Glossy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => patchPost({ ssrStochastic: false }, true)}
+                    className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                      !(cfg.ssrStochastic ?? true)
+                        ? 'border-[#06B6D4] bg-[#06B6D4]/15 text-[#06B6D4]'
+                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                    }`}
+                  >
+                    Crisp Mirror
+                  </button>
+                </div>
                 <SliderControl
-                  label="Shaft Intensity"
-                  value={cfg.godRaysIntensity ?? 0.52}
+                  label="Reflection Strength"
+                  value={cfg.ssrIntensity ?? 0.65}
                   min={0}
-                  max={1.4}
+                  max={1.5}
                   step={0.02}
-                  display={`${Math.round((cfg.godRaysIntensity ?? 0.52) * 100)}%`}
-                  accent="#F59E0B"
-                  onChange={(v) => patchPost({ godRaysIntensity: v })}
+                  display={`${Math.round((cfg.ssrIntensity ?? 0.65) * 100)}%`}
+                  accent="#06B6D4"
+                  onChange={(v) => patchPost({ ssrIntensity: v })}
                 />
                 <SliderControl
-                  label="Atmospheric Dust"
-                  value={cfg.atmosphericDust ?? 0.5}
-                  min={0}
-                  max={1.0}
-                  step={0.05}
-                  display={`${Math.round((cfg.atmosphericDust ?? 0.5) * 100)}%`}
-                  accent="#F59E0B"
-                  onChange={(v) => patchPost({ atmosphericDust: v })}
+                  label="Surface Gloss Range"
+                  value={cfg.ssrMaxRoughness ?? 0.55}
+                  min={0.1}
+                  max={0.9}
+                  step={0.02}
+                  display={`${Math.round((cfg.ssrMaxRoughness ?? 0.55) * 100)}%`}
+                  accent="#06B6D4"
+                  onChange={(v) => patchPost({ ssrMaxRoughness: v })}
                 />
               </div>
             )}
+          </div>
 
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
-                Tone Mapper
-              </span>
-              <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#12151E] p-0.5">
-                {(['agx', 'aces'] as const).map((tm) => {
-                  const active = (cfg.toneMapping ?? 'agx') === tm;
+          {/* 5. Sunbeams, Motion Blur & Sun Lens Flare */}
+          <div className="space-y-2.5 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+            {/* Sunbeams */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                  <Sun size={13} className="text-[#F59E0B]" />
+                  <span>Sunbeams &amp; Air Dust</span>
+                </div>
+                <ToggleSwitch
+                  checked={cfg.godRaysEnabled ?? true}
+                  onChange={(next) => patchPost({ godRaysEnabled: next }, true)}
+                  accent="#F59E0B"
+                  ariaLabel="Toggle Sunbeams"
+                />
+              </div>
+
+              {(cfg.godRaysEnabled ?? true) && (
+                <div className="space-y-2 pt-0.5">
+                  <SliderControl
+                    label="Beam Intensity"
+                    value={cfg.godRaysIntensity ?? 0.52}
+                    min={0}
+                    max={1.4}
+                    step={0.02}
+                    display={`${Math.round((cfg.godRaysIntensity ?? 0.52) * 100)}%`}
+                    accent="#F59E0B"
+                    onChange={(v) => patchPost({ godRaysIntensity: v })}
+                  />
+                  <SliderControl
+                    label="Floating Air Dust"
+                    value={cfg.atmosphericDust ?? 0.5}
+                    min={0}
+                    max={1.0}
+                    step={0.05}
+                    display={`${Math.round((cfg.atmosphericDust ?? 0.5) * 100)}%`}
+                    accent="#F59E0B"
+                    onChange={(v) => patchPost({ atmosphericDust: v })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Cinema Motion Blur */}
+            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                  <Wind size={13} className="text-[#38BDF8]" />
+                  <span>Cinema Motion Blur</span>
+                </div>
+                <ToggleSwitch
+                  checked={Boolean(cfg.motionBlurEnabled)}
+                  onChange={(next) => patchPost({ motionBlurEnabled: next }, true)}
+                  accent="#38BDF8"
+                  ariaLabel="Toggle Cinema Motion Blur"
+                />
+              </div>
+              {cfg.motionBlurEnabled && (
+                <SliderControl
+                  label="Shutter Blur"
+                  value={cfg.motionBlurStrength ?? 0.45}
+                  min={0.1}
+                  max={1.2}
+                  step={0.05}
+                  display={`${Math.round((cfg.motionBlurStrength ?? 0.45) * 100)}%`}
+                  accent="#38BDF8"
+                  onChange={(v) => patchPost({ motionBlurStrength: v })}
+                />
+              )}
+            </div>
+
+            {/* Sun Lens Flare */}
+            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                  <Sun size={13} className="text-[#38BDF8]" />
+                  <span>Sun Lens Flare</span>
+                </div>
+                <ToggleSwitch
+                  checked={cfg.lensFlareEnabled}
+                  onChange={(next) => patchPost({ lensFlareEnabled: next }, true)}
+                  accent="#38BDF8"
+                  ariaLabel="Toggle Sun Lens Flare"
+                />
+              </div>
+
+              {cfg.lensFlareEnabled && (
+                <div className="space-y-2 pt-0.5">
+                  <SliderControl
+                    label="Flare Intensity"
+                    value={cfg.lensFlareIntensity}
+                    min={0}
+                    max={2.0}
+                    step={0.02}
+                    display={`${Math.round(cfg.lensFlareIntensity * 100)}%`}
+                    accent="#38BDF8"
+                    onChange={(v) => patchPost({ lensFlareIntensity: v })}
+                  />
+                  <SliderControl
+                    label="Optical Ghosts"
+                    value={cfg.lensFlareGhosts}
+                    min={0}
+                    max={1.5}
+                    step={0.02}
+                    display={`${Math.round(cfg.lensFlareGhosts * 100)}%`}
+                    accent="#38BDF8"
+                    onChange={(v) => patchPost({ lensFlareGhosts: v })}
+                  />
+                  <SliderControl
+                    label="Halo & Streaks"
+                    value={cfg.lensFlareHalo}
+                    min={0}
+                    max={1.5}
+                    step={0.02}
+                    display={`${Math.round(cfg.lensFlareHalo * 100)}%`}
+                    accent="#38BDF8"
+                    onChange={(v) => patchPost({ lensFlareHalo: v })}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible Advanced & Renderer Performance */}
+      <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-1.5 text-xs font-extrabold">
+            {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            <SlidersHorizontal size={12} className="text-[#20B46A]" />
+            <span>Advanced &amp; Quality</span>
+          </div>
+          <span className="text-[10px] font-mono font-bold text-[#20B46A] tabular-nums">
+            {store.viewportResolutionScale}× · {store.viewportShadowQuality.toUpperCase()} ·{' '}
+            {(cfg.toneMapping ?? 'agx').toUpperCase()}
+          </span>
+        </button>
+
+        {showAdvanced && (
+          <div className="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+            {cfg.enabled && (
+              <div className="space-y-2 pb-2 border-b border-slate-200/60 dark:border-white/[0.06]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                    Tone Mapper
+                  </span>
+                  <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#12151E] p-0.5">
+                    {(['agx', 'aces'] as const).map((tm) => {
+                      const active = (cfg.toneMapping ?? 'agx') === tm;
+                      return (
+                        <button
+                          key={tm}
+                          type="button"
+                          onClick={() => patchPost({ toneMapping: tm }, true)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase transition-colors ${
+                            active
+                              ? 'bg-[#7C5CFF] text-white'
+                              : 'text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {tm === 'agx' ? 'AgX' : 'ACES'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                    Anti-Shimmer (TRAA)
+                  </span>
+                  <ToggleSwitch
+                    checked={Boolean(cfg.traaEnabled)}
+                    onChange={(next) => patchPost({ traaEnabled: next }, true)}
+                    accent="#10B981"
+                    ariaLabel="Toggle Temporal Anti-Aliasing (TRAA)"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                      Crisp Detail (RCAS)
+                    </span>
+                    <ToggleSwitch
+                      checked={Boolean(cfg.sharpenEnabled)}
+                      onChange={(next) => patchPost({ sharpenEnabled: next }, true)}
+                      accent="#10B981"
+                      ariaLabel="Toggle RCAS Sharpening"
+                    />
+                  </div>
+                  {Boolean(cfg.sharpenEnabled) && (
+                    <SliderControl
+                      label="Sharpness"
+                      value={cfg.sharpenStrength ?? 0.35}
+                      min={0.05}
+                      max={1.0}
+                      step={0.05}
+                      display={`${Math.round((cfg.sharpenStrength ?? 0.35) * 100)}%`}
+                      accent="#10B981"
+                      onChange={(v) => patchPost({ sharpenStrength: v })}
+                    />
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                      Filmic 3D LUT
+                    </span>
+                    <ToggleSwitch
+                      checked={cfg.lutEnabled ?? true}
+                      onChange={(next) => patchPost({ lutEnabled: next }, true)}
+                      accent="#F59E0B"
+                      ariaLabel="Toggle 3D LUT Color Transform"
+                    />
+                  </div>
+                  {(cfg.lutEnabled ?? true) && (
+                    <SliderControl
+                      label="LUT Blend"
+                      value={cfg.lutIntensity ?? 0.36}
+                      min={0.05}
+                      max={1.0}
+                      step={0.05}
+                      display={`${Math.round((cfg.lutIntensity ?? 0.36) * 100)}%`}
+                      accent="#F59E0B"
+                      onChange={(v) => patchPost({ lutIntensity: v })}
+                    />
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                    Lens Fringe (Chromatic)
+                  </span>
+                  <ToggleSwitch
+                    checked={Boolean(cfg.chromaticAberrationEnabled)}
+                    onChange={(next) => patchPost({ chromaticAberrationEnabled: next }, true)}
+                    accent="#F59E0B"
+                    ariaLabel="Toggle Chromatic Aberration"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+              <Gauge size={12} className="text-[#20B46A]" />
+              <span>Renderer Performance</span>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
+                <span>Resolution Scale</span>
+                <span className="font-mono tabular-nums">
+                  {Math.round(store.viewportResolutionScale * 100)}%
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {resolutionOptions.map((scale) => {
+                  const active = store.viewportResolutionScale === scale;
                   return (
                     <button
-                      key={tm}
+                      key={scale}
                       type="button"
-                      onClick={() => patchPost({ toneMapping: tm }, true)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase transition-colors ${
+                      onClick={() => store.setViewportResolutionScale(scale)}
+                      className={`py-1 rounded-lg text-[10px] font-bold tabular-nums border transition-colors ${
                         active
-                          ? 'bg-[#7C5CFF] text-white'
-                          : 'text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#20B46A] bg-[#20B46A]/18 text-[#16A34A] dark:text-[#20B46A]'
+                          : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      {tm === 'agx' ? 'AgX' : 'ACES'}
+                      {scale}×
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
-                Anti-Shimmer (TRAA)
-              </span>
-              <ToggleSwitch
-                checked={Boolean(cfg.traaEnabled)}
-                onChange={(next) => patchPost({ traaEnabled: next }, true)}
-                accent="#10B981"
-                ariaLabel="Toggle Temporal Anti-Aliasing (TRAA)"
-              />
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
+                <span>Shadow Map Quality</span>
+                <span className="font-mono">
+                  {store.viewportShadowQuality === 'off'
+                    ? 'Disabled'
+                    : store.viewportShadowQuality === 'low'
+                    ? '512px'
+                    : store.viewportShadowQuality === 'medium'
+                    ? '1024px'
+                    : '2048px'}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {shadowOptions.map((opt) => {
+                  const active = store.viewportShadowQuality === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => store.setViewportShadowQuality(opt.id)}
+                      className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                        active
+                          ? 'border-[#7C5CFF] bg-[#7C5CFF]/18 text-[#7C5CFF]'
+                          : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Contrast-Adaptive Sharpening (RCAS) */}
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
-                  Crisp Detail (RCAS)
-                </span>
-                <ToggleSwitch
-                  checked={Boolean(cfg.sharpenEnabled)}
-                  onChange={(next) => patchPost({ sharpenEnabled: next }, true)}
-                  accent="#10B981"
-                  ariaLabel="Toggle RCAS Sharpening"
-                />
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
+                <span>Terrain Detail</span>
+                <span className="font-mono capitalize">{store.terrainQuality}</span>
               </div>
-              {Boolean(cfg.sharpenEnabled) && (
-                <SliderControl
-                  label="Sharpness"
-                  value={cfg.sharpenStrength ?? 0.35}
-                  min={0.05}
-                  max={1.0}
-                  step={0.05}
-                  display={`${Math.round((cfg.sharpenStrength ?? 0.35) * 100)}%`}
-                  accent="#10B981"
-                  onChange={(v) => patchPost({ sharpenStrength: v })}
-                />
-              )}
-            </div>
-
-            {/* 3D Filmic LUT & Chromatic Aberration */}
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
-                  Filmic 3D LUT
-                </span>
-                <ToggleSwitch
-                  checked={cfg.lutEnabled ?? true}
-                  onChange={(next) => patchPost({ lutEnabled: next }, true)}
-                  accent="#F59E0B"
-                  ariaLabel="Toggle 3D LUT Color Transform"
-                />
-              </div>
-              {(cfg.lutEnabled ?? true) && (
-                <SliderControl
-                  label="LUT Blend"
-                  value={cfg.lutIntensity ?? 0.36}
-                  min={0.05}
-                  max={1.0}
-                  step={0.05}
-                  display={`${Math.round((cfg.lutIntensity ?? 0.36) * 100)}%`}
-                  accent="#F59E0B"
-                  onChange={(v) => patchPost({ lutIntensity: v })}
-                />
-              )}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
-                  Lens Fringe (Chromatic)
-                </span>
-                <ToggleSwitch
-                  checked={Boolean(cfg.chromaticAberrationEnabled)}
-                  onChange={(next) => patchPost({ chromaticAberrationEnabled: next }, true)}
-                  accent="#F59E0B"
-                  ariaLabel="Toggle Chromatic Aberration"
-                />
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'performance', label: 'Performance' },
+                    { id: 'balanced', label: 'Balanced' },
+                    { id: 'ultra', label: 'Ultra' },
+                  ] as { id: TerrainQualityTier; label: string }[]
+                ).map((opt) => {
+                  const active = store.terrainQuality === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => store.setTerrainQuality(opt.id)}
+                      className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                        active
+                          ? 'border-[#EA580C] bg-[#EA580C]/18 text-[#EA580C]'
+                          : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
-
-          {/* 3. Color Grading Section */}
-          <div className="space-y-2.5 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Palette size={13} className="text-[#EC4899]" />
-                <span>Color Grading</span>
-              </div>
-              <ToggleSwitch
-                checked={cfg.colorGradingEnabled}
-                onChange={(next) => patchPost({ colorGradingEnabled: next }, true)}
-                accent="#EC4899"
-                ariaLabel="Toggle Color Grading"
-              />
-            </div>
-
-            {cfg.colorGradingEnabled && (
-              <div className="space-y-2.5 pt-1">
-                {/* Curated Look Presets */}
-                <div className="grid grid-cols-2 gap-1.5">
-                  {COLOR_GRADING_PRESETS.map((preset) => {
-                    const active = cfg.colorGradingPreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        title={preset.blurb}
-                        onClick={() => applyPreset(preset.id)}
-                        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition-colors ${
-                          active
-                            ? 'border-[#EC4899] bg-[#EC4899]/15 text-[#EC4899]'
-                            : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full shrink-0 border border-black/15"
-                          style={{
-                            background: `linear-gradient(135deg, ${preset.swatchA}, ${preset.swatchB})`,
-                          }}
-                        />
-                        <span className="truncate">{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Fine-tune Sliders */}
-                <div className="space-y-2 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
-                  <SliderControl
-                    label="Exposure"
-                    value={cfg.exposure}
-                    min={0.5}
-                    max={1.8}
-                    step={0.02}
-                    display={`${cfg.exposure.toFixed(2)}×`}
-                    accent="#EC4899"
-                    onChange={(v) => patchPost({ exposure: v })}
-                  />
-                  <SliderControl
-                    label="Contrast"
-                    value={cfg.contrast}
-                    min={-0.5}
-                    max={0.6}
-                    step={0.02}
-                    display={formatSignedPct(cfg.contrast)}
-                    accent="#EC4899"
-                    onChange={(v) => patchPost({ contrast: v })}
-                  />
-                  <SliderControl
-                    label="Saturation"
-                    value={cfg.saturation}
-                    min={-1.0}
-                    max={0.8}
-                    step={0.02}
-                    display={formatSignedPct(cfg.saturation)}
-                    accent="#EC4899"
-                    onChange={(v) => patchPost({ saturation: v })}
-                  />
-                  <SliderControl
-                    label="Temperature"
-                    value={cfg.temperature}
-                    min={-1.0}
-                    max={1.0}
-                    step={0.02}
-                    display={
-                      cfg.temperature > 0.02
-                        ? `Warm ${Math.round(cfg.temperature * 100)}%`
-                        : cfg.temperature < -0.02
-                        ? `Cool ${Math.round(Math.abs(cfg.temperature) * 100)}%`
-                        : 'Neutral'
-                    }
-                    accent={cfg.temperature >= 0 ? '#F59E0B' : '#38BDF8'}
-                    onChange={(v) => patchPost({ temperature: v })}
-                  />
-                  <SliderControl
-                    label="Tint"
-                    value={cfg.tint}
-                    min={-1.0}
-                    max={1.0}
-                    step={0.02}
-                    display={
-                      cfg.tint > 0.02
-                        ? `Magenta ${Math.round(cfg.tint * 100)}%`
-                        : cfg.tint < -0.02
-                        ? `Green ${Math.round(Math.abs(cfg.tint) * 100)}%`
-                        : 'Neutral'
-                    }
-                    accent={cfg.tint >= 0 ? '#EC4899' : '#20B46A'}
-                    onChange={(v) => patchPost({ tint: v })}
-                  />
-                  <div className="grid grid-cols-2 gap-2 pt-0.5">
-                    <SliderControl
-                      label="Highlights"
-                      value={cfg.highlightsWarmth}
-                      min={-0.5}
-                      max={0.5}
-                      step={0.02}
-                      display={formatSignedPct(cfg.highlightsWarmth)}
-                      accent="#F59E0B"
-                      onChange={(v) => patchPost({ highlightsWarmth: v })}
-                    />
-                    <SliderControl
-                      label="Shadows"
-                      value={cfg.shadowsCoolness}
-                      min={-0.5}
-                      max={0.5}
-                      step={0.02}
-                      display={formatSignedPct(cfg.shadowsCoolness)}
-                      accent="#6366F1"
-                      onChange={(v) => patchPost({ shadowsCoolness: v })}
-                    />
-                  </div>
-                  <SliderControl
-                    label="Vignette"
-                    value={cfg.vignette}
-                    min={0}
-                    max={1.0}
-                    step={0.02}
-                    display={`${Math.round(cfg.vignette * 100)}%`}
-                    accent="#7C5CFF"
-                    onChange={(v) => patchPost({ vignetteEnabled: v > 0.005, vignette: v })}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

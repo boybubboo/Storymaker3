@@ -4,7 +4,6 @@ import {
   CloudRain,
   CloudSun,
   Sliders,
-  Sparkles,
   Sun,
 } from 'lucide-react';
 import {
@@ -26,6 +25,7 @@ import {
   STORY_SKY_MOOD_PRESETS,
 } from '../storyHelpers';
 import { SliderNumericPair } from './StoryRightShared';
+import { LightShaftTunePopover } from '../../shared/LightShaftTunePopover';
 
 type SkyAtmoTab = 'sky' | 'mist' | 'weather';
 
@@ -1016,9 +1016,30 @@ export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSec
 
           {/* Sunbeams, God Rays & Dust Motes */}
           <section className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              <Sun size={12} />
-              <span>Sun Shafts &amp; Motes</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+                <Sun size={12} />
+                <span>Sun Shafts &amp; Motes</span>
+              </div>
+              <LightShaftTunePopover
+                theme="story"
+                preferredSide="left"
+                compact
+                softness={cinema.volumetricBeamSoftness ?? 0.62}
+                defaultSoftness={0.62}
+                onChangeSoftness={(volumetricBeamSoftness) =>
+                  patchCinema({ volumetricBeamSoftness })
+                }
+                motesEnabled={cinema.dustMotesEnabled}
+                onToggleMotes={(dustMotesEnabled) => patchCinema({ dustMotesEnabled })}
+                moteDensity={cinema.dustMotesDensity}
+                defaultMoteDensity={0.65}
+                moteMin={0.1}
+                moteMax={1.5}
+                onChangeMoteDensity={(dustMotesDensity) =>
+                  patchCinema({ dustMotesDensity })
+                }
+              />
             </div>
 
             <div className="space-y-2">
@@ -1101,32 +1122,6 @@ export const StoryRightSkyAtmosphereSection: React.FC<StoryRightSkyAtmosphereSec
                     </div>
                   </div>
                 </div>
-              )}
-            </div>
-
-            <div className="space-y-2 pt-1.5 border-t border-[#365B43]/50">
-              <button
-                type="button"
-                onClick={() => patchCinema({ dustMotesEnabled: !cinema.dustMotesEnabled })}
-                className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-between ${EMBOSSED_TAB_BASE} ${
-                  cinema.dustMotesEnabled ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Sparkles size={11} />
-                  Sunlit Dust Motes
-                </span>
-                <span>{cinema.dustMotesEnabled ? 'On' : 'Off'}</span>
-              </button>
-              {cinema.dustMotesEnabled && (
-                <SliderNumericPair
-                  label="Mote Density"
-                  value={cinema.dustMotesDensity}
-                  min={0.1}
-                  max={1.5}
-                  step={0.05}
-                  onChange={(dustMotesDensity) => patchCinema({ dustMotesDensity })}
-                />
               )}
             </div>
           </section>

@@ -217,10 +217,14 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
     ssrEnabled: false,
     ssrIntensity: 0.65,
     ssrMaxRoughness: 0.55,
+    ssrStochastic: true,
     toneMapping: 'agx',
     gtaoEnabled: true,
     gtaoIntensity: 0.72,
     gtaoRadius: 0.85,
+    gtaoSpecularOcclusion: true,
+    motionBlurEnabled: false,
+    motionBlurStrength: 0.45,
     godRaysEnabled: true,
     godRaysIntensity: 0.72,
     volumetricFogEnabled: true,
@@ -277,6 +281,9 @@ export function resolvePostProcessingConfig(
   if (cfg.ssrMaxRoughness === undefined) {
     merged.ssrMaxRoughness = 0.55;
   }
+  if (cfg.ssrStochastic === undefined) {
+    merged.ssrStochastic = true;
+  }
   if (cfg.toneMapping === undefined) {
     merged.toneMapping = 'agx';
   }
@@ -288,6 +295,15 @@ export function resolvePostProcessingConfig(
   }
   if (cfg.gtaoRadius === undefined) {
     merged.gtaoRadius = 0.85;
+  }
+  if (cfg.gtaoSpecularOcclusion === undefined) {
+    merged.gtaoSpecularOcclusion = true;
+  }
+  if (cfg.motionBlurEnabled === undefined) {
+    merged.motionBlurEnabled = false;
+  }
+  if (cfg.motionBlurStrength === undefined) {
+    merged.motionBlurStrength = 0.45;
   }
   if (cfg.godRaysEnabled === undefined) {
     merged.godRaysEnabled = true;

@@ -12,8 +12,8 @@ export interface CsmShadowHandle {
   dispose: () => void;
 }
 
-type ShadowWithNode = THREE.DirectionalLightShadow & {
-  shadowNode?: CSMShadowNode;
+type ShadowWithNode = Omit<THREE.DirectionalLightShadow, 'shadowNode'> & {
+  shadowNode?: CSMShadowNode | null;
 };
 
 // Reusable zero-GC scratch math objects for cascade frustum fitting
@@ -56,11 +56,13 @@ export function attachSunCSM(
     const maxFar = options?.maxFar ?? 138;
     const lightMargin = options?.lightMargin ?? 75;
     const mapSize = options?.mapSize ?? 1024;
+    let nearCascadeMeters = 28;
+    let baseRadius = 2.2;
 
     sunLight.shadow.mapSize.set(mapSize, mapSize);
-    sunLight.shadow.bias = -0.00035;
-    sunLight.shadow.normalBias = 0.025;
-    sunLight.shadow.radius = 2.2;
+    sunLight.shadow.bias = -0.00028;
+    sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.radius = baseRadius;
     // Clone cascades with autoUpdate = false so each cascade only re-renders when flagged dirty
     sunLight.shadow.autoUpdate = false;
     sunLight.shadow.needsUpdate = true;
@@ -71,8 +73,8 @@ export function attachSunCSM(
       mode: 'custom',
       customSplitsCallback: (cascadeCount: number, nearDist: number, farDist: number, target: number[]) => {
         if (cascadeCount === 2) {
-          // Tight 28m near cascade for razor-crisp close shadows, fading out smoothly across the far cascade
-          target.push(Math.min(0.22, Math.max(nearDist / farDist, 28 / farDist)), 1.0);
+          // Tight near cascade for razor-crisp hero & architecture contact shadows, blending cleanly into the far cascade
+          target.push(Math.min(0.24, Math.max(nearDist / farDist, nearCascadeMeters / farDist)), 1.0);
         } else {
           for (let i = 1; i <= cascadeCount; i++) {
             target.push(Math.pow(i / cascadeCount, 1.65));
@@ -106,13 +108,17 @@ export function attachSunCSM(
 
       frameCounter++;
 
-      // Attach cascade proxy lights to the scene graph and configure soft filtering
+      // Attach cascade proxy lights to the scene graph and apply per-cascade r188 shadow filtering
+      // (tight bias & crisp penumbra on near cascade 0; slightly softer filter & scaled bias on far cascades)
+      const activeRes = Math.max(512, light.shadow.mapSize.x || mapSize);
+      const resScale = 1024 / activeRes;
       for (let i = 0; i < this.lights.length; i++) {
         const lwLight = this.lights[i];
         if (lwLight.shadow) {
-          lwLight.shadow.radius = 2.2;
-          lwLight.shadow.bias = -0.00035;
-          lwLight.shadow.normalBias = 0.025;
+          const isNear = i === 0;
+          lwLight.shadow.radius = isNear ? baseRadius : baseRadius * 1.18;
+          lwLight.shadow.bias = (isNear ? -0.00028 : -0.00048) * resScale;
+          lwLight.shadow.normalBias = (isNear ? 0.018 : 0.032) * Math.min(1.4, Math.max(0.75, resScale));
         }
         if (lwLight.shadow?.autoUpdate) {
           lwLight.shadow.autoUpdate = false;
@@ -243,10 +249,13 @@ export function attachSunCSM(
     };
 
     const setQualityTier = (tier: TerrainQualityTier) => {
-      const targetFar = tier === 'performance' ? 92 : tier === 'ultra' ? 165 : 112;
-      const changedFar = Math.abs(csm.maxFar - targetFar) > 1;
+      const targetFar = tier === 'performance' ? 96 : tier === 'ultra' ? 172 : 122;
+      const targetNear = tier === 'performance' ? 22 : tier === 'ultra' ? 34 : 28;
+      baseRadius = tier === 'performance' ? 1.7 : tier === 'ultra' ? 2.5 : 2.2;
+      const changed = Math.abs(csm.maxFar - targetFar) > 1 || Math.abs(nearCascadeMeters - targetNear) > 0.5;
       csm.maxFar = targetFar;
-      if (changedFar) {
+      nearCascadeMeters = targetNear;
+      if (changed) {
         updateFrustums();
       }
     };
@@ -255,7 +264,7 @@ export function attachSunCSM(
       try {
         const s = sunLight.shadow as ShadowWithNode;
         if (s.shadowNode === csm) {
-          s.shadowNode = undefined;
+          s.shadowNode = null;
         }
         for (const lw of csm.lights) {
           lw.shadow?.map?.dispose();

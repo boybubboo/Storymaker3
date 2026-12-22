@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Hand, ZoomIn, ZoomOut } from 'lucide-react';
 import * as THREE from 'three';
 import { DrawnLocalViewIcon } from './DrawnWorldIcons';
+import { SplitCompareOverlay } from '../ui/SplitCompareOverlay';
 import type { WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -4141,6 +4142,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
     level.volumetricFogSpeed,
     level.godRaysEnabled,
     level.godRaysIntensity,
+    level.godRaysSoftness,
     level.atmosphericDust,
     worldEditorScope,
     worldMap,
@@ -6671,6 +6673,13 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           </div>
         </div>
       )}
+      <SplitCompareOverlay
+        beforeLabel="Original"
+        afterLabel="Enhanced Look"
+        inactiveEffectsHint={
+          !project.postProcessing?.enabled ? 'Visual Look is off' : undefined
+        }
+      />
     </div>
   );
 };

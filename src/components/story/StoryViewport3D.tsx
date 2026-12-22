@@ -159,6 +159,7 @@ import {
   type RecordedLiveFaceFrame,
   type RecordedLiveFaceVoice,
 } from './StoryLiveFaceCamOverlay';
+import { SplitCompareOverlay } from '../ui/SplitCompareOverlay';
 import type {
   LiveFaceCalibrationProfile,
   LiveFaceCaptureFrame,
@@ -205,6 +206,11 @@ export interface StoryViewportActions {
   setActiveFov: (fov: number) => void;
   zoomBy: (factor: number) => void;
   getCameraPose: () => {
+    position: [number, number, number];
+    target: [number, number, number];
+    fov: number;
+  } | null;
+  getStudioCameraPose: () => {
     position: [number, number, number];
     target: [number, number, number];
     fov: number;
@@ -299,6 +305,11 @@ interface StoryViewport3DProps {
   onUpdateLight: (id: string, patch: Partial<StoryLightItem>) => void;
   onUpdateLightShaft?: (id: string, patch: Partial<StoryLightShaft>) => void;
   onUpdateCamera: (id: string, patch: Partial<StoryCameraItem>) => void;
+  onUpdateStudioCamera?: (pose: {
+    position: [number, number, number];
+    target: [number, number, number];
+    fov: number;
+  }) => void;
   onCameraPoseDirtyChange?: (dirty: boolean) => void;
   onUserOrbitStart?: () => void;
   onStatsChange?: (stats: StoryViewportStats) => void;
@@ -1566,6 +1577,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   onUpdateLight,
   onUpdateLightShaft,
   onUpdateCamera,
+  onUpdateStudioCamera,
   onCameraPoseDirtyChange,
   onUserOrbitStart,
   onStatsChange,
@@ -1674,6 +1686,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onUpdateLight,
     onUpdateLightShaft,
     onUpdateCamera,
+    onUpdateStudioCamera,
     onCameraPoseDirtyChange,
     onUserOrbitStart,
     onStatsChange,
@@ -1742,6 +1755,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onUpdateLight,
     onUpdateLightShaft,
     onUpdateCamera,
+    onUpdateStudioCamera,
     onCameraPoseDirtyChange,
     onUserOrbitStart,
     onStatsChange,
@@ -1903,6 +1917,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     rendererReady: boolean;
     syncModKeys: (ctrlHeld: boolean) => void;
     activeCameraIdApplied: string;
+    studioOrbitPose: {
+      position: THREE.Vector3;
+      target: THREE.Vector3;
+      fov: number;
+    };
     controlsDragging: boolean;
     userAdjustedCamOverride: { cameraId: string; playhead: number } | null;
     lastSelfWrittenCamPoseSig: string | null;
@@ -2168,18 +2187,47 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       getCameraPose: () => {
         const refs = stageRef.current;
         if (!refs) return null;
+        const pos = refs.camGoalPos ?? refs.camera.position;
+        const tgt = refs.camGoalTarget ?? refs.controls.target;
         return {
           position: [
-            Number(refs.camera.position.x.toFixed(2)),
-            Number(refs.camera.position.y.toFixed(2)),
-            Number(refs.camera.position.z.toFixed(2)),
+            Number(pos.x.toFixed(3)),
+            Number(pos.y.toFixed(3)),
+            Number(pos.z.toFixed(3)),
           ],
           target: [
-            Number(refs.controls.target.x.toFixed(2)),
-            Number(refs.controls.target.y.toFixed(2)),
-            Number(refs.controls.target.z.toFixed(2)),
+            Number(tgt.x.toFixed(3)),
+            Number(tgt.y.toFixed(3)),
+            Number(tgt.z.toFixed(3)),
           ],
           fov: Math.round(refs.camera.fov),
+        };
+      },
+      getStudioCameraPose: () => {
+        const refs = stageRef.current;
+        if (!refs) return null;
+        const isLiveStudio =
+          stateRef.current.sceneState.activeCameraId === 'studio' &&
+          refs.activeCameraIdApplied === 'studio';
+        const pos = isLiveStudio
+          ? (refs.camGoalPos ?? refs.camera.position)
+          : refs.studioOrbitPose.position;
+        const tgt = isLiveStudio
+          ? (refs.camGoalTarget ?? refs.controls.target)
+          : refs.studioOrbitPose.target;
+        const fov = isLiveStudio ? refs.camera.fov : refs.studioOrbitPose.fov;
+        return {
+          position: [
+            Number(pos.x.toFixed(3)),
+            Number(pos.y.toFixed(3)),
+            Number(pos.z.toFixed(3)),
+          ],
+          target: [
+            Number(tgt.x.toFixed(3)),
+            Number(tgt.y.toFixed(3)),
+            Number(tgt.z.toFixed(3)),
+          ],
+          fov: Math.round(fov),
         };
       },
       clearCameraPoseOverride: () => {
@@ -2771,13 +2819,26 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     scene.background = new THREE.Color('#0A1F13');
     let envTex: THREE.Texture | null = null;
 
+    const savedStudio = stateRef.current.sceneState.studioCamera;
+    const initStudioPos = new THREE.Vector3(
+      savedStudio?.position[0] ?? 4.8,
+      savedStudio?.position[1] ?? 3.2,
+      savedStudio?.position[2] ?? 6.2
+    );
+    const initStudioTarget = new THREE.Vector3(
+      savedStudio?.target[0] ?? 0,
+      savedStudio?.target[1] ?? 0.85,
+      savedStudio?.target[2] ?? 0
+    );
+    const initStudioFov = savedStudio?.fov ?? 45;
+
     const camera = new THREE.PerspectiveCamera(
-      45,
+      initStudioFov,
       (container.clientWidth || 800) / Math.max(1, container.clientHeight || 520),
       0.1,
       450
     );
-    camera.position.set(4.8, 3.2, 6.2);
+    camera.position.copy(initStudioPos);
 
     const hemiLight = new THREE.HemisphereLight('#E3F7E9', '#0B1E13', 0.95);
     const rimLight = new THREE.DirectionalLight('#F3C454', 0.45);
@@ -3018,6 +3079,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       rendererReady: false,
       syncModKeys: (_ctrlHeld: boolean) => {},
       activeCameraIdApplied: 'studio',
+      studioOrbitPose: {
+        position: initStudioPos.clone(),
+        target: initStudioTarget.clone(),
+        fov: initStudioFov,
+      },
       controlsDragging: false,
       userAdjustedCamOverride: null as { cameraId: string; playhead: number } | null,
       lastSelfWrittenCamPoseSig: null as string | null,
@@ -4813,6 +4879,23 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           target: nextCamTgt,
           ...(updatedFollowOffset ? { followOffset: updatedFollowOffset } : {}),
         });
+      } else {
+        refs.studioOrbitPose.position.copy(camera.position);
+        refs.studioOrbitPose.target.copy(refs.controls.target);
+        refs.studioOrbitPose.fov = camera.fov;
+        cur.onUpdateStudioCamera?.({
+          position: [
+            Number(camera.position.x.toFixed(3)),
+            Number(camera.position.y.toFixed(3)),
+            Number(camera.position.z.toFixed(3)),
+          ],
+          target: [
+            Number(refs.controls.target.x.toFixed(3)),
+            Number(refs.controls.target.y.toFixed(3)),
+            Number(refs.controls.target.z.toFixed(3)),
+          ],
+          fov: Math.round(camera.fov),
+        });
       }
     };
 
@@ -4876,7 +4959,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
     };
 
-    bindDomControls(renderer.domElement);
+    bindDomControls(renderer.domElement, initStudioTarget);
 
     const resizeObserver = new ResizeObserver(() => {
       if (refs.offlineRenderBusy) return;
@@ -4902,6 +4985,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     let govLowStreak = 0;
     let govHighStreak = 0;
     let lastCullCamId = refs.activeCameraIdApplied;
+    let lastEvalPlayhead = -1;
+    let lastWasPlaying = false;
     let lastCamPoseEmitMs = 0;
 
     function afterDraw(cb: () => void) {
@@ -5529,6 +5614,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const evalDuration = useShotCompiled
           ? cur.previewCompiledScene!.duration
           : cur.sceneState.duration;
+        const playheadJumpThreshold = Math.max(0.035, 0.25 / Math.max(0.5, evalDuration));
+        const storyCutThisFrame =
+          camSwitchedThisFrame ||
+          lastWasPlaying !== cur.isPlaying ||
+          (lastEvalPlayhead >= 0 && Math.abs(evalPlayhead - lastEvalPlayhead) > playheadJumpThreshold);
+        lastEvalPlayhead = evalPlayhead;
+        lastWasPlaying = cur.isPlaying;
         if (!cur.storyAnimPreview?.active) {
           animPreviewClockRef.current.presetId = '';
         }
@@ -7847,6 +7939,23 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     round2(refs.controls.target.z),
                   ],
                 });
+              } else {
+                refs.studioOrbitPose.position.copy(camera.position);
+                refs.studioOrbitPose.target.copy(refs.controls.target);
+                refs.studioOrbitPose.fov = camera.fov;
+                cur.onUpdateStudioCamera?.({
+                  position: [
+                    Number(camera.position.x.toFixed(3)),
+                    Number(camera.position.y.toFixed(3)),
+                    Number(camera.position.z.toFixed(3)),
+                  ],
+                  target: [
+                    Number(refs.controls.target.x.toFixed(3)),
+                    Number(refs.controls.target.y.toFixed(3)),
+                    Number(refs.controls.target.z.toFixed(3)),
+                  ],
+                  fov: Math.round(camera.fov),
+                });
               }
             }
           } else {
@@ -7862,6 +7971,24 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               refs.camGoalPos = null;
               refs.camGoalTarget = null;
               refs.camGoalDist = null;
+              if (cur.sceneState.activeCameraId === 'studio') {
+                refs.studioOrbitPose.position.copy(camera.position);
+                refs.studioOrbitPose.target.copy(refs.controls.target);
+                refs.studioOrbitPose.fov = camera.fov;
+                cur.onUpdateStudioCamera?.({
+                  position: [
+                    Number(camera.position.x.toFixed(3)),
+                    Number(camera.position.y.toFixed(3)),
+                    Number(camera.position.z.toFixed(3)),
+                  ],
+                  target: [
+                    Number(refs.controls.target.x.toFixed(3)),
+                    Number(refs.controls.target.y.toFixed(3)),
+                    Number(refs.controls.target.z.toFixed(3)),
+                  ],
+                  fov: Math.round(camera.fov),
+                });
+              }
             }
           }
         }
@@ -7875,6 +8002,17 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           refs.controls.enableDamping = prevDamp;
         } else {
           refs.controls.update();
+        }
+
+        // Continuously remember exact live Studio Orbit camera pose (covers drags, wheel damping, pans, zooms)
+        if (
+          !isOffline &&
+          cur.sceneState.activeCameraId === 'studio' &&
+          refs.activeCameraIdApplied === 'studio'
+        ) {
+          refs.studioOrbitPose.position.copy(camera.position);
+          refs.studioOrbitPose.target.copy(refs.controls.target);
+          refs.studioOrbitPose.fov = camera.fov;
         }
 
         // Volumetric sun shafts & sunlit dust motes for Forest Glade / atmospheric lighting
@@ -7914,7 +8052,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             refs.stageVolAtmo.applyConfig({
               godRaysEnabled: raysOn,
               godRaysIntensity: raysStrength,
-              atmosphericDust: 0.7,
+              godRaysSoftness: cinema.volumetricBeamSoftness ?? 0.62,
+              atmosphericDust: !cinema.dustMotesEnabled
+                ? 0
+                : THREE.MathUtils.clamp((cinema.dustMotesDensity ?? 0.65) / 1.15, 0, 1),
             });
             refs.stageVolAtmo.syncAtmosphere(_storyAtmoState, _storyAtmoStubLevel);
             refs.stageVolAtmo.update(camera, dt, effElapsedSec, _storyAtmoState, refs.controls.target);
@@ -8334,10 +8475,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             _storyPostCfg.gtaoEnabled = cinema.gtaoEnabled;
             _storyPostCfg.gtaoIntensity = cinema.gtaoIntensity;
             _storyPostCfg.gtaoRadius = cinema.gtaoRadius;
+            _storyPostCfg.gtaoSpecularOcclusion = cinema.gtaoSpecularOcclusion ?? true;
             _storyPostCfg.contactShadowsEnabled = cinema.contactShadowsEnabled;
             _storyPostCfg.contactShadowIntensity = cinema.contactShadowIntensity;
             _storyPostCfg.ssrEnabled = cinema.ssrEnabled;
             _storyPostCfg.ssrIntensity = cinema.ssrIntensity;
+            _storyPostCfg.ssrStochastic = cinema.ssrStochastic ?? true;
+            _storyPostCfg.motionBlurEnabled = Boolean(cinema.motionBlurEnabled);
+            _storyPostCfg.motionBlurStrength = cinema.motionBlurStrength ?? 0.45;
             _storyPostCfg.traaEnabled = cinema.traaEnabled;
             _storyPostCfg.sharpenEnabled = cinema.sharpenEnabled;
             _storyPostCfg.sharpenStrength = cinema.sharpenStrength;
@@ -8382,6 +8527,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               sunColor: _storySunColor,
               sunIntensity: keyLightDef?.intensity ?? 1.8,
               isDungeon: false,
+              disableSplitCompare: isOffline,
+              cameraCut: storyCutThisFrame,
               dt,
               elapsedTime: effElapsedSec,
             });
@@ -8678,16 +8825,45 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           refs.lastCameraPoseDirty = false;
           stateRef.current.onCameraPoseDirtyChange?.(false);
         }
-        refs.camera.fov = 45;
+        const saved = refs.studioOrbitPose;
+        refs.camera.fov = saved.fov;
         refs.camera.updateProjectionMatrix();
-        refs.camGoalTarget = new THREE.Vector3(0, 0.85, 0);
-        refs.camGoalPos = new THREE.Vector3(4.8, 3.2, 6.2);
+        refs.applyingTimelineCam = true;
+        refs.camera.position.copy(saved.position);
+        refs.controls.target.copy(saved.target);
+        refs.camGoalPos = null;
+        refs.camGoalTarget = null;
         refs.camGoalDist = null;
+        const prevDamp = refs.controls.enableDamping;
+        refs.controls.enableDamping = false;
+        refs.controls.update();
+        refs.controls.enableDamping = prevDamp;
+        refs.applyingTimelineCam = false;
       }
       return;
     }
     const targetCam = sceneState.cameras.find((c) => c.id === sceneState.activeCameraId);
     if (targetCam) {
+      if (refs.activeCameraIdApplied === 'studio') {
+        const leavePos = refs.camGoalPos ?? refs.camera.position;
+        const leaveTgt = refs.camGoalTarget ?? refs.controls.target;
+        refs.studioOrbitPose.position.copy(leavePos);
+        refs.studioOrbitPose.target.copy(leaveTgt);
+        refs.studioOrbitPose.fov = refs.camera.fov;
+        stateRef.current.onUpdateStudioCamera?.({
+          position: [
+            Number(leavePos.x.toFixed(3)),
+            Number(leavePos.y.toFixed(3)),
+            Number(leavePos.z.toFixed(3)),
+          ],
+          target: [
+            Number(leaveTgt.x.toFixed(3)),
+            Number(leaveTgt.y.toFixed(3)),
+            Number(leaveTgt.z.toFixed(3)),
+          ],
+          fov: Math.round(refs.camera.fov),
+        });
+      }
       const switchedCam = refs.activeCameraIdApplied !== targetCam.id;
       refs.activeCameraIdApplied = targetCam.id;
       const camPoseSig = `${targetCam.id}:${targetCam.position.join(',')}:${targetCam.target.join(',')}:${targetCam.fov}`;
@@ -8767,6 +8943,42 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
     }
   }, [sceneState.activeCameraId, sceneState.cameras]);
+
+  // Restore saved Studio Orbit camera pose when switching between Story scenes/levels
+  const lastStudioLevelIdRef = useRef<string | null>(currentLevel?.id ?? null);
+  useEffect(() => {
+    const nextLevelId = currentLevel?.id ?? null;
+    if (lastStudioLevelIdRef.current === nextLevelId) return;
+    lastStudioLevelIdRef.current = nextLevelId;
+    const refs = stageRef.current;
+    if (!refs) return;
+    const saved = stateRef.current.sceneState.studioCamera;
+    if (saved) {
+      refs.studioOrbitPose.position.set(saved.position[0], saved.position[1], saved.position[2]);
+      refs.studioOrbitPose.target.set(saved.target[0], saved.target[1], saved.target[2]);
+      refs.studioOrbitPose.fov = clampNum(saved.fov ?? 45, 18, 100);
+    } else {
+      refs.studioOrbitPose.position.set(4.8, 3.2, 6.2);
+      refs.studioOrbitPose.target.set(0, 0.85, 0);
+      refs.studioOrbitPose.fov = 45;
+    }
+    if (stateRef.current.sceneState.activeCameraId === 'studio') {
+      refs.activeCameraIdApplied = 'studio';
+      refs.camera.fov = refs.studioOrbitPose.fov;
+      refs.camera.updateProjectionMatrix();
+      refs.applyingTimelineCam = true;
+      refs.camera.position.copy(refs.studioOrbitPose.position);
+      refs.controls.target.copy(refs.studioOrbitPose.target);
+      refs.camGoalPos = null;
+      refs.camGoalTarget = null;
+      refs.camGoalDist = null;
+      const prevDamp = refs.controls.enableDamping;
+      refs.controls.enableDamping = false;
+      refs.controls.update();
+      refs.controls.enableDamping = prevDamp;
+      refs.applyingTimelineCam = false;
+    }
+  }, [currentLevel?.id]);
 
   // Sync Lights in Three.js scene
   useEffect(() => {
@@ -9324,6 +9536,24 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     refs.controls.enableDamping = false;
     refs.controls.update();
     refs.controls.enableDamping = prevDamp;
+    if (stateRef.current.sceneState.activeCameraId === 'studio') {
+      refs.studioOrbitPose.position.copy(refs.camera.position);
+      refs.studioOrbitPose.target.copy(refs.controls.target);
+      refs.studioOrbitPose.fov = refs.camera.fov;
+      stateRef.current.onUpdateStudioCamera?.({
+        position: [
+          Number(refs.camera.position.x.toFixed(3)),
+          Number(refs.camera.position.y.toFixed(3)),
+          Number(refs.camera.position.z.toFixed(3)),
+        ],
+        target: [
+          Number(refs.controls.target.x.toFixed(3)),
+          Number(refs.controls.target.y.toFixed(3)),
+          Number(refs.controls.target.z.toFixed(3)),
+        ],
+        fov: Math.round(refs.camera.fov),
+      });
+    }
     onConsumeInitialCameraPose?.();
   }, [initialCameraPose, currentLevel, sceneState.worldImported, onConsumeInitialCameraPose]);
 
@@ -9946,6 +10176,22 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             </button>
           )}
         </div>
+      )}
+      {!isPreviewMode && (
+        <SplitCompareOverlay
+          beforeLabel="Original"
+          afterLabel="Cinema Look"
+          bottomOffsetClass={
+            hudSelectedShaft || hudSelectedLight || liveFaceReviewTake
+              ? 'bottom-16'
+              : 'bottom-4'
+          }
+          inactiveEffectsHint={
+            !hasActiveCinemaPostEffects(resolveStoryCinemaSettings(sceneState.look))
+              ? 'Pick a Cinema Look to compare'
+              : undefined
+          }
+        />
       )}
     </div>
   );

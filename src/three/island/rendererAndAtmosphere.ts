@@ -233,6 +233,8 @@ interface OutdoorPmremRig {
   domeGeo: THREE.SphereGeometry;
   sunMesh: THREE.Mesh;
   sunMat: THREE.MeshBasicMaterial;
+  aureoleMesh: THREE.Mesh;
+  aureoleMat: THREE.MeshBasicMaterial;
   lastZenR: number;
   lastZenG: number;
   lastZenB: number;
@@ -250,25 +252,39 @@ const _pmremMidCol = new THREE.Color();
 const _pmremHorCol = new THREE.Color();
 const _pmremGndCol = new THREE.Color();
 const _pmremTmpCol = new THREE.Color();
+const _pmremOzoneCol = new THREE.Color('#3B2D6E');
 
 function getOrCreateOutdoorPmremRig(scene: THREE.Scene): OutdoorPmremRig {
   const existing = scene.userData.__makerOutdoorPmremRig as OutdoorPmremRig | undefined;
   if (existing) return existing;
 
   const envScene = new THREE.Scene();
-  const domeGeo = new THREE.SphereGeometry(16, 16, 10);
+  const domeGeo = new THREE.SphereGeometry(16, 24, 16);
   const count = domeGeo.attributes.position.count;
   domeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   const domeMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     side: THREE.BackSide,
     depthWrite: false,
+    toneMapped: false,
   });
   const domeMesh = new THREE.Mesh(domeGeo, domeMat);
   envScene.add(domeMesh);
 
-  const sunGeo = new THREE.SphereGeometry(1.65, 10, 8);
-  const sunMat = new THREE.MeshBasicMaterial({ color: '#FFF5E0' });
+  // Soft wide Mie solar aureole + luminous HDR sun core for natural PBR specular highlights
+  const aureoleGeo = new THREE.SphereGeometry(3.4, 12, 10);
+  const aureoleMat = new THREE.MeshBasicMaterial({
+    color: '#FFE4B5',
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const aureoleMesh = new THREE.Mesh(aureoleGeo, aureoleMat);
+  envScene.add(aureoleMesh);
+
+  const sunGeo = new THREE.SphereGeometry(1.5, 12, 10);
+  const sunMat = new THREE.MeshBasicMaterial({ color: '#FFF5E0', toneMapped: false });
   const sunMesh = new THREE.Mesh(sunGeo, sunMat);
   envScene.add(sunMesh);
 
@@ -277,6 +293,8 @@ function getOrCreateOutdoorPmremRig(scene: THREE.Scene): OutdoorPmremRig {
     domeGeo,
     sunMesh,
     sunMat,
+    aureoleMesh,
+    aureoleMat,
     lastZenR: -1,
     lastZenG: -1,
     lastZenB: -1,
@@ -364,6 +382,9 @@ function syncOutdoorSkyEnvironmentPMREM(
 
   const posAttr = rig.domeGeo.attributes.position as THREE.BufferAttribute;
   const colAttr = rig.domeGeo.attributes.color as THREE.BufferAttribute;
+  // Physical Chappuis ozone absorption peaks at twilight/golden-hour when sun elevation is low
+  const twilightOzone =
+    THREE.MathUtils.clamp(1 - Math.abs(sy - 0.14) / 0.34, 0, 1) * (1 - atmo.nightFactor * 0.65);
   for (let i = 0; i < posAttr.count; i++) {
     const ny = posAttr.getY(i) / 16;
     if (ny >= 0) {
@@ -371,6 +392,10 @@ function syncOutdoorSkyEnvironmentPMREM(
         _pmremTmpCol.copy(_pmremHorCol).lerp(_pmremMidCol, ny / 0.35);
       } else {
         _pmremTmpCol.copy(_pmremMidCol).lerp(_pmremTopCol, Math.min(1, (ny - 0.35) / 0.65));
+      }
+      if (twilightOzone > 0.01) {
+        const ozoneBand = Math.pow(ny, 0.7) * twilightOzone * 0.24;
+        _pmremTmpCol.lerp(_pmremOzoneCol, ozoneBand);
       }
     } else {
       const gt = Math.min(1, (-ny) / 0.55);
@@ -381,13 +406,17 @@ function syncOutdoorSkyEnvironmentPMREM(
   colAttr.needsUpdate = true;
 
   rig.sunMesh.position.set(sx * 13.5, sy * 13.5, sz * 13.5);
-  const sunBoost = (1.0 - atmo.nightFactor * 0.72) * (1.8 + atmo.warmGlow * 1.2);
+  rig.aureoleMesh.position.set(sx * 13.8, sy * 13.8, sz * 13.8);
+  const sunBoost = (1.0 - atmo.nightFactor * 0.72) * (2.1 + atmo.warmGlow * 1.45);
   rig.sunMat.color.copy(atmo.sunColor).multiplyScalar(sunBoost);
-  rig.sunMesh.visible = sy > -0.06;
+  rig.aureoleMat.color.copy(atmo.sunColor).lerp(atmo.horizonColor, 0.35).multiplyScalar(sunBoost * 0.52);
+  const sunVisible = sy > -0.06;
+  rig.sunMesh.visible = sunVisible;
+  rig.aureoleMesh.visible = sunVisible;
 
   try {
     const pmrem = new PMREMGenerator(renderer);
-    const nextEnvTex = pmrem.fromScene(rig.envScene, 0.03).texture;
+    const nextEnvTex = pmrem.fromScene(rig.envScene, 0.024).texture;
     pmrem.dispose();
     const prevOutdoor = scene.userData.__makerOutdoorEnvTex as THREE.Texture | undefined;
     scene.environment = nextEnvTex;
@@ -434,6 +463,8 @@ export function applyLiveRendererQuality(
     const baseRes =
       shadowQuality === 'high' ? 1536 : shadowQuality === 'low' ? 512 : 768;
     const targetRes = isIOSDevice() ? Math.min(baseRes, 512) : baseRes;
+    const targetRadius = shadowQuality === 'high' ? 2.5 : shadowQuality === 'low' ? 1.6 : 2.15;
+    shadowLight.shadow.radius = targetRadius;
     if (
       shadowLight.shadow.mapSize.x !== targetRes ||
       shadowLight.shadow.mapSize.y !== targetRes
@@ -446,6 +477,7 @@ export function applyLiveRendererQuality(
         for (const lw of csmNode.lights) {
           if (lw.shadow) {
             lw.shadow.mapSize.set(targetRes, targetRes);
+            lw.shadow.radius = targetRadius;
             lw.shadow.needsUpdate = true;
           }
         }
@@ -1754,7 +1786,7 @@ export function ensureSkyDome(scene: THREE.Scene, radiusScale = 1.0) {
         )
       );
 
-      // Physical Rayleigh optical depth + Henyey-Greenstein Mie forward scattering
+      // Physical Rayleigh optical depth + r188 Chappuis ozone twilight absorption + dual-lobe Mie scattering
       const cosTheta = dot(dir, sunDirN);
       const opticalAirMass = float(1.0).div(max(0.06, elev.add(0.11)));
       const rayleighHorizonLift = float(1.0)
@@ -1766,20 +1798,40 @@ export function ensureSkyDome(scene: THREE.Scene, radiusScale = 1.0) {
         mix(col, rayleighTint, clamp(rayleighHorizonLift.mul(0.45).mul(contrastDamp), 0.0, 0.55))
       );
 
-      const g = float(0.78);
-      const g2 = g.mul(g);
-      const hgPhase = float(1.0)
-        .sub(g2)
-        .div(pow(max(0.04, float(1.0).add(g2).sub(g.mul(2.0).mul(cosTheta))), 1.5))
+      // Chappuis ozone band: enriches twilight/golden-hour zenith with natural deep indigo-violet depth
+      const sunLowFactor = float(1.0).sub(smoothstep(0.05, 0.42, max(0.0, sunDirN.y)));
+      const ozoneDepth = exp(opticalAirMass.mul(-0.18)).mul(smoothstep(0.08, 0.72, elev));
+      const ozoneTint = vec3(0.24, 0.2, 0.46);
+      col.assign(
+        mix(
+          col,
+          col.mul(mix(vec3(1.0), ozoneTint.mul(1.85), 0.55)),
+          clamp(sunLowFactor.mul(ozoneDepth).mul(uWarmGlow).mul(0.32), 0.0, 0.34)
+        )
+      );
+
+      // Dual-lobe Henyey-Greenstein Mie phase (r188 mieDirectionalGSpread: tight inner aureole + soft wide veil)
+      const gTight = float(0.88);
+      const gTight2 = gTight.mul(gTight);
+      const hgTight = float(1.0)
+        .sub(gTight2)
+        .div(pow(max(0.03, float(1.0).add(gTight2).sub(gTight.mul(2.0).mul(cosTheta))), 1.5))
         .mul(0.0795);
-      const mieScatter = clamp(hgPhase, 0.0, 2.8)
-        .mul(float(0.12).add(uWarmGlow.mul(0.22)))
+      const gWide = float(0.58);
+      const gWide2 = gWide.mul(gWide);
+      const hgWide = float(1.0)
+        .sub(gWide2)
+        .div(pow(max(0.06, float(1.0).add(gWide2).sub(gWide.mul(2.0).mul(cosTheta))), 1.5))
+        .mul(0.0795);
+      const hgPhase = hgTight.mul(0.55).add(hgWide.mul(0.45));
+      const mieScatter = clamp(hgPhase, 0.0, 3.1)
+        .mul(float(0.12).add(uWarmGlow.mul(0.24)))
         .mul(uSunGlow);
 
       col.addAssign(
         uSunColor
           .mul(horizonBand)
-          .mul(float(0.08).add(pow(sunAzimuth, 2.2).mul(0.22)))
+          .mul(float(0.08).add(pow(sunAzimuth, 2.2).mul(0.24)))
           .mul(uWarmGlow)
       );
       col.addAssign(uSunColor.mul(mieScatter).mul(uSunVisible));

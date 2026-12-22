@@ -293,7 +293,7 @@ function getRoleCinemaEmissiveNode(role: StoryCinemaMaterialRole): TslVec3Node {
   let extra: TslVec3Node;
 
   // Phase 3: Miniature Ground Contact Bounce (warm mossy/earthen light reflecting upward onto chins, bellies & undersides)
-  const downFacing = smoothstep(0.12, -0.88, nW.y);
+  const downFacing = float(1.0).sub(smoothstep(-0.88, 0.12, nW.y));
   const lowHeightMask = float(1.0).sub(smoothstep(0.25, 2.8, positionWorld.y)).mul(0.55).add(0.45);
   const groundBounce = diffuseColor.rgb
     .mul(mix(u.uGroundBounceColor, vec3(1.0), 0.18))
@@ -438,11 +438,23 @@ function copyStandardPropsToPhysicalNode(
   phys.aoMapIntensity = src.aoMapIntensity ?? 1;
   phys.envMapIntensity = src.envMapIntensity ?? 1;
   phys.clearcoat = src.clearcoat ?? 0;
+  phys.clearcoatMap = src.clearcoatMap ?? null;
   phys.clearcoatRoughness = src.clearcoatRoughness ?? 0;
+  phys.clearcoatRoughnessMap = src.clearcoatRoughnessMap ?? null;
+  phys.clearcoatNormalMap = src.clearcoatNormalMap ?? null;
+  if (src.clearcoatNormalScale) phys.clearcoatNormalScale.copy(src.clearcoatNormalScale);
   phys.sheen = src.sheen ?? 0;
   phys.sheenRoughness = src.sheenRoughness ?? 0.85;
+  phys.sheenRoughnessMap = src.sheenRoughnessMap ?? null;
   if (src.sheenColor) phys.sheenColor.copy(src.sheenColor);
+  phys.sheenColorMap = src.sheenColorMap ?? null;
   phys.ior = src.ior ?? 1.5;
+  phys.dispersion = src.dispersion ?? 0;
+  phys.specularIntensity = src.specularIntensity ?? 1;
+  phys.specularIntensityMap = src.specularIntensityMap ?? null;
+  if (src.specularColor) phys.specularColor.copy(src.specularColor);
+  phys.specularColorMap = src.specularColorMap ?? null;
+  phys.diffuseRoughness = (src as { diffuseRoughness?: number }).diffuseRoughness ?? 0;
 
   phys.vertexColors = src.vertexColors;
   phys.side = src.side;
@@ -524,8 +536,16 @@ export function upgradeStoryCharacterCinemaMaterials(root: THREE.Object3D): void
         phys.clearcoat = 0;
         phys.clearcoatRoughness = 1.0;
         phys.roughness = Math.max(phys.roughness ?? 0.86, 0.86);
+        phys.diffuseRoughness = Math.max(phys.diffuseRoughness ?? 0, 0.78);
         phys.metalness = 0;
         phys.envMapIntensity = Math.min(phys.envMapIntensity ?? 1, 0.55);
+      } else if (role === 'furCloth') {
+        // r188 EON diffuseRoughness delivers soft velvet/felt/fur grazing light falloff
+        phys.diffuseRoughness = Math.max(phys.diffuseRoughness ?? 0, 0.84);
+      } else if (role === 'skin') {
+        phys.diffuseRoughness = Math.max(phys.diffuseRoughness ?? 0, 0.52);
+      } else if (role === 'eye') {
+        phys.diffuseRoughness = 0;
       }
 
       const extraNode = getRoleCinemaEmissiveNode(role);
@@ -588,9 +608,10 @@ export function applyStoryCharacterCinemaPhysicalProps(
         const baseEnv = (m.userData.__storyCinemaBaseEnv as number) ?? 1;
         const baseR = (m.userData.__storyCinemaBaseRoughness as number) ?? 0.25;
         m.clearcoat = wetEyesOn ? 1.0 : baseCc;
-        m.clearcoatRoughness = wetEyesOn ? 0.035 : baseCcR;
-        m.envMapIntensity = wetEyesOn ? Math.max(baseEnv, 1.45) : baseEnv;
-        m.roughness = wetEyesOn ? Math.min(baseR, 0.12) : baseR;
+        m.clearcoatRoughness = wetEyesOn ? 0.03 : baseCcR;
+        m.ior = wetEyesOn ? 1.376 : 1.5;
+        m.envMapIntensity = wetEyesOn ? Math.max(baseEnv, 1.5) : baseEnv;
+        m.roughness = wetEyesOn ? Math.min(baseR, 0.11) : baseR;
       } else if (m.userData?.__storyCinemaIsEyelid) {
         const baseEnv = (m.userData.__storyCinemaBaseEnv as number) ?? 1;
         const baseR = (m.userData.__storyCinemaBaseRoughness as number) ?? 0.86;

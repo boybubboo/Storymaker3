@@ -1066,15 +1066,15 @@ function createBillboardShaderMaterial(
 
       // Scale-aware near-camera dissolve & angular cap prevents soft/pixelated boxes in front of lens
       const nearInner = isSmallGlowSprite
-        ? max(float(0.65), maxDim.mul(2.3))
-        : float(0.32);
-      const nearOuter = nearInner.add(isSmallGlowSprite ? float(0.85) : float(0.65));
+        ? max(float(0.95), maxDim.mul(2.8))
+        : float(0.45);
+      const nearOuter = nearInner.add(isSmallGlowSprite ? float(1.15) : float(0.85));
       const nearFade = smoothstep(nearInner, nearOuter, camDist);
       vNearFade.assign(nearFade);
 
       const maxAllowedSize = isSmallGlowSprite
-        ? max(float(0.005), camDist.mul(0.085))
-        : max(float(0.05), camDist.mul(0.55));
+        ? max(float(0.004), camDist.mul(0.055))
+        : max(float(0.04), camDist.mul(0.42));
       const sizeClampRatio = clamp(maxAllowedSize.div(maxDim), float(0.0), float(1.0));
       const localPos = positionGeometry.xy.mul(aScale).mul(sizeClampRatio);
 
@@ -1139,7 +1139,7 @@ function createBillboardShaderMaterial(
       const erosion = fbm.mul(0.42).add(ageErosion).mul(smoothstep(float(0.12), float(0.94), hNorm));
       const flameField = clamp(float(1.04).sub(radDist).sub(erosion), float(0.0), float(1.0));
       const flameMask = smoothstep(float(0.06), float(0.48), flameField);
-      const quadSoftMask = smoothstep(float(0.96), float(0.64), r);
+      const quadSoftMask = float(1.0).sub(smoothstep(float(0.64), float(0.96), r));
 
       const alpha = flameMask.mul(quadSoftMask).mul(vNearFade).mul(vColor.a);
       alpha.lessThan(0.008).discard();
@@ -1205,7 +1205,9 @@ function createBillboardShaderMaterial(
       const gaussY = smoothstep(float(-0.96), float(-0.15), p.y).mul(
         float(1.0).sub(smoothstep(float(0.25), float(0.96), p.y))
       );
-      const sparkCircleMask = smoothstep(float(0.88), float(0.16), dot(p, p));
+      const sparkR2 = dot(p, p);
+      sparkR2.greaterThan(0.92).discard();
+      const sparkCircleMask = float(1.0).sub(smoothstep(float(0.16), float(0.88), sparkR2));
       const needleCore = pow(
         clamp(float(1.0).sub(p.x.abs().mul(3.4).mul(tailTaper)), float(0.0), float(1.0)),
         float(3.0)
@@ -1247,7 +1249,7 @@ function createBillboardShaderMaterial(
           const wX2 = cos(vUv.y.mul(14.0).add(t.mul(2.7)).sub(phase.mul(1.3))).mul(0.024);
           const wY2 = sin(vUv.x.mul(14.0).sub(t.mul(2.3)).add(phase)).mul(0.024);
           return clamp(
-            vUv.add(vec2(wX1.add(wX2), wY1.add(wY2)).mul(smoothstep(float(0.98), float(0.08), r))),
+            vUv.add(vec2(wX1.add(wX2), wY1.add(wY2)).mul(float(1.0).sub(smoothstep(float(0.08), float(0.98), r)))),
             vec2(0.02, 0.02),
             vec2(0.98, 0.98)
           );
@@ -1272,12 +1274,16 @@ function createBillboardShaderMaterial(
     // Strict circular zero-cutoff well inside the quad perimeter for built-in soft sprites
     // Custom uploaded images remain uncropped so arbitrary artwork silhouettes are preserved.
     const r2 = dot(p, p);
+    const useCircularDiscard = !customTex && sprite !== 'cartoonPuff' && sprite !== 'petal';
+    if (useCircularDiscard) {
+      r2.greaterThan(0.92).discard();
+    }
     const quadEdgeMask =
-      customTex || sprite === 'cartoonPuff' || sprite === 'petal'
+      !useCircularDiscard
         ? float(1.0)
         : sprite === 'star' || sprite === 'ideaSparkle' || sprite === 'ring'
-        ? smoothstep(float(0.92), float(0.58), r2)
-        : smoothstep(float(0.78), float(0.16), r2);
+        ? float(1.0).sub(smoothstep(float(0.58), float(0.92), r2))
+        : float(1.0).sub(smoothstep(float(0.16), float(0.78), r2));
 
     const alpha = clamp(
       tex.a.mul(wispyDensity).mul(quadEdgeMask).mul(vNearFade).mul(vColor.a),

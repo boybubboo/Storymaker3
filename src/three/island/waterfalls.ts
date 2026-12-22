@@ -102,7 +102,7 @@ export function createWaterfallTslMaterial(
 
     const ribbonFoam = smoothstep(0.46, 0.86, streak1.mul(0.62).add(streak2.mul(0.38)));
     const crestFoam = smoothstep(0.76, 0.98, vUv.y).mul(0.88);
-    const plungeFoam = smoothstep(0.34, 0.0, vUv.y).mul(0.95);
+    const plungeFoam = float(1.0).sub(smoothstep(0.0, 0.34, vUv.y)).mul(0.95);
     const totalFoam = clamp(ribbonFoam.mul(0.72).add(crestFoam).add(plungeFoam), 0.0, 1.0);
 
     const cWater = vec3(baseCol.r, baseCol.g, baseCol.b);
@@ -126,7 +126,7 @@ export function createWaterfallTslMaterial(
     const outCol = mix(litWater, cFoam.mul(mix(vec3(1.0), sharedU.uSunColor, isCave ? 0.08 : 0.2)), totalFoam);
 
     // Feathered side edges so waterfall sheet melts organically into flanking rocks
-    const sideMask = smoothstep(0.0, 0.16, vUv.x).mul(smoothstep(1.0, 0.84, vUv.x));
+    const sideMask = smoothstep(0.0, 0.16, vUv.x).mul(float(1.0).sub(smoothstep(0.84, 1.0, vUv.x)));
     const bottomFeather = smoothstep(0.0, 0.08, vUv.y);
     const alpha = clamp(
       opacity.mul(mix(0.68, 0.98, totalFoam)).mul(sideMask).mul(bottomFeather),
@@ -176,11 +176,13 @@ export function createWaterfallPlungeFoamMaterial(
       0.9,
       cos(rad.mul(25.0).sub(uTime.mul(4.6 * flowSpeed)).add(p.x.mul(4.0))).mul(0.5).add(0.5)
     );
-    const core = smoothstep(0.58, 0.08, rad);
-    const outerFade = smoothstep(1.0, 0.34, rad);
+    const core = float(1.0).sub(smoothstep(0.08, 0.58, rad));
+    const outerFade = float(1.0).sub(smoothstep(0.34, 0.98, rad));
     const foamVal = clamp(core.mul(0.75).add(wave1.mul(0.55).add(wave2.mul(0.45)).mul(outerFade)), 0.0, 1.0);
     const tint = vec3(cFoam.r, cFoam.g, cFoam.b).mul(mix(vec3(0.95), sharedU.uSunColor, 0.16));
-    return vec4(tint, clamp(foamVal.mul(outerFade).mul(0.88), 0.0, 0.92));
+    const alpha = clamp(foamVal.mul(outerFade).mul(0.88), 0.0, 0.92);
+    alpha.lessThan(0.006).discard();
+    return vec4(tint, alpha);
   })();
 
   return mat;
@@ -211,8 +213,8 @@ function createWaterfallMistMaterial(timeUniform: { value: number }, flowSpeed =
       .mul(cos(vUv.y.mul(6.2).sub(t.mul(2.4))))
       .mul(0.5)
       .add(0.5);
-    const hFade = smoothstep(0.0, 0.25, vUv.y).mul(smoothstep(1.0, 0.15, vUv.y));
-    const edgeFade = smoothstep(0.0, 0.22, vUv.x).mul(smoothstep(1.0, 0.78, vUv.x));
+    const hFade = smoothstep(0.0, 0.25, vUv.y).mul(float(1.0).sub(smoothstep(0.15, 1.0, vUv.y)));
+    const edgeFade = smoothstep(0.0, 0.22, vUv.x).mul(float(1.0).sub(smoothstep(0.78, 1.0, vUv.x)));
     const mistAlpha = clamp(puff.mul(hFade).mul(edgeFade).mul(0.46), 0.0, 0.44);
     const col = mix(vec3(0.86, 0.96, 1.0), sharedU.uSunColor, 0.18);
     return vec4(col, mistAlpha);

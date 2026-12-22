@@ -1711,10 +1711,22 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       }
     }
 
+    let smoothedDt = 1 / 60;
+    let hasFirstTick = false;
     const step = (now: number) => {
       if (!active) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      if (!hasFirstTick) {
+        hasFirstTick = true;
+        lastTs = now;
+        rafId = requestAnimationFrame(step);
+        return;
+      }
+      const rawDt = Math.max(0.001, (now - lastTs) / 1000);
       lastTs = now;
+      // Gently damp sudden frame hitches (e.g. shader compile / GC pause) while staying frame-accurate
+      const clampedDt = Math.min(0.045, rawDt);
+      smoothedDt = rawDt > 0.05 ? smoothedDt * 0.65 + clampedDt * 0.35 : clampedDt;
+      const dt = smoothedDt;
       const dur = Math.max(0.5, sceneState.duration);
       const prevNorm = curNorm;
       let nextNorm = curNorm + dt / dur;
@@ -1722,6 +1734,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       if (nextNorm >= 1) {
         if (sceneState.loop && !isRecording) {
           nextNorm = nextNorm % 1;
+          stopAllSceneAudio();
           triggeredAudioThisLoopRef.current.clear();
         } else {
           nextNorm = 1;
@@ -2421,14 +2434,39 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     [sceneState.lights, updateStoryScene]
   );
 
+  const handleUpdateStudioCamera = useCallback(
+    (pose: { position: [number, number, number]; target: [number, number, number]; fov: number }) => {
+      updateStoryScene((prev) => {
+        const cur = prev.studioCamera;
+        if (
+          cur &&
+          cur.position[0] === pose.position[0] &&
+          cur.position[1] === pose.position[1] &&
+          cur.position[2] === pose.position[2] &&
+          cur.target[0] === pose.target[0] &&
+          cur.target[1] === pose.target[1] &&
+          cur.target[2] === pose.target[2] &&
+          (cur.fov ?? 45) === pose.fov
+        ) {
+          return prev;
+        }
+        return { ...prev, studioCamera: pose };
+      }, false);
+    },
+    [updateStoryScene]
+  );
+
   const handleAddCamera = useCallback(() => {
-    const pose = viewportActionsRef.current?.getCameraPose();
+    const pose =
+      viewportActionsRef.current?.getStudioCameraPose() ??
+      sceneState.studioCamera ??
+      viewportActionsRef.current?.getCameraPose();
     const newId = `cam_${uid()}`;
     const idx = sceneState.cameras.length + 1;
     const newCam: StoryCameraItem = {
       id: newId,
       name: `Camera ${idx}`,
-      position: pose?.position ?? [3.2, 2.2, 5.2],
+      position: pose?.position ?? [4.8, 3.2, 6.2],
       target: pose?.target ?? [0, 0.85, 0],
       fov: pose?.fov ?? 45,
       locked: false,
@@ -2453,7 +2491,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     setSelectedIds([newId]);
     setModifyContext({ kind: 'camera', cameraId: newId });
     setLeftTab('scene');
-  }, [sceneState.cameras.length, switchLiveOnAdd, updateStoryScene]);
+  }, [sceneState.cameras.length, sceneState.studioCamera, switchLiveOnAdd, updateStoryScene]);
 
   const handleMatchCameraToCurrentView = useCallback(
     (camId: string) => {
@@ -7784,6 +7822,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             onUpdateLight={handleUpdateLight}
             onUpdateLightShaft={handleUpdateLightShaft}
             onUpdateCamera={handleUpdateCamera}
+            onUpdateStudioCamera={handleUpdateStudioCamera}
             onCameraPoseDirtyChange={setCameraPoseDirty}
             onUserOrbitStart={() => setActiveViewAngle(null)}
             onStatsChange={setViewportStats}

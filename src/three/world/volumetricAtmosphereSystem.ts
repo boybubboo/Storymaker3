@@ -13,6 +13,7 @@ import {
   instanceIndex,
   length,
   max,
+  min,
   mix,
   normalize,
   normalView,
@@ -51,6 +52,7 @@ export interface VolumetricAtmosphereConfig {
   volumetricFogSpeed?: number;
   godRaysEnabled?: boolean;
   godRaysIntensity?: number;
+  godRaysSoftness?: number;
   atmosphericDust?: number;
 }
 
@@ -75,6 +77,7 @@ export class VolumetricAtmosphereSystem {
   private readonly uHorizonColor = uniform(new THREE.Color('#98BCD8'));
   private readonly uInscatterColor = uniform(new THREE.Color('#FFE2A8'));
   private readonly uGodRaysIntensity = uniform(0.75);
+  private readonly uGodRaysSoftness = uniform(0.65);
   private readonly uGodRaysEnabled = uniform(1.0);
   private readonly uDustIntensity = uniform(0.5);
   private readonly uNightFactor = uniform(0.0);
@@ -178,7 +181,11 @@ export class VolumetricAtmosphereSystem {
       const centerW = uFocusPos.add(vec3(uX.add(swayX), uY.add(swayY), uZ.add(swayZ)));
 
       const pulse = sin(uTime.mul(1.9).mul(speedScale).add(rx.mul(12.56))).mul(0.24).add(0.92);
-      const size = float(0.14).add(hashIdx(i, 31.4).mul(0.21)).mul(pulse);
+      const baseSize = float(0.05).add(hashIdx(i, 31.4).mul(0.075)).mul(pulse);
+      const camDistV = length(centerW.sub(cameraPosition));
+      // Smoothly shrink & dissolve motes before they get close to the lens so they never blow up into large quads
+      const nearShrink = smoothstep(float(1.6), float(3.8), camDistV);
+      const size = min(baseSize, camDistV.mul(0.022)).mul(nearShrink);
 
       // Camera-aligned world-space billboard offset via cameraWorldMatrix
       const billboardOffset = cameraWorldMatrix.mul(
@@ -191,8 +198,11 @@ export class VolumetricAtmosphereSystem {
     mat.colorNode = Fn(() => {
       const p = uv().sub(0.5).mul(2.0);
       const r2 = dot(p, p);
-      // Strict circular zero-cutoff inside the quad perimeter eliminates faint square edges
-      const edgeMask = smoothstep(float(0.76), float(0.14), r2);
+      // Hard-discard quad corners outside the circular disc so additive blending / MRT never reveal squares
+      r2.greaterThan(0.86).discard();
+
+      // WGSL-compliant monotonically increasing smoothstep (edge0 < edge1) inverted via oneMinus
+      const edgeMask = float(1.0).sub(smoothstep(float(0.14), float(0.82), r2));
       const radialGlow = pow(max(float(0.0), float(1.0).sub(length(p))), float(2.2)).mul(edgeMask);
 
       const viewVec = positionWorld.sub(cameraPosition);
@@ -218,6 +228,7 @@ export class VolumetricAtmosphereSystem {
         float(0.0),
         float(1.0)
       );
+      alpha.lessThan(0.006).discard();
       return vec4(moteCol, alpha);
     })();
 
@@ -233,6 +244,7 @@ export class VolumetricAtmosphereSystem {
     const uSunColor = this.uSunColor;
     const uHorizonColor = this.uHorizonColor;
     const uGodRaysIntensity = this.uGodRaysIntensity;
+    const uGodRaysSoftness = this.uGodRaysSoftness;
     const uGodRaysEnabled = this.uGodRaysEnabled;
 
     const mat = new MeshBasicNodeMaterial({
@@ -255,13 +267,14 @@ export class VolumetricAtmosphereSystem {
         .mul(1.55)
         .add(0.24);
 
-      // True view-space Gaussian Fresnel silhouette dissolution eliminates hard geometric cone borders
+      // True view-space Gaussian Fresnel silhouette dissolution tuned live via uGodRaysSoftness
       const ndotv = clamp(abs(dot(normalView, positionViewDirection)), float(0.0), float(1.0));
-      const edgeFade = pow(smoothstep(float(0.0), float(0.92), ndotv), float(3.2));
+      const edgePow = mix(float(1.4), float(4.6), uGodRaysSoftness);
+      const edgeFade = pow(smoothstep(float(0.0), float(0.92), ndotv), edgePow);
 
       // Cubic top & bottom vertical diffusion
-      const topFade = pow(smoothstep(float(0.0), float(0.22), uv().y), float(1.4));
-      const btmFade = pow(smoothstep(float(1.0), float(0.68), uv().y), float(1.6));
+      const topFade = pow(smoothstep(float(0.0), mix(float(0.14), float(0.3), uGodRaysSoftness), uv().y), float(1.4));
+      const btmFade = pow(float(1.0).sub(smoothstep(mix(float(0.78), float(0.58), uGodRaysSoftness), float(1.0), uv().y)), float(1.6));
       const vertFade = topFade.mul(btmFade);
 
       // Crepuscular ray striations & drifting canopy light-shaft ribbons
@@ -332,10 +345,12 @@ export class VolumetricAtmosphereSystem {
   public applyConfig(cfg: VolumetricAtmosphereConfig): void {
     const raysOn = cfg.godRaysEnabled ?? true;
     const raysIntensity = THREE.MathUtils.clamp(cfg.godRaysIntensity ?? 0.82, 0, 1.8);
+    const raysSoftness = THREE.MathUtils.clamp(cfg.godRaysSoftness ?? 0.65, 0.15, 1.0);
     const dustAmt = THREE.MathUtils.clamp(cfg.atmosphericDust ?? 0.72, 0, 1.0);
 
     this.uGodRaysEnabled.value = raysOn ? 1.0 : 0.0;
     this.uGodRaysIntensity.value = raysIntensity;
+    this.uGodRaysSoftness.value = raysSoftness;
     this.uDustIntensity.value = dustAmt;
   }
 

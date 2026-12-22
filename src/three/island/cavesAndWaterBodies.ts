@@ -750,7 +750,7 @@ export function buildMountainCaveInterior(
         const edgeBlur = pow(smoothstep(float(0.0), float(0.94), ndotv), float(fresnelPower));
 
         // Soft vertical top & bottom diffusion (melts smoothly into cavern ceiling & floor mist)
-        const topBlur = pow(smoothstep(float(1.0), float(0.68), vCoord), float(1.4));
+        const topBlur = pow(float(1.0).sub(smoothstep(float(0.68), float(1.0), vCoord)), float(1.4));
         const bottomBlur = pow(smoothstep(float(0.0), float(0.48), vCoord), float(1.65));
         const verticalEnvelope = topBlur.mul(bottomBlur);
 
@@ -813,7 +813,7 @@ export function buildMountainCaveInterior(
       poolMat.colorNode = Fn(() => {
         const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
         const r = length(p);
-        const gaussian = pow(smoothstep(float(1.0), float(0.0), r), float(2.8));
+        const gaussian = pow(float(1.0).sub(smoothstep(float(0.0), float(1.0), r)), float(2.8));
         const shimmer = float(0.92).add(sin(uShaftTime.mul(1.4).add(r.mul(4.0))).mul(0.08));
         const col = mix(
           vec3(baseCol.r, baseCol.g, baseCol.b),
@@ -871,7 +871,15 @@ export function buildMountainCaveInterior(
       const localZ = sin(swirlAngle).mul(radialDist);
 
       const twinkle = sin(uShaftTime.mul(2.4).add(rx.mul(18.84))).mul(0.25).add(0.9);
-      const moteSize = float(0.075).add(hashMote(i, 31.7).mul(0.11)).mul(twinkle);
+      const baseMoteSize = float(0.042).add(hashMote(i, 31.7).mul(0.058)).mul(twinkle);
+      const moteWorldCenter = vec3(
+        localX.add(float(opts.x)),
+        localY.add(float(opts.y)),
+        localZ.add(float(opts.z))
+      );
+      const camDistV = length(moteWorldCenter.sub(cameraPosition));
+      const nearShrink = smoothstep(float(1.3), float(2.8), camDistV);
+      const moteSize = baseMoteSize.mul(nearShrink);
 
       // Camera-aligned billboard offset in local shaft space
       const billboard = cameraWorldMatrix.mul(
@@ -894,19 +902,20 @@ export function buildMountainCaveInterior(
         float(1.0)
       );
 
-      // Soft circular bokeh dust particle shape with strict zero-cutoff inside the quad edge
+      // Soft circular bokeh dust particle shape with hard corner discard & WGSL-compliant smoothstep
       const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
       const r2 = dot(p, p);
-      const edgeMask = smoothstep(float(0.76), float(0.14), r2);
+      r2.greaterThan(0.86).discard();
+      const edgeMask = float(1.0).sub(smoothstep(float(0.14), float(0.82), r2));
       const d = length(p);
       const bokeh = pow(max(float(0.0), float(1.0).sub(d)), float(2.4)).mul(edgeMask);
-      const nearFade = smoothstep(float(1.1), float(2.4), length(positionWorld.sub(cameraPosition)));
+      const nearFade = smoothstep(float(1.35), float(2.85), length(positionWorld.sub(cameraPosition)));
 
       // Motes react to the light shaft: glowing brightest in the central core of the beam
       // and fading to 0 as they approach the blurred outer boundary or top/bottom of the shaft!
-      const radialBeamReact = pow(smoothstep(float(1.0), float(0.12), rNorm), float(1.85));
+      const radialBeamReact = pow(float(1.0).sub(smoothstep(float(0.12), float(1.0), rNorm)), float(1.85));
       const verticalBeamReact = smoothstep(float(0.02), float(0.22), hFrac).mul(
-        smoothstep(float(0.98), float(0.76), hFrac)
+        float(1.0).sub(smoothstep(float(0.76), float(0.98), hFrac))
       );
       const glint = float(0.68).add(sin(uShaftTime.mul(3.1).add(rx.mul(25.13))).mul(0.32));
 
@@ -922,6 +931,7 @@ export function buildMountainCaveInterior(
         float(0.0),
         float(0.95)
       );
+      alpha.lessThan(0.006).discard();
       return vec4(moteCol, alpha);
     })();
 
@@ -1105,9 +1115,11 @@ export function buildMountainCaveInterior(
     const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
     const r = length(p);
     const ringBand = exp(pow(r.sub(0.76).div(0.14), float(2.0)).negate());
-    const coreGlow = pow(smoothstep(float(0.85), float(0.0), r), float(2.4)).mul(0.45);
+    const coreGlow = pow(float(1.0).sub(smoothstep(float(0.0), float(0.85), r)), float(2.4)).mul(0.45);
     const pulse = float(0.88).add(sin(uShaftTime.mul(1.8).sub(r.mul(5.0))).mul(0.12));
-    const alpha = clamp(ringBand.mul(0.32).add(coreGlow).mul(pulse), float(0.0), float(0.48));
+    const edgeCut = float(1.0).sub(smoothstep(float(0.84), float(0.98), r));
+    const alpha = clamp(ringBand.mul(0.32).add(coreGlow).mul(pulse).mul(edgeCut), float(0.0), float(0.48));
+    alpha.lessThan(0.005).discard();
     return vec4(vec3(0.4, 0.91, 0.98), alpha);
   })();
   const shrineHalo = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 10.8), shrineHaloMat);
@@ -3130,8 +3142,10 @@ export function buildCavesGroup(
     const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
     const r = length(p);
     // Dark wet rock halo: darkens damp stone around puddle perimeter and smoothly blends into rock floor
-    const wetFalloff = pow(smoothstep(float(1.0), float(0.25), r), float(1.8));
-    return vec4(vec3(0.06, 0.08, 0.1), wetFalloff.mul(0.54));
+    const wetFalloff = pow(float(1.0).sub(smoothstep(float(0.25), float(1.0), r)), float(1.8));
+    const wetAlpha = wetFalloff.mul(0.54);
+    wetAlpha.lessThan(0.005).discard();
+    return vec4(vec3(0.06, 0.08, 0.1), wetAlpha);
   })();
 
   const sharedCavePuddleWaterMat = new MeshBasicNodeMaterial({
@@ -3149,7 +3163,7 @@ export function buildCavesGroup(
     const r = length(p);
 
     // Soft shoreline meniscus: water surface tension feathers smoothly into the wet stone
-    const shorelineFeather = pow(smoothstep(float(0.96), float(0.12), r), float(1.3));
+    const shorelineFeather = pow(float(1.0).sub(smoothstep(float(0.12), float(0.96), r)), float(1.3));
 
     // Purely radial, organic concentric water ripples (strictly radial from droplet impact, zero Cartesian grids)
     const waveA = sin(r.mul(14.0).sub(uCaveTime.mul(2.2))).mul(0.5).add(0.5);

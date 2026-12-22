@@ -183,18 +183,27 @@ dracoLoader.setDecoderConfig({ type: 'wasm' });
 loader.setDRACOLoader(dracoLoader);
 
 const ktx2Loader = new KTX2Loader();
-ktx2Loader.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/');
+ktx2Loader.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/libs/basis/');
 loader.setKTX2Loader(ktx2Loader);
 
 let ktx2SupportDetected = false;
+let detectedMaxGltfAnisotropy = 4;
 
 /**
- * Configures GPU-compressed KTX2 / Basis Universal transcoding targets for the active
- * WebGPURenderer (or WebGL2 fallback) once after renderer initialization.
+ * Configures GPU-compressed KTX2 / Basis Universal transcoding targets and dynamic texture
+ * anisotropy for the active WebGPURenderer (or WebGL2 fallback) once after renderer initialization.
  */
 export function configureGltfRendererSupport(renderer: WebGPURenderer): void {
   if (ktx2SupportDetected) return;
   ktx2SupportDetected = true;
+  try {
+    const caps = (renderer as unknown as { capabilities?: { getMaxAnisotropy?: () => number } }).capabilities;
+    const gpuMaxAniso = typeof caps?.getMaxAnisotropy === 'function' ? caps.getMaxAnisotropy() : 8;
+    const isMobileUa = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    detectedMaxGltfAnisotropy = Math.max(1, Math.min(isMobileUa ? 4 : 8, gpuMaxAniso || 4));
+  } catch {
+    detectedMaxGltfAnisotropy = 4;
+  }
   try {
     const ktxAny = ktx2Loader as unknown as {
       detectSupportAsync?: (r: WebGPURenderer) => Promise<KTX2Loader>;
@@ -306,7 +315,6 @@ function computeNormalizedBounds(root: THREE.Object3D, category: AssetCategory) 
 
 const MAX_GLTF_COLOR_TEX_DIM = 512;
 const MAX_GLTF_DATA_TEX_DIM = 256;
-const MAX_GLTF_TEX_ANISOTROPY = 4;
 
 function downsampleGLTFTexture(
   tex: THREE.Texture | null | undefined,
@@ -320,7 +328,10 @@ function downsampleGLTFTexture(
   if (isColor && tex.colorSpace !== THREE.SRGBColorSpace) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
-  tex.anisotropy = Math.min(tex.anisotropy || MAX_GLTF_TEX_ANISOTROPY, MAX_GLTF_TEX_ANISOTROPY);
+  tex.anisotropy = Math.min(
+    Math.max(tex.anisotropy || 1, detectedMaxGltfAnisotropy),
+    detectedMaxGltfAnisotropy
+  );
 
   // Preserve GPU-compressed KTX2 / Basis Universal textures directly in VRAM (4x-8x memory savings)
   if ((tex as THREE.CompressedTexture).isCompressedTexture) {
@@ -406,7 +417,7 @@ function prepareGLTFScene(gltf: GLTF, category: AssetCategory): CachedGLTF {
     mesh.receiveShadow = true;
     mats.forEach((mat) => {
       if (!mat) return;
-      const std = mat as THREE.MeshStandardMaterial;
+      const std = mat as THREE.MeshStandardMaterial & Partial<THREE.MeshPhysicalMaterial>;
       downsampleGLTFTexture(std.map, MAX_GLTF_COLOR_TEX_DIM, true, processedTextures);
       downsampleGLTFTexture(std.emissiveMap, MAX_GLTF_COLOR_TEX_DIM, true, processedTextures);
       downsampleGLTFTexture(std.normalMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
@@ -414,6 +425,19 @@ function prepareGLTFScene(gltf: GLTF, category: AssetCategory): CachedGLTF {
       downsampleGLTFTexture(std.metalnessMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
       downsampleGLTFTexture(std.aoMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
       downsampleGLTFTexture(std.bumpMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      // r188 extended glTF physical PBR maps (sheen, specular, clearcoat, iridescence, anisotropy, volume)
+      downsampleGLTFTexture(std.sheenColorMap, MAX_GLTF_COLOR_TEX_DIM, true, processedTextures);
+      downsampleGLTFTexture(std.sheenRoughnessMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.specularColorMap, MAX_GLTF_COLOR_TEX_DIM, true, processedTextures);
+      downsampleGLTFTexture(std.specularIntensityMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.clearcoatMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.clearcoatRoughnessMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.clearcoatNormalMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.iridescenceMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.iridescenceThicknessMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.anisotropyMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.transmissionMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
+      downsampleGLTFTexture(std.thicknessMap, MAX_GLTF_DATA_TEX_DIM, false, processedTextures);
     });
   }
 
@@ -543,6 +567,21 @@ function prepareGLTFScene(gltf: GLTF, category: AssetCategory): CachedGLTF {
   }
   ensureObjectGeometriesHaveUV(root);
   const animations = gltf.animations ?? [];
+  // Sanitize non-finite animation keyframes & trim redundant identical keyframes for lighter Story playback
+  for (const clip of animations) {
+    if (!clip?.tracks?.length) continue;
+    for (const track of clip.tracks) {
+      const vals = track.values;
+      for (let i = 0; i < vals.length; i++) {
+        if (!Number.isFinite(vals[i])) vals[i] = 0;
+      }
+    }
+    try {
+      clip.optimize();
+    } catch {
+      // Preserve original track if clip.optimize() encounters non-standard track types
+    }
+  }
   sanitizeObjectMorphTargets(root, { animations });
   optimizeObjectBuffers(root, {
     weldUnindexed: true,

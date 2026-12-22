@@ -4,8 +4,10 @@ import {
   Fn,
   If,
   atan,
+  cameraPosition,
   clamp,
   cos,
+  dot,
   float,
   floor,
   fract,
@@ -573,7 +575,9 @@ export class GpuComputeWeatherSystem {
     this.material.scaleNode = Fn(() => {
       const rank = sAttr.w;
       const baseSz = sAttr.y;
-      const activeMask = smoothstep(this.uAmount, this.uAmount.sub(0.06), rank);
+      const activeMask = float(1.0).sub(smoothstep(this.uAmount.sub(0.06), this.uAmount, rank));
+      const camDist = length(pAttr.xyz.sub(cameraPosition));
+      const nearShrink = smoothstep(float(0.9), float(2.2), camDist);
       const isRainLike = uMode.greaterThan(0.5).and(uMode.lessThan(2.5));
       const isSnowLike = uMode.greaterThan(2.5).and(uMode.lessThan(3.5));
       const isFirefly = uMode.greaterThan(5.5);
@@ -583,13 +587,17 @@ export class GpuComputeWeatherSystem {
       const sx = select(
         isRainLike,
         baseSz.mul(0.022),
-        select(isSnowLike, baseSz.mul(0.115), select(isFirefly, baseSz.mul(0.14), baseSz.mul(0.095)))
-      ).mul(activeMask);
+        select(isSnowLike, baseSz.mul(0.115), select(isFirefly, baseSz.mul(0.12), baseSz.mul(0.095)))
+      )
+        .mul(activeMask)
+        .mul(nearShrink);
       const sy = select(
         isRainLike,
         rainLen,
-        select(isSnowLike, baseSz.mul(0.115), select(isFirefly, baseSz.mul(0.14), baseSz.mul(0.095)))
-      ).mul(activeMask);
+        select(isSnowLike, baseSz.mul(0.115), select(isFirefly, baseSz.mul(0.12), baseSz.mul(0.095)))
+      )
+        .mul(activeMask)
+        .mul(nearShrink);
       return vec2(sx, sy);
     })();
 
@@ -634,8 +642,9 @@ export class GpuComputeWeatherSystem {
 
     this.material.opacityNode = Fn(() => {
       const vUv = uv();
-      const d = length(vUv.sub(0.5)).mul(2.0);
-      const softOrb = float(1.0).sub(smoothstep(0.08, 1.0, d));
+      const centered = vUv.sub(0.5).mul(2.0);
+      const r2 = dot(centered, centered);
+      const softOrb = float(1.0).sub(smoothstep(0.06, 0.9, r2));
       const spriteAlpha = texture(flakeTex, vUv).a;
       const isRainLike = uMode.greaterThan(0.5).and(uMode.lessThan(2.5));
       const isFireflyOrEmber = uMode.greaterThan(4.5);
@@ -655,12 +664,16 @@ export class GpuComputeWeatherSystem {
         select(isFireflyOrEmber, softOrb.mul(softOrb).mul(pulse), spriteAlpha.mul(0.88))
       );
 
-      // Distance fade from camera focus
+      // Distance fade from camera focus + near-camera dissolve so sprites never loom as big squares
       const distXZ = length(vec2(pAttr.x.sub(uFocusPos.x), pAttr.z.sub(uFocusPos.z)));
       const distFade = float(1.0).sub(smoothstep(WEATHER_HALF_SPAN * 0.55, WEATHER_HALF_SPAN * 0.98, distXZ));
+      const camDistF = length(pAttr.xyz.sub(cameraPosition));
+      const nearFade = smoothstep(float(1.1), float(2.6), camDistF);
       const rank = sAttr.w;
-      const rankActive = smoothstep(this.uAmount, this.uAmount.sub(0.04), rank);
-      return alphaBase.mul(distFade).mul(rankActive).mul(this.uOpacityMult);
+      const rankActive = float(1.0).sub(smoothstep(this.uAmount.sub(0.04), this.uAmount, rank));
+      const finalAlpha = alphaBase.mul(distFade).mul(nearFade).mul(rankActive).mul(this.uOpacityMult);
+      finalAlpha.lessThan(0.008).discard();
+      return finalAlpha;
     })();
 
     this.sprite = new THREE.Sprite(this.material);

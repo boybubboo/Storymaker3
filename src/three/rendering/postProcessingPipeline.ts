@@ -59,8 +59,10 @@ import { chromaticAberration } from 'three/addons/tsl/display/ChromaticAberratio
 import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
 import { boxBlur } from 'three/addons/tsl/display/boxBlur.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { resolvePostProcessingConfig } from '../../data/postProcessingPresets';
 import type { PostProcessingConfig } from '../../types/maker';
+import { getSplitCompareSnapshot } from './splitCompareStore';
 import { isIOSDevice } from './webglUtils';
 
 export interface VolumetricFogRenderConfig {
@@ -100,6 +102,9 @@ export interface PostProcessingRenderContext {
   sunColor: THREE.Color;
   sunIntensity?: number;
   isDungeon?: boolean;
+  disableSplitCompare?: boolean;
+  /** Signals a discontinuous camera cut, shot change, or timeline seek to suppress 1-frame motion blur smears and reset temporal history */
+  cameraCut?: boolean;
   dt: number;
   elapsedTime: number;
 }
@@ -171,6 +176,7 @@ type ResizablePassLike = {
 type PipelineBuiltFlags = {
   enableBloom: boolean;
   enableSsr: boolean;
+  enableSsrStochastic: boolean;
   enableGtao: boolean;
   enableTraa: boolean;
   enableTaau: boolean;
@@ -179,6 +185,7 @@ type PipelineBuiltFlags = {
   enableSsgi: boolean;
   enableSss: boolean;
   enableDof: boolean;
+  enableMotionBlur: boolean;
   enableLut: boolean;
   enableSharpen: boolean;
   enableCa: boolean;
@@ -194,6 +201,7 @@ export class PostProcessingPipeline {
   private static ssgiGloballyUnsupported = false;
   private static sssGloballyUnsupported = false;
   private static dofGloballyUnsupported = false;
+  private static motionBlurGloballyUnsupported = false;
   private static lutGloballyUnsupported = false;
   private static sharpenGloballyUnsupported = false;
   private static caGloballyUnsupported = false;
@@ -207,6 +215,7 @@ export class PostProcessingPipeline {
   private scenePass: ReturnType<typeof pass> | null = null;
   private bloomPass: ReturnType<typeof bloom> | null = null;
   private ssrPass: ReturnType<typeof ssr> | null = null;
+  private ssrBlurPass: ResizablePassLike | null = null;
   private gtaoPass: ReturnType<typeof ao> | null = null;
   private traaPass: TraaPassLike | null = null;
   private taauPass: ReturnType<typeof taau> | null = null;
@@ -220,6 +229,7 @@ export class PostProcessingPipeline {
 
   private bloomBuilt = false;
   private ssrBuilt = false;
+  private ssrStochasticBuilt = false;
   private gtaoBuilt = false;
   private traaBuilt = false;
   private taauBuilt = false;
@@ -227,6 +237,7 @@ export class PostProcessingPipeline {
   private ssgiBuilt = false;
   private sssBuilt = false;
   private dofBuilt = false;
+  private motionBlurBuilt = false;
   private lutBuilt = false;
   private sharpenBuilt = false;
   private caBuilt = false;
@@ -241,6 +252,7 @@ export class PostProcessingPipeline {
   private ssgiFailed = PostProcessingPipeline.ssgiGloballyUnsupported;
   private sssFailed = PostProcessingPipeline.sssGloballyUnsupported;
   private dofFailed = PostProcessingPipeline.dofGloballyUnsupported;
+  private motionBlurFailed = PostProcessingPipeline.motionBlurGloballyUnsupported;
   private lutFailed = PostProcessingPipeline.lutGloballyUnsupported;
   private sharpenFailed = PostProcessingPipeline.sharpenGloballyUnsupported;
   private caFailed = PostProcessingPipeline.caGloballyUnsupported;
@@ -265,6 +277,10 @@ export class PostProcessingPipeline {
   private readonly uSsrMaxRoughness = uniform(0.55);
   private readonly uToneMappingMode = uniform(1.0); // 1.0 = AgX, 0.0 = ACES Filmic
   private readonly uGtaoStrength = uniform(0.0);
+  private readonly uGtaoSpecOcc = uniform(1.0);
+  private readonly uMotionBlurStrength = uniform(0.0);
+  private readonly uSplitCompareActive = uniform(0.0);
+  private readonly uSplitComparePos = uniform(0.5);
   private readonly uSsgiStrength = uniform(0.0);
   private readonly uSssStrength = uniform(0.0);
   private readonly uSharpenAmount = uniform(1.0); // FSR1/RCAS: 0 = max, 2 = none
@@ -332,6 +348,13 @@ export class PostProcessingPipeline {
   private readonly _defaultInscatterCol = new THREE.Color('#FFE8BC');
   private readonly _defaultMistCol = new THREE.Color('#A8C7B8');
 
+  // Camera-cut / teleport tracking for artifact-free velocity motion blur & temporal AA
+  private readonly _prevCamPos = new THREE.Vector3();
+  private readonly _prevCamForward = new THREE.Vector3(0, 0, -1);
+  private _prevCamFov = 50;
+  private _hasPrevCamState = false;
+  private _cutSuppressionFrames = 0;
+
   constructor(
     renderer: WebGPURenderer,
     scene: THREE.Scene,
@@ -386,6 +409,10 @@ export class PostProcessingPipeline {
       this.gtaoPass.dispose();
       this.gtaoPass = null;
     }
+    if (this.ssrBlurPass) {
+      this.ssrBlurPass.dispose();
+      this.ssrBlurPass = null;
+    }
     if (this.ssrPass) {
       this.ssrPass.dispose();
       this.ssrPass = null;
@@ -404,6 +431,7 @@ export class PostProcessingPipeline {
     }
     this.bloomBuilt = false;
     this.ssrBuilt = false;
+    this.ssrStochasticBuilt = false;
     this.gtaoBuilt = false;
     this.traaBuilt = false;
     this.taauBuilt = false;
@@ -411,6 +439,7 @@ export class PostProcessingPipeline {
     this.ssgiBuilt = false;
     this.sssBuilt = false;
     this.dofBuilt = false;
+    this.motionBlurBuilt = false;
     this.lutBuilt = false;
     this.sharpenBuilt = false;
     this.caBuilt = false;
@@ -422,6 +451,7 @@ export class PostProcessingPipeline {
     const {
       enableBloom,
       enableSsr,
+      enableSsrStochastic,
       enableGtao,
       enableTraa,
       enableTaau,
@@ -430,6 +460,7 @@ export class PostProcessingPipeline {
       enableSsgi,
       enableSss,
       enableDof,
+      enableMotionBlur,
       enableLut,
       enableSharpen,
       enableCa,
@@ -450,7 +481,7 @@ export class PostProcessingPipeline {
     const uSsrMaxRoughness = this.uSsrMaxRoughness;
 
     const needNormals = enableSsr || enableSsgi;
-    const needVelocity = enableTraa || enableTaau;
+    const needVelocity = enableTraa || enableTaau || enableMotionBlur;
     if (needNormals || needVelocity) {
       const mrtTargets: Record<string, any> = { output };
       if (needNormals) {
@@ -469,6 +500,8 @@ export class PostProcessingPipeline {
     const sceneDepthTex = scenePass.getTextureNode('depth');
 
     let ssrPass: ReturnType<typeof ssr> | null = null;
+    let ssrBlurPass: ResizablePassLike | null = null;
+    let ssrOutputTex: ReturnType<typeof scenePass.getTextureNode> | null = null;
     let scenePassMetalRough: ReturnType<typeof scenePass.getTextureNode> | null = null;
     const scenePassNormal = needNormals ? scenePass.getTextureNode('normal') : null;
     if (enableSsr) {
@@ -490,16 +523,43 @@ export class PostProcessingPipeline {
         {
           metalnessNode: reflectWeight,
           roughnessNode: scenePassMetalRough.g,
-          stochastic: false,
+          stochastic: enableSsrStochastic,
           reflectNonMetals: true,
+          binaryRefine: true,
           camera: this.camera,
-        }
+        } as unknown as Parameters<typeof ssr>[3]
       );
       ssrPass.resolutionScale = 0.5;
       ssrPass.maxDistance.value = 18;
       ssrPass.thickness.value = 0.25;
-      ssrPass.quality.value = 0.45;
+      ssrPass.quality.value = enableSsrStochastic ? 0.52 : 0.45;
       ssrPass.intensity.value = 0.65;
+      const ssrExt = ssrPass as unknown as {
+        mirrorBias?: { value: number };
+        screenEdgeFade?: { value: number };
+        maxLuminance?: { value: number };
+      };
+      if (ssrExt.mirrorBias) ssrExt.mirrorBias.value = enableSsrStochastic ? 0.36 : 0;
+      if (ssrExt.screenEdgeFade) ssrExt.screenEdgeFade.value = 0.18;
+      if (ssrExt.maxLuminance) ssrExt.maxLuminance.value = 6.5;
+
+      if (enableSsrStochastic) {
+        const rawSsrBlur = bilateralBlur(
+          ssrPass.getTextureNode() as unknown as Parameters<typeof bilateralBlur>[0],
+          undefined,
+          3,
+          0.14
+        ) as ReturnType<typeof bilateralBlur> & { resolutionScale?: number } & ResizablePassLike;
+        rawSsrBlur.resolutionScale = 0.5;
+        ssrBlurPass = rawSsrBlur as unknown as ResizablePassLike;
+        ssrOutputTex = rawSsrBlur.getTextureNode() as unknown as ReturnType<
+          typeof scenePass.getTextureNode
+        >;
+      } else {
+        ssrOutputTex = ssrPass.getTextureNode() as unknown as ReturnType<
+          typeof scenePass.getTextureNode
+        >;
+      }
     }
 
     // Opt-in Temporal Anti-Aliasing & Spatial Upscaling (TAAU > TRAA > FSR1 > native)
@@ -532,6 +592,24 @@ export class PostProcessingPipeline {
       >;
     }
 
+    // Three.js r188 Velocity-Driven Cinema Motion Blur (sky-protected & clamped so whip-pans stay smooth)
+    if (enableMotionBlur) {
+      const sceneVelocityTex = scenePass.getTextureNode('velocity');
+      const uMotionBlurStrength = this.uMotionBlurStrength;
+      const safeVelocity = Fn(() => {
+        const d = sceneDepthTex.sample(screenUV).r;
+        const fgMask = float(1.0).sub(smoothstep(0.996, 0.9992, d));
+        const rawV = sceneVelocityTex.sample(screenUV).xy.mul(uMotionBlurStrength).mul(fgMask);
+        const vLen = length(rawV);
+        const clampedLen = min(vLen, float(0.036));
+        return rawV.div(max(vLen, float(0.00001))).mul(clampedLen);
+      })();
+      const mbNode = motionBlur(beautyColorTex, safeVelocity, int(12));
+      beautyColorTex = convertToTexture(mbNode) as unknown as ReturnType<
+        typeof scenePass.getTextureNode
+      >;
+    }
+
     // Physical Cinema Bokeh Depth of Field (runs in linear HDR before bloom & AgX tone mapping
     // so out-of-focus specular highlights expand into creamy circular bokeh discs)
     let dofPass: ResizablePassLike | null = null;
@@ -549,7 +627,7 @@ export class PostProcessingPipeline {
       >;
     }
 
-    // Half-res Ground-Truth Ambient Occlusion
+    // Half-res Three.js r188 XeGTAO (nearest-depth gather + quadratic steps + optional temporal rotation)
     let gtaoPass: ReturnType<typeof ao> | null = null;
     let gtaoTex: ReturnType<ReturnType<typeof ao>['getTextureNode']> | null = null;
     if (enableGtao) {
@@ -558,11 +636,15 @@ export class PostProcessingPipeline {
         (scenePassNormal as unknown as Parameters<typeof ao>[1]) ?? null,
         this.camera
       );
-      gtaoPass.resolutionScale = 0.35;
-      gtaoPass.samples.value = 2;
+      gtaoPass.resolutionScale = 0.5;
+      gtaoPass.samples.value = 6;
       gtaoPass.radius.value = 0.85;
       gtaoPass.thickness.value = 1.0;
       gtaoPass.scale.value = 1.05;
+      const gtaoExt = gtaoPass as unknown as { useTemporalFiltering?: boolean };
+      if ('useTemporalFiltering' in gtaoExt) {
+        gtaoExt.useTemporalFiltering = enableTraa || enableTaau;
+      }
       gtaoTex = gtaoPass.getTextureNode();
     }
 
@@ -621,6 +703,7 @@ export class PostProcessingPipeline {
     const uBloomEnabled = this.uBloomEnabled;
     const uToneMappingMode = this.uToneMappingMode;
     const uGtaoStrength = this.uGtaoStrength;
+    const uGtaoSpecOcc = this.uGtaoSpecOcc;
     const uSsgiStrength = this.uSsgiStrength;
     const uSssStrength = this.uSssStrength;
     const uUnderwaterBlend = this.uUnderwaterBlend;
@@ -744,18 +827,21 @@ export class PostProcessingPipeline {
 
       // 0a. Ground-Truth Ambient Occlusion + Screen-Space Contact Shadows + SSGI Indirect Bounce
       const centerDepth = sceneDepthTex.sample(uvCoord).r;
-      const skyProtect = smoothstep(0.9992, 0.996, centerDepth);
+      const skyProtect = float(1.0).sub(smoothstep(0.996, 0.9992, centerDepth));
 
       if (gtaoTex) {
         If(uGtaoStrength.greaterThan(0.001), () => {
-          const stepUv = vec2(0.0022, 0.0028);
+          const stepUv = vec2(0.0018, 0.0022);
           const aoC = gtaoTex.sample(uvCoord).r;
           const ao1 = gtaoTex.sample(clamp(uvCoord.sub(stepUv), vec2(0.001), vec2(0.999))).r;
           const ao2 = gtaoTex.sample(clamp(uvCoord.add(stepUv), vec2(0.001), vec2(0.999))).r;
-          const aoSmooth = clamp(aoC.mul(0.5).add(ao1.add(ao2).mul(0.25)), 0.0, 1.0);
+          const aoSmooth = clamp(aoC.mul(0.55).add(ao1.add(ao2).mul(0.225)), 0.0, 1.0);
           const aoFactor = mix(float(1.0), aoSmooth, clamp(uGtaoStrength, 0.0, 1.6).mul(skyProtect));
-          const aoTint = mix(vec3(0.76, 0.82, 0.94), vec3(1.0), aoFactor);
-          col.mulAssign(mix(vec3(aoFactor), aoTint.mul(aoFactor), 0.35));
+          // Crevice specular occlusion: tight contact hollows attenuate stray specular glare
+          const specOcc = mix(float(1.0), pow(max(aoFactor, float(0.001)), float(1.45)), uGtaoSpecOcc.mul(0.55));
+          const combinedAo = aoFactor.mul(specOcc);
+          const aoTint = mix(vec3(0.76, 0.82, 0.94), vec3(1.0), combinedAo);
+          col.mulAssign(mix(vec3(combinedAo), aoTint.mul(combinedAo), 0.35));
         });
       }
 
@@ -781,12 +867,13 @@ export class PostProcessingPipeline {
         });
       }
 
-      // 0b. Optional r187 Screen-Space Reflections blended in linear HDR space (ignore unlit roughness=0 surfaces like grass/sky)
-      if (ssrPass && scenePassMetalRough) {
+      // 0b. Optional r188 Stochastic/Mirror Screen-Space Reflections blended in linear HDR space
+      if (ssrOutputTex && scenePassMetalRough) {
         const mr = scenePassMetalRough.sample(uvCoord);
         const pbrValid = smoothstep(0.015, 0.05, mr.g);
         const surfMask = max(mr.r, smoothstep(uSsrMaxRoughness, 0.04, mr.g).mul(pbrValid));
-        col.addAssign(min(ssrPass.rgb, vec3(1.6)).mul(surfMask));
+        const ssrSample = ssrOutputTex.sample(uvCoord);
+        col.addAssign(min(ssrSample.rgb, vec3(1.8)).mul(surfMask));
       }
 
       // 0c. True 3D Screen-Space Ray-Marched Volumetric Height Fog (analytic slab-clipped 3-step march in full resolution)
@@ -1212,11 +1299,33 @@ export class PostProcessingPipeline {
       postNode = chromaticAberration(postNode, this.uCaStrength, vec2(0.5, 0.5), float(1.1));
     }
 
-    pipeline.outputNode = postNode;
+    // Live GPU Before/After split-screen comparison wipe (zero extra render pass cost)
+    const uSplitCompareActive = this.uSplitCompareActive;
+    const uSplitComparePos = this.uSplitComparePos;
+    const splitCompareOutputNode = Fn(() => {
+      const processed = vec4(postNode).toVar();
+      If(uSplitCompareActive.greaterThan(0.5), () => {
+        If(screenUV.x.lessThan(uSplitComparePos), () => {
+          const rawTexel = sceneColorTex.sample(screenUV);
+          const rawLinear = rawTexel.rgb.mul(uBaseExposure);
+          const rawMapped = vec3(0.0).toVar();
+          If(uToneMappingMode.greaterThan(0.5), () => {
+            rawMapped.assign(agxToneMappingTsl(rawLinear));
+          }).Else(() => {
+            rawMapped.assign(acesFilmicTsl(rawLinear));
+          });
+          processed.assign(vec4(linearToSrgbTsl(rawMapped), rawTexel.a));
+        });
+      });
+      return processed;
+    })();
+
+    pipeline.outputNode = splitCompareOutputNode;
     this.renderPipeline = pipeline;
     this.scenePass = scenePass;
     this.bloomPass = bloomPass;
     this.ssrPass = ssrPass;
+    this.ssrBlurPass = ssrBlurPass;
     this.gtaoPass = gtaoPass;
     this.traaPass = traaPass;
     this.taauPass = taauPass;
@@ -1229,6 +1338,7 @@ export class PostProcessingPipeline {
 
     this.bloomBuilt = enableBloom;
     this.ssrBuilt = enableSsr;
+    this.ssrStochasticBuilt = enableSsr && enableSsrStochastic;
     this.gtaoBuilt = enableGtao;
     this.traaBuilt = enableTraa;
     this.taauBuilt = enableTaau;
@@ -1236,6 +1346,7 @@ export class PostProcessingPipeline {
     this.ssgiBuilt = enableSsgi;
     this.sssBuilt = enableSss && Boolean(sunLight);
     this.dofBuilt = enableDof;
+    this.motionBlurBuilt = enableMotionBlur;
     this.lutBuilt = enableLut;
     this.sharpenBuilt = enableSharpen;
     this.caBuilt = enableCa;
@@ -1249,6 +1360,7 @@ export class PostProcessingPipeline {
     if (rt) rt.samples = 0;
     this.scenePass.setSize(scaledW, scaledH);
     this.ssrPass?.setSize(scaledW, scaledH);
+    this.ssrBlurPass?.setSize(scaledW, scaledH);
     this.gtaoPass?.setSize(scaledW, scaledH);
     this.traaPass?.setSize(scaledW, scaledH);
     this.taauPass?.setSize(scaledW, scaledH);
@@ -1279,6 +1391,7 @@ export class PostProcessingPipeline {
     this.lastAppliedScaledH = scaledH;
     this.scenePass?.setSize(scaledW, scaledH);
     this.ssrPass?.setSize(scaledW, scaledH);
+    this.ssrBlurPass?.setSize(scaledW, scaledH);
     this.gtaoPass?.setSize(scaledW, scaledH);
     this.traaPass?.setSize(scaledW, scaledH);
     this.taauPass?.setSize(scaledW, scaledH);
@@ -1323,6 +1436,7 @@ export class PostProcessingPipeline {
     bloomRequested: boolean;
     vignetteOn: boolean;
     ssrRequested: boolean;
+    ssrStochasticRequested: boolean;
     gtaoRequested: boolean;
     traaRequested: boolean;
     taauRequested: boolean;
@@ -1331,6 +1445,7 @@ export class PostProcessingPipeline {
     ssgiRequested: boolean;
     sssRequested: boolean;
     dofRequested: boolean;
+    motionBlurRequested: boolean;
     lutRequested: boolean;
     sharpenRequested: boolean;
     caRequested: boolean;
@@ -1357,6 +1472,7 @@ export class PostProcessingPipeline {
       !PostProcessingPipeline.ssrGloballyUnsupported &&
       Boolean(cfg.ssrEnabled) &&
       (cfg.ssrIntensity ?? 0.65) > 0.001;
+    const ssrStochasticRequested = ssrRequested && (cfg.ssrStochastic ?? true);
     const gtaoRequested =
       masterPostOn &&
       !isIOS &&
@@ -1394,6 +1510,13 @@ export class PostProcessingPipeline {
       !PostProcessingPipeline.dofGloballyUnsupported &&
       Boolean(cfg.dofEnabled) &&
       (cfg.dofBokehScale ?? 2.4) > 0.05;
+    const motionBlurRequested =
+      masterPostOn &&
+      !isIOS &&
+      !this.motionBlurFailed &&
+      !PostProcessingPipeline.motionBlurGloballyUnsupported &&
+      Boolean(cfg.motionBlurEnabled) &&
+      (cfg.motionBlurStrength ?? 0.45) > 0.01;
     const lutRequested =
       masterPostOn &&
       !isIOS &&
@@ -1447,6 +1570,7 @@ export class PostProcessingPipeline {
             ssgiRequested ||
             sssRequested ||
             dofRequested ||
+            motionBlurRequested ||
             lutRequested ||
             sharpenRequested ||
             caRequested ||
@@ -1457,6 +1581,7 @@ export class PostProcessingPipeline {
       bloomRequested,
       vignetteOn,
       ssrRequested,
+      ssrStochasticRequested,
       gtaoRequested,
       traaRequested,
       taauRequested,
@@ -1465,6 +1590,7 @@ export class PostProcessingPipeline {
       ssgiRequested,
       sssRequested,
       dofRequested,
+      motionBlurRequested,
       lutRequested,
       sharpenRequested,
       caRequested,
@@ -1511,6 +1637,10 @@ export class PostProcessingPipeline {
       this.dofFailed = true;
       PostProcessingPipeline.dofGloballyUnsupported = true;
     }
+    if (flags.enableMotionBlur) {
+      this.motionBlurFailed = true;
+      PostProcessingPipeline.motionBlurGloballyUnsupported = true;
+    }
     if (flags.enableLut) {
       this.lutFailed = true;
       PostProcessingPipeline.lutGloballyUnsupported = true;
@@ -1532,6 +1662,7 @@ export class PostProcessingPipeline {
       !this.renderPipeline ||
       flags.enableBloom !== this.bloomBuilt ||
       flags.enableSsr !== this.ssrBuilt ||
+      (flags.enableSsr && flags.enableSsrStochastic !== this.ssrStochasticBuilt) ||
       flags.enableGtao !== this.gtaoBuilt ||
       flags.enableTraa !== this.traaBuilt ||
       flags.enableTaau !== this.taauBuilt ||
@@ -1541,6 +1672,7 @@ export class PostProcessingPipeline {
       flags.enableSss !== this.sssBuilt ||
       sunChanged ||
       flags.enableDof !== this.dofBuilt ||
+      flags.enableMotionBlur !== this.motionBlurBuilt ||
       flags.enableLut !== this.lutBuilt ||
       flags.enableSharpen !== this.sharpenBuilt ||
       flags.enableCa !== this.caBuilt
@@ -1553,6 +1685,7 @@ export class PostProcessingPipeline {
         this.initPipeline({
           enableBloom: flags.enableBloom,
           enableSsr: false,
+          enableSsrStochastic: false,
           enableGtao: false,
           enableTraa: false,
           enableTaau: false,
@@ -1561,6 +1694,7 @@ export class PostProcessingPipeline {
           enableSsgi: false,
           enableSss: false,
           enableDof: false,
+          enableMotionBlur: false,
           enableLut: false,
           enableSharpen: false,
           enableCa: false,
@@ -1604,6 +1738,7 @@ export class PostProcessingPipeline {
     const builtFlags: PipelineBuiltFlags = {
       enableBloom: resolved.bloomRequested,
       enableSsr: resolved.ssrRequested,
+      enableSsrStochastic: resolved.ssrStochasticRequested,
       enableGtao: resolved.gtaoRequested,
       enableTraa: resolved.traaRequested,
       enableTaau: resolved.taauRequested,
@@ -1612,6 +1747,7 @@ export class PostProcessingPipeline {
       enableSsgi: resolved.ssgiRequested,
       enableSss: resolved.sssRequested,
       enableDof: resolved.dofRequested,
+      enableMotionBlur: resolved.motionBlurRequested,
       enableLut: resolved.lutRequested,
       enableSharpen: resolved.sharpenRequested,
       enableCa: resolved.caRequested,
@@ -1641,6 +1777,7 @@ export class PostProcessingPipeline {
     if (passNode.renderTarget.width !== expectedW || passNode.renderTarget.height !== expectedH) {
       passNode.setSize(dbW, dbH);
       this.ssrPass?.setSize(dbW, dbH);
+      this.ssrBlurPass?.setSize(dbW, dbH);
       this.gtaoPass?.setSize(dbW, dbH);
       this.traaPass?.setSize(dbW, dbH);
       this.taauPass?.setSize(dbW, dbH);
@@ -1667,13 +1804,15 @@ export class PostProcessingPipeline {
           this.fsr1Built ||
           this.ssgiBuilt ||
           this.sssBuilt ||
-          this.dofBuilt
+          this.dofBuilt ||
+          this.motionBlurBuilt
         ) {
           console.warn('Advanced TSL pass precompile failed; falling back and retrying:', err);
           this.markAdvancedPassFailed(builtFlags);
           this.initPipeline({
             enableBloom: resolved.bloomRequested,
             enableSsr: false,
+            enableSsrStochastic: false,
             enableGtao: false,
             enableTraa: false,
             enableTaau: false,
@@ -1682,6 +1821,7 @@ export class PostProcessingPipeline {
             enableSsgi: false,
             enableSss: false,
             enableDof: false,
+            enableMotionBlur: false,
             enableLut: resolved.lutRequested,
             enableSharpen: resolved.sharpenRequested,
             enableCa: resolved.caRequested,
@@ -1716,6 +1856,7 @@ export class PostProcessingPipeline {
       bloomRequested,
       vignetteOn,
       ssrRequested,
+      ssrStochasticRequested,
       gtaoRequested,
       traaRequested,
       taauRequested,
@@ -1724,6 +1865,7 @@ export class PostProcessingPipeline {
       ssgiRequested,
       sssRequested,
       dofRequested,
+      motionBlurRequested,
       lutRequested,
       sharpenRequested,
       caRequested,
@@ -1754,6 +1896,7 @@ export class PostProcessingPipeline {
       const builtFlags: PipelineBuiltFlags = {
         enableBloom: bloomRequested,
         enableSsr: ssrRequested,
+        enableSsrStochastic: ssrStochasticRequested,
         enableGtao: gtaoRequested,
         enableTraa: traaRequested,
         enableTaau: taauRequested,
@@ -1762,6 +1905,7 @@ export class PostProcessingPipeline {
         enableSsgi: ssgiRequested,
         enableSss: sssRequested,
         enableDof: dofRequested,
+        enableMotionBlur: motionBlurRequested,
         enableLut: lutRequested,
         enableSharpen: sharpenRequested,
         enableCa: caRequested,
@@ -1775,12 +1919,62 @@ export class PostProcessingPipeline {
         return;
       }
 
-      // 0a. Update GTAO / SSGI / SSS / SSR parameters when active
+      // 0a. Update GTAO / SSGI / SSS / SSR / Motion Blur parameters when active
       if (this.gtaoPass && gtaoRequested) {
         this.gtaoPass.radius.value = THREE.MathUtils.clamp(cfg.gtaoRadius ?? 0.85, 0.2, 2.5);
         this.uGtaoStrength.value = THREE.MathUtils.clamp(cfg.gtaoIntensity ?? 0.72, 0, 1.6);
+        this.uGtaoSpecOcc.value = cfg.gtaoSpecularOcclusion ?? true ? 1.0 : 0.0;
       } else {
         this.uGtaoStrength.value = 0;
+        this.uGtaoSpecOcc.value = 0;
+      }
+
+      // Detect discontinuous camera cuts, teleports, or angle/FOV snaps to keep motion blur & TRAA/TAAU artifact-free
+      this.camera.updateMatrixWorld();
+      this.camera.getWorldDirection(this._camForward);
+      const curCamFov =
+        (this.camera as THREE.PerspectiveCamera).isPerspectiveCamera
+          ? (this.camera as THREE.PerspectiveCamera).fov
+          : this._prevCamFov;
+      let detectedCameraCut = Boolean(ctx.cameraCut);
+      if (this._hasPrevCamState && !detectedCameraCut) {
+        const posJumpSq = this.camera.position.distanceToSquared(this._prevCamPos);
+        const dirDot = this._camForward.dot(this._prevCamForward);
+        const fovJump = Math.abs(curCamFov - this._prevCamFov);
+        if (posJumpSq > 9.0 || dirDot < 0.82 || fovJump > 10.0) {
+          detectedCameraCut = true;
+        }
+      }
+      this._prevCamPos.copy(this.camera.position);
+      this._prevCamForward.copy(this._camForward);
+      this._prevCamFov = curCamFov;
+      this._hasPrevCamState = true;
+
+      if (detectedCameraCut) {
+        this._cutSuppressionFrames = 2;
+        const traaHist = this.traaPass as unknown as { clearHistory?: () => void } | null;
+        const taauHist = this.taauPass as unknown as { clearHistory?: () => void } | null;
+        try {
+          traaHist?.clearHistory?.();
+          taauHist?.clearHistory?.();
+        } catch {
+          // Ignore if pass has not yet initialized history buffer
+        }
+      }
+
+      if (motionBlurRequested) {
+        const baseMb = THREE.MathUtils.clamp(cfg.motionBlurStrength ?? 0.45, 0.0, 1.5);
+        // Normalize 180-degree cinema shutter speed across 30Hz / 60Hz / 120Hz displays & offline exports
+        const safeDt = Math.max(0.004, Math.min(0.1, ctx.dt || 1 / 60));
+        const shutterNorm = THREE.MathUtils.clamp((1 / 60) / safeDt, 0.55, 1.35);
+        const cutScale =
+          this._cutSuppressionFrames >= 2 ? 0.0 : this._cutSuppressionFrames === 1 ? 0.45 : 1.0;
+        this.uMotionBlurStrength.value = baseMb * shutterNorm * cutScale;
+      } else {
+        this.uMotionBlurStrength.value = 0.0;
+      }
+      if (this._cutSuppressionFrames > 0) {
+        this._cutSuppressionFrames--;
       }
 
       if (this.ssgiPass && ssgiRequested) {
@@ -1992,7 +2186,13 @@ export class PostProcessingPipeline {
       this.uVignette.value = vignetteOn ? THREE.MathUtils.clamp(cfg.vignette, 0, 1.0) : 0.0;
       this.uVignetteSoftness.value = THREE.MathUtils.clamp(cfg.vignetteSoftness ?? 0.55, 0.1, 1.0);
 
-      // 4. Execute r187 RenderPipeline (auto-fallback if any optional advanced pass fails on an incompatible driver)
+      // 3b. Live Before/After Split-Compare uniforms (automatically suppressed during offline exports)
+      const splitState = getSplitCompareSnapshot();
+      const splitOn = !ctx.disableSplitCompare && splitState.active;
+      this.uSplitCompareActive.value = splitOn ? 1.0 : 0.0;
+      this.uSplitComparePos.value = THREE.MathUtils.clamp(splitState.position, 0.02, 0.98);
+
+      // 4. Execute r188 RenderPipeline (auto-fallback if any optional advanced pass fails on an incompatible driver)
       try {
         this.renderPipeline.render();
       } catch (err) {
@@ -2005,6 +2205,7 @@ export class PostProcessingPipeline {
           this.ssgiBuilt ||
           this.sssBuilt ||
           this.dofBuilt ||
+          this.motionBlurBuilt ||
           this.lutBuilt ||
           this.sharpenBuilt ||
           this.caBuilt
@@ -2014,6 +2215,7 @@ export class PostProcessingPipeline {
           this.initPipeline({
             enableBloom: bloomRequested,
             enableSsr: false,
+            enableSsrStochastic: false,
             enableGtao: false,
             enableTraa: false,
             enableTaau: false,
@@ -2022,6 +2224,7 @@ export class PostProcessingPipeline {
             enableSsgi: false,
             enableSss: false,
             enableDof: false,
+            enableMotionBlur: false,
             enableLut: false,
             enableSharpen: false,
             enableCa: false,

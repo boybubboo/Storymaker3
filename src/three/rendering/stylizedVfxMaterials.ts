@@ -228,7 +228,7 @@ function buildFountainBasinMaterial(
     const t = time;
     const waveA = sin(r.mul(15.0).sub(t.mul(rippleSpeed))).mul(0.011);
     const waveB = cos(p.x.mul(9.0).add(t.mul(2.4))).mul(sin(p.y.mul(9.0).sub(t.mul(2.1)))).mul(0.006);
-    const edgeDamp = smoothstep(float(1.0), float(0.65), r);
+    const edgeDamp = float(1.0).sub(smoothstep(float(0.65), float(1.0), r));
     return vec3(pos.x, pos.y.add(waveA.add(waveB).mul(edgeDamp)), pos.z);
   })();
 
@@ -251,7 +251,7 @@ function buildFountainBasinMaterial(
     const ca2 = cos(p.x.mul(-7.5).add(p.y.mul(12.0)).sub(t.mul(1.5)));
     const ca3 = sin(p.x.mul(8.0).sub(p.y.mul(9.5)).add(t.mul(2.3)));
     const causticRaw = abs(ca1.add(ca2).mul(0.5).add(ca3.mul(0.35)));
-    const causticRibbon = smoothstep(float(0.28), float(0.04), causticRaw).mul(0.38);
+    const causticRibbon = float(1.0).sub(smoothstep(float(0.04), float(0.28), causticRaw)).mul(0.38);
 
     // 4 concentric expanding splash rings centered right under the 4 pouring water arcs!
     const imp = float(impactRadiusNorm);
@@ -263,8 +263,8 @@ function buildFountainBasinMaterial(
     const makeRing = (distNode: ReturnType<typeof length>) => {
       const wave = sin(distNode.mul(26.0).sub(t.mul(rippleSpeed)));
       const ringLine = smoothstep(float(0.55), float(0.94), wave);
-      const env = smoothstep(float(0.52), float(0.04), distNode);
-      const splashDot = smoothstep(float(0.16), float(0.03), distNode).mul(0.75);
+      const env = float(1.0).sub(smoothstep(float(0.04), float(0.52), distNode));
+      const splashDot = float(1.0).sub(smoothstep(float(0.03), float(0.16), distNode)).mul(0.75);
       return ringLine.mul(env).mul(0.68).add(splashDot);
     };
 
@@ -279,10 +279,12 @@ function buildFountainBasinMaterial(
       .mul(cos(p.y.mul(14.0).sub(t.mul(1.9))))
       .mul(0.032);
     const outerFoam = smoothstep(float(0.84), float(0.96), r.add(rimWobble));
-    const innerFoam = smoothstep(
-      float(pedestalRadiusNorm + 0.12),
-      float(pedestalRadiusNorm),
-      r.sub(rimWobble.mul(0.8))
+    const innerFoam = float(1.0).sub(
+      smoothstep(
+        float(pedestalRadiusNorm),
+        float(pedestalRadiusNorm + 0.12),
+        r.sub(rimWobble.mul(0.8))
+      )
     );
     const foamMask = clamp(outerFoam.mul(0.82).add(innerFoam.mul(0.65)).add(splashRipples.mul(0.85)), float(0.0), float(1.0));
 
@@ -332,7 +334,7 @@ export function getStylizedFountainStreamMaterial(): MeshBasicNodeMaterial {
     const t = time;
     const pulse = sin(v.mul(16.0).sub(t.mul(11.0))).mul(0.008);
     const sway = cos(v.mul(10.0).sub(t.mul(7.5))).mul(0.007);
-    const midMask = smoothstep(float(0.0), float(0.2), v).mul(smoothstep(float(1.0), float(0.85), v));
+    const midMask = smoothstep(float(0.0), float(0.2), v).mul(float(1.0).sub(smoothstep(float(0.85), float(1.0), v)));
     return vec3(pos.x.add(pulse.mul(midMask)), pos.y, pos.z.add(sway.mul(midMask)));
   })();
 
@@ -357,7 +359,7 @@ export function getStylizedFountainStreamMaterial(): MeshBasicNodeMaterial {
     // Soft feathered entry/exit and Fresnel edge softening so stream never looks like a hard plastic tube
     const ndotv = clamp(abs(dot(normalView, positionViewDirection)), float(0.0), float(1.0));
     const edgeSoft = pow(ndotv, float(0.65));
-    const endFade = smoothstep(float(0.0), float(0.07), v).mul(smoothstep(float(1.0), float(0.91), v));
+    const endFade = smoothstep(float(0.0), float(0.07), v).mul(float(1.0).sub(smoothstep(float(0.91), float(1.0), v)));
     const alpha = clamp(
       endFade.mul(edgeSoft).mul(float(0.46).add(droplet.mul(0.44)).add(mistWave.mul(0.08))),
       float(0.0),
@@ -401,7 +403,7 @@ export function getStylizedFountainSplashMaterial(): MeshBasicNodeMaterial {
     const petalA = sin(u.mul(31.4).add(t.mul(7.2)).add(v.mul(4.0))).mul(0.5).add(0.5);
     const petalB = cos(u.mul(18.84).sub(t.mul(5.4)).add(v.mul(7.0))).mul(0.5).add(0.5);
     const froth = smoothstep(float(0.25), float(0.78), petalA.mul(0.6).add(petalB.mul(0.55)));
-    const tipMask = smoothstep(float(1.0), float(0.22), v);
+    const tipMask = float(1.0).sub(smoothstep(float(0.22), float(1.0), v));
     const baseMask = smoothstep(float(0.0), float(0.14), v);
 
     const col = mix(vec3(0.68, 0.94, 0.99), vec3(0.98, 1.0, 1.0), froth);
@@ -625,7 +627,7 @@ export function getStylizedFlameMaterial(variant: StylizedFireVariant): MeshBasi
     const distFromSpine = abs(cx.add(warpX)).div(max(taperWidth, float(0.06)));
 
     // Flame density field with detaching upper flame islands
-    const verticalFalloff = smoothstep(float(0.98), float(0.14), v.sub(turb.mul(0.26)));
+    const verticalFalloff = float(1.0).sub(smoothstep(float(0.14), float(0.98), v.sub(turb.mul(0.26))));
     const shapeField = float(1.0).sub(distFromSpine).add(turb.mul(0.38).mul(smoothstep(float(0.04), float(0.58), v)));
     const rawFire = shapeField.mul(verticalFalloff).mul(baseBulge);
 
@@ -633,8 +635,8 @@ export function getStylizedFlameMaterial(variant: StylizedFireVariant): MeshBasi
     const outerMask = smoothstep(float(0.05), float(0.22), rawFire);
     const midMask = smoothstep(float(0.22), float(0.44), rawFire);
     const innerMask = smoothstep(float(0.46), float(0.68), rawFire);
-    const coreMask = smoothstep(float(0.66), float(0.86), rawFire).mul(smoothstep(float(0.64), float(0.08), v));
-    const blueBaseMask = smoothstep(float(0.24), float(0.02), v).mul(smoothstep(float(0.55), float(0.82), rawFire));
+    const coreMask = smoothstep(float(0.66), float(0.86), rawFire).mul(float(1.0).sub(smoothstep(float(0.08), float(0.64), v)));
+    const blueBaseMask = float(1.0).sub(smoothstep(float(0.02), float(0.24), v)).mul(smoothstep(float(0.55), float(0.82), rawFire));
 
     const tipCol = isForge ? vec3(0.98, 0.24, 0.04) : vec3(0.92, 0.16, 0.03);
     const midCol = isForge ? vec3(1.0, 0.58, 0.08) : vec3(1.0, 0.46, 0.06);
@@ -650,7 +652,7 @@ export function getStylizedFlameMaterial(variant: StylizedFireVariant): MeshBasi
     const withBlueBase = mix(flameRgb, blueOxidationCol, blueBaseMask.mul(0.42));
 
     // Dual-layer rising glowing ember sparks in upper UV zone
-    const sparkZone = smoothstep(float(0.38), float(0.68), v).mul(smoothstep(float(0.99), float(0.80), v));
+    const sparkZone = smoothstep(float(0.38), float(0.68), v).mul(float(1.0).sub(smoothstep(float(0.80), float(0.99), v)));
     const sparkGridX1 = sin(cx.mul(15.0).add(sin(v.mul(9.0).sub(t.mul(4.1))).mul(1.9)).add(worldPhase));
     const sparkGridY1 = sin(v.mul(24.0).sub(t.mul(speed * 2.35)).add(worldPhase.mul(1.5)));
     const sparkDot1 = smoothstep(float(0.84), float(0.96), sparkGridX1.mul(sparkGridY1)).mul(sparkZone);
@@ -731,7 +733,9 @@ function getStylizedFireEmberBedMaterial(variant: StylizedFireVariant): MeshBasi
       .mul(cos(p.y.mul(11.0).sub(t.mul(1.8))))
       .mul(0.5)
       .add(0.5);
-    const radial = pow(smoothstep(float(1.0), float(0.0), r), float(1.65));
+    const r2 = dot(p, p);
+    r2.greaterThan(0.96).discard();
+    const radial = pow(float(1.0).sub(smoothstep(float(0.0), float(0.98), r)), float(1.65));
     const pulse = float(0.88).add(sin(t.mul(6.5).add(phase)).mul(0.12));
     const col = mix(
       vec3(0.95, 0.22, 0.03),
@@ -739,6 +743,7 @@ function getStylizedFireEmberBedMaterial(variant: StylizedFireVariant): MeshBasi
       coalNoise.mul(0.65).add(radial.mul(0.35))
     );
     const alpha = clamp(radial.mul(0.58).mul(pulse), float(0.0), float(0.75));
+    alpha.lessThan(0.006).discard();
     return vec4(col.mul(1.35), alpha);
   })();
 
@@ -937,18 +942,18 @@ export function buildStylizedWeaponSlashMesh(
 
     // Razor-sharp outer crescent rim + feathered inner wake
     const radialArc = smoothstep(float(0.04), float(0.68), v).mul(
-      smoothstep(float(1.0), float(0.84), v)
+      float(1.0).sub(smoothstep(float(0.84), float(1.0), v))
     );
     const outerBladeEdge = smoothstep(float(0.62), float(0.92), v).mul(
-      smoothstep(float(1.0), float(0.91), v)
+      float(1.0).sub(smoothstep(float(0.91), float(1.0), v))
     );
 
     // Angular sweep: smooth tail fade-in -> blazing leading head
     const angularEnvelope = pow(smoothstep(float(0.02), float(0.92), u), float(1.45)).mul(
-      smoothstep(float(1.0), float(0.93), u)
+      float(1.0).sub(smoothstep(float(0.93), float(1.0), u))
     );
     const leadingFlash = smoothstep(float(0.72), float(0.96), u).mul(
-      smoothstep(float(1.0), float(0.94), u)
+      float(1.0).sub(smoothstep(float(0.94), float(1.0), u))
     );
 
     // High-speed wind-shear streaks along the arc
@@ -1050,7 +1055,7 @@ export function buildArcaneSpellProjectileAssembly(yaw: number): THREE.Group {
       const streamB = cos(u.mul(37.7).sub(v.mul(18.0)).sub(t.mul(16.0))).mul(0.5).add(0.5);
       const plasma = smoothstep(float(0.24), float(0.84), streamA.mul(0.6).add(streamB.mul(0.45)));
       const tailFade = pow(smoothstep(float(0.0), float(0.92), v), float(1.5)).mul(
-        smoothstep(float(1.0), float(0.85), v)
+        float(1.0).sub(smoothstep(float(0.85), float(1.0), v))
       );
       const ndotv = clamp(abs(dot(normalView, positionViewDirection)), float(0.0), float(1.0));
       const edgeSoft = pow(ndotv, float(0.75));
@@ -1073,11 +1078,14 @@ export function buildArcaneSpellProjectileAssembly(yaw: number): THREE.Group {
     mat.userData.isSharedPooledMaterial = true;
     mat.colorNode = Fn(() => {
       const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
-      const r = length(p);
+      const r2 = dot(p, p);
+      r2.greaterThan(0.98).discard();
+      const r = r2.sqrt();
       const ring = float(1.0).sub(smoothstep(float(0.04), float(0.18), abs(r.sub(0.78))));
       const ticks = sin(p.x.mul(18.0).add(time.mul(14.0))).mul(cos(p.y.mul(18.0).sub(time.mul(11.0)))).mul(0.5).add(0.5);
       const col = mix(vec3(0.65, 0.35, 1.0), vec3(0.55, 0.96, 1.0).mul(1.7), ticks);
       const alpha = clamp(ring.mul(float(0.55).add(ticks.mul(0.45))), float(0.0), float(0.95));
+      alpha.lessThan(0.006).discard();
       return vec4(col.mul(alpha), alpha);
     })();
     _spellRingMat = mat;
@@ -1202,7 +1210,7 @@ export function getVolumetricLightConeMaterial(useNightFactor = true): MeshBasic
     const edgeSoft = pow(smoothstep(float(0.0), float(0.92), ndotv), float(3.2));
 
     // Smooth vertical melt: bright warm mist below lantern -> dissolves invisibly before ground
-    const topFeather = smoothstep(float(1.0), float(0.82), v);
+    const topFeather = float(1.0).sub(smoothstep(float(0.82), float(1.0), v));
     const bottomMelt = pow(smoothstep(float(0.0), float(0.88), v), float(1.55));
 
     // Subtle drifting golden dust-mote shimmer inside the warm lantern mist
@@ -1287,10 +1295,15 @@ export function createSoftGroundLightPoolMesh(radius = 1.48): THREE.Mesh {
     mat.userData.isSharedPooledMaterial = true;
     mat.colorNode = Fn(() => {
       const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
-      const r = length(p);
-      const falloff = pow(smoothstep(float(0.84), float(0.0), r), float(2.1));
-      const col = mix(vec3(1.0, 0.65, 0.22), vec3(1.0, 0.90, 0.56), smoothstep(float(0.65), float(0.0), r)).mul(falloff);
-      return vec4(col, falloff.mul(0.28));
+      const r2 = dot(p, p);
+      r2.greaterThan(0.92).discard();
+      const r = r2.sqrt();
+      const falloff = pow(float(1.0).sub(smoothstep(float(0.0), float(0.84), r)), float(2.1));
+      const coreTint = float(1.0).sub(smoothstep(float(0.0), float(0.65), r));
+      const col = mix(vec3(1.0, 0.65, 0.22), vec3(1.0, 0.90, 0.56), coreTint).mul(falloff);
+      const alpha = falloff.mul(0.28);
+      alpha.lessThan(0.005).discard();
+      return vec4(col, alpha);
     })();
     _softGroundGlowMat = mat;
   }

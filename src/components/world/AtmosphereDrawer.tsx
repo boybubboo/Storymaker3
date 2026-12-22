@@ -15,6 +15,7 @@ import { getEnvironmentType, uid } from '../../utils/terrain';
 import { MakerIcon } from '../ui/IconMap';
 import { FieldLabel } from '../ui/MakerUI';
 import { PostProcessingPanel } from './PostProcessingPanel';
+import { LightShaftTunePopover } from '../shared/LightShaftTunePopover';
 import { dispatchResetSnowAccumulation } from '../../three/world/snowWeatherSystem';
 
 function formatClock(hour: number): string {
@@ -700,37 +701,64 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
               </div>
             )}
 
-            {/* Volumetric Light Shafts (God Rays) Toggle */}
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#E2E8F0]">
-                3D Volumetric Light Shafts
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={currentLevel.godRaysEnabled ?? true}
-                onClick={() =>
-                  store.updateLevel(
-                    'toggle volumetric god rays',
-                    (lvl) => ({ ...lvl, godRaysEnabled: !(lvl.godRaysEnabled ?? true) }),
-                    true
-                  )
-                }
-                style={{ backgroundColor: (currentLevel.godRaysEnabled ?? true) ? '#F59E0B' : undefined }}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                  (currentLevel.godRaysEnabled ?? true) ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                    (currentLevel.godRaysEnabled ?? true) ? 'translate-x-[18px]' : 'translate-x-[3px]'
-                  }`}
-                />
-              </button>
-            </div>
+            {/* Volumetric Light Shafts (God Rays) Toggle + Contextual Tune Popover */}
+            <div className="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-700 dark:text-[#E2E8F0] truncate">
+                  3D Light Shafts
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <LightShaftTunePopover
+                    theme="world"
+                    preferredSide="right"
+                    compact
+                    softness={currentLevel.godRaysSoftness ?? 0.65}
+                    defaultSoftness={0.65}
+                    onChangeSoftness={(godRaysSoftness) =>
+                      store.updateLevel(
+                        'adjust light shaft softness',
+                        (lvl) => ({ ...lvl, godRaysSoftness }),
+                        false
+                      )
+                    }
+                    moteDensity={currentLevel.atmosphericDust ?? 0.5}
+                    defaultMoteDensity={0.5}
+                    moteMin={0}
+                    moteMax={1}
+                    onChangeMoteDensity={(atmosphericDust) =>
+                      store.updateLevel(
+                        'adjust atmospheric dust motes',
+                        (lvl) => ({ ...lvl, atmosphericDust }),
+                        false
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={currentLevel.godRaysEnabled ?? true}
+                    onClick={() =>
+                      store.updateLevel(
+                        'toggle volumetric god rays',
+                        (lvl) => ({ ...lvl, godRaysEnabled: !(lvl.godRaysEnabled ?? true) }),
+                        true
+                      )
+                    }
+                    style={{ backgroundColor: (currentLevel.godRaysEnabled ?? true) ? '#F59E0B' : undefined }}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      (currentLevel.godRaysEnabled ?? true) ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                        (currentLevel.godRaysEnabled ?? true) ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
 
-            {(currentLevel.godRaysEnabled ?? true) && (
-              <div className="space-y-2.5 pl-1 border-l-2 border-[#F59E0B]/30">
+              {(currentLevel.godRaysEnabled ?? true) && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
                     <span className="text-slate-600 dark:text-[#C8D0E4]">Shafts Intensity</span>
@@ -754,32 +782,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     className="w-full accent-[#F59E0B]"
                   />
                 </div>
-              </div>
-            )}
-
-            {/* Ambient Sunbeam Dust Motes Slider */}
-            <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
-              <div className="flex justify-between text-[11px] font-semibold">
-                <span className="text-slate-600 dark:text-[#C8D0E4]">Sunbeam Dust Motes</span>
-                <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
-                  {Math.round((currentLevel.atmosphericDust ?? 0.5) * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={currentLevel.atmosphericDust ?? 0.5}
-                onChange={(e) =>
-                  store.updateLevel(
-                    'adjust atmospheric dust motes',
-                    (lvl) => ({ ...lvl, atmosphericDust: Number(e.target.value) }),
-                    false
-                  )
-                }
-                className="w-full accent-[#F59E0B]"
-              />
+              )}
             </div>
           </div>
 

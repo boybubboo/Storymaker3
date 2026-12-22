@@ -401,6 +401,7 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
     const uShaftTime = uniform(0.0);
     const uShaftColor = uniform(new THREE.Color('#FFF0C2'));
     const uShaftIntensity = uniform(0.65);
+    const uShaftSoftness = uniform(0.65);
 
     const shaftMat = new MeshBasicNodeMaterial({
       transparent: true,
@@ -411,9 +412,12 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
     });
     shaftMat.colorNode = (() => {
       const radDist = length(vec2(positionLocal.x, positionLocal.z));
-      const radFade = float(1.0).sub(smoothstep(float(0.05), float(0.95), radDist));
-      const topFade = smoothstep(float(0.0), float(0.24), uv().y);
-      const btmFade = float(1.0).sub(smoothstep(float(0.72), float(1.0), uv().y));
+      const radFade = pow(
+        float(1.0).sub(smoothstep(float(0.05), float(0.95), radDist)),
+        mix(float(0.95), float(2.5), uShaftSoftness)
+      );
+      const topFade = smoothstep(float(0.0), mix(float(0.14), float(0.32), uShaftSoftness), uv().y);
+      const btmFade = float(1.0).sub(smoothstep(mix(float(0.8), float(0.6), uShaftSoftness), float(1.0), uv().y));
       const shimmer = sin(uv().y.mul(5.0).sub(uShaftTime.mul(0.8))).mul(0.18).add(0.82);
       const alpha = clamp(
         radFade.mul(topFade).mul(btmFade).mul(shimmer).mul(uShaftIntensity).mul(0.26),
@@ -509,11 +513,11 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
           : isLeaves
           ? '#F59E0B'
           : '#FFFFFF',
-        map: isFireflies ? dustTex : isSnow ? getSnowflakeSpriteTexture() : undefined,
-        size: isStorm ? 0.22 : isRain ? 0.18 : isFireflies ? 0.58 : isLeaves ? 0.36 : 0.21,
+        map: isSnow ? getSnowflakeSpriteTexture() : dustTex,
+        size: isStorm ? 0.22 : isRain ? 0.18 : isFireflies ? 0.48 : isLeaves ? 0.34 : 0.21,
         transparent: true,
         opacity: isStorm ? 0.8 : isRain ? 0.65 : isFireflies ? 0.95 : isSnow ? 0.98 : 0.9,
-        alphaTest: isSnow ? 0.08 : 0,
+        alphaTest: isSnow ? 0.08 : 0.015,
         blending: isFireflies ? THREE.AdditiveBlending : THREE.NormalBlending,
         depthWrite: false,
       });
@@ -610,6 +614,7 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
       const raysInt = THREE.MathUtils.clamp(lvl.godRaysIntensity ?? 0.75, 0, 1.8) * (1 - atmo.nightFactor * 0.85);
       shaftsGroup.visible = raysOn && raysInt > 0.03;
       uShaftIntensity.value = raysOn ? raysInt : 0;
+      uShaftSoftness.value = THREE.MathUtils.clamp(lvl.godRaysSoftness ?? 0.65, 0.15, 1.0);
       uShaftColor.value.copy(atmo.sunColor).lerp(atmo.horizonColor, 0.25);
 
       _sunDir.copy(atmo.sunPos).normalize();

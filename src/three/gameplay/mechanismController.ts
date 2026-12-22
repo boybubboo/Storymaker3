@@ -3,6 +3,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn,
   abs,
+  cameraPosition,
   clamp,
   cos,
   dot,
@@ -12,6 +13,7 @@ import {
   mix,
   normalView,
   positionViewDirection,
+  positionWorld,
   pow,
   sin,
   smoothstep,
@@ -72,10 +74,12 @@ export function attachChestGoldenGlow(
   innerGlowMat.colorNode = Fn(() => {
     const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
     const r = length(p);
-    const radialSoft = pow(smoothstep(float(1.05), float(0.0), r), float(1.45));
+    const radialSoft = pow(float(1.0).sub(smoothstep(float(0.0), float(0.98), r)), float(1.45));
     const shimmer = float(0.92).add(sin(time.mul(4.8).sub(r.mul(3.5))).mul(0.08));
     const col = mix(vec3(1.0, 0.72, 0.18), vec3(1.0, 0.96, 0.72), radialSoft);
-    return vec4(col, clamp(radialSoft.mul(shimmer).mul(uChestGlowAlpha), float(0.0), float(0.96)));
+    const alpha = clamp(radialSoft.mul(shimmer).mul(uChestGlowAlpha), float(0.0), float(0.96));
+    alpha.lessThan(0.006).discard();
+    return vec4(col, alpha);
   })();
 
   const innerGlowMesh = new THREE.Mesh(
@@ -111,7 +115,7 @@ export function attachChestGoldenGlow(
       const ndotv = clamp(abs(dot(normalView, positionViewDirection)), float(0.0), float(1.0));
       const fresnelSoft = pow(smoothstep(float(0.0), float(0.94), ndotv), float(fresnelExp));
       const vFade = smoothstep(float(0.0), float(0.38), uv().y).mul(
-        smoothstep(float(1.0), float(0.18), uv().y)
+        float(1.0).sub(smoothstep(float(0.18), float(1.0), uv().y))
       );
       const pulse = float(0.9).add(sin(time.mul(3.6)).mul(0.1));
       const col = mix(
@@ -160,9 +164,9 @@ export function attachChestGoldenGlow(
   mistPlumeMat.colorNode = Fn(() => {
     const uCoord = uv().x.sub(0.5).mul(2.0); // -1..+1 across width
     const vCoord = uv().y; // 0 = mouth, 1 = top of plume
-    const horizGaussian = pow(smoothstep(float(1.0), float(0.0), abs(uCoord)), float(3.2));
+    const horizGaussian = pow(float(1.0).sub(smoothstep(float(0.0), float(0.98), abs(uCoord))), float(3.2));
     const vertGaussian = pow(
-      smoothstep(float(0.0), float(0.28), vCoord).mul(smoothstep(float(1.0), float(0.12), vCoord)),
+      smoothstep(float(0.0), float(0.28), vCoord).mul(float(1.0).sub(smoothstep(float(0.12), float(1.0), vCoord))),
       float(1.85)
     );
     const wave = float(0.84).add(
@@ -200,10 +204,17 @@ export function attachChestGoldenGlow(
   moteMat.userData = { preserveGlowMat: true, skipBotwStyle: true };
   moteMat.colorNode = Fn(() => {
     const p = uv().sub(vec2(0.5, 0.5)).mul(2.0);
-    const d = length(p);
-    const bokeh = pow(max(float(0.0), float(1.0).sub(d)), float(2.5));
-    const col = mix(vec3(1.0, 0.78, 0.25), vec3(1.0, 0.98, 0.85), bokeh);
-    return vec4(col, clamp(bokeh.mul(uChestGlowAlpha).mul(0.88), float(0.0), float(0.95)));
+    const r2 = dot(p, p);
+    r2.greaterThan(0.86).discard();
+    const d = r2.sqrt();
+    const edgeMask = float(1.0).sub(smoothstep(float(0.52), float(0.86), r2));
+    const bokeh = pow(max(float(0.0), float(1.0).sub(d)), float(2.5)).mul(edgeMask);
+    const camDist = length(cameraPosition.sub(positionWorld));
+    const nearFade = smoothstep(float(0.85), float(1.9), camDist);
+    const col = mix(vec3(1.0, 0.78, 0.25), vec3(1.0, 0.98, 0.85), bokeh).mul(edgeMask).mul(nearFade);
+    const alpha = clamp(bokeh.mul(uChestGlowAlpha).mul(nearFade).mul(0.88), float(0.0), float(0.95));
+    alpha.lessThan(0.006).discard();
+    return vec4(col, alpha);
   })();
   auraMats.push(moteMat);
 
