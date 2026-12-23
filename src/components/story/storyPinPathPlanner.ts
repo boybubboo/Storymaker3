@@ -390,6 +390,12 @@ export interface ObstacleCrossingSpan {
   propHeightMeters: number;
   /** Measured crossing thickness of this obstacle (meters) */
   propDepthMeters: number;
+  /** Obstacle center XZ coordinates in world space */
+  centerXZ?: [number, number];
+  /** Measured obstacle world-space top Y (meters) */
+  topY?: number;
+  /** Half crossing thickness of the obstacle along the path (meters) */
+  halfDepth?: number;
   /** Normalized timeline window (0..1) relative to recommendedSceneDurationSec */
   startNorm: number;
   endNorm: number;
@@ -726,14 +732,12 @@ export function computePinPathPlanPreview(params: {
           Math.max(0.1, walkLengthMeters - 0.05),
           Math.max(rawEnd, centerDist + minArcHalf)
         );
-        const stepHeightRatio = (propHeightMeters / effLegLen) * stepOverLiftScale;
-        const stepHipAssist = Math.max(0, stepHeightRatio - 0.52) * 0.16;
         const peakY =
           obstacleActionMode === 'hopOver'
             ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.14)
             : obstacleActionMode === 'vaultOver'
             ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.08)
-            : round3(midGroundY + stepHipAssist);
+            : round3(midGroundY);
         rawObstacleSpans.push({
           index: obsIdx,
           mode: obstacleActionMode === 'goAround' ? 'stepOver' : obstacleActionMode,
@@ -743,6 +747,9 @@ export function computePinPathPlanPreview(params: {
           baseY: round3(midGroundY),
           propHeightMeters: round3(propHeightMeters),
           propDepthMeters: round3(propDepthMeters),
+          centerXZ: [round3(obs.center[0]), round3(obs.center[2])],
+          topY: round3(obs.max[1]),
+          halfDepth: round3(Math.max(0.16, propDepthMeters * 0.5)),
         });
       }
     });
@@ -1375,6 +1382,15 @@ export function synthesizePinPathAnimation(params: {
             autoTravel: false,
             actionSettings: {
               stepOverHeight: computed.obstacleClearance,
+              ...(span.centerXZ && typeof span.topY === 'number'
+                ? {
+                    stepOverObstacle: {
+                      centerXZ: span.centerXZ,
+                      topY: span.topY,
+                      halfDepth: span.halfDepth ?? round3(Math.max(0.16, span.propDepthMeters * 0.5)),
+                    },
+                  }
+                : {}),
             },
             startTime: round3(sStart),
             durationNorm: round3(crossingDur),

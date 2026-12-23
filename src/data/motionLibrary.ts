@@ -3432,6 +3432,131 @@ const NATIVE_UPPER_BODY_SLOTS = new Set<CustomClipSlot>([
   'cheer',
 ]);
 
+function buildNativeTurn180Preset(): CustomMotionPreset {
+  const mkTurnFrame = (
+    time: number,
+    bones: RolePoseMap,
+    hipsOffsetY = 0,
+    easing: MotionEasing = 'smooth'
+  ): CustomPoseKeyframe => ({
+    id: uid(),
+    time,
+    bones: mapRolePosesToBoneMap({}, bones),
+    hipsOffsetY,
+    easing,
+  });
+
+  return {
+    id: 'native_turn_180',
+    name: 'Turn Around (180°)',
+    slot: 'idle',
+    category: 'travel',
+    coreCategory: 'locomotion_transitions',
+    aiActionRole: 'turn',
+    aiSummary: 'Grounded in-place 180-degree pivot turn with alternating step footwork.',
+    duration: 1.15,
+    loop: false,
+    easing: 'smooth',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    actorCategory: 'hero',
+    rigArchetype: 'humanoid',
+    canonicalArmRestDeg: 0,
+    armFrameVersion: 2,
+    blendInSec: 0.12,
+    blendOutSec: 0.08,
+    defaultBodyMask: 'fullBody',
+    upperBodyFriendly: false,
+    sourceType: 'builtin',
+    sourceFormat: 'builtin',
+    tags: ['turn', '180', 'turn around', 'turn 180', 'pivot', 'spin', 'about face', 'locomotion'],
+    keyframes: [
+      mkTurnFrame(
+        0,
+        {
+          hips: [0, 0, 0],
+          spine: [0, 0, 0],
+          head: [0, 0, 0],
+          leftUpperLeg: [0, 0, 0],
+          leftLowerLeg: [0, 0, 0],
+          leftFoot: [0, 0, 0],
+          rightUpperLeg: [0, 0, 0],
+          rightLowerLeg: [0, 0, 0],
+          rightFoot: [0, 0, 0],
+        },
+        0
+      ),
+      mkTurnFrame(
+        0.25,
+        {
+          hips: [0, 45, 0],
+          spine: [4, -10, -3],
+          head: [0, 12, 0],
+          leftUpperLeg: [-22, 0, -4],
+          leftLowerLeg: [34, 0, 0],
+          leftFoot: [-10, 0, 0],
+          rightUpperLeg: [6, 0, 2],
+          rightLowerLeg: [4, 0, 0],
+          rightFoot: [0, 0, 0],
+          leftUpperArm: [-6, 0, -8],
+          rightUpperArm: [6, 0, 8],
+        },
+        -0.015
+      ),
+      mkTurnFrame(
+        0.5,
+        {
+          hips: [0, 90, 0],
+          spine: [3, 6, 2],
+          head: [0, 14, 0],
+          leftUpperLeg: [-6, 0, -4],
+          leftLowerLeg: [12, 0, 0],
+          leftFoot: [0, 0, 0],
+          rightUpperLeg: [-14, 0, 4],
+          rightLowerLeg: [24, 0, 0],
+          rightFoot: [-6, 0, 0],
+          leftUpperArm: [4, 0, -8],
+          rightUpperArm: [-4, 0, 8],
+        },
+        -0.025
+      ),
+      mkTurnFrame(
+        0.75,
+        {
+          hips: [0, 135, 0],
+          spine: [4, 10, 3],
+          head: [0, 10, 0],
+          leftUpperLeg: [6, 0, -2],
+          leftLowerLeg: [4, 0, 0],
+          leftFoot: [0, 0, 0],
+          rightUpperLeg: [-22, 0, 4],
+          rightLowerLeg: [36, 0, 0],
+          rightFoot: [-10, 0, 0],
+          leftUpperArm: [6, 0, -8],
+          rightUpperArm: [-6, 0, 8],
+        },
+        -0.015
+      ),
+      mkTurnFrame(
+        1,
+        {
+          hips: [0, 180, 0],
+          spine: [0, 0, 0],
+          head: [0, 0, 0],
+          leftUpperLeg: [0, 0, 0],
+          leftLowerLeg: [0, 0, 0],
+          leftFoot: [0, 0, 0],
+          rightUpperLeg: [0, 0, 0],
+          rightLowerLeg: [0, 0, 0],
+          rightFoot: [0, 0, 0],
+          leftUpperArm: [0, 0, 0],
+          rightUpperArm: [0, 0, 0],
+        },
+        0
+      ),
+    ],
+  };
+}
+
 /**
  * Returns every built-in humanoid animation template packaged with the studio so the
  * Story Asset Browser can display, filter, preview, calibrate, mix, and use them all.
@@ -3461,6 +3586,9 @@ export function buildNativeStoryAnimationLibrary(): CustomMotionPreset[] {
       upperBodyFriendly:
         NATIVE_UPPER_BODY_SLOTS.has(meta.slot) && !FULL_BODY_POSTURE_SLOTS.has(meta.slot),
     });
+    if (meta.slot === 'idle') {
+      out.push(buildNativeTurn180Preset());
+    }
   }
   _cachedNativeStoryAnimations = out;
   return out;

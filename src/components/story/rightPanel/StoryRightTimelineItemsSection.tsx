@@ -11,8 +11,8 @@ import {
   Layers,
   Pin,
   Repeat,
-  Scissors,
   Sparkles,
+  SplitSquareHorizontal,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -50,6 +50,7 @@ import {
   LAYER_MASK_OPTIONS,
 } from '../storyLayerCurveHelpers';
 import { isLocomotionSlot } from '../storyWalkGait';
+import { isPlayheadInsideMotionSpan } from '../storyMotionSplit';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
@@ -70,7 +71,12 @@ interface StoryRightMotionClipSectionProps {
     stepId: string,
     patch: Partial<StoryMotionChainStep>
   ) => void;
-  onSplitMotionStep: (itemId: string, stepId: string, splitTimeNorm: number) => void;
+  onSplitMotionStep: (
+    itemId: string,
+    stepIdOrIds: string | string[],
+    splitTimeNorm: number,
+    opts?: { fallbackMidpointIfOutside?: boolean }
+  ) => string[] | void;
   onDuplicateMotionStep: (itemId: string, stepId: string) => void;
   onDeleteMotionStep: (itemId: string, stepId: string) => void;
 }
@@ -497,6 +503,7 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
         <StoryWalkGaitControls
           slot={step.slot}
           autoTravel={step.autoTravel !== false}
+          isBackward={Boolean(step.reverse)}
           gait={step.walkGait}
           speed={step.speed}
           onChangeAutoTravel={(autoTravel) =>
@@ -577,14 +584,33 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
         );
       })()}
       <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#365B43]/60">
-        <button
-          type="button"
-          onClick={() => onSplitMotionStep(item.id, step.id, playhead)}
-          className={`py-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
-        >
-          <Scissors size={11} />
-          <span>Split</span>
-        </button>
+        {(() => {
+          const canSplitAtPlayhead = isPlayheadInsideMotionSpan(
+            startNorm,
+            spanNorm,
+            playhead,
+            dur
+          );
+          return (
+            <button
+              type="button"
+              onClick={() =>
+                onSplitMotionStep(item.id, step.id, playhead, {
+                  fallbackMidpointIfOutside: true,
+                })
+              }
+              title={
+                canSplitAtPlayhead
+                  ? 'Split clip right at playhead (S)'
+                  : 'Playhead is outside this clip — click to split in half'
+              }
+              className={`py-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+            >
+              <SplitSquareHorizontal size={11} />
+              <span>{canSplitAtPlayhead ? 'Split' : 'Split ½'}</span>
+            </button>
+          );
+        })()}
         <button
           type="button"
           onClick={() => onDuplicateMotionStep(item.id, step.id)}

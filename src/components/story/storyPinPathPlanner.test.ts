@@ -567,6 +567,34 @@ test('4-phase foot-lock stepOver keeps rear foot anchored while lead foot climbs
       (k.puppetPose?.rightFoot?.rxDeg ?? 0) >= 12
   );
   assert.ok(tuckPose, 'expected rear-foot release & knee-tuck clearance phase');
+  assert.ok(
+    stepPoses.every((k) => (k.puppetPose?.hips?.offsetY ?? 0) <= 0.001),
+    'grounded step-over must never emit positive hip offsetY'
+  );
+
+  // Tall obstacle in stepOver mode must still keep root grounded (only hopOver/vaultOver lift root Y)
+  const tallLog = {
+    min: [-1.0, 0, -0.22] as [number, number, number],
+    max: [1.0, 0.52, 0.22] as [number, number, number],
+    center: [0, 0.26, 0] as [number, number, number],
+    size: [2.0, 0.52, 0.44] as [number, number, number],
+  };
+  const tallResult = synthesizePinPathAnimation({
+    item: charItem,
+    plan,
+    startPos: charItem.position,
+    startYawDeg: charItem.rotationDeg[1],
+    sceneDurationSec: 6,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    stepOverObstacles: [tallLog],
+    sampleGroundY: () => 0,
+  });
+  const tallPeakY = Math.max(...tallResult.computed.walkPathPoints.map((p) => p[1]));
+  assert.ok(tallPeakY <= 0.02, `tall step-over must keep root grounded, got peakY=${tallPeakY}`);
+  const tallStepClip = tallResult.motionChain.find((s) => s.label === 'Step Over Obstacle');
+  assert.ok(tallStepClip?.actionSettings?.stepOverObstacle, 'Pin & Path step-over clip must attach stepOverObstacle bounds');
+  approx(tallStepClip!.actionSettings!.stepOverObstacle!.topY, tallLog.max[1], 0.01, 'stepOverObstacle.topY');
+  approx(tallStepClip!.actionSettings!.stepOverObstacle!.centerXZ[0], tallLog.center[0], 0.01, 'stepOverObstacle.centerXZ[0]');
 });
 
 test('Quick Move mode walks straight distance, steps over prop, and executes smooth 270deg end turn without Pin targets', () => {

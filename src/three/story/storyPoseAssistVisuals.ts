@@ -26,8 +26,8 @@ export interface PoseAssistVisualRig {
 }
 
 const MAX_ARC_SAMPLES = 48;
-// 11 bone segments for a clean readable humanoid ghost silhouette (22 vertices)
-const GHOST_SEGMENTS = 11;
+// 13 bone segments for a clean readable humanoid ghost silhouette with elbows & knees (26 vertices)
+const GHOST_SEGMENTS = 13;
 const GHOST_VERTS = GHOST_SEGMENTS * 2;
 
 export function createPoseAssistVisualRig(): PoseAssistVisualRig {
@@ -224,6 +224,19 @@ const _pA = new THREE.Vector3();
 const _pB = new THREE.Vector3();
 const _qRot = new THREE.Quaternion();
 const _eRot = new THREE.Euler(0, 0, 0, 'YXZ');
+const _gHips = new THREE.Vector3();
+const _gChest = new THREE.Vector3();
+const _gHead = new THREE.Vector3();
+const _gLSh = new THREE.Vector3();
+const _gRSh = new THREE.Vector3();
+const _gLElb = new THREE.Vector3();
+const _gRElb = new THREE.Vector3();
+const _gLHand = new THREE.Vector3();
+const _gRHand = new THREE.Vector3();
+const _gLKnee = new THREE.Vector3();
+const _gRKnee = new THREE.Vector3();
+const _gLFoot = new THREE.Vector3();
+const _gRFoot = new THREE.Vector3();
 
 function writeGhostSegment(
   attr: THREE.BufferAttribute,
@@ -237,8 +250,8 @@ function writeGhostSegment(
 }
 
 /**
- * Writes a clean proportional stick-figure silhouette into a ghost LineSegments buffer
- * using a keyframe's position, yaw, scale, and puppetPose torso/limb angles.
+ * Writes a clean proportional 13-segment humanoid silhouette (with elbows, knees, hip X/Y/Z
+ * offsets, and torso roll/yaw) into a ghost LineSegments buffer using zero per-frame allocations.
  */
 export function updateGhostSilhouetteFromKeyframe(
   attr: THREE.BufferAttribute,
@@ -261,12 +274,26 @@ export function updateGhostSilhouetteFromKeyframe(
   );
   _qRot.setFromEuler(_eRot);
 
-  const hipDrop = (kf.puppetPose?.hips?.offsetY ?? 0) + (kf.puppetPose?.torso?.offsetY ?? 0);
-  const torsoPitch = THREE.MathUtils.degToRad(kf.puppetPose?.torso?.rxDeg ?? 0);
-  const lLegPitch = THREE.MathUtils.degToRad(kf.puppetPose?.leftLeg?.rxDeg ?? 0);
-  const rLegPitch = THREE.MathUtils.degToRad(kf.puppetPose?.rightLeg?.rxDeg ?? 0);
-  const lArmPitch = THREE.MathUtils.degToRad(kf.puppetPose?.leftArm?.rxDeg ?? 0);
-  const rArmPitch = THREE.MathUtils.degToRad(kf.puppetPose?.rightArm?.rxDeg ?? 0);
+  const pose = kf.puppetPose;
+  const hipOffX = (pose?.hips?.offsetX ?? 0) + (pose?.torso?.offsetX ?? 0);
+  const hipOffY = (pose?.hips?.offsetY ?? 0) + (pose?.torso?.offsetY ?? 0);
+  const hipOffZ = (pose?.hips?.offsetZ ?? 0) + (pose?.torso?.offsetZ ?? 0);
+  const torsoPitch = THREE.MathUtils.degToRad((pose?.torso?.rxDeg ?? 0) + (pose?.chest?.rxDeg ?? 0) * 0.55);
+  const torsoYaw = THREE.MathUtils.degToRad((pose?.torso?.ryDeg ?? 0) + (pose?.chest?.ryDeg ?? 0) * 0.55);
+  const torsoRoll = THREE.MathUtils.degToRad((pose?.torso?.rzDeg ?? 0) + (pose?.chest?.rzDeg ?? 0) * 0.55);
+
+  const lArmRx = THREE.MathUtils.degToRad(pose?.leftArm?.rxDeg ?? 0);
+  const lArmRz = THREE.MathUtils.degToRad(pose?.leftArm?.rzDeg ?? 0);
+  const lForeRx = THREE.MathUtils.degToRad(pose?.leftLowerArm?.rxDeg ?? 0);
+
+  const rArmRx = THREE.MathUtils.degToRad(pose?.rightArm?.rxDeg ?? 0);
+  const rArmRz = THREE.MathUtils.degToRad(pose?.rightArm?.rzDeg ?? 0);
+  const rForeRx = THREE.MathUtils.degToRad(pose?.rightLowerArm?.rxDeg ?? 0);
+
+  const lLegPitch = THREE.MathUtils.degToRad(pose?.leftLeg?.rxDeg ?? 0);
+  const lKneePitch = THREE.MathUtils.degToRad(pose?.leftLowerLeg?.rxDeg ?? 0);
+  const rLegPitch = THREE.MathUtils.degToRad(pose?.rightLeg?.rxDeg ?? 0);
+  const rKneePitch = THREE.MathUtils.degToRad(pose?.rightLowerLeg?.rxDeg ?? 0);
 
   const toWorld = (lx: number, ly: number, lz: number, out: THREE.Vector3) => {
     out.set(lx * sx, ly * sy, lz * sz).applyQuaternion(_qRot);
@@ -276,54 +303,80 @@ export function updateGhostSilhouetteFromKeyframe(
     return out;
   };
 
-  const hipY = Math.max(0.25, 0.92 + hipDrop);
-  const chestY = hipY + 0.44 * Math.cos(torsoPitch);
-  const chestZ = 0.44 * Math.sin(torsoPitch);
-  const headY = chestY + 0.28;
+  const hipX = hipOffX;
+  const hipY = Math.max(0.22, 0.92 + hipOffY);
+  const hipZ = hipOffZ;
 
-  const hips = toWorld(0, hipY, 0, new THREE.Vector3());
-  const chest = toWorld(0, chestY, chestZ, new THREE.Vector3());
-  const head = toWorld(0, headY, chestZ * 1.15, new THREE.Vector3());
-  const lShoulder = toWorld(0.2, chestY - 0.04, chestZ, new THREE.Vector3());
-  const rShoulder = toWorld(-0.2, chestY - 0.04, chestZ, new THREE.Vector3());
-  const lHand = toWorld(
-    0.26,
-    chestY - 0.52 * Math.cos(lArmPitch),
-    chestZ - 0.52 * Math.sin(lArmPitch),
-    new THREE.Vector3()
-  );
-  const rHand = toWorld(
-    -0.26,
-    chestY - 0.52 * Math.cos(rArmPitch),
-    chestZ - 0.52 * Math.sin(rArmPitch),
-    new THREE.Vector3()
-  );
-  const lKnee = toWorld(
-    0.11,
-    hipY - 0.42 * Math.cos(lLegPitch),
-    -0.42 * Math.sin(lLegPitch) + Math.max(0, -hipDrop * 0.45),
-    new THREE.Vector3()
-  );
-  const rKnee = toWorld(
-    -0.11,
-    hipY - 0.42 * Math.cos(rLegPitch),
-    -0.42 * Math.sin(rLegPitch) + Math.max(0, -hipDrop * 0.45),
-    new THREE.Vector3()
-  );
-  const lFoot = toWorld(0.11, 0.05, -0.35 * Math.sin(lLegPitch), new THREE.Vector3());
-  const rFoot = toWorld(-0.11, 0.05, -0.35 * Math.sin(rLegPitch), new THREE.Vector3());
+  const chestX = hipX - 0.44 * Math.sin(torsoRoll);
+  const chestY = hipY + 0.44 * Math.cos(torsoPitch) * Math.cos(torsoRoll);
+  const chestZ = hipZ + 0.44 * Math.sin(torsoPitch);
+  const headX = chestX - 0.28 * Math.sin(torsoRoll);
+  const headY = chestY + 0.28 * Math.cos(torsoPitch);
+  const headZ = chestZ + 0.28 * Math.sin(torsoPitch);
 
-  writeGhostSegment(attr, 0, hips, chest);
-  writeGhostSegment(attr, 1, chest, head);
-  writeGhostSegment(attr, 2, chest, lShoulder);
-  writeGhostSegment(attr, 3, chest, rShoulder);
-  writeGhostSegment(attr, 4, lShoulder, lHand);
-  writeGhostSegment(attr, 5, rShoulder, rHand);
-  writeGhostSegment(attr, 6, hips, lKnee);
-  writeGhostSegment(attr, 7, lKnee, lFoot);
-  writeGhostSegment(attr, 8, hips, rKnee);
-  writeGhostSegment(attr, 9, rKnee, rFoot);
-  writeGhostSegment(attr, 10, lShoulder, rShoulder);
+  const lShX = chestX + 0.2 * Math.cos(torsoYaw);
+  const lShY = chestY - 0.04;
+  const lShZ = chestZ - 0.2 * Math.sin(torsoYaw);
+
+  const rShX = chestX - 0.2 * Math.cos(torsoYaw);
+  const rShY = chestY - 0.04;
+  const rShZ = chestZ + 0.2 * Math.sin(torsoYaw);
+
+  const lElbX = lShX + 0.27 * Math.sin(lArmRz) + 0.03;
+  const lElbY = lShY - 0.27 * Math.cos(lArmRx) * Math.cos(lArmRz);
+  const lElbZ = lShZ - 0.27 * Math.sin(lArmRx);
+  const lHandX = lElbX + 0.26 * Math.sin(lArmRz);
+  const lHandY = lElbY - 0.26 * Math.cos(lArmRx + lForeRx) * Math.cos(lArmRz);
+  const lHandZ = lElbZ - 0.26 * Math.sin(lArmRx + lForeRx);
+
+  const rElbX = rShX + 0.27 * Math.sin(rArmRz) - 0.03;
+  const rElbY = rShY - 0.27 * Math.cos(rArmRx) * Math.cos(rArmRz);
+  const rElbZ = rShZ - 0.27 * Math.sin(rArmRx);
+  const rHandX = rElbX + 0.26 * Math.sin(rArmRz);
+  const rHandY = rElbY - 0.26 * Math.cos(rArmRx + rForeRx) * Math.cos(rArmRz);
+  const rHandZ = rElbZ - 0.26 * Math.sin(rArmRx + rForeRx);
+
+  const lKneeX = hipX + 0.11;
+  const lKneeY = Math.max(0.18, hipY - 0.42 * Math.cos(lLegPitch));
+  const lKneeZ = hipZ - 0.42 * Math.sin(lLegPitch) + Math.max(0, -hipOffY * 0.45);
+  const lFootX = lKneeX;
+  const lFootY = Math.max(0.05, lKneeY - 0.42 * Math.cos(lLegPitch + lKneePitch));
+  const lFootZ = lKneeZ - 0.42 * Math.sin(lLegPitch + lKneePitch);
+
+  const rKneeX = hipX - 0.11;
+  const rKneeY = Math.max(0.18, hipY - 0.42 * Math.cos(rLegPitch));
+  const rKneeZ = hipZ - 0.42 * Math.sin(rLegPitch) + Math.max(0, -hipOffY * 0.45);
+  const rFootX = rKneeX;
+  const rFootY = Math.max(0.05, rKneeY - 0.42 * Math.cos(rLegPitch + rKneePitch));
+  const rFootZ = rKneeZ - 0.42 * Math.sin(rLegPitch + rKneePitch);
+
+  toWorld(hipX, hipY, hipZ, _gHips);
+  toWorld(chestX, chestY, chestZ, _gChest);
+  toWorld(headX, headY, headZ, _gHead);
+  toWorld(lShX, lShY, lShZ, _gLSh);
+  toWorld(rShX, rShY, rShZ, _gRSh);
+  toWorld(lElbX, lElbY, lElbZ, _gLElb);
+  toWorld(rElbX, rElbY, rElbZ, _gRElb);
+  toWorld(lHandX, lHandY, lHandZ, _gLHand);
+  toWorld(rHandX, rHandY, rHandZ, _gRHand);
+  toWorld(lKneeX, lKneeY, lKneeZ, _gLKnee);
+  toWorld(rKneeX, rKneeY, rKneeZ, _gRKnee);
+  toWorld(lFootX, lFootY, lFootZ, _gLFoot);
+  toWorld(rFootX, rFootY, rFootZ, _gRFoot);
+
+  writeGhostSegment(attr, 0, _gHips, _gChest);
+  writeGhostSegment(attr, 1, _gChest, _gHead);
+  writeGhostSegment(attr, 2, _gChest, _gLSh);
+  writeGhostSegment(attr, 3, _gChest, _gRSh);
+  writeGhostSegment(attr, 4, _gLSh, _gLElb);
+  writeGhostSegment(attr, 5, _gLElb, _gLHand);
+  writeGhostSegment(attr, 6, _gRSh, _gRElb);
+  writeGhostSegment(attr, 7, _gRElb, _gRHand);
+  writeGhostSegment(attr, 8, _gHips, _gLKnee);
+  writeGhostSegment(attr, 9, _gLKnee, _gLFoot);
+  writeGhostSegment(attr, 10, _gHips, _gRKnee);
+  writeGhostSegment(attr, 11, _gRKnee, _gRFoot);
+  writeGhostSegment(attr, 12, _gLSh, _gRSh);
   attr.needsUpdate = true;
 }
 
@@ -361,14 +414,14 @@ export function updateMotionArcFromKeyframes(
     const smooth = alpha * alpha * (3 - 2 * alpha);
 
     _pA.set(
-      k0.position[0],
-      k0.position[1] + yOffset + (k0.puppetPose?.hips?.offsetY ?? 0),
-      k0.position[2]
+      k0.position[0] + (k0.puppetPose?.hips?.offsetX ?? 0) + (k0.puppetPose?.torso?.offsetX ?? 0),
+      k0.position[1] + yOffset + (k0.puppetPose?.hips?.offsetY ?? 0) + (k0.puppetPose?.torso?.offsetY ?? 0),
+      k0.position[2] + (k0.puppetPose?.hips?.offsetZ ?? 0) + (k0.puppetPose?.torso?.offsetZ ?? 0)
     );
     _pB.set(
-      k1.position[0],
-      k1.position[1] + yOffset + (k1.puppetPose?.hips?.offsetY ?? 0),
-      k1.position[2]
+      k1.position[0] + (k1.puppetPose?.hips?.offsetX ?? 0) + (k1.puppetPose?.torso?.offsetX ?? 0),
+      k1.position[1] + yOffset + (k1.puppetPose?.hips?.offsetY ?? 0) + (k1.puppetPose?.torso?.offsetY ?? 0),
+      k1.position[2] + (k1.puppetPose?.hips?.offsetZ ?? 0) + (k1.puppetPose?.torso?.offsetZ ?? 0)
     );
     _pA.lerp(_pB, smooth);
     attr.setXYZ(i, _pA.x, _pA.y, _pA.z);

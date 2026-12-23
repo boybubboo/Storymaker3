@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Anchor,
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Eye,
   FlipHorizontal2,
+  KeyRound,
   Layers,
   Pause,
   Play,
@@ -28,6 +31,7 @@ import {
   type HandPoseState,
   type MotionImportCalibration,
   type MotionLibraryCategory,
+  type MotionMiniTimelineKey,
   type MotionUpAxisFix,
   type StoryAnimationFormatBadge,
   type StoryAnimLayerMask,
@@ -41,12 +45,13 @@ import {
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
 import { getFormatBadgeStyle } from '../storyHelpers';
-import { LAYER_MASK_OPTIONS } from '../storyLayerCurveHelpers';
+import { LAYER_MASK_OPTIONS, sampleMiniKeyOverlay } from '../storyLayerCurveHelpers';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
 } from './StoryHandGripControllerCard';
 import { SliderNumericPair } from './StoryRightShared';
+import { StoryWalkGaitControls } from './StoryWalkGaitControls';
 
 export interface StoryAnimPreviewState {
   active: boolean;
@@ -195,6 +200,9 @@ function hasAnyCalEdits(c: MotionImportCalibration): boolean {
     hasTorsoCalEdits(c) ||
     hasJointTableEdits(c) ||
     Boolean(c.mirror) ||
+    Boolean(c.reverse) ||
+    Boolean(c.walkGait) ||
+    Boolean(c.miniKeys && c.miniKeys.length > 0) ||
     (c.speed !== undefined && Math.abs(c.speed - 1) > 0.01) ||
     Boolean(c.upAxisMode && c.upAxisMode !== 'yUp') ||
     Math.abs(c.facingYawDeg ?? 0) > 0.5 ||
@@ -231,6 +239,17 @@ function normalizeCalibrationForCompare(
       if (hp.left) sub.left = hp.left;
       if (hp.right) sub.right = hp.right;
       if (Object.keys(sub).length > 0) out[k] = sub;
+    } else if (k === 'miniKeys') {
+      const arr = v as MotionMiniTimelineKey[];
+      if (arr.length > 0) {
+        out[k] = [...arr]
+          .sort((a, b) => a.timeNorm - b.timeNorm)
+          .map((mk) => ({
+            timeNorm: Number(mk.timeNorm.toFixed(3)),
+            bones: mk.bones,
+            hipsOffsetY: mk.hipsOffsetY ?? 0,
+          }));
+      }
     } else {
       out[k] = v;
     }
@@ -240,6 +259,7 @@ function normalizeCalibrationForCompare(
 
 function buildInspectorSignature(opts: {
   name: string;
+  duration: number;
   category: MotionLibraryCategory;
   loop: boolean;
   defaultMask: StoryAnimLayerMask;
@@ -247,11 +267,38 @@ function buildInspectorSignature(opts: {
 }): string {
   return JSON.stringify({
     name: opts.name.trim(),
+    duration: Number(opts.duration.toFixed(2)),
     category: opts.category,
     loop: opts.loop,
     defaultMask: opts.defaultMask,
     cal: normalizeCalibrationForCompare(opts.cal),
   });
+}
+
+const MINI_KEY_SNAP_TOL = 0.025;
+
+function round1(v: number): number {
+  return Math.round(v * 10) / 10;
+}
+
+function round3(v: number): number {
+  return Math.round(v * 1000) / 1000;
+}
+
+function cleanBonesMap(
+  bones: Partial<Record<string, [number, number, number]>>
+): Partial<Record<string, [number, number, number]>> {
+  const out: Partial<Record<string, [number, number, number]>> = {};
+  for (const [role, rot] of Object.entries(bones)) {
+    if (!rot) continue;
+    const rx = round1(rot[0] ?? 0);
+    const ry = round1(rot[1] ?? 0);
+    const rz = round1(rot[2] ?? 0);
+    if (Math.abs(rx) > 0.05 || Math.abs(ry) > 0.05 || Math.abs(rz) > 0.05) {
+      out[role] = [rx, ry, rz];
+    }
+  }
+  return out;
 }
 
 export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspectorProps> = ({
@@ -285,6 +332,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
   const initialMask: StoryAnimLayerMask = resolveInitialBodyMask(preset);
 
   const [name, setName] = useState(preset.name);
+  const [durationSec, setDurationSec] = useState<number>(Math.max(0.3, preset.duration || 1.2));
   const [category, setCategory] = useState<MotionLibraryCategory>(initialCategory);
   const [targetCharId, setTargetCharId] = useState<string>(
     previewState?.characterId ?? activeCharacter?.id ?? characters[0]?.id ?? ''
@@ -292,9 +340,21 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
   const [defaultMask, setDefaultMask] = useState<StoryAnimLayerMask>(initialMask);
   const [loop, setLoop] = useState<boolean>(preset.loop);
   const [cal, setCal] = useState<MotionImportCalibration>(() => ({ ...initialCal }));
+  const [miniPlayhead, setMiniPlayhead] = useState<number>(
+    previewState?.preset.id === preset.id ? previewState.timeNorm : 0
+  );
+  const [autoKeyMini, setAutoKeyMini] = useState<boolean>(true);
+  const [openMiniKeys, setOpenMiniKeys] = useState<boolean>(
+    () => Boolean(initialCal.miniKeys && initialCal.miniKeys.length > 0) || preset.sourceType === 'custom'
+  );
+  const [draftMiniPose, setDraftMiniPose] = useState<{
+    bones: Partial<Record<string, [number, number, number]>>;
+    hipsOffsetY: number;
+  } | null>(null);
   const [savedSignature, setSavedSignature] = useState<string>(() =>
     buildInspectorSignature({
       name: preset.name,
+      duration: Math.max(0.3, preset.duration || 1.2),
       category: initialCategory,
       loop: preset.loop,
       defaultMask: initialMask,
@@ -318,17 +378,23 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
   const [lastPresetId, setLastPresetId] = useState(preset.id);
   if (preset.id !== lastPresetId) {
     const nextCal = { ...(preset.calibration ?? {}) };
+    const nextDur = Math.max(0.3, preset.duration || 1.2);
     const nextCategory = preset.category ?? inferMotionCategory(preset.slot, preset.name);
     const nextMask: StoryAnimLayerMask = resolveInitialBodyMask(preset);
     setLastPresetId(preset.id);
     setName(preset.name);
+    setDurationSec(nextDur);
     setCategory(nextCategory);
     setDefaultMask(nextMask);
     setLoop(preset.loop);
     setCal(nextCal);
+    setMiniPlayhead(0);
+    setDraftMiniPose(null);
+    setOpenMiniKeys(Boolean(nextCal.miniKeys && nextCal.miniKeys.length > 0) || preset.sourceType === 'custom');
     setSavedSignature(
       buildInspectorSignature({
         name: preset.name,
+        duration: nextDur,
         category: nextCategory,
         loop: preset.loop,
         defaultMask: nextMask,
@@ -345,9 +411,13 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     setStatusMsg(null);
   }
 
+  const safeDuration = Math.max(0.3, Math.min(10, Number.isFinite(durationSec) ? durationSec : 1.2));
+  const durationChanged = Math.abs(safeDuration - (preset.duration || 1.2)) > 0.01;
+  const isWalkOrRunSlot = preset.slot === 'walk' || preset.slot === 'run';
+
   const currentSignature = useMemo(
-    () => buildInspectorSignature({ name, category, loop, defaultMask, cal }),
-    [name, category, loop, defaultMask, cal]
+    () => buildInspectorSignature({ name, duration: safeDuration, category, loop, defaultMask, cal }),
+    [name, safeDuration, category, loop, defaultMask, cal]
   );
   const hasUnsavedChanges = currentSignature !== savedSignature;
 
@@ -362,9 +432,35 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
   const anyCalEdits = hasAnyCalEdits(cal);
   const canCompareOriginal = isPreviewingThis && anyCalEdits;
 
+  const buildPreviewCal = (
+    baseCal: MotionImportCalibration,
+    overrideDraft?: { bones: Partial<Record<string, [number, number, number]>>; hipsOffsetY: number } | null
+  ): MotionImportCalibration => {
+    const draft = overrideDraft !== undefined ? overrideDraft : draftMiniPose;
+    if (!draft) return baseCal;
+    return {
+      ...baseCal,
+      miniKeys: [
+        {
+          id: 'draft_mini_preview',
+          timeNorm: miniPlayhead,
+          bones: draft.bones,
+          hipsOffsetY: draft.hipsOffsetY,
+        },
+      ],
+    };
+  };
+
   const pushPreview = (
     nextCal: MotionImportCalibration,
-    opts?: { playing?: boolean; timeNorm?: number; loop?: boolean; charId?: string; active?: boolean }
+    opts?: {
+      playing?: boolean;
+      timeNorm?: number;
+      loop?: boolean;
+      charId?: string;
+      active?: boolean;
+      duration?: number;
+    }
   ) => {
     const cid = opts?.charId ?? resolvedCharId;
     if (!cid) return;
@@ -373,10 +469,16 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     onChangePreviewState({
       active: true,
       characterId: cid,
-      preset: { ...preset, name, loop, defaultBodyMask: defaultMask },
+      preset: {
+        ...preset,
+        name,
+        duration: opts?.duration ?? safeDuration,
+        loop,
+        defaultBodyMask: defaultMask,
+      },
       calibration: nextCal,
       playing: opts?.playing ?? previewState?.playing ?? true,
-      timeNorm: opts?.timeNorm ?? previewState?.timeNorm ?? 0,
+      timeNorm: opts?.timeNorm ?? miniPlayhead,
       loop: opts?.loop ?? loop,
     });
   };
@@ -436,6 +538,101 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     if (comparingOriginal) setComparingOriginal(false);
     setCal(next);
     pushPreview(next);
+  };
+
+  const sortedMiniKeys = useMemo(
+    () => [...(cal.miniKeys ?? [])].sort((a, b) => a.timeNorm - b.timeNorm),
+    [cal.miniKeys]
+  );
+
+  const activeMiniKey = useMemo(
+    () => sortedMiniKeys.find((k) => Math.abs(k.timeNorm - miniPlayhead) <= MINI_KEY_SNAP_TOL) ?? null,
+    [sortedMiniKeys, miniPlayhead]
+  );
+
+  const sampledMiniPose = useMemo(() => {
+    if (draftMiniPose) return draftMiniPose;
+    const sampled = sampleMiniKeyOverlay(sortedMiniKeys, miniPlayhead);
+    return sampled ?? { bones: {}, hipsOffsetY: 0 };
+  }, [draftMiniPose, sortedMiniKeys, miniPlayhead]);
+
+  const upsertMiniKeyAt = (
+    timeNorm: number,
+    bones: Partial<Record<string, [number, number, number]>>,
+    hipsOffsetY: number
+  ) => {
+    const t = round3(Math.max(0, Math.min(1, timeNorm)));
+    const cleanBones = cleanBonesMap(bones);
+    const cleanHipsY = Math.abs(hipsOffsetY) > 0.001 ? round3(hipsOffsetY) : undefined;
+    const existing = sortedMiniKeys.find((k) => Math.abs(k.timeNorm - t) <= MINI_KEY_SNAP_TOL);
+    const nextKeys = existing
+      ? sortedMiniKeys.map((k) =>
+          k.id === existing.id
+            ? { ...k, bones: cleanBones, hipsOffsetY: cleanHipsY }
+            : k
+        )
+      : [
+          ...sortedMiniKeys,
+          { id: `mk_${uid()}`, timeNorm: t, bones: cleanBones, hipsOffsetY: cleanHipsY },
+        ].sort((a, b) => a.timeNorm - b.timeNorm);
+    const nextCal: MotionImportCalibration = { ...cal, miniKeys: nextKeys };
+    setDraftMiniPose(null);
+    setCal(nextCal);
+    pushPreview(nextCal, { active: true, playing: false, timeNorm: t });
+  };
+
+  const handleAddMiniKeyAtPlayhead = () => {
+    upsertMiniKeyAt(miniPlayhead, sampledMiniPose.bones, sampledMiniPose.hipsOffsetY);
+    setStatusMsg(`Keyed pose at ${(miniPlayhead * safeDuration).toFixed(2)}s.`);
+  };
+
+  const handleDeleteMiniKeyAtPlayhead = () => {
+    if (!activeMiniKey) return;
+    const nextKeys = sortedMiniKeys.filter((k) => k.id !== activeMiniKey.id);
+    const nextCal: MotionImportCalibration = {
+      ...cal,
+      miniKeys: nextKeys.length > 0 ? nextKeys : undefined,
+    };
+    setDraftMiniPose(null);
+    setCal(nextCal);
+    pushPreview(nextCal, { active: true, playing: false, timeNorm: miniPlayhead });
+    setStatusMsg(`Deleted key at ${(activeMiniKey.timeNorm * safeDuration).toFixed(2)}s.`);
+  };
+
+  const setMiniPoseBonesAndHips = (
+    boneUpdates: Partial<Record<string, [number, number, number]>>,
+    nextHipsOffsetY?: number
+  ) => {
+    const nextBones: Partial<Record<string, [number, number, number]>> = {
+      ...sampledMiniPose.bones,
+    };
+    for (const [role, rot] of Object.entries(boneUpdates)) {
+      if (!rot) continue;
+      nextBones[role] = [rot[0] ?? 0, rot[1] ?? 0, rot[2] ?? 0];
+    }
+    const nextHipsY = nextHipsOffsetY !== undefined ? nextHipsOffsetY : sampledMiniPose.hipsOffsetY;
+    if (autoKeyMini) {
+      upsertMiniKeyAt(miniPlayhead, nextBones, nextHipsY);
+    } else {
+      const draft = { bones: cleanBonesMap(nextBones), hipsOffsetY: round3(nextHipsY) };
+      setDraftMiniPose(draft);
+      pushPreview(buildPreviewCal(cal, draft), {
+        active: true,
+        playing: false,
+        timeNorm: miniPlayhead,
+      });
+    }
+  };
+
+  const getMiniBoneAngle = (role: string, axis: 0 | 1 | 2): number => {
+    return sampledMiniPose.bones[role]?.[axis] ?? 0;
+  };
+
+  const setMiniBoneAxis = (role: string, axis: 0 | 1 | 2, deg: number) => {
+    const prev = sampledMiniPose.bones[role] ?? [0, 0, 0];
+    const next: [number, number, number] = [prev[0] ?? 0, prev[1] ?? 0, prev[2] ?? 0];
+    next[axis] = deg;
+    setMiniPoseBonesAndHips({ [role]: next });
   };
 
   const jointRot = cal.jointOffsets?.[selectedJoint] ?? [0, 0, 0];
@@ -519,14 +716,17 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     const cleanCal = { ...cal };
     return {
       ...preset,
-      id: asCopy ? uid() : preset.id,
+      id: asCopy ? `custom_${uid()}` : preset.id,
       name: asCopy ? `${name.trim() || preset.name} (Tuned)` : name.trim() || preset.name,
+      duration: safeDuration,
       category: categoryOverride ?? category,
       loop,
       autoCloseLoop: loop,
       defaultBodyMask: defaultMask,
       upperBodyFriendly:
         defaultMask === 'upperBody' || defaultMask === 'armsOnly' || preset.upperBodyFriendly,
+      sourceType: asCopy ? 'custom' : preset.sourceType,
+      sourcePresetId: asCopy ? preset.id : preset.sourcePresetId,
       sourceFormat:
         preset.sourceFormat ??
         (formatBadge === 'MIXED'
@@ -582,6 +782,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
         setSavedSignature(
           buildInspectorSignature({
             name: updated.name,
+            duration: updated.duration,
             category: updated.category ?? category,
             loop: updated.loop,
             defaultMask,
@@ -602,6 +803,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     setSavedSignature(
       buildInspectorSignature({
         name: updated.name,
+        duration: updated.duration,
         category: nextCategory,
         loop: updated.loop,
         defaultMask,
@@ -614,7 +816,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
 
   const handleAutoGround = () => {
     if (!resolvedCharId) return;
-    const y = onRequestAutoGround(resolvedCharId, preset, cal);
+    const y = onRequestAutoGround(resolvedCharId, { ...preset, duration: safeDuration }, cal);
     if (y === null) {
       setStatusMsg('Start Preview on a character in the scene to measure foot height.');
       return;
@@ -626,7 +828,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
   };
 
   const handleDelete = async () => {
-    if (formatBadge === 'NATIVE') return;
+    if (formatBadge === 'NATIVE' && preset.sourceType !== 'custom') return;
     const charTarget = targetChar?.actorTarget;
     const meta =
       sourceAssetId
@@ -640,12 +842,62 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
         customAnimations: meta.customAnimations.filter((p) => p.id !== preset.id),
       });
     }
+    if ((store.currentProject?.customMotionLibrary ?? []).some((p) => p.id === preset.id)) {
+      store.updateProject('Delete Custom Motion', (proj) => ({
+        ...proj,
+        customMotionLibrary: (proj.customMotionLibrary ?? []).filter((p) => p.id !== preset.id),
+      }));
+    }
     if (isPreviewingThis) onChangePreviewState(null);
     onPresetDeleted?.(preset.id);
-    setStatusMsg('Removed animation from character.');
+    setStatusMsg('Removed animation.');
   };
 
-  const canDelete = formatBadge !== 'NATIVE';
+  const handleCommit = () => {
+    if (!resolvedCharId) return;
+    const hasBuiltinEdits =
+      preset.sourceType === 'builtin' &&
+      (hasUnsavedChanges ||
+        anyCalEdits ||
+        durationChanged ||
+        name.trim() !== preset.name ||
+        loop !== preset.loop ||
+        defaultMask !== initialMask);
+    const commitPreset: CustomMotionPreset = hasBuiltinEdits
+      ? {
+          ...preset,
+          id: `custom_${uid()}`,
+          name:
+            name.trim() && name.trim() !== preset.name
+              ? name.trim()
+              : `${preset.name}${cal.reverse ? ' (Backward)' : ' (Custom)'}`,
+          duration: safeDuration,
+          category,
+          loop,
+          autoCloseLoop: loop,
+          defaultBodyMask: defaultMask,
+          upperBodyFriendly:
+            defaultMask === 'upperBody' || defaultMask === 'armsOnly' || preset.upperBodyFriendly,
+          sourceType: 'custom',
+          sourcePresetId: preset.id,
+          sourceFormat: 'builtin',
+          calibration: Object.keys(cal).length > 0 ? { ...cal } : undefined,
+          updatedAt: new Date().toISOString(),
+        }
+      : {
+          ...preset,
+          name: name.trim() || preset.name,
+          duration: safeDuration,
+          category,
+          loop,
+          autoCloseLoop: loop,
+          defaultBodyMask: defaultMask,
+        };
+    onCommitToTimeline(resolvedCharId, commitPreset, cal, defaultMask);
+  };
+
+  const canDelete = formatBadge !== 'NATIVE' || preset.sourceType === 'custom';
+  const displayBadge = preset.sourceType === 'custom' && formatBadge === 'NATIVE' ? 'CUSTOM' : formatBadge;
 
   return (
     <div className="space-y-3">
@@ -653,11 +905,13 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
       <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
         <div className="flex items-center gap-2">
           <span
-            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 ${getFormatBadgeStyle(
-              formatBadge
-            )}`}
+            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 ${
+              displayBadge === 'CUSTOM'
+                ? 'bg-[#F3C454]/20 text-[#F3C454] border-[#F3C454]/60'
+                : getFormatBadgeStyle(formatBadge)
+            }`}
           >
-            {formatBadge}
+            {displayBadge}
           </span>
           <input
             type="text"
@@ -688,8 +942,29 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
             </button>
           )}
         </div>
-        <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
-          {preset.duration.toFixed(2)}s · {preset.keyframes.length} keys · slot <span className="font-bold text-slate-800 dark:text-[#DCE8DC]">{preset.slot}</span>
+        <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
+          <div className="flex items-center gap-1.5">
+            <span>Duration</span>
+            <input
+              type="number"
+              min={0.3}
+              max={10}
+              step={0.1}
+              value={safeDuration}
+              onChange={(e) => {
+                const v = Math.max(0.3, Math.min(10, Number(e.target.value) || 0.3));
+                setDurationSec(v);
+                if (isPreviewingThis) pushPreview(cal, { duration: v });
+              }}
+              aria-label="Motion duration in seconds"
+              className="w-14 px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[10px] font-mono font-bold text-slate-900 dark:text-[#DCE8DC] focus:outline-none focus:border-[#F3C454]"
+            />
+            <span>s</span>
+          </div>
+          <span>
+            {sortedMiniKeys.length} mini-key{sortedMiniKeys.length === 1 ? '' : 's'} · slot{' '}
+            <span className="font-bold text-slate-800 dark:text-[#DCE8DC]">{preset.slot}</span>
+          </span>
         </div>
 
         {/* Category Picker */}
@@ -805,46 +1080,117 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
             </button>
           </div>
 
-          {isPreviewingThis && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-[9px] font-bold text-slate-600 dark:text-[#9CB0A3]">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      pushPreview(comparingOriginal ? {} : cal, {
-                        active: true,
-                        playing: !(previewState?.playing ?? true),
-                      })
-                    }
-                    className={`px-2 py-0.5 rounded text-[9px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
-                  >
-                    {previewState?.playing ? <Pause size={9} /> : <Play size={9} />}
-                    <span>{previewState?.playing ? 'Pause' : 'Play'}</span>
-                  </button>
-                  <span>Scrub Preview</span>
-                </div>
-                <span className="tabular-nums font-mono shrink-0">
-                  {((previewState?.timeNorm ?? 0) * preset.duration).toFixed(2)}s
-                </span>
+          {/* Always-Visible Mini-Timeline Scrub & Keyframe Markers */}
+          <div className="space-y-1.5 pt-1 border-t border-[#365B43]/40">
+            <div className="flex items-center justify-between gap-2 text-[9px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!resolvedCharId}
+                  onClick={() => {
+                    const nextPlaying = isPreviewingThis ? !(previewState?.playing ?? true) : true;
+                    pushPreview(comparingOriginal ? {} : buildPreviewCal(cal), {
+                      active: true,
+                      playing: nextPlaying,
+                      timeNorm: miniPlayhead,
+                    });
+                  }}
+                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                >
+                  {isPreviewingThis && previewState?.playing ? <Pause size={9} /> : <Play size={9} />}
+                  <span>{isPreviewingThis && previewState?.playing ? 'Pause' : 'Play'}</span>
+                </button>
+                <span className="uppercase tracking-wider">Mini Timeline</span>
               </div>
+              <span className="tabular-nums font-mono shrink-0">
+                {(miniPlayhead * safeDuration).toFixed(2)}s / {safeDuration.toFixed(2)}s
+              </span>
+            </div>
+
+            <div className="relative pt-1 pb-2.5">
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.01}
-                value={previewState?.timeNorm ?? 0}
-                onChange={(e) =>
+                value={miniPlayhead}
+                onChange={(e) => {
+                  const t = Number(e.target.value);
+                  setMiniPlayhead(t);
+                  setDraftMiniPose(null);
                   pushPreview(comparingOriginal ? {} : cal, {
                     active: true,
                     playing: false,
-                    timeNorm: Number(e.target.value),
-                  })
-                }
-                className="w-full accent-[#F3C454] h-1.5"
+                    timeNorm: t,
+                  });
+                }}
+                aria-label="Mini timeline playhead"
+                className="w-full accent-[#F3C454] h-1.5 relative z-10"
               />
+              {sortedMiniKeys.length > 0 && (
+                <div className="absolute left-1.5 right-1.5 bottom-0 h-2.5 pointer-events-none">
+                  {sortedMiniKeys.map((k) => {
+                    const isActive = Math.abs(k.timeNorm - miniPlayhead) <= MINI_KEY_SNAP_TOL;
+                    return (
+                      <button
+                        key={k.id}
+                        type="button"
+                        title={`Jump to key at ${(k.timeNorm * safeDuration).toFixed(2)}s`}
+                        onClick={() => {
+                          setMiniPlayhead(k.timeNorm);
+                          setDraftMiniPose(null);
+                          pushPreview(comparingOriginal ? {} : cal, {
+                            active: true,
+                            playing: false,
+                            timeNorm: k.timeNorm,
+                          });
+                        }}
+                        style={{ left: `${k.timeNorm * 100}%` }}
+                        className={`absolute -translate-x-1/2 top-0 w-2 h-2 rotate-45 border pointer-events-auto transition-transform hover:scale-125 ${
+                          isActive
+                            ? 'bg-[#F3C454] border-[#171C18] scale-110'
+                            : 'bg-[#2BB673] border-[#07150D]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+
+            <div className="grid grid-cols-3 gap-1">
+              <button
+                type="button"
+                disabled={!resolvedCharId}
+                onClick={handleAddMiniKeyAtPlayhead}
+                className={`py-1 px-1.5 rounded text-[9px] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+              >
+                <KeyRound size={10} />
+                <span>+ Key Pose</span>
+              </button>
+              <button
+                type="button"
+                disabled={!activeMiniKey}
+                onClick={handleDeleteMiniKeyAtPlayhead}
+                className={`py-1 px-1.5 rounded text-[9px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} ${
+                  !activeMiniKey ? 'opacity-45 cursor-not-allowed' : ''
+                }`}
+              >
+                <Trash2 size={10} />
+                <span>Del Key</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoKeyMini((v) => !v)}
+                aria-pressed={autoKeyMini}
+                className={`py-1 px-1.5 rounded text-[9px] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                  autoKeyMini ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                }`}
+              >
+                <span>Auto-Key: {autoKeyMini ? 'On' : 'Off'}</span>
+              </button>
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-1.5">
             <button
@@ -883,6 +1229,203 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
           />
         </div>
       </div>
+
+      {/* Keyframe Pose Sliders (at Mini-Timeline Playhead) */}
+      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setOpenMiniKeys((v) => !v)}
+            className="flex-1 flex items-center justify-between gap-2 text-left min-w-0"
+          >
+            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] inline-flex items-center gap-1 truncate">
+              <KeyRound size={11} />
+              <span>Pose Keys at Playhead</span>
+            </span>
+            <span className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] inline-flex items-center gap-1 shrink-0 tabular-nums">
+              <span>{sortedMiniKeys.length} key{sortedMiniKeys.length === 1 ? '' : 's'}</span>
+              {openMiniKeys ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </span>
+          </button>
+          {sortedMiniKeys.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftMiniPose(null);
+                patchCal({ miniKeys: undefined });
+                setStatusMsg('Cleared all mini-timeline pose keys.');
+              }}
+              title="Clear all mini-timeline pose keys"
+              className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#1C3325] text-[#B7D0BE] border border-[#365B43] hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw size={9} />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
+        {openMiniKeys && (
+          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
+            <div className="text-[9px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
+              Scrub Mini Timeline above and adjust sliders to key head turns, spins, lifts, or sitting poses.
+              {activeMiniKey ? (
+                <span className="ml-1 font-black text-[#F3C454]">
+                  Editing key @ {(activeMiniKey.timeNorm * safeDuration).toFixed(2)}s
+                </span>
+              ) : draftMiniPose ? (
+                <span className="ml-1 font-black text-[#F3C454]">Draft (click + Key Pose)</span>
+              ) : null}
+            </div>
+            <SliderNumericPair
+              label="Head Turn (L / R)"
+              value={getMiniBoneAngle('head', 1)}
+              min={-75}
+              max={75}
+              step={1}
+              unit="°"
+              onChange={(v) => setMiniBoneAxis('head', 1, v)}
+            />
+            <SliderNumericPair
+              label="Head Tilt (U / D)"
+              value={getMiniBoneAngle('head', 0)}
+              min={-45}
+              max={45}
+              step={1}
+              unit="°"
+              onChange={(v) => setMiniBoneAxis('head', 0, v)}
+            />
+            <SliderNumericPair
+              label="Hips Spin (Yaw)"
+              value={getMiniBoneAngle('hips', 1)}
+              min={-180}
+              max={180}
+              step={1}
+              unit="°"
+              onChange={(v) => setMiniBoneAxis('hips', 1, v)}
+            />
+            <SliderNumericPair
+              label="Hips Height (Y)"
+              value={sampledMiniPose.hipsOffsetY}
+              min={-0.6}
+              max={0.6}
+              step={0.01}
+              unit="m"
+              onChange={(v) => setMiniPoseBonesAndHips({}, v)}
+            />
+            <SliderNumericPair
+              label="Torso Lean (Fwd / Back)"
+              value={getMiniBoneAngle('spine', 0)}
+              min={-45}
+              max={60}
+              step={1}
+              unit="°"
+              onChange={(v) => setMiniBoneAxis('spine', 0, v)}
+            />
+            <SliderNumericPair
+              label="Legs Lift (Both)"
+              value={Math.round((-getMiniBoneAngle('leftUpperLeg', 0) - getMiniBoneAngle('rightUpperLeg', 0)) * 0.5)}
+              min={-35}
+              max={110}
+              step={1}
+              unit="°"
+              onChange={(v) => {
+                const l = sampledMiniPose.bones.leftUpperLeg ?? [0, 0, 0];
+                const r = sampledMiniPose.bones.rightUpperLeg ?? [0, 0, 0];
+                setMiniPoseBonesAndHips({
+                  leftUpperLeg: [-v, l[1] ?? 0, l[2] ?? 0],
+                  rightUpperLeg: [-v, r[1] ?? 0, r[2] ?? 0],
+                });
+              }}
+            />
+            <SliderNumericPair
+              label="Left Leg Lift"
+              value={-getMiniBoneAngle('leftUpperLeg', 0)}
+              min={-35}
+              max={110}
+              step={1}
+              unit="°"
+              onChange={(v) => setMiniBoneAxis('leftUpperLeg', 0, -v)}
+            />
+            <SliderNumericPair
+              label="Right Leg Lift"
+              value={-getMiniBoneAngle('rightUpperLeg', 0)}
+              min={-35}
+              max={110}
+              step={1}
+              unit="°"
+              onChange={(v) => setMiniBoneAxis('rightUpperLeg', 0, -v)}
+            />
+            <SliderNumericPair
+              label="Arms Raise (Both)"
+              value={Math.round((-getMiniBoneAngle('leftUpperArm', 0) - getMiniBoneAngle('rightUpperArm', 0)) * 0.5)}
+              min={-45}
+              max={160}
+              step={1}
+              unit="°"
+              onChange={(v) => {
+                const l = sampledMiniPose.bones.leftUpperArm ?? [0, 0, 0];
+                const r = sampledMiniPose.bones.rightUpperArm ?? [0, 0, 0];
+                setMiniPoseBonesAndHips({
+                  leftUpperArm: [-v, l[1] ?? 0, l[2] ?? 0],
+                  rightUpperArm: [-v, r[1] ?? 0, r[2] ?? 0],
+                });
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Walk / Run Master Controls */}
+      {isWalkOrRunSlot && (
+        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+              {preset.slot === 'run' ? 'Run Master Controls' : 'Walk Master Controls'}
+            </span>
+            {cal.reverse && (
+              <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-[#F3C454]/20 text-[#F3C454] border border-[#F3C454]/60">
+                Backward
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => patchCal({ reverse: false })}
+              className={`py-1.5 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                !cal.reverse ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
+              }`}
+            >
+              <ArrowRight size={11} />
+              <span>Forward</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => patchCal({ reverse: true })}
+              className={`py-1.5 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                cal.reverse ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+              }`}
+            >
+              <ArrowLeft size={11} />
+              <span>Backward</span>
+            </button>
+          </div>
+          <StoryWalkGaitControls
+            slot={preset.slot}
+            autoTravel={!cal.lockRootXZ}
+            isBackward={Boolean(cal.reverse)}
+            gait={cal.walkGait}
+            speed={cal.speed ?? 1}
+            onChangeAutoTravel={(next) => patchCal({ lockRootXZ: !next })}
+            onChangeGait={(nextGait, recSpeed) =>
+              patchCal({
+                walkGait: nextGait,
+                ...(recSpeed !== undefined ? { speed: recSpeed } : {}),
+              })
+            }
+            onChangeSpeed={(nextSpeed) => patchCal({ speed: nextSpeed })}
+          />
+        </div>
+      )}
 
       {/* Axis & Orientation Fixer */}
       <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
@@ -2087,15 +2630,7 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
           <button
             type="button"
             disabled={!resolvedCharId}
-            onClick={() =>
-              resolvedCharId &&
-              onCommitToTimeline(
-                resolvedCharId,
-                { ...preset, name, loop, defaultBodyMask: defaultMask },
-                cal,
-                defaultMask
-              )
-            }
+            onClick={handleCommit}
             className={`py-1.5 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN} ${
               !resolvedCharId ? 'opacity-50' : ''
             }`}

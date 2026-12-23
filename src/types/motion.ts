@@ -1,4 +1,10 @@
 // Universal Motion Studio, Rigging & Animation Types
+import type {
+  StoryHandPose,
+  StoryPuppetJointPose,
+  StoryPuppetPartId,
+  StoryWalkGaitSettings,
+} from './story';
 
 export type CustomClipSlot =
   | 'idle'
@@ -650,6 +656,8 @@ export interface HandPoseState {
   ringBend?: number;
   /** Optional independent pinky/little finger bend (-0.5 = hyper-extended splay .. 0 = straight .. 1 = curled). Defaults to fingerBend. */
   pinkyBend?: number;
+  /** Optional finger spread / splay offset (-0.5 = pinched together .. 0 = neutral .. 0.5 = splayed wide) */
+  splay?: number;
   /** Optional named gesture preset tag for UI selection state */
   preset?: HandGesturePresetId;
 }
@@ -800,6 +808,22 @@ export interface MotionImportCalibration {
   rightWristRotateDeg?: number;
   /** Explicit calibrated hand grip & individual finger curl/extension overrides */
   handPoses?: KeyframeHandPoses;
+  /** Play clip frames in reverse (e.g. walk backwards using the master walk cycle) */
+  reverse?: boolean;
+  /** Saved locomotion gait tuning (stride, bob, sway, posture, wobble, arm swing/height) */
+  walkGait?: StoryWalkGaitSettings;
+  /** Additive keyframed pose tweaks along the clip's forward timeline (0..1) */
+  miniKeys?: MotionMiniTimelineKey[];
+}
+
+export interface MotionMiniTimelineKey {
+  id: string;
+  /** Normalized position along the forward clip timeline (0..1) */
+  timeNorm: number;
+  /** Additive character-space bone rotation deltas in degrees [rx, ry, rz] */
+  bones: Partial<Record<string, [number, number, number]>>;
+  /** Optional additive hips vertical height offset in meters */
+  hipsOffsetY?: number;
 }
 
 export interface CustomMotionPreset {
@@ -887,6 +911,10 @@ export interface SavedPosePreset {
   hipsOffsetY: number;
   /** Optional per-hand sculpted grip & gesture pose saved with this pose */
   handPoses?: KeyframeHandPoses;
+  /** Optional Story Mode Puppet pose (joint rotations & offsets) */
+  storyPuppetPose?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
+  /** Optional Story Mode sculpted hand/wrist poses */
+  storyHandPoses?: { left?: StoryHandPose; right?: StoryHandPose };
   /** Captured studio 3D thumbnail data URL */
   thumbnailDataUrl?: string;
   createdAt: string;

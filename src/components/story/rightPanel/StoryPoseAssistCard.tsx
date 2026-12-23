@@ -4,7 +4,9 @@ import {
   Anchor,
   Camera,
   Eye,
+  FlipHorizontal2,
   Footprints,
+  KeyRound,
   Lock,
   Pin,
   RotateCcw,
@@ -22,12 +24,18 @@ import type {
   StorySceneItem,
 } from '../../../types/maker';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
+import {
+  countLimbPinKeyframes,
+  evaluateLimbPinsAtTime,
+} from '../storyLayerCurveHelpers';
 
 export interface StoryPoseAssistCardProps {
   character: StorySceneItem;
   sceneItems: StorySceneItem[];
+  playhead?: number;
   onUpdateSceneItem: (id: string, patch: Partial<StorySceneItem>) => void;
   onToggleLimbPin: (charId: string, pinId: StoryLimbPinId) => void;
+  onKeyLimbPins?: (charId: string) => void;
   onUnpinAllLimbs: (charId: string) => void;
   onCaptureRagdollPose: (charId: string) => void;
   embedded?: boolean;
@@ -68,8 +76,10 @@ const VIEWPORT_MARGIN = 12;
 export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
   character,
   sceneItems,
+  playhead,
   onUpdateSceneItem,
   onToggleLimbPin,
+  onKeyLimbPins,
   onUnpinAllLimbs,
   onCaptureRagdollPose,
   embedded = false,
@@ -85,7 +95,11 @@ export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
   const showOnionSkin = Boolean(assist.onionSkin);
   const showMotionArc = Boolean(assist.motionArc);
   const poleTwist = assist.poleTwistDeg ?? {};
-  const pins = assist.pins ?? {};
+  const pins =
+    typeof playhead === 'number'
+      ? evaluateLimbPinsAtTime(character, playhead)
+      : assist.pins ?? {};
+  const pinKeyCount = countLimbPinKeyframes(character);
 
   const pinnedCount = LIMB_PINS.filter((p) => pins[p.id]?.pinned).length;
   const isNaturalLimits = character.puppetClamp !== false;
@@ -378,8 +392,46 @@ export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
 
             {/* Pole Twist Aim (Knee & Elbow Swivel) */}
             <div {...hoverBind('posePoleTwist')} className="space-y-1.5">
-              <div className="text-[10px] font-black uppercase tracking-wider opacity-70">
-                Knee & Elbow Aim
+              <div className="flex items-center justify-between gap-1">
+                <div className="text-[10px] font-black uppercase tracking-wider opacity-70">
+                  Knee & Elbow Aim
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchAssist({
+                        poleTwistDeg: {
+                          ...poleTwist,
+                          rightFoot: -(poleTwist.leftFoot ?? 0),
+                          rightHand: -(poleTwist.leftHand ?? 0),
+                        },
+                      })
+                    }
+                    title="Apply Mirror from Left knee & elbow to Right (symmetrical)"
+                    className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/5 hover:bg-[#F3C454]/25 border border-[#365B43]/50 text-[8.5px] font-extrabold inline-flex items-center gap-0.5"
+                  >
+                    <FlipHorizontal2 size={8} />
+                    <span>L→R</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchAssist({
+                        poleTwistDeg: {
+                          ...poleTwist,
+                          leftFoot: -(poleTwist.rightFoot ?? 0),
+                          leftHand: -(poleTwist.rightHand ?? 0),
+                        },
+                      })
+                    }
+                    title="Apply Mirror from Right knee & elbow to Left (symmetrical)"
+                    className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/5 hover:bg-[#F3C454]/25 border border-[#365B43]/50 text-[8.5px] font-extrabold inline-flex items-center gap-0.5"
+                  >
+                    <FlipHorizontal2 size={8} />
+                    <span>R→L</span>
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {POLE_LIMBS.map((limb) => {
@@ -591,20 +643,33 @@ export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
 
       {/* 2. World-Space Limb Pins */}
       <div {...hoverBind('poseLimbPins')} className="space-y-1">
-        <div className="flex items-center justify-between text-[10px]">
+        <div className="flex items-center justify-between gap-1.5 text-[10px]">
           <span className="font-bold text-slate-600 dark:text-[#9CB0A3]">
             Pin Limbs in World
           </span>
-          {pinnedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => onUnpinAllLimbs(character.id)}
-              title="Release all world-space limb pins"
-              className="text-[10px] font-bold text-amber-700 dark:text-[#F3C454] hover:underline"
-            >
-              Unpin ({pinnedCount})
-            </button>
-          )}
+          <div className="flex items-center gap-1.5">
+            {pinnedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onUnpinAllLimbs(character.id)}
+                title="Release all world-space limb pins"
+                className="text-[10px] font-bold text-amber-700 dark:text-[#F3C454] hover:underline"
+              >
+                Unpin ({pinnedCount})
+              </button>
+            )}
+            {onKeyLimbPins && (
+              <button
+                type="button"
+                onClick={() => onKeyLimbPins(character.id)}
+                title="Record current L/R Foot & Hand lock states to the timeline at the playhead"
+                className="px-1.5 py-0.5 rounded bg-[#F3C454]/20 hover:bg-[#F3C454] text-amber-800 dark:text-[#F3C454] hover:text-[#171C18] border border-[#F3C454]/60 text-[9.5px] font-extrabold inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
+              >
+                <KeyRound size={8.5} />
+                <span>{pinKeyCount > 0 ? `Key (${pinKeyCount})` : 'Key'}</span>
+              </button>
+            )}
+          </div>
         </div>
         <div className="grid grid-cols-4 gap-1">
           {LIMB_PINS.map((limb) => {

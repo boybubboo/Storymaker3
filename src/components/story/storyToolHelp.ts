@@ -512,14 +512,14 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
     title: 'Step Back 1 Frame',
     tag: 'Navigation',
     summary: 'Nudges the playhead backward by exactly one frame for precision timing checks.',
-    tip: 'Essential when lining up lip-sync mouth shapes with crisp consonant sounds.',
+    tip: 'Shortcut: Press Left Arrow (←) to step back 1 frame, or Shift+← for 10 frames.',
     accent: 'sky',
   },
   tlStepFwd: {
     title: 'Step Forward 1 Frame',
     tag: 'Navigation',
     summary: 'Nudges the playhead forward by exactly one frame so you can inspect motion frame by frame.',
-    tip: 'Helpful for verifying foot contact during walks or turns.',
+    tip: 'Shortcut: Press Right Arrow (→) to step forward 1 frame, or Shift+→ for 10 frames.',
     accent: 'sky',
   },
   tlNextKey: {
@@ -667,8 +667,9 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   tlSplitClip: {
     title: 'Split Clip at Playhead',
     tag: 'Clip Action',
-    summary: 'Slices the selected motion clip cleanly in two right where the playhead sits so you can delete, move, or retime each half.',
-    tip: 'Use Step Back / Forward arrows to park the playhead on the exact split frame.',
+    shortcut: 'S',
+    summary: 'Slices the selected motion clip (or whichever clip sits under the playhead) cleanly in two right at the playhead frame so you can trim or delete unwanted sections.',
+    tip: 'Scrub to the cut point, press S to split, then press Delete to trim away the unwanted end.',
     accent: 'gold',
   },
   tlDuplicateClip: {

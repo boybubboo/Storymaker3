@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { MakerStore } from '../../store/useMakerStore';
 import type {
   AudioClipMeta,
   CustomMotionPreset,
+  MotionActorTarget,
+  SavedPosePreset,
   StoryAnimationFormatBadge,
   StoryAnimationLayer,
   StoryAttachJoint,
@@ -103,6 +105,8 @@ interface StoryLeftPanelProps {
   onPreviewSpeech: () => void;
   isSpeakingPreview: boolean;
   onSelectPuppetPart: (part: StoryPuppetPartId | null) => void;
+  marionetteMode?: boolean;
+  onToggleMarionetteMode?: () => void;
   onTogglePuppetMode: () => void;
   onTogglePuppetSymmetry: () => void;
   onToggleKeepFeetPlanted: () => void;
@@ -117,9 +121,10 @@ interface StoryLeftPanelProps {
   onResetPuppetJoint?: (charId: string, partId: StoryPuppetPartId) => void;
   onUpdateHandPose?: (
     charId: string,
-    side: 'left' | 'right',
+    side: 'left' | 'right' | 'both',
     pose: Partial<StoryHandPose>,
-    mirrorOpposite?: boolean
+    mirrorOpposite?: boolean,
+    options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   onApplyLookPreset: (presetId: string) => void;
@@ -185,6 +190,16 @@ interface StoryLeftPanelProps {
     sourceAssetId?: string
   ) => void;
   onOpenSkyAtmosphere?: () => void;
+  openPosesInAssetsNonce?: number;
+  savedPoseVersion?: number;
+  onSaveCharacterPose?: (charId: string, name: string) => SavedPosePreset | null;
+  onApplySavedCharacterPose?: (
+    charId: string,
+    pose: SavedPosePreset,
+    opts?: { mirror?: boolean }
+  ) => void;
+  onOverwriteSavedCharacterPose?: (charId: string, poseId: string) => SavedPosePreset | null;
+  onDeleteSavedPoseByTarget?: (actorTarget: MotionActorTarget, poseId: string) => void;
 }
 
 const LEFT_TABS: { id: StoryLeftTab; label: string; helpId: StoryHelpId }[] = [
@@ -242,6 +257,8 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onPreviewSpeech,
   isSpeakingPreview,
   onSelectPuppetPart,
+  marionetteMode = false,
+  onToggleMarionetteMode,
   onTogglePuppetMode,
   onTogglePuppetSymmetry,
   onToggleKeepFeetPlanted,
@@ -249,7 +266,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onResetPuppetPose,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
-  onUpdateHandPose: _onUpdateHandPose,
+  onUpdateHandPose,
   onToggleLimbPin,
   onApplyLookPreset,
   onUpdateLook,
@@ -310,11 +327,23 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   isPickingMixSlotB = false,
   onPickAnimForMixSlotB,
   onOpenSkyAtmosphere,
+  openPosesInAssetsNonce = 0,
+  savedPoseVersion = 0,
+  onSaveCharacterPose,
+  onApplySavedCharacterPose,
+  onOverwriteSavedCharacterPose,
+  onDeleteSavedPoseByTarget,
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const { clips: audioClips } = useAudioLibrary();
   const [assetTab, setAssetTab] = useState<AssetCategoryTab>('all');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openPosesInAssetsNonce > 0) {
+      setAssetTab('animation');
+    }
+  }, [openPosesInAssetsNonce]);
 
   const handleImportFiles = async (files: FileList | null, tieToSpeech = false) => {
     if (!files || files.length === 0) return;
@@ -453,6 +482,12 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             isPickingMixSlotB={isPickingMixSlotB}
             onPickAnimForMixSlotB={onPickAnimForMixSlotB}
             onOpenFullVisualBrowser={onOpenFullVisualBrowser}
+            openPosesInAssetsNonce={openPosesInAssetsNonce}
+            savedPoseVersion={savedPoseVersion}
+            onSaveCharacterPose={onSaveCharacterPose}
+            onApplySavedCharacterPose={onApplySavedCharacterPose}
+            onOverwriteSavedCharacterPose={onOverwriteSavedCharacterPose}
+            onDeleteSavedPoseByTarget={onDeleteSavedPoseByTarget}
           />
         )}
 
@@ -485,6 +520,8 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onPreviewSpeech={onPreviewSpeech}
             isSpeakingPreview={isSpeakingPreview}
             onSelectPuppetPart={onSelectPuppetPart}
+            marionetteMode={marionetteMode}
+            onToggleMarionetteMode={onToggleMarionetteMode}
             onTogglePuppetMode={onTogglePuppetMode}
             onTogglePuppetSymmetry={onTogglePuppetSymmetry}
             onToggleKeepFeetPlanted={onToggleKeepFeetPlanted}
@@ -492,6 +529,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onResetPuppetPose={onResetPuppetPose}
             onUpdatePuppetJoint={onUpdatePuppetJoint}
             onResetPuppetJoint={onResetPuppetJoint}
+            onUpdateHandPose={onUpdateHandPose}
             onToggleLimbPin={onToggleLimbPin}
             pinClickMode={pinClickMode}
             selectedPinTarget={selectedPinTarget}

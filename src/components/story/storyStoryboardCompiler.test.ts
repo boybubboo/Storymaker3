@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { StorySceneState, StoryStoryboardShot } from '../../types/maker';
-import { evaluateItemTransformAtTime } from './storyHelpers';
+import {
+  evaluateItemTransformAtTime,
+  resolveBaseClipInsertWindow,
+  stepTimelineFrame,
+} from './storyHelpers';
 import {
   bakeSingleStoryboardShotToScene,
   compileStoryboardStateMachine,
@@ -14,6 +18,22 @@ import {
 } from './storyStoryboarder';
 import type { TargetPropBounds } from './storyPinPathPlanner';
 import { resolveSharedPropAnchor } from './storyPropAnchor';
+import {
+  chooseStepOverLeadSide,
+  classifyStepOverStrategy,
+  evaluateStepOverFootTargets,
+  evaluateWalkFootLockTargets,
+} from '../../three/story/storyFullBodyIK';
+import { buildNativeStoryAnimationLibrary } from '../../data/motionLibrary';
+import {
+  computeMotionChainYawCarryDeg,
+  countLimbPinKeyframes,
+  evaluateLimbPinsAtTime,
+  evaluateLayeredCharacterMotionAndFace,
+  resolveMotionSampleNorm,
+  sampleMiniKeyOverlay,
+} from './storyLayerCurveHelpers';
+import { computeAutoTravelOffsetAtTime, computeFootLockedStepMetrics } from './storyWalkGait';
 
 function makeTestScene(): { scene: StorySceneState; logBounds: TargetPropBounds } {
   // Nigel starts ~3m (10ft) behind the log, which is in front-right at [1.5, 0, 1.5]
@@ -775,7 +795,14 @@ test('step-over script walks straight over the prop (no detour, no mot_action sw
   const chain = nigel.motionChain ?? [];
   assertFullBodyMotionInvariants(chain, nextScene.duration);
   assert.ok(!chain.some((s) => s.slot === 'attack'), 'Step-over must never emit an attack/sword strike clip');
-  assert.ok(chain.some((s) => s.slot === 'walk' && (s.walkGait?.kneeLift ?? 0) > 1.4), 'Step-over walk must boost kneeLift');
+  assert.ok(
+    chain.some((s) => s.slot === 'idle' && s.label === 'Step Over Obstacle'),
+    'Step-over must emit a neutral mot_idle crossing window so mot_walk never double-bends the legs'
+  );
+  assert.ok(
+    chain.some((s) => s.slot === 'walk'),
+    'Step-over shot must still emit walk approach/exit clips around the crossing'
+  );
 
   // Verify straight midline crossing (never detours sideways around the 2.4m log!)
   const midTransform = evaluateItemTransformAtTime(nigel, 0.38);
@@ -783,16 +810,81 @@ test('step-over script walks straight over the prop (no detour, no mot_action sw
     Math.abs(midTransform.position[0] - logBounds.center[0]) < 0.2,
     `Should cross straight over log midline (x≈${logBounds.center[0]}), got x=${midTransform.position[0]}`
   );
-  // Verify feet/root arch cleanly above ground while crossing the log
+  // Verify root stays firmly GROUNDED (zero mid-air bounding-box levitation!)
   const kfs = (nigel.keyframes ?? []).filter((k) => !k.kind || k.kind === 'transform');
   const maxY = Math.max(...kfs.map((k) => k.position[1]));
-  assert.ok(maxY > 0.15, `Expected upward step-over arch over the log, got maxY=${maxY}`);
+  assert.ok(maxY <= 0.05, `Grounded step-over must NOT float root into mid-air, got maxY=${maxY}`);
+
+  // Verify 4-phase biomechanical pose frames (rear-foot anchor -> lead climb toes-up -> far plant -> rear tuck)
+  const stepPoses = (nigel.keyframes ?? []).filter((k) => k.kind === 'pose' && k.puppetPose?.leftLeg);
+  assert.ok(stepPoses.length >= 6, `Expected 4-phase step-over pose frames, got ${stepPoses.length}`);
+  assert.ok(
+    stepPoses.every((k) => (k.puppetPose?.hips?.offsetY ?? 0) <= 0.001),
+    'Grounded step-over must never emit positive hip offsetY that levitates the character'
+  );
+  assert.ok(
+    stepPoses.some(
+      (k) =>
+        (k.puppetPose?.leftLeg?.rxDeg ?? 0) <= -32 &&
+        (k.puppetPose?.leftFoot?.rxDeg ?? 0) <= -10 &&
+        (k.puppetPose?.rightLeg?.rxDeg ?? 0) >= 8 &&
+        (k.puppetPose?.rightLowerLeg?.rxDeg ?? 0) <= 12
+    ),
+    'Expected lead climb phase with toes pitched up and rear stance leg extended flat'
+  );
+  assert.ok(
+    stepPoses.some(
+      (k) =>
+        (k.puppetPose?.leftLeg?.rxDeg ?? 0) >= 0 &&
+        (k.puppetPose?.rightLowerLeg?.rxDeg ?? 0) >= 60 &&
+        (k.puppetPose?.rightFoot?.rxDeg ?? 0) >= 12
+    ),
+    'Expected rear-foot release & knee-tuck clearance phase over the log'
+  );
 
   // Verify Nigel ends cleanly on the opposite (front) side past the log
   const endPos = evaluateItemTransformAtTime(nigel, 0.99).position;
   assert.ok(
     endPos[2] > logBounds.max[2] + 0.8,
     `Expected character to continue walking past the far side of the log (z > ${logBounds.max[2] + 0.8}), got z=${endPos[2]}`
+  );
+});
+
+test('2-shot "walk to the Fallen Log and then step over it" inherits Fallen Log and triggers grounded foot-lock step-over', () => {
+  const { scene, logBounds } = makeTestScene();
+  const behindScene: StorySceneState = {
+    ...scene,
+    items: scene.items.map((it) =>
+      it.id === 'char_nigel' ? { ...it, position: [1.5, 0, -0.4], rotationDeg: [0, 0, 0] } : it
+    ),
+  };
+
+  const shots = buildHeuristicStoryboard(
+    'Nigel walks to the Fallen Log and then steps over it.',
+    behindScene
+  );
+  assert.equal(shots.length, 2, `Expected 2 shots, got ${shots.length}`);
+  assert.equal(shots[1].title, 'Shot 2 · Step Over');
+  assert.equal(shots[1].coreMotionSlotId, 'step_over_obstacle');
+  assert.equal(shots[1].motionPresetId, 'mot_walk');
+  assert.equal(shots[1].targetPropId, 'prop_log', 'Shot 2 "steps over it" must inherit Fallen Log');
+  assert.ok((shots[1].stepOverLeft ?? 0) >= 0.8);
+
+  const { nextScene } = compileStoryboardStateMachine(shots, behindScene, {
+    measureItemBounds: (id) => (id === 'prop_log' ? logBounds : null),
+    sampleGroundY: () => 0,
+  });
+  const nigel = nextScene.items.find((i) => i.id === 'char_nigel')!;
+  assert.ok(
+    (nigel.motionChain ?? []).some((s) => s.slot === 'idle' && s.label === 'Step Over Obstacle'),
+    'Expected Step Over Obstacle grounded crossing clip on Shot 2'
+  );
+  const kfs = (nigel.keyframes ?? []).filter((k) => !k.kind || k.kind === 'transform');
+  assert.ok(Math.max(...kfs.map((k) => k.position[1])) <= 0.05);
+  const endPos = evaluateItemTransformAtTime(nigel, 0.99).position;
+  assert.ok(
+    endPos[2] < logBounds.min[2] - 0.6 || endPos[2] > logBounds.max[2] + 0.6,
+    `Expected character to finish cleanly on the opposite side of the log, got z=${endPos[2]}`
   );
 });
 
@@ -929,5 +1021,970 @@ test('turnStepHeight scales turn-in-place foot lift amplitude (low quick step vs
   const highKnee = maxKnee(highNigel);
   assert.ok(lowKnee > 8 && lowKnee < 35, `expected low quick turn knee bend ~12-30°, got ${lowKnee}`);
   assert.ok(highKnee > 55, `expected high deliberate turn knee bend >55°, got ${highKnee}`);
+});
+
+test('Step Over emits exact obstacle bounds metadata and guarantees both swing feet clear log topY', () => {
+  const { scene, logBounds } = makeTestScene();
+  const baseScene: StorySceneState = {
+    ...scene,
+    items: scene.items.map((it) =>
+      it.id === 'char_nigel' ? { ...it, position: [1.5, 0, -0.3], rotationDeg: [0, 0, 0] } : it
+    ),
+  };
+
+  const shots = buildHeuristicStoryboard(
+    'Nigel walks forward toward the Fallen Log.\nNigel steps over the Fallen Log and continues forward.',
+    baseScene
+  );
+  const compiled = compileStoryboardStateMachine(shots, baseScene, {
+    measureItemBounds: (id) => (id === 'prop_log' ? logBounds : null),
+    sampleGroundY: () => 0,
+  });
+
+  const nigel = compiled.nextScene.items.find((i) => i.id === 'char_nigel')!;
+  const stepClip = (nigel.motionChain ?? []).find((s) => s.label === 'Step Over Obstacle');
+  assert.ok(stepClip, 'expected Step Over Obstacle clip');
+  assert.ok(stepClip?.actionSettings?.stepOverObstacle, 'expected stepOverObstacle bounds metadata');
+  const obs = stepClip!.actionSettings!.stepOverObstacle!;
+  assert.ok(Math.abs(obs.topY - logBounds.max[1]) < 0.01, `expected topY=${logBounds.max[1]}, got ${obs.topY}`);
+  assert.ok(Math.abs(obs.centerXZ[0] - logBounds.center[0]) < 0.01);
+  assert.ok(Math.abs(obs.centerXZ[1] - logBounds.center[2]) < 0.01);
+  assert.ok(obs.halfDepth >= 0.3, `expected halfDepth >= 0.3, got ${obs.halfDepth}`);
+
+  // Verify mathematical clearance guarantee across 101 samples for a short-legged character (ankleRestY = 0.06m)
+  const ankleRestY = 0.06;
+  const minRequiredY = obs.topY + ankleRestY + 0.05;
+  let leadEnteredObs = false;
+  let trailEnteredObs = false;
+
+  for (let i = 0; i <= 100; i++) {
+    const u = i / 100;
+    const res = evaluateStepOverFootTargets({
+      u,
+      obstacle: obs,
+      startXZ: [1.5, 0.3], // intentionally far back — trailPinS must clamp sensibly without dragging
+      plantXZ: [1.5, 2.08],
+      endXZ: [1.5, 2.55],
+      startGroundY: 0,
+      plantGroundY: 0,
+      endGroundY: 0,
+      ankleRestY,
+      strategyOverride: 'singleStride',
+    });
+    if (res.lead.s >= res.sObsMin && res.lead.s <= res.sObsMax) {
+      leadEnteredObs = true;
+      assert.ok(
+        res.lead.y >= minRequiredY,
+        `lead foot clips log at u=${u.toFixed(2)}: s=${res.lead.s.toFixed(3)}, y=${res.lead.y.toFixed(3)} < ${minRequiredY.toFixed(3)}`
+      );
+    }
+    if (res.trail.s >= res.sObsMin && res.trail.s <= res.sObsMax) {
+      trailEnteredObs = true;
+      assert.ok(
+        res.trail.y >= minRequiredY,
+        `trail foot clips log at u=${u.toFixed(2)}: s=${res.trail.s.toFixed(3)}, y=${res.trail.y.toFixed(3)} < ${minRequiredY.toFixed(3)}`
+      );
+    }
+    // Stance foot must stay grounded flush on floor
+    const stance = res.stanceFoot === 'trail' ? res.trail : res.lead;
+    assert.ok(Math.abs(stance.y - ankleRestY) < 0.001, `stance foot lifted at u=${u.toFixed(2)}: y=${stance.y}`);
+    if (res.stanceFoot === 'trail') {
+      assert.ok(
+        res.trail.s >= res.sObsMin - 0.37 && res.trail.s <= res.sObsMin - 0.05,
+        `trail foot should stay anchored behind near bark, got s=${res.trail.s.toFixed(3)} vs sObsMin=${res.sObsMin.toFixed(3)}`
+      );
+    } else {
+      assert.ok(
+        res.lead.s >= res.sObsMax + 0.07 && res.lead.s <= res.sObsMax + 0.21,
+        `lead foot should plant snugly past far bark, got s=${res.lead.s.toFixed(3)} vs sObsMax=${res.sObsMax.toFixed(3)}`
+      );
+    }
+    // No mid-handoff IK weight drop flicker around u = 0.54
+    if (u >= 0.1 && u <= 0.85) {
+      assert.ok(res.lead.weight >= 0.9 && res.trail.weight >= 0.9, `IK weight dropped at u=${u.toFixed(2)}: lead=${res.lead.weight}, trail=${res.trail.weight}`);
+    }
+  }
+  assert.ok(leadEnteredObs && trailEnteredObs, 'both feet should sweep across the obstacle footprint');
+});
+
+test('classifyStepOverStrategy selects singleStride for small rocks and 6-phase stepOntoAndOver for large Fallen Logs', () => {
+  // Small rock for Nigel (legLength 0.52m) -> singleStride
+  const smallRock = classifyStepOverStrategy({
+    propHeightMeters: 0.18,
+    halfDepth: 0.14,
+    legLengthMeters: 0.52,
+  });
+  assert.equal(smallRock.strategy, 'singleStride');
+
+  // Tall/wide Fallen Log for Nigel (legLength 0.52m) -> stepOntoAndOver
+  const chunkyLog = classifyStepOverStrategy({
+    propHeightMeters: 0.48,
+    halfDepth: 0.35,
+    legLengthMeters: 0.52,
+  });
+  assert.equal(chunkyLog.strategy, 'stepOntoAndOver');
+
+  // Low log for taller human (legLength 0.88m) -> singleStride
+  const humanLowLog = classifyStepOverStrategy({
+    propHeightMeters: 0.32,
+    halfDepth: 0.22,
+    legLengthMeters: 0.88,
+  });
+  assert.equal(humanLowLog.strategy, 'singleStride');
+
+  // Verify full 6-phase climb -> balance on top -> step down far side trajectory for Nigel on Fallen Log
+  const logObs = { centerXZ: [1.5, 1.5] as [number, number], topY: 0.48, halfDepth: 0.35 };
+  const ankleRestY = 0.062;
+  let maxPelvisLift = 0;
+  let stoodOnTop = false;
+  let sawGroundEntry = false;
+  let sawGroundExit = false;
+
+  for (let i = 0; i <= 100; i++) {
+    const u = i / 100;
+    const res = evaluateStepOverFootTargets({
+      u,
+      obstacle: logObs,
+      startXZ: [1.5, 0.92],
+      plantXZ: [1.5, 2.08],
+      endXZ: [1.5, 2.38],
+      startGroundY: 0,
+      plantGroundY: 0,
+      endGroundY: 0,
+      ankleRestY,
+      legLengthMeters: 0.52,
+    });
+    assert.equal(res.strategy, 'stepOntoAndOver');
+    if (res.pelvisLiftY > maxPelvisLift) maxPelvisLift = res.pelvisLiftY;
+
+    // Entry: trail foot stays pinned on ground at exact entry spot (zero slide!)
+    if (u <= 0.1) {
+      sawGroundEntry = true;
+      assert.ok(Math.abs(res.trail.y - ankleRestY) < 0.005);
+      assert.ok(Math.abs(res.trail.s - -0.58) < 0.01, `trail foot slid from entry (-0.58) to ${res.trail.s}`);
+    }
+    // Mid-crossing balance: both feet seated right on top of the log crest & pelvis raised by log height
+    if (u >= 0.42 && u <= 0.44) {
+      stoodOnTop = true;
+      assert.ok(Math.abs(res.pelvisLiftY - 0.48) < 0.02, `expected pelvis lifted to log height 0.48, got ${res.pelvisLiftY}`);
+      assert.ok(res.trail.y >= 0.48 + ankleRestY - 0.02);
+    }
+    // Step down: lead foot must NOT drop below topY until strictly PAST the far edge sObsMax
+    if (u >= 0.54 && u <= 0.74 && res.lead.s < res.sObsMax) {
+      assert.ok(
+        res.lead.y >= 0.48 + ankleRestY - 0.02,
+        `lead foot sank into log while stepping down at u=${u.toFixed(2)}: s=${res.lead.s.toFixed(3)} < ${res.sObsMax.toFixed(3)}, y=${res.lead.y.toFixed(3)}`
+      );
+    }
+    // Exit: pelvis returns cleanly to 0 and both feet rest on grass
+    if (u >= 0.94) {
+      sawGroundExit = true;
+      assert.ok(res.pelvisLiftY <= 0.005);
+      assert.ok(Math.abs(res.lead.y - ankleRestY) < 0.005);
+      assert.ok(Math.abs(res.trail.y - ankleRestY) < 0.005);
+    }
+  }
+  assert.ok(sawGroundEntry && stoodOnTop && sawGroundExit);
+  assert.ok(Math.abs(maxPelvisLift - 0.48) < 0.02);
+});
+
+test('chooseStepOverLeadSide keeps the forward-most foot planted and lifts the trailing foot', () => {
+  // Walking along +Z: left foot landed forward (closer to log) -> right foot must lead
+  assert.equal(
+    chooseStepOverLeadSide({
+      leftFootXZ: [-0.1, 0.24],
+      rightFootXZ: [0.1, -0.18],
+      hipXZ: [0, 0],
+      dirXZ: [0, 1],
+    }),
+    'right'
+  );
+
+  // Walking along +Z: right foot landed forward (closer to log) -> left foot must lead
+  assert.equal(
+    chooseStepOverLeadSide({
+      leftFootXZ: [-0.1, -0.2],
+      rightFootXZ: [0.1, 0.22],
+      hipXZ: [0, 0],
+      dirXZ: [0, 1],
+    }),
+    'left'
+  );
+
+  // Diagonal crossing along (-1, -1): whichever foot has larger projection along (-1, -1) stays planted
+  assert.equal(
+    chooseStepOverLeadSide({
+      leftFootXZ: [1.0, 1.0],
+      rightFootXZ: [0.7, 0.7],
+      hipXZ: [0.85, 0.85],
+      dirXZ: [-1, -1],
+    }),
+    'left'
+  );
+  assert.equal(
+    chooseStepOverLeadSide({
+      leftFootXZ: [0.7, 0.7],
+      rightFootXZ: [1.0, 1.0],
+      hipXZ: [0.85, 0.85],
+      dirXZ: [-1, -1],
+    }),
+    'right'
+  );
+});
+
+test('buildNativeStoryAnimationLibrary exposes standalone Turn Around (180°) motion with monotonic 45° steps', () => {
+  const lib = buildNativeStoryAnimationLibrary();
+  const turn = lib.find((p) => p.id === 'native_turn_180');
+  assert.ok(turn, 'expected native_turn_180 in native Assets animation library');
+  assert.equal(turn!.name, 'Turn Around (180°)');
+  assert.equal(turn!.loop, false);
+  assert.equal(turn!.defaultBodyMask, 'fullBody');
+  assert.equal(turn!.upperBodyFriendly, false);
+  assert.equal(turn!.coreCategory, 'locomotion_transitions');
+  assert.equal(turn!.aiActionRole, 'turn');
+  assert.deepEqual(
+    turn!.keyframes.map((k) => k.bones.hips?.[1]),
+    [0, 45, 90, 135, 180]
+  );
+});
+
+test('computeMotionChainYawCarryDeg keeps character facing 180° when Sit Down follows Turn Around (180°)', () => {
+  const lib = buildNativeStoryAnimationLibrary();
+  const resolvePreset = (presetId: string | null | undefined, slot: string) =>
+    lib.find((p) => (presetId ? p.id === presetId : p.slot === slot)) ?? null;
+
+  const totalSec = 10;
+  const charItem = {
+    motionChain: [
+      {
+        id: 'c1',
+        slot: 'idle' as const,
+        presetId: 'native_turn_180',
+        label: 'Turn Around (180°)',
+        speed: 1,
+        mirror: false,
+        holdPose: false,
+        loop: false,
+        blendIn: 0.12,
+        blendOut: 0.08,
+        startTime: 0,
+        durationNorm: 1.15 / totalSec,
+        bodyMask: 'fullBody' as const,
+      },
+      {
+        id: 'c2',
+        slot: 'sit' as const,
+        presetId: 'native_sit',
+        label: 'Sit Down',
+        speed: 1,
+        mirror: false,
+        holdPose: false,
+        loop: true,
+        blendIn: 0.25,
+        blendOut: 0.25,
+        startTime: 1.15 / totalSec,
+        durationNorm: 2.0 / totalSec,
+        bodyMask: 'fullBody' as const,
+      },
+      {
+        id: 'c3',
+        slot: 'idle' as const,
+        presetId: 'native_turn_180',
+        label: 'Turn Around (180°)',
+        speed: 1,
+        mirror: false,
+        holdPose: false,
+        loop: false,
+        blendIn: 0.12,
+        blendOut: 0.08,
+        startTime: 3.15 / totalSec,
+        durationNorm: 1.15 / totalSec,
+        bodyMask: 'fullBody' as const,
+      },
+    ],
+  };
+
+  // Midpoint of first turn: root rotated +90°, hips cancelled by +90° (zero double-rotation)
+  const midTurn = computeMotionChainYawCarryDeg(charItem, (1.15 * 0.5) / totalSec, totalSec, resolvePreset);
+  assert.ok(Math.abs(midTurn.carryYawDeg - 90) < 0.5, `expected ~90° mid-turn, got ${midTurn.carryYawDeg}`);
+  assert.ok(Math.abs(midTurn.activeCancelHipsYawDeg - 90) < 0.5);
+
+  // Crossfade entry into Sit Down right after Turn 180°: root stays at +180°, outgoing Turn hips cancelled by 180°
+  const sitBlend = computeMotionChainYawCarryDeg(charItem, 1.2 / totalSec, totalSec, resolvePreset);
+  assert.ok(Math.abs(sitBlend.carryYawDeg - 180) < 0.5, `expected 180° during Sit blend-in, got ${sitBlend.carryYawDeg}`);
+  assert.equal(sitBlend.activeCancelHipsYawDeg, 0);
+  assert.ok(Math.abs(sitBlend.outgoingCancelHipsYawDeg - 180) < 0.5, `expected outgoing cancel 180°, got ${sitBlend.outgoingCancelHipsYawDeg}`);
+
+  // Middle of Sit Down: character stays facing 180° cleanly
+  const midSit = computeMotionChainYawCarryDeg(charItem, 2.2 / totalSec, totalSec, resolvePreset);
+  assert.equal(midSit.carryYawDeg, 180);
+  assert.equal(midSit.activeCancelHipsYawDeg, 0);
+
+  // After second Turn 180° completes (blank timeline after clips): holds accumulated 360°
+  const afterSecond = computeMotionChainYawCarryDeg(charItem, 6.0 / totalSec, totalSec, resolvePreset);
+  assert.equal(afterSecond.carryYawDeg, 360);
+});
+
+test('resolveMotionSampleNorm flips playback direction cleanly when reverse is enabled', () => {
+  assert.equal(resolveMotionSampleNorm(0.25, false), 0.25);
+  assert.equal(resolveMotionSampleNorm(0.25, undefined), 0.25);
+  assert.equal(resolveMotionSampleNorm(0.25, true), 0.75);
+  assert.equal(resolveMotionSampleNorm(0, true), 1);
+  assert.equal(resolveMotionSampleNorm(1, true), 0);
+  assert.equal(resolveMotionSampleNorm(1.4, true), 0);
+  assert.equal(resolveMotionSampleNorm(-0.2, true), 1);
+});
+
+test('sampleMiniKeyOverlay interpolates head turn and hips spin yaw with edge clamping', () => {
+  const keys = [
+    { id: 'k1', timeNorm: 0.15, bones: { head: [0, 50, 0] as [number, number, number], hips: [0, 0, 0] as [number, number, number] }, hipsOffsetY: 0 },
+    { id: 'k2', timeNorm: 0.65, bones: { head: [0, 50, 0] as [number, number, number], hips: [0, 180, 0] as [number, number, number] }, hipsOffsetY: 0.2 },
+    { id: 'k3', timeNorm: 0.9, bones: { head: [0, 0, 0] as [number, number, number], hips: [0, 180, 0] as [number, number, number] }, hipsOffsetY: 0.2 },
+  ];
+
+  // Before first key -> clamped to k1
+  const before = sampleMiniKeyOverlay(keys, 0.02)!;
+  assert.equal(before.bones.head?.[1], 50);
+  assert.equal(before.bones.hips?.[1], 0);
+  assert.equal(before.hipsOffsetY, 0);
+
+  // Midpoint between k1 (0.15) and k2 (0.65) -> hips spin = 90°, height = 0.1m
+  const midSpin = sampleMiniKeyOverlay(keys, 0.4)!;
+  assert.ok(Math.abs((midSpin.bones.hips?.[1] ?? 0) - 90) < 0.01);
+  assert.ok(Math.abs(midSpin.hipsOffsetY - 0.1) < 0.001);
+  assert.equal(midSpin.bones.head?.[1], 50);
+
+  // Midpoint between k2 (0.65) and k3 (0.9) -> head returns halfway to forward (25°)
+  const midReturn = sampleMiniKeyOverlay(keys, 0.775)!;
+  assert.ok(Math.abs((midReturn.bones.head?.[1] ?? 0) - 25) < 0.01);
+
+  // After last key -> clamped to k3
+  const after = sampleMiniKeyOverlay(keys, 1.0)!;
+  assert.equal(after.bones.head?.[1], 0);
+  assert.equal(after.bones.hips?.[1], 180);
+});
+
+test('computeAutoTravelOffsetAtTime moves backward when step.reverse is true', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+
+  const fwdChar = {
+    ...baseChar,
+    keyframes: [],
+    motionChain: [
+      {
+        id: 'w_fwd',
+        slot: 'walk' as const,
+        presetId: 'mot_walk',
+        label: 'Walk Forward',
+        speed: 1,
+        mirror: false,
+        reverse: false,
+        holdPose: false,
+        loop: true,
+        autoTravel: true,
+        blendIn: 0.1,
+        blendOut: 0.1,
+        startTime: 0,
+        durationNorm: 0.5,
+      },
+    ],
+  };
+
+  const backChar = {
+    ...baseChar,
+    keyframes: [],
+    motionChain: [
+      {
+        ...fwdChar.motionChain[0],
+        id: 'w_back',
+        label: 'Walk Backward',
+        reverse: true,
+      },
+    ],
+  };
+
+  const fwd = computeAutoTravelOffsetAtTime({
+    item: fwdChar,
+    timeNorm: 0.4,
+    durationSec: 6,
+    legLengthMeters: 0.85,
+    evaluateYawDegAtTime: () => 0,
+  });
+  const back = computeAutoTravelOffsetAtTime({
+    item: backChar,
+    timeNorm: 0.4,
+    durationSec: 6,
+    legLengthMeters: 0.85,
+    evaluateYawDegAtTime: () => 0,
+  });
+
+  assert.ok(fwd[1] > 0.2, `expected forward +Z travel, got ${fwd[1]}`);
+  assert.ok(Math.abs(back[1] + fwd[1]) < 1e-6, `expected exact opposite backward -Z travel, got fwd=${fwd[1]} back=${back[1]}`);
+});
+
+test('first timeline walk clip starting at t=0 blends smoothly from idle instead of snapping', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+  const walkingChar = {
+    ...baseChar,
+    animSlot: 'idle' as const,
+    keyframes: [],
+    motionChain: [
+      {
+        id: 'w_start',
+        slot: 'walk' as const,
+        presetId: 'mot_walk',
+        label: 'Walk Cycle',
+        speed: 1,
+        mirror: false,
+        holdPose: false,
+        loop: true,
+        autoTravel: true,
+        blendIn: 0.3,
+        blendOut: 0.25,
+        startTime: 0,
+        durationNorm: 0.6,
+      },
+    ],
+  };
+
+  const atZero = evaluateLayeredCharacterMotionAndFace(walkingChar, 0, 6);
+  assert.ok(atZero.outgoingBase, 'Expected outgoingBase from idle at t=0 so first step never snaps');
+  assert.equal(atZero.outgoingBase?.slot, 'idle');
+  assert.equal(atZero.outgoingBase?.blendAlpha, 0);
+
+  const midBlend = evaluateLayeredCharacterMotionAndFace(walkingChar, 0.15 / 6, 6);
+  assert.ok(midBlend.outgoingBase, 'Expected ongoing idle->walk blend halfway through blendIn');
+  assert.ok(
+    Math.abs((midBlend.outgoingBase?.blendAlpha ?? 0) - 0.5) < 0.05,
+    `Expected ~0.5 blend alpha midway through blendIn, got ${midBlend.outgoingBase?.blendAlpha}`
+  );
+});
+
+test('computeAutoTravelOffsetAtTime honors isStepReversed preset fallback for backward walks', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+  const charItem = {
+    ...baseChar,
+    keyframes: [],
+    motionChain: [
+      {
+        id: 'w_custom',
+        slot: 'walk' as const,
+        presetId: 'custom_walk_back',
+        label: 'Walk (Backward)',
+        speed: 1,
+        mirror: false,
+        holdPose: false,
+        loop: true,
+        autoTravel: true,
+        blendIn: 0.1,
+        blendOut: 0.1,
+        startTime: 0,
+        durationNorm: 0.5,
+      },
+    ],
+  };
+
+  const back = computeAutoTravelOffsetAtTime({
+    item: charItem,
+    timeNorm: 0.4,
+    durationSec: 6,
+    legLengthMeters: 0.85,
+    evaluateYawDegAtTime: () => 0,
+    isStepReversed: (step) => step.presetId === 'custom_walk_back',
+  });
+  assert.ok(back[1] < -0.2, `expected negative -Z travel via isStepReversed, got ${back[1]}`);
+});
+
+test('evaluateWalkFootLockTargets locks planted stance foot flat to ground while pelvis shifts & pulls forward', () => {
+  const stepDur = 0.65;
+  const stepLen = 0.56;
+  const ankleY = 0.08;
+
+  // Step 0 starts cleanly from rest at s = 0 with dead-flat stance foot (no backward snap)
+  const s0Start = evaluateWalkFootLockTargets({
+    elapsedSec: 0,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+    reverse: false,
+  });
+  assert.equal(s0Start.stanceFoot, 'leftFoot');
+  assert.equal(s0Start.stance.s, 0);
+  assert.equal(s0Start.swing.s, 0);
+  assert.equal(s0Start.hipS, 0);
+  assert.equal(s0Start.stance.anklePitchDeg, 0);
+
+  // Step 1 (rightFoot stance): stance foot stays LOCKED at exact s = +0.5*stepLen across p = 0.05..0.92
+  const p05 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.05,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+  });
+  const p25 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.25,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+  });
+  const p50 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.5,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+  });
+  const p75 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.75,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+  });
+  const p92 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.92,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+  });
+
+  // Exact world footprint lock (zero sliding!)
+  assert.equal(p05.stanceFoot, 'rightFoot');
+  assert.ok(Math.abs(p05.stance.s - 0.5 * stepLen) < 1e-6);
+  assert.equal(p05.stance.s, p25.stance.s);
+  assert.equal(p25.stance.s, p50.stance.s);
+  assert.equal(p50.stance.s, p75.stance.s);
+  assert.equal(p75.stance.s, p92.stance.s);
+
+  // Dead-flat sole throughout weight-bearing stance [0.14, 0.80]
+  assert.equal(p25.stance.anklePitchDeg, 0);
+  assert.equal(p50.stance.anklePitchDeg, 0);
+  assert.equal(p75.stance.anklePitchDeg, 0);
+  assert.ok(Math.abs(p50.stance.y - ankleY) < 1e-6);
+
+  // Heel-strike toes up (negative) & toe-off heel up (positive with ankle forefoot lift)
+  assert.ok(p05.stance.anklePitchDeg < 0, 'Expected heel-strike toes up at p=0.05');
+  assert.ok(p92.stance.anklePitchDeg > 0, 'Expected toe-off heel up at p=0.92');
+  assert.ok(p92.stance.y > ankleY, 'Expected forefoot pivot lift so toes stay flush on ground at toe-off');
+
+  // Pelvis pulls monotonically forward across the locked foot and shifts laterally toward rightFoot (-X)
+  assert.ok(p05.hipS < p25.hipS && p25.hipS < p50.hipS && p50.hipS < p75.hipS && p75.hipS < p92.hipS);
+  assert.ok(p50.hipLat < -0.015, `Expected pelvis weight shift toward rightFoot (-X), got ${p50.hipLat}`);
+
+  // Swing foot lifts cleanly above ground at mid-swing and travels from 0 to +1.5*stepLen
+  assert.ok(p50.swing.y > ankleY + 0.06, `Expected clear swing foot lift, got ${p50.swing.y}`);
+  assert.ok(Math.abs(p50.swing.s - 0.75 * stepLen) < 0.01);
+});
+
+test('evaluateWalkFootLockTargets supports backward walk with negative locked footprints and flat mid-stance', () => {
+  const stepDur = 0.65;
+  const stepLen = 0.50;
+  const ankleY = 0.08;
+
+  const b25 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.25,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+    reverse: true,
+  });
+  const b50 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.5,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+    reverse: true,
+  });
+  const b75 = evaluateWalkFootLockTargets({
+    elapsedSec: stepDur * 1.75,
+    stepDurationSec: stepDur,
+    stepLengthMeters: stepLen,
+    legLengthMeters: 0.78,
+    groundY: 0,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    yawRad: 0,
+    reverse: true,
+  });
+
+  // Locked strictly negative footprint along travel axis
+  assert.ok(Math.abs(b25.stance.s - -0.5 * stepLen) < 1e-6);
+  assert.equal(b25.stance.s, b50.stance.s);
+  assert.equal(b50.stance.s, b75.stance.s);
+  // Dead-flat sole during backward weight-bearing mid-stance
+  assert.equal(b25.stance.anklePitchDeg, 0);
+  assert.equal(b50.stance.anklePitchDeg, 0);
+  assert.equal(b75.stance.anklePitchDeg, 0);
+  // Pelvis pulls steadily backward
+  assert.ok(b25.hipS > b50.hipS && b50.hipS > b75.hipS);
+});
+
+test('resolveBaseClipInsertWindow inserts at playhead inside an open gap before Sit instead of appending after Sit', () => {
+  const existing = [
+    { startTime: 0.0, durationNorm: 0.12 }, // Turn 180°
+    { startTime: 0.35, durationNorm: 0.20 }, // Sit Down
+  ];
+
+  // Playhead in open gap just after Turn 180° (0.125) with 0.15 desired duration -> fits cleanly at 0.125!
+  const inserted = resolveBaseClipInsertWindow(existing, 0.125, 0.15);
+  assert.ok(Math.abs(inserted.startTime - 0.125) < 1e-6);
+  assert.ok(Math.abs(inserted.durationNorm - 0.15) < 1e-6);
+
+  // Desired clip longer than open gap (0.30 > 0.225 available) -> still inserts at 0.125 and trims to fit before Sit!
+  const trimmed = resolveBaseClipInsertWindow(existing, 0.125, 0.30);
+  assert.ok(Math.abs(trimmed.startTime - 0.125) < 1e-6);
+  assert.ok(Math.abs(trimmed.startTime + trimmed.durationNorm - 0.35) < 1e-6);
+
+  // Playhead sitting INSIDE Turn 180° -> falls back to appending after Sit Down (0.55)
+  const fallback = resolveBaseClipInsertWindow(existing, 0.06, 0.15);
+  assert.ok(Math.abs(fallback.startTime - 0.55) < 1e-6);
+});
+
+test('computeAutoTravelOffsetAtTime matches evaluateWalkFootLockTargets at clip end with zero post-walk slide', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+  const legLen = 0.78;
+  const totalSec = 10;
+  const walkDurSec = 0.9; // ~1.4 steps
+  const charItem = {
+    ...baseChar,
+    keyframes: [],
+    motionChain: [
+      {
+        id: 'w_back_1step',
+        slot: 'walk' as const,
+        presetId: 'custom_walk_back',
+        label: 'Walk Backward',
+        speed: 1,
+        reverse: true,
+        mirror: false,
+        holdPose: false,
+        loop: true,
+        autoTravel: true,
+        blendIn: 0.2,
+        blendOut: 0.2,
+        startTime: 0.1,
+        durationNorm: walkDurSec / totalSec,
+      },
+    ],
+  };
+
+  const metrics = computeFootLockedStepMetrics({
+    slot: 'walk',
+    speed: 1,
+    stepLengthScale: 1,
+    legLengthMeters: legLen,
+  });
+  const stepDurSec = Math.PI / metrics.freqRadPerSec;
+
+  // After Turn 180° (facing yaw = 180° -> forward is -Z, so walking backward moves along +Z!)
+  const lockedEnd = evaluateWalkFootLockTargets({
+    elapsedSec: walkDurSec,
+    stepDurationSec: stepDurSec,
+    stepLengthMeters: metrics.metersPerStep,
+    legLengthMeters: legLen,
+    groundY: 0,
+    leftAnkleRestY: 0.08,
+    rightAnkleRestY: 0.08,
+    yawRad: Math.PI,
+    reverse: true,
+  });
+  const travelAtEnd = computeAutoTravelOffsetAtTime({
+    item: charItem,
+    timeNorm: 0.1 + walkDurSec / totalSec,
+    durationSec: totalSec,
+    legLengthMeters: legLen,
+    evaluateYawDegAtTime: () => 180,
+  });
+  const travelLater = computeAutoTravelOffsetAtTime({
+    item: charItem,
+    timeNorm: 0.6,
+    durationSec: totalSec,
+    legLengthMeters: legLen,
+    evaluateYawDegAtTime: () => 180,
+  });
+
+  const expectedWorldZ = lockedEnd.dirXZ[1] * lockedEnd.hipS;
+  assert.ok(
+    Math.abs(travelAtEnd[1] - expectedWorldZ) < 0.005,
+    `Expected auto-travel (${travelAtEnd[1].toFixed(4)}) to match foot-lock hipS (${expectedWorldZ.toFixed(4)}) with zero slide`
+  );
+  assert.ok(
+    Math.abs(travelLater[1] - travelAtEnd[1]) < 1e-6,
+    'Character must stay parked at exact end-of-walk position with zero post-clip drift'
+  );
+});
+
+test('evaluateLimbPinsAtTime applies independent per-limb step-hold keyframes and falls back to static pins', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+
+  // 1. No pin keyframes -> falls back cleanly to static poseAssist.pins
+  const staticChar = {
+    ...baseChar,
+    keyframes: [],
+    poseAssist: {
+      pins: {
+        leftFoot: { pinned: true, worldPos: [0.2, 0.08, 0.1] as [number, number, number] },
+      },
+    },
+  };
+  assert.equal(countLimbPinKeyframes(staticChar), 0);
+  assert.equal(evaluateLimbPinsAtTime(staticChar, 0.4).leftFoot?.pinned, true);
+  assert.equal(evaluateLimbPinsAtTime(staticChar, 0.4).rightFoot?.pinned ?? false, false);
+
+  // 2. Per-limb keyed timeline:
+  //    t=0.20: lock L Hand & R Hand on the log
+  //    t=0.35: lock R Foot independently
+  //    t=0.50: unlock L Hand while R Hand and R Foot stay locked
+  const keyedChar = {
+    ...baseChar,
+    poseAssist: {
+      pins: {
+        leftFoot: { pinned: true, worldPos: [0, 0.08, 0] as [number, number, number] },
+      },
+    },
+    keyframes: [
+      {
+        id: 'kf_pin_1',
+        time: 0.2,
+        kind: 'pose' as const,
+        position: [0, 0, 0] as [number, number, number],
+        rotationDeg: [0, 0, 0] as [number, number, number],
+        scale: [1, 1, 1] as [number, number, number],
+        easing: 'linear' as const,
+        limbPins: {
+          leftHand: { pinned: true, worldPos: [-0.25, 0.62, 1.5] as [number, number, number] },
+          rightHand: { pinned: true, worldPos: [0.25, 0.62, 1.5] as [number, number, number] },
+        },
+      },
+      {
+        id: 'kf_pin_2',
+        time: 0.35,
+        kind: 'pose' as const,
+        position: [0, 0, 0] as [number, number, number],
+        rotationDeg: [0, 0, 0] as [number, number, number],
+        scale: [1, 1, 1] as [number, number, number],
+        easing: 'linear' as const,
+        limbPins: {
+          rightFoot: { pinned: true, worldPos: [0.15, 0.08, 1.0] as [number, number, number] },
+        },
+      },
+      {
+        id: 'kf_pin_3',
+        time: 0.5,
+        kind: 'pose' as const,
+        position: [0, 0, 0] as [number, number, number],
+        rotationDeg: [0, 0, 0] as [number, number, number],
+        scale: [1, 1, 1] as [number, number, number],
+        easing: 'linear' as const,
+        limbPins: {
+          leftHand: { pinned: false, worldPos: [-0.25, 0.62, 1.5] as [number, number, number] },
+        },
+      },
+    ],
+  };
+
+  assert.equal(countLimbPinKeyframes(keyedChar), 3);
+
+  // Before first keyframe for keyed limbs -> unlocked; unkeyed leftFoot falls back to static pin
+  const atEarly = evaluateLimbPinsAtTime(keyedChar, 0.1);
+  assert.equal(atEarly.leftHand?.pinned ?? false, false);
+  assert.equal(atEarly.rightHand?.pinned ?? false, false);
+  assert.equal(atEarly.rightFoot?.pinned ?? false, false);
+  assert.equal(atEarly.leftFoot?.pinned, true);
+
+  // At t=0.25 -> both hands locked, rightFoot still unlocked
+  const atMid1 = evaluateLimbPinsAtTime(keyedChar, 0.25);
+  assert.equal(atMid1.leftHand?.pinned, true);
+  assert.deepEqual(atMid1.leftHand?.worldPos, [-0.25, 0.62, 1.5]);
+  assert.equal(atMid1.rightHand?.pinned, true);
+  assert.equal(atMid1.rightFoot?.pinned ?? false, false);
+
+  // At t=0.40 -> hands and rightFoot all locked
+  const atMid2 = evaluateLimbPinsAtTime(keyedChar, 0.4);
+  assert.equal(atMid2.leftHand?.pinned, true);
+  assert.equal(atMid2.rightHand?.pinned, true);
+  assert.equal(atMid2.rightFoot?.pinned, true);
+
+  // At t=0.60 -> leftHand unlocked, while rightHand & rightFoot stay locked independently
+  const atLate = evaluateLimbPinsAtTime(keyedChar, 0.6);
+  assert.equal(atLate.leftHand?.pinned, false);
+  assert.equal(atLate.rightHand?.pinned, true);
+  assert.equal(atLate.rightFoot?.pinned, true);
+});
+
+test('stepTimelineFrame steps exact integer frames with clamping and zero drift', () => {
+  const durationSec = 10;
+  const fps = 30;
+  const totalFrames = durationSec * fps; // 300 frames
+
+  let t = 0;
+  for (let i = 0; i < 30; i++) {
+    t = stepTimelineFrame(t, durationSec, fps, 1);
+  }
+  assert.equal(Math.round(t * totalFrames), 30);
+  assert.ok(Math.abs(t - 30 / totalFrames) < 1e-12);
+
+  // Jump 10 frames forward and back
+  t = stepTimelineFrame(t, durationSec, fps, 10);
+  assert.equal(Math.round(t * totalFrames), 40);
+  t = stepTimelineFrame(t, durationSec, fps, -10);
+  assert.equal(Math.round(t * totalFrames), 30);
+
+  // Clamps cleanly at start and end
+  assert.equal(stepTimelineFrame(0.002, durationSec, fps, -5), 0);
+  assert.equal(stepTimelineFrame(0.995, durationSec, fps, 10), 1);
+});
+
+test('live character handPoses override clip handPoses per side while preserving untouched clip hand', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+
+  const charWithClipAndUserHands = {
+    ...baseChar,
+    handPoses: {
+      right: {
+        wristBendDeg: 35,
+        wristRotateDeg: -45,
+        fingerBend: 0.9,
+        thumbBend: 0.85,
+        indexBend: 0.95,
+        middleBend: 0.9,
+        ringBend: 0.9,
+        pinkyBend: 0.9,
+        splay: 0.25,
+      },
+    },
+    motionChain: [
+      {
+        id: 'step_sit_clip',
+        presetId: 'mot_sit',
+        label: 'Sit Down',
+        slot: 'sit' as const,
+        startTime: 0,
+        durationNorm: 0.6,
+        speed: 1,
+        mirror: false,
+        loop: false,
+        blendIn: 0.2,
+        blendOut: 0.2,
+        handPoses: {
+          left: {
+            wristBendDeg: -15,
+            wristRotateDeg: 10,
+            fingerBend: 0.25,
+            thumbBend: 0.25,
+            indexBend: 0.25,
+            middleBend: 0.25,
+            ringBend: 0.25,
+            pinkyBend: 0.25,
+          },
+          right: {
+            wristBendDeg: 0,
+            wristRotateDeg: 0,
+            fingerBend: 0.1,
+            thumbBend: 0.1,
+            indexBend: 0.1,
+            middleBend: 0.1,
+            ringBend: 0.1,
+            pinkyBend: 0.1,
+          },
+        },
+      },
+    ],
+  };
+
+  const evaluated = evaluateLayeredCharacterMotionAndFace(charWithClipAndUserHands, 0.3, 10);
+  // User's live right hand edit MUST win over the clip's right hand pose
+  assert.equal(evaluated.handPoses?.right?.wristBendDeg, 35);
+  assert.equal(evaluated.handPoses?.right?.wristRotateDeg, -45);
+  assert.equal(evaluated.handPoses?.right?.fingerBend, 0.9);
+  assert.equal(evaluated.handPoses?.right?.splay, 0.25);
+  // Untouched left hand seamlessly inherits the active clip's left hand pose
+  assert.equal(evaluated.handPoses?.left?.wristBendDeg, -15);
+  assert.equal(evaluated.handPoses?.left?.fingerBend, 0.25);
+});
+
+test('single hand keyframe and upper layer partial hand poses merge per side instead of wiping opposite hand', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+
+  const charWithPartialKf = {
+    ...baseChar,
+    handPoses: {
+      left: {
+        wristBendDeg: 22,
+        wristRotateDeg: 0,
+        fingerBend: 0.65,
+        thumbBend: 0.6,
+        indexBend: 0.7,
+        middleBend: 0.65,
+        ringBend: 0.65,
+        pinkyBend: 0.65,
+      },
+    },
+    keyframes: [
+      {
+        id: 'kf_hand_r',
+        time: 0.25,
+        kind: 'pose' as const,
+        position: [0, 0, 0] as [number, number, number],
+        rotationDeg: [0, 0, 0] as [number, number, number],
+        scale: [1, 1, 1] as [number, number, number],
+        handPoses: {
+          right: {
+            wristBendDeg: -30,
+            wristRotateDeg: 50,
+            fingerBend: 0.8,
+            thumbBend: 0.8,
+            indexBend: 0.8,
+            middleBend: 0.8,
+            ringBend: 0.8,
+            pinkyBend: 0.8,
+          },
+        },
+      },
+    ],
+  };
+
+  const evaluated = evaluateLayeredCharacterMotionAndFace(charWithPartialKf, 0.5, 10);
+  assert.equal(evaluated.handPoses?.right?.wristBendDeg, -30);
+  assert.equal(evaluated.handPoses?.right?.wristRotateDeg, 50);
+  assert.equal(evaluated.handPoses?.left?.wristBendDeg, 22);
+  assert.equal(evaluated.handPoses?.left?.fingerBend, 0.65);
 });
 

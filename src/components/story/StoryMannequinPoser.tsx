@@ -21,6 +21,7 @@ import {
   STORY_PUPPET_PARTS,
 } from './storyHelpers';
 import { useStoryToolHelp } from './StoryToolHelpContext';
+import { getActiveTargetLayer } from './storyLayerCurveHelpers';
 import { puppetPartToLimbPin } from '../../three/story/storyFullBodyIK';
 
 export interface StoryMannequinPoserProps {
@@ -37,9 +38,10 @@ export interface StoryMannequinPoserProps {
   onResetAllPuppetJoints?: () => void;
   onUpdateHandPose?: (
     charId: string,
-    side: 'left' | 'right',
+    side: 'left' | 'right' | 'both',
     pose: Partial<StoryHandPose>,
-    mirrorOpposite?: boolean
+    mirrorOpposite?: boolean,
+    options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   activeTab?: 'body' | 'hands';
@@ -475,14 +477,32 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
               );
             })}
           </div>
+
+          {currentPartDef?.oppositeId && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePuppetJoint(character.id, currentPartDef.id, currentJointPose, true)
+              }
+              title={`Mirror ${currentPartDef.label} rotation & position symmetrically to the ${currentPartDef.id.startsWith('left') ? 'Right' : 'Left'} side`}
+              className="w-full py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454] inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <FlipHorizontal2 size={11} />
+              <span>
+                Apply Mirror ({currentPartDef.shortLabel} → {currentPartDef.id.startsWith('left') ? 'R' : 'L'})
+              </span>
+            </button>
+          )}
         </>
       )}
 
       {/* 2. HANDS VIEW: Full Hand & Finger Poser Tool & Presets */}
       {currentTab === 'hands' && (() => {
         const side: 'left' | 'right' = activePartId === 'leftHand' ? 'left' : 'right';
+        const activeLayer = getActiveTargetLayer(character);
+        const handSource = activeLayer.handPoses ?? character.handPoses;
         const handPose: StoryHandPose =
-          (side === 'left' ? character.handPoses?.left : character.handPoses?.right) ??
+          (side === 'left' ? handSource?.left : handSource?.right) ??
           DEFAULT_HAND_POSE;
         const oppositeSide: 'left' | 'right' = side === 'left' ? 'right' : 'left';
 
@@ -522,14 +542,17 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                   type="button"
                   onClick={() => {
                     if (onUpdateHandPose) {
-                      onUpdateHandPose(character.id, oppositeSide, { ...handPose }, false);
+                      onUpdateHandPose(character.id, oppositeSide, { ...handPose }, false, {
+                        ignoreSymmetry: true,
+                      });
                     }
                   }}
-                  title="Copy this pose to the opposite hand"
-                  aria-label="Copy to opposite hand"
-                  className="p-1.5 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#13241A] text-slate-700 dark:text-[#DCE8DC] border border-[#365B43] hover:text-[#F3C454] transition-colors"
+                  title={`Apply Mirror from ${side} hand to ${oppositeSide} hand`}
+                  aria-label={`Apply mirror to ${oppositeSide} hand`}
+                  className="px-2 py-1 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#13241A] text-slate-700 dark:text-[#DCE8DC] border border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                 >
-                  <FlipHorizontal2 size={12} />
+                  <FlipHorizontal2 size={11} />
+                  <span>Mirror → {oppositeSide === 'left' ? 'L' : 'R'}</span>
                 </button>
                 <button
                   type="button"

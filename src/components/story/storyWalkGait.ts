@@ -772,6 +772,31 @@ export function hasExplicitHorizontalKeyframeMotionInSpan(
 }
 
 /**
+ * Single source of truth for forward/backward pelvis travel distance during a grounded walk clip.
+ * Starts smoothly from standing rest (k = 0 moves 0 -> 0.25*stepLen) and matches
+ * evaluateWalkFootLockTargets to sub-millimeter precision so characters never slide on clip exit.
+ */
+export function computeWalkStepHipTravel(params: {
+  elapsedSec: number;
+  stepDurationSec: number;
+  stepLengthMeters: number;
+  legLengthMeters: number;
+}): number {
+  const effLeg = clampVal(params.legLengthMeters, 0.24, 1.85);
+  const safeStepDur = Math.max(0.18, params.stepDurationSec);
+  const stepLen = clampVal(params.stepLengthMeters, effLeg * 0.12, effLeg * 0.92);
+  const u = Math.max(0, params.elapsedSec) / safeStepDur;
+  const k = Math.floor(u);
+  const p = u - k;
+  const footS = (idx: number): number => (idx <= 0 ? 0 : (idx - 0.5) * stepLen);
+  const hipStart = 0.5 * (footS(k - 1) + footS(k));
+  const hipEnd = 0.5 * (footS(k) + footS(k + 1));
+  return k === 0
+    ? hipStart + (hipEnd - hipStart) * (p * p * (3 - 2 * p))
+    : hipStart + (hipEnd - hipStart) * p;
+}
+
+/**
  * Computes the cumulative world XZ offset produced by all auto-travel walk/run clips in
  * `item.motionChain` up to `timeNorm`, integrating along the character's facing yaw at each clip.
  * Automatically stays at the final reached position after a walk clip ends (e.g. during a follow-up wave).
@@ -786,6 +811,8 @@ export function computeAutoTravelOffsetAtTime(params: {
   slotTuningBySlot?: Partial<
     Record<'walk' | 'run', { speedMultiplier?: number; strideLength?: number }>
   >;
+  /** Optional fallback resolver when reverse is stored on the referenced preset calibration */
+  isStepReversed?: (step: StoryMotionChainStep) => boolean;
 }): [number, number] {
   const {
     item,
@@ -795,6 +822,7 @@ export function computeAutoTravelOffsetAtTime(params: {
     evaluateYawDegAtTime,
     motionStrength = 1,
     slotTuningBySlot,
+    isStepReversed,
   } = params;
 
   const chain = item.motionChain ?? [];
@@ -842,11 +870,12 @@ export function computeAutoTravelOffsetAtTime(params: {
     const gait = normalizeWalkGait(step.walkGait);
     const slotKey = step.slot === 'run' ? 'run' : 'walk';
     const rigSlotTuning = slotTuningBySlot?.[slotKey];
+    const effLegWorld = legLengthMeters * Math.max(0.25, item.scale[1] || 1);
     const metrics = computeFootLockedStepMetrics({
       slot: step.slot,
       speed: step.speed,
       stepLengthScale: gait.stepLength,
-      legLengthMeters: legLengthMeters * Math.max(0.25, item.scale[1] || 1),
+      legLengthMeters: effLegWorld,
       motionStrength,
       slotSpeedMultiplier: rigSlotTuning?.speedMultiplier,
       slotStrideLength: rigSlotTuning?.strideLength,
@@ -867,20 +896,41 @@ export function computeAutoTravelOffsetAtTime(params: {
     const rampOutSec = Math.min(0.16, Math.max(0.04, step.blendOut * 0.5), totalClipSec * 0.25);
     const subSteps = Math.max(4, Math.min(32, Math.ceil(effectiveSec * 12)));
     const dtSub = effectiveSec / subSteps;
+    const isWalk = step.slot === 'walk';
+    const stepDurSec = Math.PI / Math.max(0.5, metrics.freqRadPerSec);
+    const reversed = Boolean(step.reverse || isStepReversed?.(step));
+    const dirSign = reversed ? -1 : 1;
 
     for (let s = 0; s < subSteps; s++) {
       const localMidSec = (s + 0.5) * dtSub;
-      let ramp = 1;
-      if (localMidSec < rampInSec) {
-        const u = localMidSec / rampInSec;
-        ramp = u * u * (3 - 2 * u);
-      } else if (totalClipSec - localMidSec < rampOutSec) {
-        const u = Math.max(0, (totalClipSec - localMidSec) / rampOutSec);
-        ramp = u * u * (3 - 2 * u);
+      let dist = 0;
+      if (isWalk) {
+        const s0 = computeWalkStepHipTravel({
+          elapsedSec: s * dtSub,
+          stepDurationSec: stepDurSec,
+          stepLengthMeters: metrics.metersPerStep,
+          legLengthMeters: effLegWorld,
+        });
+        const s1 = computeWalkStepHipTravel({
+          elapsedSec: (s + 1) * dtSub,
+          stepDurationSec: stepDurSec,
+          stepLengthMeters: metrics.metersPerStep,
+          legLengthMeters: effLegWorld,
+        });
+        dist = (s1 - s0) * dirSign;
+      } else {
+        let ramp = 1;
+        if (localMidSec < rampInSec) {
+          const u = localMidSec / rampInSec;
+          ramp = u * u * (3 - 2 * u);
+        } else if (totalClipSec - localMidSec < rampOutSec) {
+          const u = Math.max(0, (totalClipSec - localMidSec) / rampOutSec);
+          ramp = u * u * (3 - 2 * u);
+        }
+        dist = metrics.metersPerSecond * dtSub * ramp * dirSign;
       }
       const midNorm = clampVal(startNorm + localMidSec / safeDur, 0, 1);
       const yawRad = (evaluateYawDegAtTime(midNorm) * Math.PI) / 180;
-      const dist = metrics.metersPerSecond * dtSub * ramp;
       // Story character forward at yaw = 0 is +Z: [sin(yaw), 0, cos(yaw)]
       totalX += Math.sin(yawRad) * dist;
       totalZ += Math.cos(yawRad) * dist;

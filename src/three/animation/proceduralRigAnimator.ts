@@ -4,6 +4,10 @@ import {
   buildStandardMotionPresetTemplate,
 } from '../../data/motionLibrary';
 import { AUTO_ASSIGN_DEFAULT_SLOTS } from '../../data/storybookAnimalSkills';
+import {
+  resolveMotionSampleNorm,
+  sampleMiniKeyOverlay,
+} from '../../components/story/storyLayerCurveHelpers';
 import type {
   BonePoseAngles,
   CustomClipSlot,
@@ -3058,6 +3062,20 @@ export class ProceduralRigController {
     return !isUneditedBuiltinDrink;
   }
 
+  public resolveMotionPresetForPlayback(
+    presetIdOverride: string | null | undefined,
+    slot: CustomClipSlot
+  ): CustomMotionPreset | null {
+    return (
+      (presetIdOverride
+        ? this.customAnimations.find((p) => p.id === presetIdOverride) ??
+          (presetIdOverride.startsWith('native_')
+            ? buildNativeStoryAnimationLibrary().find((p) => p.id === presetIdOverride)
+            : undefined)
+        : undefined) ?? this.getDefaultPresetForSlot(slot)
+    );
+  }
+
   public getDefaultPresetForSlot(slot: CustomClipSlot): CustomMotionPreset | null {
     const presetId = this.defaultSlotPresets[slot];
     if (presetId) {
@@ -3707,6 +3725,38 @@ export class ProceduralRigController {
     return THREE.MathUtils.clamp(this.getHipsHeightRef() * 0.92, 0.25, 1.65);
   }
 
+  /**
+   * Returns exact rest-pose ankle clearance heights (above sole) and flat character-space
+   * foot bone orientations so walk foot-locking keeps planted soles 100% flush on the ground.
+   */
+  public getFootRestMetrics(): {
+    leftAnkleRestY: number | null;
+    rightAnkleRestY: number | null;
+    leftFootRestCharQuat: THREE.Quaternion | null;
+    rightFootRestCharQuat: THREE.Quaternion | null;
+  } {
+    const minFootY =
+      this.footAnchors.length > 0
+        ? Math.min(...this.footAnchors.map((a) => a.restCharY))
+        : 0;
+    const readSide = (role: 'leftFoot' | 'rightFoot') => {
+      const name = this.settings.boneMap[role];
+      const cap = name ? this.allBones.get(name) : undefined;
+      if (!cap) return { y: null, q: null };
+      const y = THREE.MathUtils.clamp(cap.charRestY - minFootY, 0, 0.28);
+      const q = cap.parentCharQuat.clone().multiply(cap.restQuat).normalize();
+      return { y, q };
+    };
+    const left = readSide('leftFoot');
+    const right = readSide('rightFoot');
+    return {
+      leftAnkleRestY: left.y,
+      rightAnkleRestY: right.q ? right.y : null,
+      leftFootRestCharQuat: left.q,
+      rightFootRestCharQuat: right.q,
+    };
+  }
+
   private evaluateSlotRawAtLocalTime(
     slot: CustomClipSlot,
     timeSec: number,
@@ -3756,12 +3806,19 @@ export class ProceduralRigController {
         : shouldLoop
         ? ((rawNorm % 1) + 1) % 1
         : Math.min(1, Math.max(0, rawNorm));
-      this.applyCustomPresetAtTime(customPreset, tNorm);
-      if (customPreset.calibration) {
-        this.applyMotionImportCalibration(customPreset.calibration);
+      const effCal = customPreset.calibration;
+      const sampleNorm = resolveMotionSampleNorm(tNorm, effCal?.reverse);
+      this.applyCustomPresetAtTime(customPreset, sampleNorm);
+      if (effCal) {
+        this.applyMotionImportCalibration(effCal, tNorm);
       }
-      if (isLoco && this.activeWalkGaitOverride) {
-        this.applyAdditiveWalkGait(this.activeWalkGaitOverride, effTime, slot);
+      const effWalkGait = this.activeWalkGaitOverride ?? effCal?.walkGait ?? null;
+      if (isLoco && effWalkGait) {
+        this.applyAdditiveWalkGait(
+          effWalkGait,
+          effCal?.reverse ? sampleNorm * dur : effTime,
+          slot
+        );
       }
     } else {
       if (isLoco) {
@@ -3800,7 +3857,10 @@ export class ProceduralRigController {
    * Applies non-destructive import calibration tweaks (up-axis swap, facing yaw, grounding offset,
    * root locks, bob scale, arm clearance, torso/head posture, intensity, and per-joint offsets).
    */
-  public applyMotionImportCalibration(cal: MotionImportCalibration | null | undefined) {
+  public applyMotionImportCalibration(
+    cal: MotionImportCalibration | null | undefined,
+    timelineTimeNorm = 0
+  ) {
     if (!cal) return;
 
     const intensity = THREE.MathUtils.clamp(cal.intensity ?? 1, 0, 2);
@@ -3929,6 +3989,22 @@ export class ProceduralRigController {
         left: cal.handPoses.left ? { ...cal.handPoses.left } : this.activePresetHandPoses?.left,
         right: cal.handPoses.right ? { ...cal.handPoses.right } : this.activePresetHandPoses?.right,
       };
+    }
+
+    if (cal.miniKeys && cal.miniKeys.length > 0) {
+      const overlay = sampleMiniKeyOverlay(cal.miniKeys, timelineTimeNorm);
+      if (overlay) {
+        for (const [role, rot] of Object.entries(overlay.bones)) {
+          if (!rot) continue;
+          const [rx, ry, rz] = rot;
+          if (Math.abs(rx) > 0.05 || Math.abs(ry) > 0.05 || Math.abs(rz) > 0.05) {
+            this.applyCharSpaceAdditiveBoneAngles(role, [rx, ry, rz]);
+          }
+        }
+        if (hipsCap && Math.abs(overlay.hipsOffsetY) > 0.0005) {
+          hipsCap.node.position.y += THREE.MathUtils.clamp(overlay.hipsOffsetY, -1.5, 1.5);
+        }
+      }
     }
   }
 
@@ -4092,11 +4168,16 @@ export class ProceduralRigController {
     const trimStart = THREE.MathUtils.clamp(effCal?.trimStartNorm ?? 0, 0, 0.94);
     const trimEnd = THREE.MathUtils.clamp(effCal?.trimEndNorm ?? 1, trimStart + 0.04, 1);
     const clampedNorm = THREE.MathUtils.lerp(trimStart, trimEnd, THREE.MathUtils.clamp(timeNorm, 0, 1));
+    const sampleNorm = resolveMotionSampleNorm(clampedNorm, effCal?.reverse);
 
     this.resetToRestPose();
-    this.applyCustomPresetAtTime(preset, clampedNorm);
+    this.applyCustomPresetAtTime(preset, sampleNorm);
     if (effCal) {
-      this.applyMotionImportCalibration(effCal);
+      this.applyMotionImportCalibration(effCal, clampedNorm);
+    }
+    if ((preset.slot === 'walk' || preset.slot === 'run') && effCal?.walkGait) {
+      const dur = Math.max(0.15, preset.duration || 1.2);
+      this.applyAdditiveWalkGait(effCal.walkGait, sampleNorm * dur, preset.slot);
     }
     if (mirrorOverride ?? effCal?.mirror) {
       this.mirrorPoseAcrossX();
@@ -4690,10 +4771,20 @@ export class ProceduralRigController {
     if (mixControl.allowHandGripOverrides !== false && mixControl.handPoses) {
       const l = mixControl.handPoses.left;
       const r = mixControl.handPoses.right;
-      if (l && ((l.wristBendDeg && Math.abs(l.wristBendDeg) > 0.05) || (l.wristRotateDeg && Math.abs(l.wristRotateDeg) > 0.05))) {
+      if (
+        !this.handTestOverride?.left &&
+        l &&
+        ((l.wristBendDeg && Math.abs(l.wristBendDeg) > 0.05) ||
+          (l.wristRotateDeg && Math.abs(l.wristRotateDeg) > 0.05))
+      ) {
         this.applyAdditiveAnatomicalWristPose('left', l.wristBendDeg ?? 0, l.wristRotateDeg ?? 0);
       }
-      if (r && ((r.wristBendDeg && Math.abs(r.wristBendDeg) > 0.05) || (r.wristRotateDeg && Math.abs(r.wristRotateDeg) > 0.05))) {
+      if (
+        !this.handTestOverride?.right &&
+        r &&
+        ((r.wristBendDeg && Math.abs(r.wristBendDeg) > 0.05) ||
+          (r.wristRotateDeg && Math.abs(r.wristRotateDeg) > 0.05))
+      ) {
         this.applyAdditiveAnatomicalWristPose('right', r.wristBendDeg ?? 0, r.wristRotateDeg ?? 0);
       }
       this.activePresetHandPoses = {
@@ -4733,7 +4824,8 @@ export class ProceduralRigController {
     realDt: number,
     walkGaitOverride?: StoryWalkGaitSettings | null,
     mixControl?: StoryMotionClipControls | null,
-    presetIdOverride?: string | null
+    presetIdOverride?: string | null,
+    cancelHipsYawDeg = 0
   ) {
     if (this.allBones.size === 0) return;
     const safeDt = Math.min(0.08, Math.max(0, realDt));
@@ -4751,6 +4843,9 @@ export class ProceduralRigController {
     );
     if (mixControl) {
       this.applyMixControlModifiersToCurrentPose(mixControl, true);
+    }
+    if (Math.abs(cancelHipsYawDeg) > 0.05) {
+      this.applyCharSpaceAdditiveBoneAngles('hips', [0, -cancelHipsYawDeg, 0]);
     }
     if (mixControl?.allowHandGripOverrides !== false) {
       this.updateSculptedHandGrips(safeDt, slot);
@@ -4889,6 +4984,9 @@ export class ProceduralRigController {
       b.smoothQuat.copy(b.node.quaternion);
       b.hasSmoothQuat = true;
     });
+    if (this.handTestOverride && mixControl?.allowHandGripOverrides !== false) {
+      this.updateSculptedHandGrips(0, this.lastSlot);
+    }
   }
 
   public crossfadeScrubPoseFrom(
@@ -4901,7 +4999,8 @@ export class ProceduralRigController {
     fromWalkGait?: StoryWalkGaitSettings | null,
     fromLoop?: boolean,
     fromMixControl?: StoryMotionClipControls | null,
-    fromPresetId?: string | null
+    fromPresetId?: string | null,
+    fromCancelHipsYawDeg = 0
   ) {
     const a = THREE.MathUtils.clamp(blendAlpha, 0, 1);
     if (a >= 0.999 || this.allBones.size === 0) return;
@@ -4937,6 +5036,9 @@ export class ProceduralRigController {
     if (fromMixControl) {
       this.applyMixControlModifiersToCurrentPose(fromMixControl, true);
     }
+    if (Math.abs(fromCancelHipsYawDeg) > 0.05) {
+      this.applyCharSpaceAdditiveBoneAngles('hips', [0, -fromCancelHipsYawDeg, 0]);
+    }
 
     this.allBones.forEach((b, name) => {
       const qTarget = this.scrubCrossfadeQuats.get(name);
@@ -4950,6 +5052,9 @@ export class ProceduralRigController {
         b.node.position.lerp(pTarget, a);
       }
     });
+    if (this.handTestOverride && fromMixControl?.allowHandGripOverrides !== false) {
+      this.updateSculptedHandGrips(0, this.lastSlot);
+    }
   }
 
   /**
@@ -5258,6 +5363,8 @@ export class ProceduralRigController {
       this.speechVisemeFrame.useDirectMorphs = Boolean(m.useDirectMorphs);
       this.speechVisemeFrame.pinOffsets = m.pinOffsets;
       this.speechVisemeFrame.mouthIntensity = vf.mouthIntensity ?? 1;
+      this.speechVisemeFrame.jawOpenLimit = vf.jawOpenLimit;
+      this.speechVisemeFrame.jawCloseLimit = vf.jawCloseLimit;
       this.speechVisemeFrame.energy = vf.speaking ? 1 : 0;
       this.speechVisemeFrame.headBob = 0;
       this.speechVisemeFrame.headTilt = 0;
@@ -5276,6 +5383,8 @@ export class ProceduralRigController {
                 this.poseMouthVisemeFrame
               )
             : this.speechVisemeFrame;
+        mouthTargetFrame.jawOpenLimit = vf.jawOpenLimit;
+        mouthTargetFrame.jawCloseLimit = vf.jawCloseLimit;
         applySpeechVisemeToMouth(this.mouthTargets, mouthTargetFrame, safeDt);
       }
       const autoOn = vf.autoBlink !== false;
@@ -5522,6 +5631,15 @@ export class ProceduralRigController {
       ...(poses.right ? { right: { ...poses.right } } : {}),
       ...(poses.left ? { left: { ...poses.left } } : {}),
     };
+  }
+
+  /**
+   * Re-applies active `handTestOverride` grips & finger curls immediately after
+   * crossfades, masked overlays, or full-body IK passes.
+   */
+  public applyLiveHandGripOverride(slot?: CustomClipSlot) {
+    if (!this.handTestOverride) return;
+    this.updateSculptedHandGrips(0, slot ?? this.lastSlot);
   }
 
   /**
@@ -5858,8 +5976,13 @@ export class ProceduralRigController {
           }
         }
         _qStep.setFromAxisAngle(entry.localCurlAxis, rad);
-        if (ext > 0.001 && Math.abs(entry.splayRadMax) > 1e-4) {
-          _qSplay.setFromAxisAngle(entry.localSplayAxis, entry.splayRadMax * ext);
+        const explicitSplayFactor =
+          typeof norm.splay === 'number' && Number.isFinite(norm.splay)
+            ? THREE.MathUtils.clamp(norm.splay * 2.0, -1.0, 1.0)
+            : 0;
+        const combinedSplayFactor = THREE.MathUtils.clamp(ext + explicitSplayFactor, -1.0, 1.4);
+        if (Math.abs(combinedSplayFactor) > 0.001 && Math.abs(entry.splayRadMax) > 1e-4) {
+          _qSplay.setFromAxisAngle(entry.localSplayAxis, entry.splayRadMax * combinedSplayFactor);
           entry.capture.node.quaternion
             .copy(entry.capture.restQuat)
             .multiply(_qSplay)
@@ -5908,6 +6031,7 @@ export class ProceduralRigController {
       middleBend: THREE.MathUtils.lerp(curR.middleBend, targetRight.middleBend, alpha),
       ringBend: THREE.MathUtils.lerp(curR.ringBend, targetRight.ringBend, alpha),
       pinkyBend: THREE.MathUtils.lerp(curR.pinkyBend, targetRight.pinkyBend, alpha),
+      splay: THREE.MathUtils.lerp(curR.splay ?? 0, targetRight.splay ?? 0, alpha),
     };
     this.liveLeftHandPose = {
       fingerBend: THREE.MathUtils.lerp(curL.fingerBend, targetLeft.fingerBend, alpha),
@@ -5916,6 +6040,7 @@ export class ProceduralRigController {
       middleBend: THREE.MathUtils.lerp(curL.middleBend, targetLeft.middleBend, alpha),
       ringBend: THREE.MathUtils.lerp(curL.ringBend, targetLeft.ringBend, alpha),
       pinkyBend: THREE.MathUtils.lerp(curL.pinkyBend, targetLeft.pinkyBend, alpha),
+      splay: THREE.MathUtils.lerp(curL.splay ?? 0, targetLeft.splay ?? 0, alpha),
     };
 
     if (hasSculpted) {

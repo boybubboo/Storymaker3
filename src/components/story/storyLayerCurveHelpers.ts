@@ -1,4 +1,7 @@
 import type {
+  CustomClipSlot,
+  CustomMotionPreset,
+  MotionMiniTimelineKey,
   StoryAnimationLayer,
   StoryAnimLayerBlendMode,
   StoryAnimLayerMask,
@@ -6,6 +9,8 @@ import type {
   StoryFaceHeadPose,
   StoryHandPose,
   StoryKeyframeChannelCurve,
+  StoryLimbPinId,
+  StoryLimbPinState,
   StoryMotionChainStep,
   StoryPuppetJointPose,
   StoryPuppetPartId,
@@ -566,7 +571,18 @@ const NUMERIC_FACE_KEYS: (keyof FaceParams)[] = [
   'lowerLipDrop',
   'cheekPuff',
   'nostrilFlare',
+  'mouthOpen',
   'mouthClose',
+  'upperLipRoll',
+  'lowerLipRoll',
+  'lipFlatten',
+  'upperLipPurse',
+  'lowerLipPurse',
+  'mouthPursed',
+  'mouthFunnelO',
+  'upperMouthCurve',
+  'jawForward',
+  'mouthSize',
   'upperTeethSlide',
   'upperTeethDepth',
   'upperTeethHeight',
@@ -725,7 +741,16 @@ function evaluateSingleLayerFaceAndHands(
   }
 
   if (handKfs.length === 1) {
-    handPoses = handKfs[0].handPoses ?? layer.handPoses;
+    const kfHands = handKfs[0].handPoses;
+    const mergedL = kfHands?.left ?? layer.handPoses?.left;
+    const mergedR = kfHands?.right ?? layer.handPoses?.right;
+    handPoses =
+      mergedL || mergedR
+        ? {
+            ...(mergedL ? { left: mergedL } : {}),
+            ...(mergedR ? { right: mergedR } : {}),
+          }
+        : undefined;
   } else if (handKfs.length >= 2) {
     let prevIdx = -1;
     for (let i = 0; i < handKfs.length; i++) {
@@ -862,8 +887,12 @@ export function evaluateLayeredCharacterPoseAndFace(
       if (lMouth) mouthShape = lMouth;
       if (lHead) faceHeadPose = lHead;
     }
-    if (isHandsInLayerMask(layer.mask) && w >= 0.25 && lHands) {
-      handPoses = lHands;
+    if (isHandsInLayerMask(layer.mask) && w >= 0.25 && lHands && (lHands.left || lHands.right)) {
+      handPoses = {
+        ...(handPoses ?? {}),
+        ...(lHands.left ? { left: lHands.left } : {}),
+        ...(lHands.right ? { right: lHands.right } : {}),
+      };
     }
 
     if (!layerHasPose || !layerPose) continue;
@@ -1080,6 +1109,194 @@ function blendClipHandPoses(
   return left || right ? { left, right } : undefined;
 }
 
+export interface ClipHipsYawTrajectory {
+  points: { time: number; yawDeg: number }[];
+  netYawDeg: number;
+}
+
+export interface MotionChainYawCarryResult {
+  /** Cumulative root yaw delta (deg) to add to the character's group rotation.y */
+  carryYawDeg: number;
+  /** Yaw delta (deg) to cancel from the active clip's hips bone so it isn't double-rotated */
+  activeCancelHipsYawDeg: number;
+  /** Yaw delta (deg) to cancel from the outgoing crossfade clip's hips bone so blending is seamless */
+  outgoingCancelHipsYawDeg: number;
+}
+
+const HIPS_BONE_KEY_RE = /^(?:mixamorig[:_]?)?(?:hips|pelvis|root)$/i;
+
+function unwrapYawDeltaDeg(delta: number): number {
+  let d = ((delta + 540) % 360) - 180;
+  if (d < -180) d += 360;
+  return d;
+}
+
+/**
+ * Extracts a monotonic unwrapped hips Y-rotation curve from a turn clip so the
+ * Story timeline can carry the facing angle onto the character root instead of
+ * letting subsequent clips (like Sit Down or Idle) snap back to 0°.
+ */
+export function extractClipHipsYawTrajectory(
+  preset: Pick<CustomMotionPreset, 'id' | 'aiActionRole' | 'keyframes'> | null | undefined
+): ClipHipsYawTrajectory | null {
+  if (!preset || !Array.isArray(preset.keyframes) || preset.keyframes.length < 2) {
+    return null;
+  }
+  const sorted = [...preset.keyframes].sort((a, b) => a.time - b.time);
+  const firstBoneKeys = sorted.flatMap((kf) => Object.keys(kf.bones ?? {}));
+  const hipsKey = firstBoneKeys.find((k) => HIPS_BONE_KEY_RE.test(k));
+  if (!hipsKey) return null;
+
+  const points: { time: number; yawDeg: number }[] = [];
+  let prevRawYaw: number | null = null;
+  let accumYaw = 0;
+  for (const kf of sorted) {
+    const raw = kf.bones?.[hipsKey]?.[1];
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+    if (prevRawYaw === null) {
+      prevRawYaw = raw;
+      accumYaw = raw;
+    } else {
+      accumYaw += unwrapYawDeltaDeg(raw - prevRawYaw);
+      prevRawYaw = raw;
+    }
+    points.push({ time: clampNum(kf.time, 0, 1), yawDeg: accumYaw });
+  }
+  if (points.length < 2) return null;
+
+  const startYaw = points[0].yawDeg;
+  const normalized = points.map((p) => ({ time: p.time, yawDeg: p.yawDeg - startYaw }));
+  const netYawDeg = normalized[normalized.length - 1].yawDeg;
+  const isTurnRole = preset.id === 'native_turn_180' || preset.aiActionRole === 'turn';
+  if (!isTurnRole && Math.abs(netYawDeg) < 45) return null;
+  if (Math.abs(netYawDeg) < 1) return null;
+
+  return { points: normalized, netYawDeg };
+}
+
+function sampleClipHipsYawTrajectory(traj: ClipHipsYawTrajectory, localNorm: number): number {
+  const t = clampNum(localNorm, 0, 1);
+  const pts = traj.points;
+  if (t <= pts[0].time) return pts[0].yawDeg;
+  if (t >= pts[pts.length - 1].time) return pts[pts.length - 1].yawDeg;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (t >= a.time && t <= b.time) {
+      const span = Math.max(1e-5, b.time - a.time);
+      const u = (t - a.time) / span;
+      return a.yawDeg + (b.yawDeg - a.yawDeg) * u;
+    }
+  }
+  return pts[pts.length - 1].yawDeg;
+}
+
+/**
+ * Computes root yaw carry-over across a character's motionChain so any clip placed
+ * after a turn (e.g. Turn Around 180° -> Sit Down) automatically inherits the
+ * character's new facing direction with seamless crossfades and zero snap-back.
+ */
+export function computeMotionChainYawCarryDeg(
+  item: Pick<StorySceneItem, 'motionChain'>,
+  timeNorm: number,
+  durationSec: number,
+  resolvePreset: (
+    presetId: string | null | undefined,
+    slot: CustomClipSlot
+  ) => Pick<CustomMotionPreset, 'id' | 'aiActionRole' | 'duration' | 'keyframes'> | null | undefined
+): MotionChainYawCarryResult {
+  const safeDur = Math.max(0.5, durationSec);
+  const spans = resolveMotionChainSpans(item.motionChain ?? []);
+  const baseSpans = spans
+    .filter((s) => {
+      const mask = s.step.bodyMask ?? 'fullBody';
+      return mask === 'fullBody' || mask === 'legsOnly';
+    })
+    .sort((a, b) => a.startTime - b.startTime);
+
+  if (baseSpans.length === 0) {
+    return { carryYawDeg: 0, activeCancelHipsYawDeg: 0, outgoingCancelHipsYawDeg: 0 };
+  }
+
+  let activeBaseIdx = -1;
+  let lastEndedBaseIdx = -1;
+  for (let i = 0; i < baseSpans.length; i++) {
+    const s = baseSpans[i];
+    if (timeNorm >= s.startTime && timeNorm <= s.startTime + s.durationNorm) {
+      activeBaseIdx = i;
+    } else if (timeNorm > s.startTime + s.durationNorm) {
+      lastEndedBaseIdx = i;
+    }
+  }
+
+  const activeSpan = activeBaseIdx >= 0 ? baseSpans[activeBaseIdx] : undefined;
+  let outgoingSpanIdx = -1;
+  if (activeSpan && activeSpan.step.blendIn > 0.02) {
+    const inNorm = Math.min(activeSpan.durationNorm * 0.75, activeSpan.step.blendIn / safeDur);
+    const intoSpan = timeNorm - activeSpan.startTime;
+    if (inNorm > 0.001 && intoSpan >= 0 && intoSpan < inNorm && activeBaseIdx > 0) {
+      const prevSpan = baseSpans[activeBaseIdx - 1];
+      if (activeSpan.startTime - (prevSpan.startTime + prevSpan.durationNorm) <= 0.35) {
+        outgoingSpanIdx = activeBaseIdx - 1;
+      }
+    }
+  } else if (!activeSpan && lastEndedBaseIdx >= 0) {
+    const prevSpan = baseSpans[lastEndedBaseIdx];
+    const outSec = Math.max(0.18, prevSpan.step.blendOut || 0.25);
+    const outNorm = Math.min(0.25, outSec / safeDur);
+    const pastEnd = timeNorm - (prevSpan.startTime + prevSpan.durationNorm);
+    if (outNorm > 0.001 && pastEnd >= 0 && pastEnd < outNorm) {
+      outgoingSpanIdx = lastEndedBaseIdx;
+    }
+  }
+
+  const computeLocalNorm = (
+    step: StoryMotionChainStep,
+    elapsedSec: number,
+    srcDurSec: number
+  ): number => {
+    const safeSrc = Math.max(0.15, srcDurSec);
+    if (step.holdPose) return 1;
+    const rawNorm = elapsedSec / safeSrc;
+    return step.loop ? (((rawNorm % 1) + 1) % 1) : Math.min(1, Math.max(0, rawNorm));
+  };
+
+  let carryYawDeg = 0;
+  let activeCancelHipsYawDeg = 0;
+  let outgoingCancelHipsYawDeg = 0;
+
+  for (let i = 0; i < baseSpans.length; i++) {
+    const span = baseSpans[i];
+    if (timeNorm < span.startTime) break;
+    const preset = resolvePreset(span.step.presetId ?? null, span.step.slot);
+    const traj = extractClipHipsYawTrajectory(preset);
+    if (!traj || !preset) continue;
+
+    const sign = span.step.mirror ? -1 : 1;
+    const trimStart = Math.max(0, span.step.trimStartSec ?? 0);
+    const speed = Math.max(0.1, span.step.speed);
+    const endNorm = span.startTime + span.durationNorm;
+
+    if (i === activeBaseIdx) {
+      const elapsedSec = trimStart + Math.max(0, (timeNorm - span.startTime) * safeDur * speed);
+      const localNorm = computeLocalNorm(span.step, elapsedSec, preset.duration);
+      const yawDeg = sampleClipHipsYawTrajectory(traj, localNorm) * sign;
+      carryYawDeg += yawDeg;
+      activeCancelHipsYawDeg = yawDeg;
+    } else if (timeNorm >= endNorm || i < activeBaseIdx) {
+      const playedSec = trimStart + Math.max(0, span.durationNorm * safeDur * speed);
+      const endLocalNorm = computeLocalNorm(span.step, playedSec, preset.duration);
+      const endYawDeg = sampleClipHipsYawTrajectory(traj, endLocalNorm) * sign;
+      carryYawDeg += endYawDeg;
+      if (i === outgoingSpanIdx) {
+        outgoingCancelHipsYawDeg = endYawDeg;
+      }
+    }
+  }
+
+  return { carryYawDeg, activeCancelHipsYawDeg, outgoingCancelHipsYawDeg };
+}
+
 export function evaluateLayeredCharacterMotionAndFace(
   item: StorySceneItem,
   timeNorm: number,
@@ -1128,25 +1345,48 @@ export function evaluateLayeredCharacterMotionAndFace(
       if (prevSpan && activeSpan.startTime - (prevSpan.startTime + prevSpan.durationNorm) <= 0.35) {
         const prevTrimStart = Math.max(0, prevSpan.step.trimStartSec ?? 0);
         const prevEndNorm = prevSpan.startTime + prevSpan.durationNorm;
-        const sampledPrevNorm = Math.min(timeNorm, prevEndNorm);
-        const prevLocalSec =
+        const prevEndLocalSec =
           prevTrimStart +
-          Math.max(0, (sampledPrevNorm - prevSpan.startTime) * safeDur * Math.max(0.1, prevSpan.step.speed));
+          Math.max(0, prevSpan.durationNorm * safeDur * Math.max(0.1, prevSpan.step.speed));
+        const activeTrimStart = Math.max(0, activeSpan.step.trimStartSec ?? 0);
+        const cycleSec =
+          prevSpan.step.loop &&
+          prevSpan.step.sourceDurationSec &&
+          prevSpan.step.sourceDurationSec > 0.05
+            ? prevSpan.step.sourceDurationSec
+            : null;
+        const seamSourceMatches = cycleSec
+          ? Math.abs((prevEndLocalSec % cycleSec) - (activeTrimStart % cycleSec)) <= 0.03 ||
+            Math.abs(((prevEndLocalSec % cycleSec) - (activeTrimStart % cycleSec)) - cycleSec) <= 0.03
+          : Math.abs(prevEndLocalSec - activeTrimStart) <= 0.03;
+        const isContinuousSplitSeam =
+          Math.abs(activeSpan.startTime - prevEndNorm) <= 0.004 &&
+          prevSpan.step.slot === activeSpan.step.slot &&
+          (prevSpan.step.presetId ?? null) === (activeSpan.step.presetId ?? null) &&
+          Boolean(prevSpan.step.mirror) === Boolean(activeSpan.step.mirror) &&
+          Math.abs(prevSpan.step.speed - activeSpan.step.speed) < 0.01 &&
+          seamSourceMatches;
+        if (!isContinuousSplitSeam) {
+          const sampledPrevNorm = Math.min(timeNorm, prevEndNorm);
+          const prevLocalSec =
+            prevTrimStart +
+            Math.max(0, (sampledPrevNorm - prevSpan.startTime) * safeDur * Math.max(0.1, prevSpan.step.speed));
+          outgoingBase = {
+            slot: prevSpan.step.slot,
+            presetId: prevSpan.step.presetId ?? null,
+            speed: prevSpan.step.speed,
+            mirror: prevSpan.step.mirror,
+            holdPose: Boolean(prevSpan.step.holdPose),
+            loop: Boolean(prevSpan.step.loop),
+            walkGait: prevSpan.step.walkGait ?? null,
+            mixControl: prevSpan.step.mixControl ?? null,
+            localTimeSec: prevLocalSec,
+            blendAlpha,
+          };
+        }
+      } else if (activeSpan.startTime > 0.005 || activeSpan.step.slot !== item.animSlot) {
         outgoingBase = {
-          slot: prevSpan.step.slot,
-          presetId: prevSpan.step.presetId ?? null,
-          speed: prevSpan.step.speed,
-          mirror: prevSpan.step.mirror,
-          holdPose: Boolean(prevSpan.step.holdPose),
-          loop: Boolean(prevSpan.step.loop),
-          walkGait: prevSpan.step.walkGait ?? null,
-          mixControl: prevSpan.step.mixControl ?? null,
-          localTimeSec: prevLocalSec,
-          blendAlpha,
-        };
-      } else if (activeSpan.startTime > 0.005) {
-        outgoingBase = {
-          slot: item.animSlot,
+          slot: activeSpan.step.slot === item.animSlot ? 'idle' : item.animSlot,
           speed: item.animSpeed,
           mirror: Boolean(item.animMirror),
           holdPose: false,
@@ -1299,6 +1539,16 @@ export function evaluateLayeredCharacterMotionAndFace(
     }
   }
 
+  const mergedHandLeft = layered.handPoses?.left ?? clipHandPoses?.left;
+  const mergedHandRight = layered.handPoses?.right ?? clipHandPoses?.right;
+  const mergedHandPoses =
+    mergedHandLeft || mergedHandRight
+      ? {
+          ...(mergedHandLeft ? { left: mergedHandLeft } : {}),
+          ...(mergedHandRight ? { right: mergedHandRight } : {}),
+        }
+      : undefined;
+
   return {
     slot: activeSpan ? activeSpan.step.slot : item.animSlot,
     speed: activeSpan ? activeSpan.step.speed : item.animSpeed,
@@ -1320,7 +1570,7 @@ export function evaluateLayeredCharacterMotionAndFace(
     mouthShape: layered.mouthShape,
     faceHeadPose: layered.faceHeadPose,
     puppetPose: mergeAdditivePuppetPose(layered.puppetPose, clipPuppetPose),
-    handPoses: clipHandPoses ?? layered.handPoses,
+    handPoses: mergedHandPoses,
     baseHasPoseEdits: layered.baseHasPoseEdits,
     upperLayerContributions: layered.upperLayerContributions,
   };
@@ -1884,4 +2134,158 @@ export function removePeaksCurveSeriesKeyframes(
     }
     return updated;
   });
+}
+
+/**
+ * Maps a normalized forward clip playhead (0..1) to the source clip sample position.
+ * When reverse is true, plays the source clip backwards (1..0).
+ */
+export function resolveMotionSampleNorm(timeNorm: number, reverse?: boolean): number {
+  const clamped = clampNum(timeNorm, 0, 1);
+  return reverse ? 1 - clamped : clamped;
+}
+
+export interface SampledMiniKeyOverlay {
+  bones: Partial<Record<string, [number, number, number]>>;
+  hipsOffsetY: number;
+}
+
+/**
+ * Linearly interpolates additive mini-timeline pose keyframes at the given forward
+ * normalized time (0..1), clamping to the first/last key outside their range.
+ */
+export function sampleMiniKeyOverlay(
+  miniKeys: MotionMiniTimelineKey[] | null | undefined,
+  timeNorm: number
+): SampledMiniKeyOverlay | null {
+  if (!miniKeys || miniKeys.length === 0) return null;
+  const sorted = [...miniKeys].sort((a, b) => a.timeNorm - b.timeNorm);
+  const t = clampNum(timeNorm, 0, 1);
+
+  if (sorted.length === 1 || t <= sorted[0].timeNorm) {
+    const k = sorted[0];
+    const bones: Partial<Record<string, [number, number, number]>> = {};
+    for (const [role, rot] of Object.entries(k.bones ?? {})) {
+      if (rot) bones[role] = [rot[0] ?? 0, rot[1] ?? 0, rot[2] ?? 0];
+    }
+    return { bones, hipsOffsetY: k.hipsOffsetY ?? 0 };
+  }
+
+  const last = sorted[sorted.length - 1];
+  if (t >= last.timeNorm) {
+    const bones: Partial<Record<string, [number, number, number]>> = {};
+    for (const [role, rot] of Object.entries(last.bones ?? {})) {
+      if (rot) bones[role] = [rot[0] ?? 0, rot[1] ?? 0, rot[2] ?? 0];
+    }
+    return { bones, hipsOffsetY: last.hipsOffsetY ?? 0 };
+  }
+
+  let k0 = sorted[0];
+  let k1 = sorted[1];
+  for (let i = 0; i < sorted.length - 1; i++) {
+    if (t >= sorted[i].timeNorm && t <= sorted[i + 1].timeNorm) {
+      k0 = sorted[i];
+      k1 = sorted[i + 1];
+      break;
+    }
+  }
+
+  const span = Math.max(1e-5, k1.timeNorm - k0.timeNorm);
+  const u = clampNum((t - k0.timeNorm) / span, 0, 1);
+  const roles = new Set<string>([
+    ...Object.keys(k0.bones ?? {}),
+    ...Object.keys(k1.bones ?? {}),
+  ]);
+  const bones: Partial<Record<string, [number, number, number]>> = {};
+  for (const role of roles) {
+    const a = k0.bones?.[role] ?? [0, 0, 0];
+    const b = k1.bones?.[role] ?? [0, 0, 0];
+    bones[role] = [
+      (a[0] ?? 0) + ((b[0] ?? 0) - (a[0] ?? 0)) * u,
+      (a[1] ?? 0) + ((b[1] ?? 0) - (a[1] ?? 0)) * u,
+      (a[2] ?? 0) + ((b[2] ?? 0) - (a[2] ?? 0)) * u,
+    ];
+  }
+  const y0 = k0.hipsOffsetY ?? 0;
+  const y1 = k1.hipsOffsetY ?? 0;
+  return {
+    bones,
+    hipsOffsetY: y0 + (y1 - y0) * u,
+  };
+}
+
+const ALL_LIMB_PIN_IDS: StoryLimbPinId[] = ['leftFoot', 'rightFoot', 'leftHand', 'rightHand'];
+
+/**
+ * Counts how many keyframes on the character (base + visible animation layers) carry limb-pin locks.
+ */
+export function countLimbPinKeyframes(item: Pick<StorySceneItem, 'keyframes' | 'animationLayers'>): number {
+  let count = 0;
+  for (const kf of item.keyframes ?? []) {
+    if (kf.limbPins && Object.keys(kf.limbPins).length > 0) count++;
+  }
+  for (const layer of item.animationLayers ?? []) {
+    if (layer.isBase || !layer.visible) continue;
+    for (const kf of layer.keyframes ?? []) {
+      if (kf.limbPins && Object.keys(kf.limbPins).length > 0) count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Evaluates effective world-space limb locks (L Foot, R Foot, L Hand, R Hand) at `timeNorm`.
+ * Uses independent per-limb step-hold semantics:
+ * - For each limb, if any keyframe on the timeline defines that limb, the active state is the
+ *   most recent keyframe at or before `timeNorm` (defaulting to unlocked before its first keyframe).
+ * - For any limb with no timeline keyframes, falls back cleanly to `item.poseAssist?.pins[limb]`.
+ */
+export function evaluateLimbPinsAtTime(
+  item: Pick<StorySceneItem, 'keyframes' | 'animationLayers' | 'poseAssist'>,
+  timeNorm: number
+): Partial<Record<StoryLimbPinId, StoryLimbPinState>> {
+  const staticPins = item.poseAssist?.pins ?? {};
+  const pinKfs: StorySceneKeyframe[] = [];
+
+  for (const kf of item.keyframes ?? []) {
+    if (kf.limbPins && Object.keys(kf.limbPins).length > 0) {
+      pinKfs.push(kf);
+    }
+  }
+  for (const layer of item.animationLayers ?? []) {
+    if (layer.isBase || !layer.visible) continue;
+    for (const kf of layer.keyframes ?? []) {
+      if (kf.limbPins && Object.keys(kf.limbPins).length > 0) {
+        pinKfs.push(kf);
+      }
+    }
+  }
+
+  if (pinKfs.length === 0) {
+    return staticPins;
+  }
+
+  pinKfs.sort((a, b) => a.time - b.time);
+  const t = clampNum(timeNorm, 0, 1) + 0.0005;
+  const result: Partial<Record<StoryLimbPinId, StoryLimbPinState>> = {};
+
+  for (const pinId of ALL_LIMB_PIN_IDS) {
+    const kfsForLimb = pinKfs.filter((kf) => kf.limbPins && pinId in kf.limbPins);
+    if (kfsForLimb.length === 0) {
+      const fallback = staticPins[pinId];
+      if (fallback) result[pinId] = fallback;
+      continue;
+    }
+    let matched: StoryLimbPinState | undefined;
+    for (const kf of kfsForLimb) {
+      if (kf.time <= t) {
+        matched = kf.limbPins?.[pinId];
+      } else {
+        break;
+      }
+    }
+    result[pinId] = matched ?? { pinned: false };
+  }
+
+  return result;
 }

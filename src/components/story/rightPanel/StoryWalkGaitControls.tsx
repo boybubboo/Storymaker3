@@ -32,6 +32,7 @@ import { SliderNumericPair } from './StoryRightShared';
 interface StoryWalkGaitControlsProps {
   slot?: CustomClipSlot;
   autoTravel: boolean;
+  isBackward?: boolean;
   gait?: StoryWalkGaitSettings | null;
   speed?: number;
   onChangeAutoTravel: (next: boolean) => void;
@@ -42,6 +43,7 @@ interface StoryWalkGaitControlsProps {
 export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
   slot,
   autoTravel,
+  isBackward = false,
   gait,
   speed,
   onChangeAutoTravel,
@@ -131,7 +133,7 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
         >
           <span className="inline-flex items-center gap-1.5">
             <Footprints size={12} />
-            <span>Move Forward Automatically</span>
+            <span>{isBackward ? 'Move Backward Automatically' : 'Move Forward Automatically'}</span>
           </span>
           <span className="font-mono text-[10px] uppercase">
             {autoTravel ? 'On' : 'In-Place'}

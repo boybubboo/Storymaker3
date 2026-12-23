@@ -24,6 +24,10 @@ import {
 } from '../project/motionAiClassifier';
 import { matchCoreMotionSlot } from './storyMotionChainPlanner';
 import {
+  STEP_OVER_AERIAL_RE,
+  STEP_OVER_ANY_RE,
+} from './storyLocomotionMotion';
+import {
   compileStoryboardStateMachine,
   type StoryboardCompileOptions,
 } from './storyStoryboardCompiler';
@@ -42,8 +46,7 @@ const VALID_MOVES = new Set(['static', 'follow', 'pushIn', 'pullOut']);
 const VALID_TRAVEL_MODES = new Set(['none', 'towardCamera', 'awayFromCamera', 'forward']);
 
 const SITTABLE_NAME_RE = /log|bench|chair|seat|stump|crate|sofa|couch|stool|rock/i;
-const STEP_OVER_BEAT_RE =
-  /\b(?:steps?|stepping|climbs?|climbing|walks?|walking|cross(?:es|ing)?|vaults?|vaulting|hops?|hopping|jumps?|jumping|leaps?|leaping|strides?|striding|gets?|getting)\s+(?:right\s+)?(?:over|across)\b/i;
+const STEP_OVER_BEAT_RE = STEP_OVER_ANY_RE;
 
 function round1(n: number): number {
   return Number(n.toFixed(1));
@@ -353,9 +356,7 @@ function inferMotionAndEmotionFromBeat(beat: string): {
   } else if (hasStopAndWave) {
     motionPresetId = 'mot_wave';
   } else if (STEP_OVER_BEAT_RE.test(lower)) {
-    motionPresetId = /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/.test(lower)
-      ? 'mot_jump'
-      : 'mot_walk';
+    motionPresetId = STEP_OVER_AERIAL_RE.test(lower) ? 'mot_jump' : 'mot_walk';
   } else if (hasWalkVerb) {
     motionPresetId = 'mot_walk';
     if (/\b(walk(?:s|ing)?\s+backwards?|back\s+up|backs?\s+up|step(?:s|ping)?\s+back(?:wards?)?|retreats?)\b/.test(lower)) {
@@ -577,9 +578,16 @@ function applyStoryboardContinuity(
     let nextMotion = shot.motionPresetId;
     const hasExplicitTurn =
       typeof shot.turnDeltaDeg === 'number' && Math.abs(shot.turnDeltaDeg) >= 15;
+    const isStepOverShot =
+      shot.coreMotionSlotId === 'step_over_obstacle' ||
+      shot.coreMotionSlotId === 'hop_vault_low' ||
+      STEP_OVER_BEAT_RE.test(`${shot.title} ${shot.beatSummary}`) ||
+      (shot.stepOverLeft ?? 0) > 0.35 ||
+      (shot.stepOverRight ?? 0) > 0.35;
     const isMovingAwayOrOpenStage =
       (isLoco || hasExplicitTurn) &&
       !shot.targetPropId &&
+      !isStepOverShot &&
       (hasExplicitTurn ||
         shot.travelMode === 'awayFromCamera' ||
         shot.travelMode === 'towardCamera' ||
@@ -588,10 +596,11 @@ function applyStoryboardContinuity(
           lowerBeat
         ));
     const shouldInheritPrevProp =
-      !isMovingAwayOrOpenStage &&
-      (Boolean(prev?.seated && !isLoco) ||
-        standsUp ||
-        Boolean(shot.propSide));
+      (isStepOverShot && Boolean(prev?.propId)) ||
+      (!isMovingAwayOrOpenStage &&
+        (Boolean(prev?.seated && !isLoco) ||
+          standsUp ||
+          Boolean(shot.propSide)));
     let nextTargetPropId =
       shot.targetPropId ?? (shouldInheritPrevProp ? prev?.propId ?? null : null);
     let nextTargetPropName =
@@ -694,9 +703,16 @@ function applyStoryboardContinuity(
       cameraSide: nextCameraSide,
     });
 
+    const isAerialShot =
+      shot.coreMotionSlotId === 'hop_vault_low' ||
+      STEP_OVER_AERIAL_RE.test(`${shot.title} ${shot.beatSummary}`);
     const motionLabel =
       hasExplicitTurn && nextMotion === 'mot_idle'
         ? formatTurnLabel(shot.turnDeltaDeg!)
+        : isStepOverShot
+        ? isAerialShot
+          ? 'Hop Over'
+          : 'Step Over'
         : STORY_MOTION_PRESETS.find((m) => m.id === nextMotion)?.label ?? 'Beat';
     const syncedTitle = /^Shot \d+ · /.test(shot.title)
       ? `Shot ${idx + 1} · ${motionLabel}`
@@ -926,9 +942,15 @@ export function buildHeuristicStoryboard(
         ? 'turn_90_right'
         : 'turn_90_left'
       : undefined;
+    const isStepOverBeat = STEP_OVER_BEAT_RE.test(beat);
+    const isAerialStepOver = isStepOverBeat && STEP_OVER_AERIAL_RE.test(beat);
     const coreMotionSlotId =
       turnCoreSlot ??
-      (matchedIsOverlay && inferred.motionPresetId !== 'mot_wave' && inferred.motionPresetId !== 'mot_talk'
+      (isStepOverBeat
+        ? isAerialStepOver
+          ? 'hop_vault_low'
+          : 'step_over_obstacle'
+        : matchedIsOverlay && inferred.motionPresetId !== 'mot_wave' && inferred.motionPresetId !== 'mot_talk'
         ? defaultCoreSlotForPreset(inferred.motionPresetId)
         : matchedCore.id);
     const overlayMotionSlotId =
@@ -949,6 +971,10 @@ export function buildHeuristicStoryboard(
       /\b(gets? up|got up|stands? up|standing up|stood up|rises?|rising|steps? off)\b/i.test(beat);
     const defaultLabel = isPureTurnBeat
       ? formatTurnLabel(inferred.turnDeltaDeg!)
+      : isStepOverBeat
+      ? isAerialStepOver
+        ? 'Hop Over'
+        : 'Step Over'
       : isStandUpBeat && inferred.motionPresetId === 'mot_idle'
       ? 'Stand Up'
       : STORY_MOTION_PRESETS.find((m) => m.id === inferred.motionPresetId)?.label ?? 'Beat';
@@ -972,6 +998,8 @@ export function buildHeuristicStoryboard(
       walkStyle: inferred.walkStyle,
       walkDirection: inferred.walkDirection,
       turnDeltaDeg: inferred.turnDeltaDeg,
+      stepOverLeft: isStepOverBeat ? 0.85 : undefined,
+      stepOverRight: isStepOverBeat ? 0.85 : undefined,
       motionSpeed: 1.0,
       expressionId: inferred.expressionId,
       headTiltLRDeg: inferred.headTiltLRDeg,
@@ -1053,7 +1081,11 @@ function sanitizeShotFromAi(
   const rawBeatText = `${typeof raw.title === 'string' ? raw.title : ''} ${
     typeof raw.beatSummary === 'string' ? raw.beatSummary : ''
   }`;
-  const isStepOverBeat = STEP_OVER_BEAT_RE.test(rawBeatText);
+  const isAerialStepOver = STEP_OVER_AERIAL_RE.test(rawBeatText) || coreMotionSlotId === 'hop_vault_low';
+  const isStepOverBeat =
+    coreMotionSlotId === 'step_over_obstacle' ||
+    coreMotionSlotId === 'hop_vault_low' ||
+    STEP_OVER_BEAT_RE.test(rawBeatText);
   let motionPresetId = STORY_MOTION_PRESETS.some((m) => m.id === motionIdRaw)
     ? motionIdRaw
     : fallbackFromCustom ?? fallbackFromCore ?? 'mot_idle';
@@ -1065,9 +1097,7 @@ function sanitizeShotFromAi(
       motionPresetId === 'mot_idle' ||
       motionPresetId === 'mot_talk')
   ) {
-    motionPresetId = /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/i.test(rawBeatText)
-      ? 'mot_jump'
-      : 'mot_walk';
+    motionPresetId = isAerialStepOver ? 'mot_jump' : 'mot_walk';
   }
 
   const expRaw = typeof raw.expressionId === 'string' ? raw.expressionId : 'neutral';
@@ -1146,7 +1176,8 @@ function sanitizeShotFromAi(
       : parsedBeatTurn;
 
   const hasExplicitWalkVerbInBeat =
-    /\b(walk|walks|walking|walked|stroll|strolls|run|runs|running|sprint|jog|march|step(?:s|ping)?\s+(?:over|across|forward|back))\b/i.test(
+    isStepOverBeat ||
+    /\b(walk|walks|walking|walked|stroll|strolls|run|runs|running|sprint|jog|march|step(?:s|ped|ping)?[- ]?(?:over|across|forward|back))\b/i.test(
       rawBeatText
     );
   const isPureTurnShot =
@@ -1169,7 +1200,11 @@ function sanitizeShotFromAi(
       : undefined;
 
   const effectiveCoreSlotId =
-    coreMotionSlotId === 'walk_backward' && !explicitlyBackwardWalk
+    isStepOverBeat
+      ? isAerialStepOver
+        ? 'hop_vault_low'
+        : 'step_over_obstacle'
+      : coreMotionSlotId === 'walk_backward' && !explicitlyBackwardWalk
       ? 'walk_casual'
       : coreMotionSlotId ??
         (isPureTurnShot && turnDeltaDeg !== undefined
@@ -1334,7 +1369,7 @@ Rules:
 - When turning in place by an angle or direction (e.g. "turn around", "turn around 180°", "turn left 90°", "turn right 90°", "turn around 270°", "spin 360°"): emit a shot with motionPresetId: "mot_idle", travelMode: "none", coreMotionSlotId: "turn_180" (or "turn_90_left" / "turn_90_right"), and turnDeltaDeg set to the EXACT signed rotation in degrees (positive = left/counter-clockwise, negative = right/clockwise; e.g. 180, 270, 90, -90, 360). After turning, the next "walk another 10 steps" shot uses travelMode: "forward" so the character walks forward in their new facing direction!
 - When sitting down: if a sittable prop (log, bench, chair, stump, stool, crate) exists in SCENE PROPS, set motionPresetId: "mot_sit", targetPropName to that EXACT prop name, and propSide: "onTop". If NO sittable prop exists in SCENE PROPS, still set motionPresetId: "mot_sit" and coreMotionSlotId: "sit_on_ground". Preserve seated continuity until the character explicitly stands up or walks away.
 - When standing up: set motionPresetId: "mot_idle" and coreMotionSlotId: "sit_to_stand" (if coming from a seated beat) or "idle_neutral_breathing".
-- When stepping over, climbing over, walking over, or crossing over a prop (e.g. "walk to the log and step over it and keep walking"): set motionPresetId: "mot_walk" (or "mot_jump" only for an explicit jump/leap/hop over) and targetPropName to that exact prop. NEVER use "mot_action" (that is a sword/attack lunge!) and NEVER stop standing in front of the prop if the beat crosses over it.
+- When stepping over, stepping up and over, climbing over, walking over, or crossing over a prop (e.g. "step over log", "walk to the log and step over it and keep walking"): ALWAYS set motionPresetId: "mot_walk" (or "mot_jump" only for an explicit jump/leap/hop/vault over), coreMotionSlotId: "step_over_obstacle" (or "hop_vault_low" for jump/hop/vault), stepOverLeft: 0.9, stepOverRight: 0.9, and targetPropName to that exact prop. NEVER use "mot_action" (that is a sword/attack lunge!) and NEVER stop standing in front of the prop if the beat crosses over it.
 - ONLY set turnToLook: true when the script explicitly mentions "camera", "us", "lens", or "viewer" (e.g. "turns to camera", "waves to us"). Do NOT set turnToLook: true on a generic "wave" after an explicit degree turn like "turn around 270° and wave".
 - Pick the best matching coreMotionSlotId from CORE MOTION LIBRARY for the main action. When IMPORTED CUSTOM & EXTRA CLIPS contains an expressive variant that fits the beat/mood (e.g. a Happy Walk, Sad Walk, Turn Left, Swagger, Defeat, etc.), set customMotionPresetId to that exact clip id (while keeping motionPresetId accurate for locomotion/sitting continuity). When combining travel or sitting with an upper-body hand/head gesture, put the gesture ID in overlayMotionSlotId or overlayCustomPresetId.
 - Only set cameraId to one of EXISTING SCENE CAMERAS if the user already staged a matching camera angle; otherwise omit cameraId so the compiler builds an auto stage camera.

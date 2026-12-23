@@ -308,6 +308,7 @@ import {
   saveLibraryAsDefault,
   saveMoodPresetsForCharacter,
 } from '../three/animation/voiceDirector';
+import { saveLocalStoryCharacterDefaults } from '../components/story/storyCharacterDefaults';
 import { cloneProceduralFaceRigSettings } from '../three/facialRig/proceduralFaceRig';
 
 import {
@@ -1166,6 +1167,17 @@ export function useMakerStore() {
       if (Array.isArray(rs.voiceMoodPresets) && rs.voiceMoodPresets.length > 0) {
         saveMoodPresetsForCharacter(hydrateMoodPresetList(rs.voiceMoodPresets), actorKey, savedMeta.name);
       }
+    }
+    if (savedMeta.storyDefaults) {
+      saveLocalStoryCharacterDefaults(
+        {
+          kind: 'customAsset',
+          category: 'hero',
+          assetId: savedMeta.id,
+          label: savedMeta.name,
+        },
+        savedMeta.storyDefaults
+      );
     }
     if (savedMeta.thumbnailDataUrl) {
       setCustomAssetThumbnailCache(savedMeta.id, savedMeta.thumbnailDataUrl);

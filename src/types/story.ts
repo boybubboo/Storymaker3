@@ -47,6 +47,16 @@ export interface StorySpeechTrackClip {
   lipSyncOffsetMs?: number;
 }
 
+/** Per-character anatomical jaw limits (raw rig values) that remap the normalized [-1..0..+1] jaw spectrum. */
+export interface StoryJawCalibration {
+  /** Raw jaw value for anatomical full close (normalized -1 maps here, -1..1.2). */
+  closePos?: number;
+  /** Raw jaw value for comfortable neutral rest (normalized 0 maps here, -1..1.2). */
+  restPos?: number;
+  /** Raw jaw value for anatomical widest open jaw (normalized +1 maps here, -1..1.4). */
+  openPos?: number;
+}
+
 /** Per-character mouth calibration profile so visemes fit unique head/muzzle/jaw proportions without hand-editing every word. */
 export interface StoryLipSyncProfile {
   /** Overall character lip-sync intensity multiplier (0.2..1.8, default 1.0) */
@@ -61,6 +71,8 @@ export interface StoryLipSyncProfile {
   offsetMs: number;
   /** Co-articulation smoothing between adjacent phonemes (0..1, default 0.35) */
   smoothness: number;
+  /** Optional saved anatomical jaw positions (Close / Rest / Max Open) that become the spectrum for all presets & lip-sync. */
+  jawCalibration?: StoryJawCalibration;
 }
 
 export type StoryPbrChannelId =
@@ -363,6 +375,8 @@ export interface StoryMotionChainStep {
   blendIn: number;
   blendOut: number;
   mirror: boolean;
+  /** Play clip and auto-travel backward (e.g. backward walk cycle) */
+  reverse?: boolean;
   loop: boolean;
   /** Normalized timeline start (0..1) and span (0.04..1) */
   startTime?: number;
@@ -421,8 +435,15 @@ export interface StoryPropSetup {
   savedAt?: string;
 }
 
+export interface StoryStepOverObstacleBounds {
+  centerXZ: [number, number];
+  topY: number;
+  halfDepth: number;
+}
+
 export interface StoryPropActionSettings {
   stepOverHeight?: number;
+  stepOverObstacle?: StoryStepOverObstacleBounds;
   throwDistance?: number;
   seatSpotPreset?: StorySeatSpotPreset;
   pickupHeight?: StoryPropPickupHeight;
@@ -710,6 +731,8 @@ export interface StorySceneKeyframe {
   faceParams?: Partial<FaceParams>;
   mouthShape?: Partial<MouthShape>;
   faceHeadPose?: StoryFaceHeadPose;
+  /** Optional per-limb world-space IK lock states (L Foot, R Foot, L Hand, R Hand) evaluated step-hold across the timeline */
+  limbPins?: Partial<Record<StoryLimbPinId, StoryLimbPinState>>;
 }
 
 export type StoryCameraEase = 'smooth' | 'linear' | 'hold';
@@ -1323,6 +1346,7 @@ export interface StorySceneState {
   visemeStrength?: number;
   customVisemeOverrides?: Record<string, Partial<MouthShape>>;
   customExpressionOverrides?: Record<string, Partial<FaceParams>>;
+  customExpressionHeadOverrides?: Record<string, Partial<StoryFaceHeadPose>>;
   pinPathPlans?: Record<string, StoryPinPathPlan>;
   storyboardDraft?: StoryStoryboardDraft;
   /** Custom shaped volumetric light shafts attached to characters or drawn in 3D */
@@ -1435,6 +1459,7 @@ export interface StorySavedSetPreset {
   visemeStrength?: number;
   customVisemeOverrides?: Record<string, Partial<MouthShape>>;
   customExpressionOverrides?: Record<string, Partial<FaceParams>>;
+  customExpressionHeadOverrides?: Record<string, Partial<StoryFaceHeadPose>>;
 }
 
 export function createDefaultStoryLights(): StoryLightItem[] {
@@ -1700,5 +1725,6 @@ export function createDefaultStoryScene(): StorySceneState {
     visemeStrength: 1.0,
     customVisemeOverrides: {},
     customExpressionOverrides: {},
+    customExpressionHeadOverrides: {},
   };
 }

@@ -32,6 +32,10 @@ import {
   type StoryVoiceSourceKind,
 } from '../../types/maker';
 import {
+  applyJawCalibrationToMouthShape,
+  hasJawCalibration,
+} from '../../three/animation/jawCalibration';
+import {
   autoTimeWords,
   loadSavedLibrary,
   NEUTRAL_MOUTH,
@@ -1070,6 +1074,23 @@ export function formatFrameTimecode(
   return `F${String(frame).padStart(4, '0')} · ${sec.toFixed(2)}s`;
 }
 
+/**
+ * Steps a normalized playhead by an exact integer number of frames at the scene FPS,
+ * snapping to the frame grid so repeated Left/Right key steps never drift.
+ */
+export function stepTimelineFrame(
+  timeNorm: number,
+  durationSec: number,
+  fps: StoryFps,
+  deltaFrames: number
+): number {
+  const safeDuration = Math.max(0.01, durationSec);
+  const totalFrames = Math.max(1, Math.round(safeDuration * fps));
+  const currentFrame = Math.round(clampNum(timeNorm, 0, 1) * totalFrames);
+  const nextFrame = clampNum(currentFrame + Math.round(deltaFrames), 0, totalFrames);
+  return nextFrame / totalFrames;
+}
+
 export function resolveMotionChainSpans(
   chain: StoryMotionChainStep[]
 ): { step: StoryMotionChainStep; startTime: number; durationNorm: number }[] {
@@ -1088,6 +1109,66 @@ export function resolveMotionChainSpans(
     cursor = Math.min(0.96, startTime + durationNorm);
     return { step, startTime, durationNorm };
   });
+}
+
+/**
+ * Resolves where to insert a new full-body timeline clip.
+ * - If the playhead sits in an open gap (before/between/after existing clips) with >= 0.05
+ *   normalized room before the next clip, inserts directly at the playhead and trims to fit.
+ * - If the playhead sits inside an occupied clip (or without enough room), appends after the
+ *   latest clip end (same behavior as before).
+ */
+export function resolveBaseClipInsertWindow(
+  baseSpans: { startTime: number; durationNorm: number }[],
+  playheadNorm: number,
+  desiredDurationNorm: number,
+  minDurationNorm = 0.05
+): { startTime: number; durationNorm: number } {
+  const sorted = [...baseSpans]
+    .map((s) => ({
+      startTime: clampNum(s.startTime, 0, 0.99),
+      endTime: clampNum(s.startTime + s.durationNorm, 0, 1),
+    }))
+    .sort((a, b) => a.startTime - b.startTime);
+
+  const safePlayhead = clampNum(playheadNorm, 0, 0.95);
+  const safeMin = clampNum(minDurationNorm, 0.01, 0.2);
+
+  if (sorted.length === 0) {
+    const startTime = clampNum(safePlayhead, 0, 0.92);
+    return {
+      startTime,
+      durationNorm: clampNum(desiredDurationNorm, safeMin, Math.max(safeMin, 1 - startTime)),
+    };
+  }
+
+  // Tolerance allows placing the playhead cleanly at the trailing edge of the previous clip
+  const edgeEps = 0.005;
+  const insideOccupied = sorted.some(
+    (sp) => safePlayhead > sp.startTime + edgeEps && safePlayhead < sp.endTime - edgeEps
+  );
+  const sittingOnStartOfClip = sorted.some(
+    (sp) => Math.abs(safePlayhead - sp.startTime) <= edgeEps
+  );
+
+  if (!insideOccupied && !sittingOnStartOfClip) {
+    const nextSpan = sorted.find((sp) => sp.startTime > safePlayhead + edgeEps);
+    const gapEnd = nextSpan ? nextSpan.startTime : 1;
+    const available = gapEnd - safePlayhead;
+    if (available >= safeMin - edgeEps) {
+      return {
+        startTime: safePlayhead,
+        durationNorm: clampNum(desiredDurationNorm, Math.min(safeMin, available), Math.max(0.02, available)),
+      };
+    }
+  }
+
+  const lastEnd = sorted.reduce((acc, sp) => Math.max(acc, sp.endTime), 0);
+  const fallbackStart = clampNum(lastEnd, 0, 0.92);
+  return {
+    startTime: fallbackStart,
+    durationNorm: clampNum(desiredDurationNorm, safeMin, Math.max(safeMin, 1 - fallbackStart)),
+  };
 }
 
 export function evaluateItemTransformAtTime(
@@ -1663,7 +1744,9 @@ export function applyCharacterLipSyncProfile(
   const widthScale = clampNum(profile.widthScale ?? 1, 0.2, 1.8);
   const roundScale = clampNum(profile.roundScale ?? 1, 0.2, 1.8);
 
+  const hasCal = hasJawCalibration(profile.jawCalibration);
   if (
+    !hasCal &&
     Math.abs(strength - 1) < 0.005 &&
     Math.abs(jawScale - 1) < 0.005 &&
     Math.abs(widthScale - 1) < 0.005 &&
@@ -1684,7 +1767,11 @@ export function applyCharacterLipSyncProfile(
     }
   };
 
-  scaleField('openAh', jawScale, 0, 1.4);
+  if (typeof out.openAh === 'number' && out.openAh < -0.0005) {
+    out.openAh = clampNum(out.openAh, -1, 0);
+  } else {
+    scaleField('openAh', jawScale, 0, 1.4);
+  }
   scaleField('jawBoneAmount', jawScale, 0, 1.35);
   scaleField('wideEe', widthScale, 0, 1.4);
   scaleField('smile', Math.min(1.4, 0.5 + widthScale * 0.5), -1, 1.4);
@@ -1705,7 +1792,7 @@ export function applyCharacterLipSyncProfile(
   scaleField('upperLipRoll', 1, -1, 1);
   scaleField('lowerLipRoll', 1, -1, 1);
 
-  return out;
+  return hasCal ? applyJawCalibrationToMouthShape(out, profile.jawCalibration) : out;
 }
 
 export function evaluateSpeechClipsAtSec(

@@ -39,7 +39,9 @@ import {
 import {
   buildStepOverFootLockFrames,
   buildTurnStepPoseFrames,
+  easeStepOverCrossingProgress,
   sampleSmoothTurnYawCurve,
+  STEP_OVER_ANY_RE,
 } from './storyLocomotionMotion';
 import { resolveSharedPropAnchor } from './storyPropAnchor';
 
@@ -72,8 +74,7 @@ interface CharMachineState {
 const CROUCH_BEAT_RE =
   /\b(crouch|crouches|crouching|crouched|kneel|kneels|kneeling|squat|squats|squatting|bend down|bends down|stoop|stoops|duck|ducks)\b/i;
 
-const STEP_OVER_BEAT_RE =
-  /\b(?:steps?|stepping|climbs?|climbing|walks?|walking|cross(?:es|ing)?|vaults?|vaulting|hops?|hopping|jumps?|jumping|leaps?|leaping|strides?|striding|gets?|getting)\s+(?:right\s+)?(?:over|across)\b/i;
+const STEP_OVER_BEAT_RE = STEP_OVER_ANY_RE;
 
 const KEEP_WALKING_RE =
   /\b(keep|keeps|keeping|continue|continues|continuing|onward|past it|past the)\s+(?:walking|going|moving|forward|on)\b|\bpast (?:it|the\s+\w+)\b/i;
@@ -302,12 +303,14 @@ function normalizeCompiledMotionChain(
       const prevEnd = prevStart + (prev.durationNorm ?? 0.01);
       const gap = step.startTime - prevEnd;
 
-      // Merge contiguous identical hold clips (idle/sit) with matching preset & speed
+      // Merge contiguous identical hold clips (idle/sit) with matching preset, label & speed
       const isStaticHold = step.slot === 'idle' || step.slot === 'sit';
       const sameHold =
         isStaticHold &&
         prev.presetId === step.presetId &&
         prev.slot === step.slot &&
+        prev.label === step.label &&
+        Boolean(prev.actionSettings?.stepOverHeight) === Boolean(step.actionSettings?.stepOverHeight) &&
         Boolean(prev.loop) === Boolean(step.loop) &&
         Math.abs((prev.speed ?? 1) - (step.speed ?? 1)) < 0.05 &&
         Math.abs(gap) <= 0.025;
@@ -500,6 +503,8 @@ export function compileStoryboardStateMachine(
       stepOverBoost?: number;
       blendIn?: number;
       blendOut?: number;
+      label?: string;
+      actionSettings?: StoryMotionChainStep['actionSettings'];
     }
   ) => {
     const safeDur = Math.max(0.25, durSec);
@@ -552,7 +557,7 @@ export function compileStoryboardStateMachine(
     m.motionChain.push({
       id: `mstep_${uid()}`,
       presetId: chosenCustom?.id ?? preset.id,
-      label: chosenCustom?.name ?? preset.label,
+      label: opts?.label ?? chosenCustom?.name ?? preset.label,
       slot: effectiveSlot,
       bodyMask: 'fullBody',
       speed: clampNum(opts?.speed ?? gaitPreset?.recommendedSpeed ?? preset.defaultSpeed, 0.4, 2.0),
@@ -566,6 +571,7 @@ export function compileStoryboardStateMachine(
       durationNorm,
       autoTravel: isLoco ? false : undefined,
       walkGait,
+      ...(opts?.actionSettings ? { actionSettings: opts.actionSettings } : {}),
     });
   };
 
@@ -673,6 +679,8 @@ export function compileStoryboardStateMachine(
         halfRadius: number;
         archHeightY: number;
         propHeightMeters?: number;
+        topY?: number;
+        halfDepth?: number;
       } | null;
     }
   ) => {
@@ -737,21 +745,16 @@ export function compileStoryboardStateMachine(
         ? clampNum(totalLen / (spanSec * Math.max(0.65, 1.15 * stepLenScale)), 0.48, 1.65)
         : opts.speed ?? 1.0;
 
-    pushMotionStep(m, isLocomotionPreset(opts.presetId) ? opts.presetId : 'mot_walk', tStart, spanSec, {
-      customPresetId: opts.customPresetId,
-      coreMotionSlotId: opts.coreMotionSlotId,
-      speed: syncedSpeed,
-      walkStyle: opts.walkStyle ?? 'casual',
-      walkGait: opts.walkGait,
-      stepOverBoost: opts.stepOverBoost,
-      blendIn: 0.22,
-      blendOut: 0.22,
-    });
-
-    // If stepping over an obstacle, project its center onto the segment and emit our
-    // 4-phase foot-lock step-over pose sequence (rear anchor -> high knee + toes up -> far plant -> rear tuck).
+    // If stepping over an obstacle, project its center onto the segment so we can:
+    // 1) Split the locomotion clip into walk (approach) -> mot_idle (crossing) -> walk (exit),
+    //    preventing mot_walk's boosted kneeLift from double-bending legs on top of the 4-phase pose.
+    // 2) Keep root Y firmly grounded (no mid-air bounding box levitation!).
+    // 3) Ease root XZ forward so the character lingers over the locked rear foot while the lead leg climbs.
     let crossCenterU = -1;
     let crossHalfU = 0;
+    let uStartSpan = -1;
+    let uEndSpan = -1;
+    let resolvedStepPropHeight = 0.28;
     if (opts.stepOverObstacle) {
       const segDx = endXZ[0] - startXZ[0];
       const segDz = endXZ[1] - startXZ[1];
@@ -761,46 +764,129 @@ export function compileStoryboardStateMachine(
           ((opts.stepOverObstacle.centerXZ[0] - startXZ[0]) * segDx +
             (opts.stepOverObstacle.centerXZ[1] - startXZ[1]) * segDz) /
           segLenSq;
-        crossCenterU = clampNum(proj, 0.15, 0.85);
+        crossCenterU = clampNum(proj, 0.18, 0.82);
         crossHalfU = clampNum(
-          (opts.stepOverObstacle.halfRadius + 0.24) / Math.sqrt(segLenSq),
+          (opts.stepOverObstacle.halfRadius + 0.14) / Math.sqrt(segLenSq),
           0.14,
-          0.34
+          0.32
         );
-        const uStartSpan = clampNum(crossCenterU - crossHalfU, 0, 0.9);
-        const uEndSpan = clampNum(crossCenterU + crossHalfU, Math.min(1, uStartSpan + 0.08), 1);
-        const stepFrames = buildStepOverFootLockFrames({
-          propHeightMeters:
-            opts.stepOverObstacle.propHeightMeters ??
-            clampNum(opts.stepOverObstacle.archHeightY / 0.55, 0.18, 0.72),
-          legLengthMeters:
-            DEFAULT_CHARACTER_PIN_METRICS.legLengthMeters *
-            Math.max(0.25, Math.abs(m.item.scale[1] || 1)),
-          liftScale: opts.stepOverBoost
-            ? clampNum(0.82 + opts.stepOverBoost * 0.32, 0.82, 1.35)
-            : 1.0,
-        });
-        for (const sf of stepFrames) {
-          const u = uStartSpan + (uEndSpan - uStartSpan) * sf.u;
-          m.keyframes.push({
-            id: `kf_${uid()}`,
-            time: toNorm(tStart + spanSec * u),
-            kind: 'pose',
-            curvePreset: sf.curvePreset,
-            position: [0, 0, 0],
-            rotationDeg: [0, 0, 0],
-            scale: [1, 1, 1],
-            puppetPose: sf.puppetPose,
-          });
-        }
+        uStartSpan = clampNum(crossCenterU - crossHalfU, 0, 0.82);
+        uEndSpan = clampNum(crossCenterU + crossHalfU, Math.min(1, uStartSpan + 0.22), 1);
+        resolvedStepPropHeight =
+          opts.stepOverObstacle.propHeightMeters ??
+          clampNum(opts.stepOverObstacle.archHeightY / 0.55, 0.18, 0.72);
       }
+    }
+
+    const locoPresetId = isLocomotionPreset(opts.presetId) ? opts.presetId : 'mot_walk';
+    if (uStartSpan >= 0 && uEndSpan > uStartSpan + 0.05) {
+      const tCrossStart = Number((tStart + spanSec * uStartSpan).toFixed(3));
+      const tCrossEnd = Number((tStart + spanSec * uEndSpan).toFixed(3));
+      const approachDur = tCrossStart - tStart;
+      const crossDur = Math.max(0.28, tCrossEnd - tCrossStart);
+      const exitDur = tEnd - tCrossEnd;
+
+      if (approachDur >= 0.16) {
+        pushMotionStep(m, locoPresetId, tStart, approachDur, {
+          customPresetId: opts.customPresetId,
+          coreMotionSlotId: opts.coreMotionSlotId,
+          speed: syncedSpeed,
+          walkStyle: opts.walkStyle ?? 'casual',
+          walkGait: opts.walkGait,
+          stepOverBoost: Math.min(0.45, opts.stepOverBoost ?? 0),
+          blendIn: 0.2,
+          blendOut: 0.14,
+        });
+      }
+      const obsMeta = opts.stepOverObstacle;
+      const stepObsTopY =
+        obsMeta?.topY ??
+        round3(
+          Math.max(0, sampleGroundY(obsMeta?.centerXZ[0] ?? m.pos[0], obsMeta?.centerXZ[1] ?? m.pos[2])) +
+            resolvedStepPropHeight
+        );
+      pushMotionStep(m, 'mot_idle', tCrossStart, crossDur, {
+        label: 'Step Over Obstacle',
+        speed: 1.0,
+        blendIn: 0.14,
+        blendOut: 0.16,
+        actionSettings: {
+          stepOverHeight: round3(Math.min(0.85, resolvedStepPropHeight)),
+          ...(obsMeta
+            ? {
+                stepOverObstacle: {
+                  centerXZ: [round3(obsMeta.centerXZ[0]), round3(obsMeta.centerXZ[1])],
+                  topY: round3(stepObsTopY),
+                  halfDepth: round3(Math.max(0.16, obsMeta.halfDepth ?? obsMeta.halfRadius)),
+                },
+              }
+            : {}),
+        },
+      });
+      if (exitDur >= 0.16) {
+        pushMotionStep(m, locoPresetId, tCrossEnd, exitDur, {
+          customPresetId: opts.customPresetId,
+          coreMotionSlotId: opts.coreMotionSlotId,
+          speed: syncedSpeed,
+          walkStyle: opts.walkStyle ?? 'casual',
+          walkGait: opts.walkGait,
+          stepOverBoost: Math.min(0.45, opts.stepOverBoost ?? 0),
+          blendIn: 0.16,
+          blendOut: 0.2,
+        });
+      }
+
+      const stepFrames = buildStepOverFootLockFrames({
+        propHeightMeters: resolvedStepPropHeight,
+        legLengthMeters:
+          DEFAULT_CHARACTER_PIN_METRICS.legLengthMeters *
+          Math.max(0.25, Math.abs(m.item.scale[1] || 1)),
+        liftScale: opts.stepOverBoost
+          ? clampNum(0.85 + opts.stepOverBoost * 0.28, 0.85, 1.35)
+          : 1.0,
+      });
+      for (const sf of stepFrames) {
+        const u = uStartSpan + (uEndSpan - uStartSpan) * sf.u;
+        m.keyframes.push({
+          id: `kf_${uid()}`,
+          time: toNorm(tStart + spanSec * u),
+          kind: 'pose',
+          curvePreset: sf.curvePreset,
+          position: [0, 0, 0],
+          rotationDeg: [0, 0, 0],
+          scale: [1, 1, 1],
+          puppetPose: sf.puppetPose,
+        });
+      }
+    } else {
+      pushMotionStep(m, locoPresetId, tStart, spanSec, {
+        customPresetId: opts.customPresetId,
+        coreMotionSlotId: opts.coreMotionSlotId,
+        speed: syncedSpeed,
+        walkStyle: opts.walkStyle ?? 'casual',
+        walkGait: opts.walkGait,
+        stepOverBoost: opts.stepOverBoost,
+        blendIn: 0.22,
+        blendOut: 0.22,
+      });
     }
 
     let runningYaw = m.yawDeg;
     const isBackward = opts.walkDirection === 'backward';
-    for (let s = 0; s <= sampleCount; s++) {
-      const u = s / sampleCount;
-      const targetD = u * totalLen;
+    const crossingSampleCount =
+      uStartSpan >= 0 && uEndSpan > uStartSpan + 0.05
+        ? Math.max(sampleCount, 14)
+        : sampleCount;
+    for (let s = 0; s <= crossingSampleCount; s++) {
+      const u = s / crossingSampleCount;
+      // Shape linear time u inside [uStartSpan, uEndSpan] so root lingers over locked rear foot
+      // during lead climb, then shifts firmly across onto the planted far foot.
+      let distU = u;
+      if (uStartSpan >= 0 && uEndSpan > uStartSpan + 0.05 && u > uStartSpan && u < uEndSpan) {
+        const localU = (u - uStartSpan) / (uEndSpan - uStartSpan);
+        distU = uStartSpan + (uEndSpan - uStartSpan) * easeStepOverCrossingProgress(localU);
+      }
+      const targetD = distU * totalLen;
       let idx = 1;
       while (idx < cumDist.length - 1 && cumDist[idx] < targetD) idx++;
       const d0 = cumDist[idx - 1];
@@ -808,18 +894,12 @@ export function compileStoryboardStateMachine(
       const alpha = d1 > d0 + 1e-5 ? (targetD - d0) / (d1 - d0) : 1;
       const px = splineXZ[idx - 1][0] + (splineXZ[idx][0] - splineXZ[idx - 1][0]) * alpha;
       const pz = splineXZ[idx - 1][1] + (splineXZ[idx][1] - splineXZ[idx - 1][1]) * alpha;
-      let py =
+      const py =
         s === 0
           ? m.pos[1]
-          : s === sampleCount
+          : s === crossingSampleCount
           ? destPos[1]
           : Math.max(0, sampleGroundY(px, pz, opts.obstaclePropId ?? undefined));
-
-      if (opts.stepOverObstacle && crossHalfU > 0 && Math.abs(u - crossCenterU) < crossHalfU) {
-        const arcPhase = (u - crossCenterU) / crossHalfU; // -1..1
-        const arch = Math.cos(arcPhase * Math.PI * 0.5);
-        py = Math.max(py, py + opts.stepOverObstacle.archHeightY * arch * arch);
-      }
 
       const aheadIdx = Math.min(splineXZ.length - 1, idx + 1);
       const backIdx = Math.max(0, idx - 2);
@@ -1303,17 +1383,70 @@ export function compileStoryboardStateMachine(
             const nz = m.pos[2] + Math.cos(rad) * distStep * sign;
             capDest = [round3(nx), Math.max(0, sampleGroundY(nx, nz, propItem?.id)), round3(nz)];
           }
+          const capWantsStepOver =
+            !pinPlan?.redTargetPos &&
+            Boolean(propItem && resolvedAnchor) &&
+            (shot.coreMotionSlotId === 'step_over_obstacle' ||
+              STEP_OVER_BEAT_RE.test(`${shot.title} ${shot.beatSummary}`) ||
+              capStepOver > 0.35);
+          let capStepOverCfg: {
+            centerXZ: [number, number];
+            halfRadius: number;
+            archHeightY: number;
+            propHeightMeters?: number;
+            topY?: number;
+            halfDepth?: number;
+          } | null = null;
+          if (capWantsStepOver && propItem && resolvedAnchor) {
+            const pcx = resolvedAnchor.propCenterXZ[0];
+            const pcz = resolvedAnchor.propCenterXZ[1];
+            let crossDx = pcx - m.pos[0];
+            let crossDz = pcz - m.pos[2];
+            const crossLen = Math.hypot(crossDx, crossDz);
+            if (crossLen > 0.08) {
+              crossDx /= crossLen;
+              crossDz /= crossLen;
+            } else {
+              const yr = (m.yawDeg * Math.PI) / 180;
+              crossDx = Math.sin(yr);
+              crossDz = Math.cos(yr);
+            }
+            const propHalfCross = propBounds?.localSize
+              ? Math.min(propBounds.localSize[0], propBounds.localSize[2]) * 0.5
+              : propBounds
+              ? Math.min(propBounds.size[0], propBounds.size[2]) * 0.5
+              : 0.35;
+            const propTopY = propBounds ? propBounds.max[1] : propItem.position[1] + 0.42;
+            const propHeightMeters = Math.max(
+              0.08,
+              propTopY - Math.max(0, sampleGroundY(pcx, pcz, propItem.id))
+            );
+            const farMargin = propHalfCross + 1.35;
+            const tx = pcx + crossDx * farMargin;
+            const tz = pcz + crossDz * farMargin;
+            capDest = [round3(tx), Math.max(0, sampleGroundY(tx, tz, propItem.id)), round3(tz)];
+            capStepOverCfg = {
+              centerXZ: [pcx, pcz],
+              halfRadius: Math.max(0.25, propHalfCross),
+              archHeightY: 0,
+              propHeightMeters: round3(propHeightMeters),
+              topY: round3(propTopY),
+              halfDepth: round3(Math.max(0.16, propHalfCross)),
+            };
+          }
           emitWalkSegment(m, capDest, tCur, capEnd, {
             presetId: cap.motionPresetId,
             customPresetId: cap.customMotionPresetId ?? shot.customMotionPresetId,
             walkStyle: cap.walkStyle ?? shot.walkStyle ?? 'casual',
             walkDirection: cap.walkDirection ?? 'forward',
             walkGait: cap.walkGait,
-            stepOverBoost: capStepOver,
+            stepOverBoost: capStepOverCfg ? Math.max(0.9, capStepOver) : capStepOver,
             autoSyncPace: cap.autoSyncWalkPace !== false,
             speed: cap.speed,
             obstaclePropId: propItem?.id ?? null,
             obstacleCenterXZ: resolvedAnchor?.propCenterXZ ?? null,
+            skipDetourPropId: capStepOverCfg && propItem ? propItem.id : null,
+            stepOverObstacle: capStepOverCfg,
           });
           m.posture = 'standing';
         } else if (typeof cap.turnDeltaDeg === 'number' && Math.abs(cap.turnDeltaDeg) >= 15) {
@@ -1708,7 +1841,8 @@ export function compileStoryboardStateMachine(
         // Standing or crouching shot (including in-place turns, prop-less travel & straight-over obstacle crossings!)
         const wantsStepOver =
           !wantsCrouch &&
-          (STEP_OVER_BEAT_RE.test(`${shot.title} ${shot.beatSummary}`) ||
+          (shot.coreMotionSlotId === 'step_over_obstacle' ||
+            STEP_OVER_BEAT_RE.test(`${shot.title} ${shot.beatSummary}`) ||
             (shot.stepOverLeft ?? 0) > 0.35 ||
             (shot.stepOverRight ?? 0) > 0.35);
         const wantsKeepWalking = KEEP_WALKING_RE.test(`${shot.title} ${shot.beatSummary}`);
@@ -1777,6 +1911,8 @@ export function compileStoryboardStateMachine(
           halfRadius: number;
           archHeightY: number;
           propHeightMeters?: number;
+          topY?: number;
+          halfDepth?: number;
         } | null = null;
 
         if (wantsStepOver && propItem && resolvedAnchor) {
@@ -1813,11 +1949,10 @@ export function compileStoryboardStateMachine(
           stepOverCfg = {
             centerXZ: [pcx, pcz],
             halfRadius: Math.max(0.25, propHalfCross),
-            archHeightY:
-              propHeightMeters >= 0.32
-                ? clampNum(propTopY * 0.55, 0.16, 0.42)
-                : round3(propHeightMeters * 0.18),
+            archHeightY: 0,
             propHeightMeters: round3(propHeightMeters),
+            topY: round3(propTopY),
+            halfDepth: round3(Math.max(0.16, propHalfCross)),
           };
         } else if (explicitTravelDist > 0.35) {
           const camTargetXZ: [number, number] = [refCamPos[0], refCamPos[2]];

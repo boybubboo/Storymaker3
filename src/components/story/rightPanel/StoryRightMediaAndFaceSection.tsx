@@ -8,6 +8,7 @@ import {
 } from '../../../three/animation/voiceDirector';
 import type {
   StoryAnimLayerMask,
+  StoryJawCalibration,
   StoryLipSyncProfile,
   StoryMotionChainStep,
   StoryPropActionSettings,
@@ -15,6 +16,10 @@ import type {
   StorySceneState,
   StoryWalkGaitSettings,
 } from '../../../types/maker';
+import {
+  buildJawQuickStops,
+  hasJawCalibration,
+} from '../../../three/animation/jawCalibration';
 import { uid } from '../../../utils/terrain';
 import {
   EMBOSSED_TAB_BASE,
@@ -38,6 +43,10 @@ import {
 } from '../storyWalkGait';
 import { StoryFacePinControllers } from './StoryFacePinControllers';
 import { SliderNumericPair } from './StoryRightShared';
+import {
+  StoryJawCalibrationBar,
+  type JawCalibrationPreviewState,
+} from './StoryJawCalibrationBar';
 import { StoryWalkGaitControls } from './StoryWalkGaitControls';
 import { StoryActionSettingsCard } from './StoryActionSettingsCard';
 
@@ -360,6 +369,10 @@ interface StoryRightVisemeSectionProps {
     chipId: string
   ) => void;
   onUpdateSceneItem?: (id: string, patch: Partial<StorySceneItem>) => void;
+  previewTeethOpenCharId?: string | null;
+  onChangePreviewTeethOpenCharId?: (charId: string | null) => void;
+  jawCalibrationPreview?: JawCalibrationPreviewState | null;
+  onChangeJawCalibrationPreview?: (next: JawCalibrationPreviewState | null) => void;
 }
 
 interface VisemeSliderSpec {
@@ -371,7 +384,7 @@ interface VisemeSliderSpec {
 }
 
 const VISEME_SLIDERS_BY_KEY: Record<string, VisemeSliderSpec> = {
-  openAh: { key: 'openAh', label: 'Jaw Open (Ah)', min: 0, max: 1.4, step: 0.02 },
+  openAh: { key: 'openAh', label: 'Jaw Open / Close (Close ↔ Open)', min: -1, max: 1.4, step: 0.02 },
   wideEe: { key: 'wideEe', label: 'Mouth Wide (Ee)', min: 0, max: 1.2, step: 0.02 },
   roundOo: { key: 'roundOo', label: 'Mouth Round / Pucker (Oo)', min: 0, max: 1.2, step: 0.02 },
   close: { key: 'close', label: 'Lip Seal / Close (M/B/P)', min: 0, max: 1, step: 0.02 },
@@ -457,11 +470,17 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
   onSplitTimelineChip,
   onDeleteTimelineChip,
   onUpdateSceneItem,
+  previewTeethOpenCharId = null,
+  onChangePreviewTeethOpenCharId,
+  jawCalibrationPreview = null,
+  onChangeJawCalibrationPreview,
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [openTip, setOpenTip] = useState<string | null>(null);
   const [mouthFitOpen, setMouthFitOpen] = useState(true);
+  const [stickyVisemeKeys, setStickyVisemeKeys] = useState<string[]>([]);
+  const [frozenUsedVisemeKeys, setFrozenUsedVisemeKeys] = useState<string[] | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     jawMouth: false,
     lips: false,
@@ -469,6 +488,19 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
     lowerTeeth: false,
     tongue: false,
   });
+
+  useEffect(() => {
+    if (frozenUsedVisemeKeys === null) return;
+    const unfreeze = () => setFrozenUsedVisemeKeys(null);
+    window.addEventListener('pointerup', unfreeze);
+    window.addEventListener('pointercancel', unfreeze);
+    window.addEventListener('blur', unfreeze);
+    return () => {
+      window.removeEventListener('pointerup', unfreeze);
+      window.removeEventListener('pointercancel', unfreeze);
+      window.removeEventListener('blur', unfreeze);
+    };
+  }, [frozenUsedVisemeKeys]);
 
   const toggleTip = (id: string) => setOpenTip((cur) => (cur === id ? null : id));
   const renderTipBtn = (id: string, label: string) => (
@@ -511,6 +543,11 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
   const visemeDef =
     STORY_VISEME_CHART.find((v) => v.id === effectiveVisemeId) ?? STORY_VISEME_CHART[0];
 
+  useEffect(() => {
+    setStickyVisemeKeys([]);
+    setFrozenUsedVisemeKeys(null);
+  }, [effectiveVisemeId, timelinePhonemeRef?.chipId, targetChar?.id]);
+
   const activeVisemeShape = useMemo<MouthShape>(() => {
     const charLib = buildCharacterPhonemeLibrary(targetChar, sceneState.customVisemeOverrides);
     const fromLib = charLib.find((p) => p.id === visemeDef.phonemeId)?.shape ?? getPhoneme(visemeDef.phonemeId).shape;
@@ -519,16 +556,39 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
   }, [visemeDef, targetChar, sceneState.customVisemeOverrides, timelineContext]);
 
   const handleSliderPatch = (patch: Partial<MouthShape>) => {
+    const mergedPatch: Partial<MouthShape> = { ...patch };
+    if ('openAh' in patch && !('close' in patch)) {
+      const nextOpen = patch.openAh ?? 0;
+      const curClose = activeVisemeShape.close ?? 0;
+      if (curClose > 0.005) {
+        if (nextOpen < -0.005) {
+          mergedPatch.close = 0;
+        } else if (nextOpen > 0.005) {
+          mergedPatch.close = Math.round(Math.max(0, Math.min(curClose, 1 - nextOpen)) * 100) / 100;
+        }
+      }
+    } else if ('close' in patch && (patch.close ?? 0) > 0.01 && !('openAh' in patch)) {
+      if ((activeVisemeShape.openAh ?? 0) > 0.005) {
+        mergedPatch.openAh = 0;
+      }
+    }
+    const touchedKeys = Object.keys(mergedPatch).filter((k) => k in VISEME_SLIDERS_BY_KEY);
+    if (touchedKeys.length > 0) {
+      setStickyVisemeKeys((prev) => {
+        const missing = touchedKeys.filter((k) => !prev.includes(k));
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
     if (timelinePhonemeRef && timelineContext && onUpdateTimelineChipShape) {
       onUpdateTimelineChipShape(
         timelinePhonemeRef.characterId,
         timelinePhonemeRef.speechClipId,
         timelinePhonemeRef.wordId,
         timelinePhonemeRef.chipId,
-        patch
+        mergedPatch
       );
     } else {
-      onUpdateVisemeOverride(visemeDef.id, patch);
+      onUpdateVisemeOverride(visemeDef.id, mergedPatch);
     }
   };
 
@@ -537,18 +597,52 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
     return typeof v === 'number' && Math.abs(v) > 0.005;
   };
 
+  const isPreviewPartLips = Boolean(targetChar && previewTeethOpenCharId === targetChar.id);
+
+  useEffect(() => {
+    return () => {
+      onChangePreviewTeethOpenCharId?.(null);
+    };
+  }, [targetChar?.id, onChangePreviewTeethOpenCharId]);
+
+  const jawCal = targetChar?.lipSyncProfile?.jawCalibration;
+  const jawCalActive = hasJawCalibration(jawCal);
+  const activeJawQuickStops = buildJawQuickStops(jawCal);
+
+  const handleSaveJawCalibration = (nextCal: StoryJawCalibration | undefined) => {
+    if (!targetChar || !onUpdateSceneItem) return;
+    const baseFit: StoryLipSyncProfile = {
+      ...DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
+      ...(targetChar.lipSyncProfile ?? {}),
+    };
+    if (nextCal && hasJawCalibration(nextCal)) {
+      onUpdateSceneItem(targetChar.id, {
+        lipSyncProfile: { ...baseFit, jawCalibration: nextCal },
+      });
+    } else {
+      const cleaned: StoryLipSyncProfile = { ...baseFit };
+      delete cleaned.jawCalibration;
+      onUpdateSceneItem(targetChar.id, { lipSyncProfile: cleaned });
+    }
+  };
+
   const usedVisemeSpecs = useMemo(() => {
+    if (frozenUsedVisemeKeys !== null) {
+      return frozenUsedVisemeKeys
+        .map((k) => VISEME_SLIDERS_BY_KEY[k])
+        .filter((s): s is VisemeSliderSpec => Boolean(s));
+    }
     const out: VisemeSliderSpec[] = [];
     for (const grp of VISEME_GROUPS) {
       for (const k of grp.keys) {
-        if (isVisemeControlUsed(k)) {
+        if (k === 'openAh' || isVisemeControlUsed(k) || stickyVisemeKeys.includes(k as string)) {
           const spec = VISEME_SLIDERS_BY_KEY[k as string];
           if (spec) out.push(spec);
         }
       }
     }
     return out;
-  }, [activeVisemeShape]);
+  }, [activeVisemeShape, stickyVisemeKeys, frozenUsedVisemeKeys]);
 
   return (
     <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
@@ -566,6 +660,8 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
           <button
             type="button"
             onClick={() => {
+              setStickyVisemeKeys([]);
+              setFrozenUsedVisemeKeys(null);
               if (timelinePhonemeRef && timelineContext && onResetTimelineChipShape) {
                 onResetTimelineChipShape(
                   timelinePhonemeRef.characterId,
@@ -666,6 +762,7 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
                     max={1.8}
                     step={0.05}
                     unit="x"
+                    defaultValue={1}
                     onChange={(v) => updateFit({ strength: v })}
                   />
                 </div>
@@ -677,6 +774,7 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
                     max={1.8}
                     step={0.05}
                     unit="x"
+                    defaultValue={1}
                     onChange={(v) => updateFit({ jawScale: v })}
                   />
                 </div>
@@ -688,6 +786,7 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
                     max={1.8}
                     step={0.05}
                     unit="x"
+                    defaultValue={1}
                     onChange={(v) => updateFit({ widthScale: v })}
                   />
                 </div>
@@ -699,6 +798,7 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
                     max={1.8}
                     step={0.05}
                     unit="x"
+                    defaultValue={1}
                     onChange={(v) => updateFit({ roundScale: v })}
                   />
                 </div>
@@ -832,7 +932,19 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
       )}
 
       {/* CONTROLS USED */}
-      <div className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2" {...hoverBind('visemeControlsUsed')}>
+      <div
+        className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2"
+        onPointerDownCapture={() => {
+          const visibleKeys = usedVisemeSpecs.map((s) => s.key as string);
+          if (visibleKeys.length > 0) {
+            setStickyVisemeKeys((prev) => {
+              const missing = visibleKeys.filter((k) => !prev.includes(k));
+              return missing.length > 0 ? [...prev, ...missing] : prev;
+            });
+          }
+        }}
+        {...hoverBind('visemeControlsUsed')}
+      >
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-[#F3C454]">
@@ -866,12 +978,44 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
                     label={s.label}
                     value={numVal}
                     min={s.min}
-                    max={s.max}
+                    max={s.key === 'openAh' && jawCalActive ? 1 : s.max}
                     step={s.step}
+                    calibratedSafeTrack={s.key === 'openAh' && jawCalActive}
+                    quickStops={s.key === 'openAh' ? activeJawQuickStops : undefined}
+                    onQuickStop={
+                      s.key === 'openAh'
+                        ? (val) =>
+                            handleSliderPatch(
+                              (activeVisemeShape.close ?? 0) > 0.005
+                                ? { openAh: val, close: 0 }
+                                : { openAh: val }
+                            )
+                        : undefined
+                    }
                     onChange={(val) =>
                       handleSliderPatch({ [s.key]: val } as Partial<MouthShape>)
                     }
                   />
+                  {s.key === 'openAh' && targetChar && onUpdateSceneItem && (
+                    <StoryJawCalibrationBar
+                      characterId={targetChar.id}
+                      characterName={targetChar.name}
+                      currentNormalizedJaw={numVal}
+                      jawCalibration={jawCal}
+                      jawCalibrationPreview={jawCalibrationPreview}
+                      onChangeJawCalibrationPreview={onChangeJawCalibrationPreview}
+                      onSaveJawCalibration={handleSaveJawCalibration}
+                      partLipsActive={isPreviewPartLips}
+                      onTogglePartLips={
+                        onChangePreviewTeethOpenCharId
+                          ? () =>
+                              onChangePreviewTeethOpenCharId(
+                                isPreviewPartLips ? null : targetChar.id
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
                 </div>
               );
             })}
@@ -883,17 +1027,21 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
         )}
       </div>
 
-      {/* ALL VISEME CONTROLS (Collapsible sections for remaining unused controls) */}
-      <div className="space-y-1.5">
+      {/* ALL VISEME CONTROLS (Collapsible sections — keep all sliders mounted so dragging never vanishes or jumps) */}
+      <div
+        className="space-y-1.5"
+        onPointerDownCapture={() => {
+          setFrozenUsedVisemeKeys((prev) => prev ?? usedVisemeSpecs.map((s) => s.key as string));
+        }}
+      >
         <div className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
           All Viseme Controls (Expand to Add)
         </div>
         {VISEME_GROUPS.map((grp) => {
-          const unusedSpecs = grp.keys
-            .filter((k) => !isVisemeControlUsed(k))
+          const groupSpecs = grp.keys
             .map((k) => VISEME_SLIDERS_BY_KEY[k as string])
             .filter((s): s is VisemeSliderSpec => Boolean(s));
-          const usedCount = grp.keys.length - unusedSpecs.length;
+          const usedCount = grp.keys.filter((k) => isVisemeControlUsed(k)).length;
           const isOpen = Boolean(openGroups[grp.id]);
 
           return (
@@ -919,38 +1067,53 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
                     </span>
                   )}
                   <span className="text-slate-500 dark:text-[#9CB0A3]">
-                    {unusedSpecs.length} avail
+                    {groupSpecs.length} total
                   </span>
                 </span>
               </button>
 
               {isOpen && (
                 <div className="p-2 space-y-2">
-                  {unusedSpecs.length > 0 ? (
-                    unusedSpecs.map((s) => {
-                      const rawVal = activeVisemeShape[s.key];
-                      const numVal = typeof rawVal === 'number' ? rawVal : 0;
-                      return (
+                  {groupSpecs.map((s) => {
+                    const rawVal = activeVisemeShape[s.key];
+                    const numVal = typeof rawVal === 'number' ? rawVal : 0;
+                    const active = isVisemeControlUsed(s.key);
+                    return (
+                      <div
+                        key={s.key}
+                        className={
+                          active
+                            ? 'p-1.5 rounded-md bg-[#F3C454]/10 border border-[#F3C454]/35'
+                            : undefined
+                        }
+                      >
                         <SliderNumericPair
-                          key={s.key}
                           label={s.label}
                           value={numVal}
                           min={s.min}
-                          max={s.max}
+                          max={s.key === 'openAh' && jawCalActive ? 1 : s.max}
                           step={s.step}
+                          calibratedSafeTrack={s.key === 'openAh' && jawCalActive}
+                          quickStops={s.key === 'openAh' ? activeJawQuickStops : undefined}
+                          onQuickStop={
+                            s.key === 'openAh'
+                              ? (val) =>
+                                  handleSliderPatch(
+                                    (activeVisemeShape.close ?? 0) > 0.005
+                                      ? { openAh: val, close: 0 }
+                                      : { openAh: val }
+                                  )
+                              : undefined
+                          }
                           onChange={(val) =>
                             handleSliderPatch({
                               [s.key]: val,
                             } as Partial<MouthShape>)
                           }
                         />
-                      );
-                    })
-                  ) : (
-                    <div className="text-[10px] text-slate-500 dark:text-[#9CB0A3]">
-                      All controls in this group are active in Controls Used above.
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -966,6 +1129,7 @@ export const StoryRightVisemeSection: React.FC<StoryRightVisemeSectionProps> = (
           max={1.5}
           step={0.05}
           unit="x"
+          defaultValue={1}
           onChange={onChangeVisemeStrength}
         />
       </div>

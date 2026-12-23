@@ -9,6 +9,10 @@ import type {
 import { STORY_MOTION_PRESETS } from './storyHelpers';
 import { resolveEffectivePropSetup } from './storyPropDefaults';
 import {
+  STEP_OVER_AERIAL_RE,
+  STEP_OVER_GROUNDED_RE,
+} from './storyLocomotionMotion';
+import {
   formatTurnLabel,
   parseTurnDeltaDeg,
   splitScriptIntoSequentialBeats,
@@ -84,6 +88,7 @@ const PROCEDURAL_SUPPORTED_SLOTS = new Set([
   'turn_90_left',
   'turn_90_right',
   'turn_180',
+  'step_over_obstacle',
   'beat_wave',
   'talk_open_palm',
   'talk_emphasize_chop',
@@ -98,14 +103,7 @@ const STAND_IN_VERBS: {
   note: string;
 }[] = [
   {
-    re: /\b(?:steps?|stepping|climbs?|climbing|walks?|walking|cross(?:es|ing)?)\s+(?:right\s+)?(?:over|across)\b/i,
-    label: 'Step Over Obstacle',
-    slotId: 'step_over_obstacle',
-    presetId: 'mot_walk',
-    note: 'Uses Pin/Path high-knee step-over arc (or load a custom Step Over clip).',
-  },
-  {
-    re: /\b(?:vaults?|vaulting|hurdles?|hurdling|hops?\s+over|leaps?\s+over|jumps?\s+over)\b/i,
+    re: STEP_OVER_AERIAL_RE,
     label: 'Hop / Vault Over',
     slotId: 'hop_vault_low',
     presetId: 'mot_jump',
@@ -423,7 +421,31 @@ export function analyzeScriptActions(params: {
       return;
     }
 
-    // 3. Check stand-in / procedural-arc actions (step-over, vault, pick-up, throw, crouch, sneak)
+    // 2.5 Grounded 4-phase biomechanical step-over (built-in ready — or custom clip if bound)
+    if (STEP_OVER_GROUNDED_RE.test(beatText) && !STEP_OVER_AERIAL_RE.test(beatText)) {
+      const customBinding = isSlotBoundCustom('step_over_obstacle', coreMotionBindings);
+      const manifestEntry = CORE_MOTION_BY_ID.step_over_obstacle;
+      items.push({
+        beatIndex,
+        beatText,
+        characterName: char?.name ?? 'Character',
+        characterId: char?.id ?? null,
+        propName: prop?.name ?? null,
+        propId: prop?.id ?? null,
+        propHasSetup,
+        coreMotionSlotId: 'step_over_obstacle',
+        motionLabel: customBinding?.sourceLabel ?? manifestEntry?.label ?? 'Step Over Log / Obstacle',
+        motionPresetId: 'mot_walk',
+        customMotionPresetId: customBinding?.presetId,
+        status: 'ready',
+        reason: customBinding
+          ? 'Custom clip bound to "Step Over Log / Obstacle".'
+          : 'Ready with built-in grounded 4-phase foot-lock step-over.',
+      });
+      return;
+    }
+
+    // 3. Check stand-in / procedural-arc actions (vault, pick-up, throw, crouch, sneak)
     const standIn = STAND_IN_VERBS.find((s) => s.re.test(beatText));
     if (standIn) {
       const customBinding = isSlotBoundCustom(standIn.slotId, coreMotionBindings);

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Download,
   ExternalLink,
@@ -52,6 +53,7 @@ import {
   buildSmartSortPlan,
   collectMotionFilesFromInput,
   extractMotionFilesFromDataTransfer,
+  scorePresetForCoreSlot,
   type CollectedMotionFile,
   type SmartSortItem,
 } from './motionBulkSort';
@@ -226,6 +228,7 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
   const [newlyFilledSlotIds, setNewlyFilledSlotIds] = useState<string[]>([]);
   const [reviewNewOnly, setReviewNewOnly] = useState(false);
   const [extraCategoryFilter, setExtraCategoryFilter] = useState<'all' | CoreMotionCategoryId>('all');
+  const [extraStarredOnly, setExtraStarredOnly] = useState(false);
   const [showArchivedExtras, setShowArchivedExtras] = useState(false);
   const [previewExtraId, setPreviewExtraId] = useState<string | null>(null);
   const [aiSortProgress, setAiSortProgress] = useState<{ done: number; total: number } | null>(null);
@@ -360,9 +363,51 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
     return counts;
   }, [categorizedExtras]);
 
+  const activeCustomPresets = useMemo(
+    () =>
+      customLibrary
+        .filter((p) => p && !p.isArchived && (p.keyframes?.length ?? 0) > 0)
+        .sort((a, b) => {
+          const fav = Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite));
+          return fav !== 0 ? fav : a.name.localeCompare(b.name);
+        }),
+    [customLibrary]
+  );
+
+  const getRankedSlotOptions = useCallback(
+    (entry: CoreMotionManifestEntry, currentPresetId?: string) => {
+      const scored = activeCustomPresets.map((p) => ({
+        preset: p,
+        score: scorePresetForCoreSlot(p, entry),
+      }));
+      const best = scored
+        .filter((item) => item.score >= 20 || item.preset.id === currentPresetId)
+        .sort((a, b) => {
+          const d = b.score - a.score;
+          return d !== 0 ? d : a.preset.name.localeCompare(b.preset.name);
+        })
+        .map((item) => item.preset);
+      const bestIds = new Set(best.map((p) => p.id));
+      const others = activeCustomPresets.filter((p) => !bestIds.has(p.id));
+      return { best, others, ordered: [...best, ...others] };
+    },
+    [activeCustomPresets]
+  );
+
+  const starredExtrasCount = useMemo(
+    () => categorizedExtras.filter((p) => Boolean(p.isFavorite)).length,
+    [categorizedExtras]
+  );
+
+  const aiReadyClipCount = useMemo(
+    () => Math.min(90, activeCustomPresets.length),
+    [activeCustomPresets.length]
+  );
+
   const filteredExtras = useMemo(() => {
     const q = query.trim().toLowerCase();
     return categorizedExtras.filter((p) => {
+      if (extraStarredOnly && !p.isFavorite) return false;
       if (extraCategoryFilter !== 'all' && (p.coreCategory ?? 'reactions_drama') !== extraCategoryFilter) {
         return false;
       }
@@ -372,7 +417,7 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
       } ${p.aiSummary ?? ''} ${(p.tags ?? []).join(' ')}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [categorizedExtras, extraCategoryFilter, query]);
+  }, [categorizedExtras, extraCategoryFilter, extraStarredOnly, query]);
 
   const updateBindings = useCallback(
     (label: string, mutator: (prev: Record<string, CoreMotionSlotBinding>) => Record<string, CoreMotionSlotBinding>) => {
@@ -624,11 +669,25 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
       }));
       setCategory('extra');
       setExtraCategoryFilter('all');
+      const breakdown = CORE_MOTION_CATEGORIES.map((cat) => ({
+        label: cat.shortLabel,
+        count: result.presets.filter(
+          (p) => !p.isArchived && (p.coreCategory ?? 'reactions_drama') === cat.id
+        ).length,
+      }))
+        .filter((b) => b.count > 0)
+        .slice(0, 5)
+        .map((b) => `${b.label} (${b.count})`)
+        .join(' · ');
       setNotice({
         kind: 'ok',
         text: result.usedAi
-          ? `AI organized ${result.presets.length} clips (${result.aiUpdatedCount} enriched with semantic roles, moods & director summaries).`
-          : `Sorted ${result.presets.length} clips into categories by title, mood & timing (add a Gemini/OpenAI key in AI Preferences anytime for deeper AI descriptions).`,
+          ? `AI organized ${result.presets.length} clips (${result.aiUpdatedCount} enriched)${
+              breakdown ? ` — ${breakdown}` : ''
+            }.`
+          : `Sorted ${result.presets.length} clips by title, mood & timing${
+              breakdown ? ` — ${breakdown}` : ''
+            }.`,
       });
     } catch (err) {
       setNotice({
@@ -920,7 +979,23 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {customLibrary.length > 0 && (
+              <button
+                type="button"
+                disabled={busyKey === 'ai-sort'}
+                onClick={handleAiSortLibrary}
+                title="Auto-sort and catalog all imported Mixamo & custom clips into categories, moods, and AI Storyboard roles"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#7C5CFF]/45 bg-[#7C5CFF]/10 hover:bg-[#7C5CFF]/18 text-xs font-medium text-[#5E3FE8] dark:text-[#C4B5FD] whitespace-nowrap shrink-0 disabled:opacity-60 transition-colors"
+              >
+                <Sparkles size={13} />
+                <span>
+                  {busyKey === 'ai-sort' && aiSortProgress
+                    ? `Sorting (${aiSortProgress.done}/${aiSortProgress.total})…`
+                    : `Auto-Sort & Catalog (${customLibrary.length})`}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleOpenSourceCalDrawer()}
@@ -1301,18 +1376,34 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
               </div>
 
               {(categorizedExtras.length > 0 || archivedExtrasCount > 0) && (
-                <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 maker-scroll">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setExtraCategoryFilter('all')}
+                      onClick={() => {
+                        setExtraCategoryFilter('all');
+                        setExtraStarredOnly(false);
+                      }}
                       className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                        extraCategoryFilter === 'all'
+                        extraCategoryFilter === 'all' && !extraStarredOnly
                           ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                           : 'bg-slate-100 dark:bg-[#1C202C] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#252B3B]'
                       }`}
                     >
                       All ({categorizedExtras.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExtraStarredOnly((v) => !v)}
+                      title="Starred clips are prioritized first in the AI Storyboard Director's catalog (up to 90 active clips)"
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                        extraStarredOnly
+                          ? 'bg-amber-500 text-slate-950 font-semibold'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 hover:bg-amber-500/20'
+                      }`}
+                    >
+                      <Star size={11} className={extraStarredOnly || starredExtrasCount > 0 ? 'fill-current' : undefined} />
+                      <span>AI Priority ({starredExtrasCount})</span>
                     </button>
                     {CORE_MOTION_CATEGORIES.filter((c) => extraCategoryCounts[c.id] > 0).map(
                       (catMeta) => {
@@ -1334,20 +1425,28 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
                       }
                     )}
                   </div>
-                  {archivedExtrasCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowArchivedExtras((v) => !v)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                        showArchivedExtras
-                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                          : 'bg-slate-100 dark:bg-[#1C202C] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#252B3B]'
-                      }`}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      title="Active non-archived clips currently visible to the AI Storyboard Director (starred first)"
+                      className="px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap"
                     >
-                      {showArchivedExtras ? <Eye size={11} /> : <EyeOff size={11} />}
-                      <span>Hidden ({archivedExtrasCount})</span>
-                    </button>
-                  )}
+                      AI Board ready: {aiReadyClipCount}/90
+                    </span>
+                    {archivedExtrasCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowArchivedExtras((v) => !v)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                          showArchivedExtras
+                            ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                            : 'bg-slate-100 dark:bg-[#1C202C] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#252B3B]'
+                        }`}
+                      >
+                        {showArchivedExtras ? <Eye size={11} /> : <EyeOff size={11} />}
+                        <span>Hidden ({archivedExtrasCount})</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1569,7 +1668,7 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
                   <th className="py-2 pr-3 font-medium w-[108px]">Source</th>
                   <th className="py-2 pr-3 font-medium text-right w-[72px]">Length</th>
                   <th className="py-2 pr-3 font-medium w-[80px] hidden sm:table-cell">Playback</th>
-                  <th className="py-2 text-right font-medium w-[112px]">Clip</th>
+                  <th className="py-2 text-right font-medium w-[235px]">Try / Assign Clip</th>
                 </tr>
               </thead>
               <tbody>
@@ -1579,6 +1678,7 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
                   const binding = bindings[entry.id];
                   const isExpanded = expandedSlotId === entry.id;
                   const isBusy = busyKey === entry.id;
+                  const ranked = getRankedSlotOptions(entry, binding?.presetId);
 
                   return (
                     <React.Fragment key={entry.id}>
@@ -1636,20 +1736,65 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
                           className="py-2.5 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            disabled={!project || isBusy}
-                            onClick={() => {
-                              pendingSlotIdRef.current = entry.id;
-                              slotInputRef.current?.click();
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#1E2332] hover:bg-slate-50 dark:hover:bg-[#262C3E] text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
-                          >
-                            <Upload size={11} />
-                            <span>
-                              {isBusy ? 'Loading…' : binding ? 'Replace' : 'Upload'}
-                            </span>
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5 max-w-full">
+                            {activeCustomPresets.length > 0 && (
+                              <select
+                                aria-label={`Select motion clip for ${entry.label}`}
+                                value={binding?.presetId ?? ''}
+                                onChange={(e) => {
+                                  handleBindExistingPreset(entry.id, e.target.value);
+                                  setExpandedSlotId(entry.id);
+                                }}
+                                title={
+                                  ranked.best.length > 0
+                                    ? `${ranked.best.length} matching clip${ranked.best.length === 1 ? '' : 's'} ranked first — pick one to preview in 3D`
+                                    : 'Pick any imported clip to try in this slot'
+                                }
+                                className="px-2 py-1 rounded-md bg-white dark:bg-[#1E2332] border border-slate-200 dark:border-white/[0.1] text-[11px] font-medium text-slate-700 dark:text-slate-200 max-w-[165px] focus:outline-none focus:border-[#7C5CFF]"
+                              >
+                                <option value="">
+                                  {entry.nativeFallbackSlot || entry.nativeFallbackPresetId
+                                    ? `Native (${entry.nativeFallbackSlot ?? 'built-in'})`
+                                    : 'Empty (no fallback)'}
+                                </option>
+                                {ranked.best.length > 0 && (
+                                  <optgroup label={`Best matches (${ranked.best.length})`}>
+                                    {ranked.best.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.isFavorite ? '★ ' : ''}
+                                        {p.name} ({p.duration.toFixed(1)}s)
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                                {ranked.others.length > 0 && (
+                                  <optgroup label="All imported clips">
+                                    {ranked.others.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.isFavorite ? '★ ' : ''}
+                                        {p.name} ({p.duration.toFixed(1)}s)
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                              </select>
+                            )}
+                            <button
+                              type="button"
+                              disabled={!project || isBusy}
+                              onClick={() => {
+                                pendingSlotIdRef.current = entry.id;
+                                slotInputRef.current?.click();
+                              }}
+                              title={binding ? 'Upload new .fbx / .glb file to replace' : 'Upload .fbx / .glb file'}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#1E2332] hover:bg-slate-50 dark:hover:bg-[#262C3E] text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+                            >
+                              <Upload size={11} />
+                              {activeCustomPresets.length === 0 && (
+                                <span>{isBusy ? 'Loading…' : binding ? 'Replace' : 'Upload'}</span>
+                              )}
+                            </button>
+                          </div>
                         </td>
                       </tr>
 
@@ -2033,22 +2178,68 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
                                       <span>Loop clip</span>
                                     </label>
 
-                                    {customLibrary.length > 0 && (
-                                      <select
-                                        value={binding?.presetId ?? ''}
-                                        onChange={(e) =>
-                                          handleBindExistingPreset(entry.id, e.target.value)
-                                        }
-                                        className="px-2 py-1 rounded-md bg-white dark:bg-[#1E2332] border border-slate-200 dark:border-white/[0.1] text-xs text-slate-700 dark:text-slate-200 max-w-[210px]"
-                                      >
-                                        <option value="">Bind from library…</option>
-                                        {customLibrary.map((p) => (
-                                          <option key={p.id} value={p.id}>
-                                            {p.name}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    )}
+                                    {activeCustomPresets.length > 0 && (() => {
+                                      const rankedOpts = getRankedSlotOptions(entry, binding?.presetId);
+                                      const cycleIds = ['', ...rankedOpts.ordered.map((p) => p.id)];
+                                      const curIdx = Math.max(0, cycleIds.indexOf(binding?.presetId ?? ''));
+                                      const stepCandidate = (delta: number) => {
+                                        const nextIdx = (curIdx + delta + cycleIds.length) % cycleIds.length;
+                                        handleBindExistingPreset(entry.id, cycleIds[nextIdx]);
+                                      };
+                                      return (
+                                        <div className="inline-flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => stepCandidate(-1)}
+                                            title="Try previous candidate motion"
+                                            className="p-1 rounded-md border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#1E2332] hover:bg-slate-50 dark:hover:bg-[#262C3E] text-slate-600 dark:text-slate-300"
+                                          >
+                                            <ChevronLeft size={12} />
+                                          </button>
+                                          <select
+                                            value={binding?.presetId ?? ''}
+                                            onChange={(e) =>
+                                              handleBindExistingPreset(entry.id, e.target.value)
+                                            }
+                                            className="px-2 py-1 rounded-md bg-white dark:bg-[#1E2332] border border-slate-200 dark:border-white/[0.1] text-xs text-slate-700 dark:text-slate-200 max-w-[220px]"
+                                          >
+                                            <option value="">
+                                              {entry.nativeFallbackSlot || entry.nativeFallbackPresetId
+                                                ? `Native (${entry.nativeFallbackSlot ?? 'built-in'})`
+                                                : 'Empty (no fallback)'}
+                                            </option>
+                                            {rankedOpts.best.length > 0 && (
+                                              <optgroup label={`Best matches (${rankedOpts.best.length})`}>
+                                                {rankedOpts.best.map((p) => (
+                                                  <option key={p.id} value={p.id}>
+                                                    {p.isFavorite ? '★ ' : ''}
+                                                    {p.name}
+                                                  </option>
+                                                ))}
+                                              </optgroup>
+                                            )}
+                                            {rankedOpts.others.length > 0 && (
+                                              <optgroup label="All imported clips">
+                                                {rankedOpts.others.map((p) => (
+                                                  <option key={p.id} value={p.id}>
+                                                    {p.isFavorite ? '★ ' : ''}
+                                                    {p.name}
+                                                  </option>
+                                                ))}
+                                              </optgroup>
+                                            )}
+                                          </select>
+                                          <button
+                                            type="button"
+                                            onClick={() => stepCandidate(1)}
+                                            title="Try next candidate motion"
+                                            className="p-1 rounded-md border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#1E2332] hover:bg-slate-50 dark:hover:bg-[#262C3E] text-slate-600 dark:text-slate-300"
+                                          >
+                                            <ChevronRight size={12} />
+                                          </button>
+                                        </div>
+                                      );
+                                    })()}
 
                                     {customPreset && (
                                       <button

@@ -302,3 +302,97 @@ export function formatSavedDefaultDate(iso?: string | null): string | null {
     return null;
   }
 }
+
+/**
+ * Merges character-level facial/mouth calibration fields (jaw limits, mouth fit,
+ * character viseme defaults, default face params, teeth config) into an existing
+ * StoryCharacterDefaults record without disturbing unrelated saved pose/scale defaults.
+ */
+export function mergeCharacterCalibrationIntoDefaults(
+  existing: StoryCharacterDefaults | undefined | null,
+  item: StorySceneItem
+): StoryCharacterDefaults {
+  const base: StoryCharacterDefaults = existing
+    ? deepClone(existing)
+    : extractStoryCharacterDefaults(item);
+
+  const next: StoryCharacterDefaults = {
+    ...base,
+    savedAt: new Date().toISOString(),
+  };
+
+  if (item.lipSyncProfile) {
+    next.lipSyncProfile = deepClone(item.lipSyncProfile);
+  } else {
+    delete next.lipSyncProfile;
+  }
+
+  if (item.characterVisemeDefaults && Object.keys(item.characterVisemeDefaults).length > 0) {
+    next.characterVisemeDefaults = deepClone(item.characterVisemeDefaults);
+  } else {
+    delete next.characterVisemeDefaults;
+  }
+
+  if (item.defaultFaceParams && Object.keys(item.defaultFaceParams).length > 0) {
+    next.defaultFaceParams = deepClone(item.defaultFaceParams);
+  } else {
+    delete next.defaultFaceParams;
+  }
+
+  if (item.faceTeethConfig && Object.keys(item.faceTeethConfig).length > 0) {
+    next.faceTeethConfig = deepClone(item.faceTeethConfig);
+  } else {
+    delete next.faceTeethConfig;
+  }
+
+  return next;
+}
+
+/**
+ * Before exporting a `.character.zip` to the user's local drive, merges any live
+ * Story-stage character tweaks (jaw calibration limits, Mouth Fit, viseme defaults,
+ * default face params, teeth config) onto `meta.storyDefaults` so nothing is lost.
+ */
+export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
+  TMeta extends { id: string; name: string; storyDefaults?: StoryCharacterDefaults }
+>(
+  meta: TMeta,
+  storyScene?: { items?: StorySceneItem[] } | null,
+  heroCustomAssetId?: string | null,
+  entities?: ReadonlyArray<{ id: string; customAssetId?: string | null }>
+): TMeta {
+  const localFallback = loadLocalStoryCharacterDefaults({
+    kind: 'customAsset',
+    category: 'hero',
+    assetId: meta.id,
+    label: meta.name,
+  });
+  let mergedDefaults: StoryCharacterDefaults | undefined =
+    meta.storyDefaults ?? localFallback ?? undefined;
+
+  const liveChar = storyScene?.items?.find((it) => {
+    if (it.kind !== 'character') return false;
+    const linkedId = resolveLinkedCustomAssetId(it.actorTarget, heroCustomAssetId, entities);
+    return linkedId === meta.id;
+  });
+
+  if (liveChar) {
+    const hasCalibrationTweaks = Boolean(
+      liveChar.lipSyncProfile ||
+        (liveChar.characterVisemeDefaults &&
+          Object.keys(liveChar.characterVisemeDefaults).length > 0) ||
+        (liveChar.defaultFaceParams && Object.keys(liveChar.defaultFaceParams).length > 0) ||
+        (liveChar.faceTeethConfig && Object.keys(liveChar.faceTeethConfig).length > 0)
+    );
+    if (hasCalibrationTweaks || mergedDefaults) {
+      mergedDefaults = mergeCharacterCalibrationIntoDefaults(mergedDefaults, liveChar);
+    }
+  }
+
+  if (!mergedDefaults) return meta;
+  return {
+    ...meta,
+    storyDefaults: mergedDefaults,
+  };
+}
+

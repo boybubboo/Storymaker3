@@ -5210,6 +5210,8 @@ export class ProceduralFaceRigController {
 
     let activeExpressionFace: FaceParams | null = face;
 
+    let explicitJawClose = 0;
+
     if (useTestPose && tp) {
       const fallbackTest = normalizeFaceParams({
         ...DEFAULT_FACE,
@@ -5245,7 +5247,10 @@ export class ProceduralFaceRigController {
         mouthWidth: tp.mouthWidth ?? 0,
         upperLipLift: tp.upperLipLift ?? 0,
         lowerLipDrop: tp.lowerLipDrop ?? 0,
-        mouthClose: tp.mouthClose ?? 0,
+        mouthClose: Math.max(
+          tp.mouthClose ?? 0,
+          tp.lowerJawOpen < 0 ? Math.min(1, -tp.lowerJawOpen) : 0
+        ),
         cheekPuff: tp.cheekPuff ?? 0,
         nostrilFlare: tp.nostrilFlare ?? 0,
         attachMouth: tp.attachMouth !== false,
@@ -5254,20 +5259,22 @@ export class ProceduralFaceRigController {
         const t = this.elapsed;
         const syll = Math.max(0, Math.sin(t * 7.2) * 0.55 + Math.sin(t * 11.4 + 0.9) * 0.45);
         targetLowerNorm = syll < 0.12 ? 0 : THREE.MathUtils.clamp(syll * 0.96, 0, 1);
-        targetUpperNorm = THREE.MathUtils.clamp(Math.max(0, syll - 0.35) * 1.1, 0, 1);
+        targetUpperNorm = THREE.MathUtils.clamp(targetLowerNorm * 0.48, 0, 1);
         const waveClose = syll < 0.14 ? (1 - syll / 0.14) * 0.92 : 0;
-        const restYield = 1 - THREE.MathUtils.clamp(targetLowerNorm * 3.5, 0, 1);
-        targetMouthClose = Math.max(waveClose, closeRest * restYield);
+        targetMouthClose = Math.max(waveClose, closeRest);
         targetTongueTip = 0;
         targetTongueOut = 0;
         targetTongueFlatten = 0;
         speechEnergy = targetLowerNorm;
       } else {
-        targetLowerNorm = THREE.MathUtils.clamp(tp.lowerJawOpen, 0, 1.3);
+        const rawTestJaw = THREE.MathUtils.clamp(tp.lowerJawOpen, -1, 1.3);
+        targetLowerNorm = Math.max(0, rawTestJaw);
+        const rawNegClose = rawTestJaw < 0 ? Math.min(1, -rawTestJaw) : 0;
+        explicitJawClose =
+          rawNegClose > 0 ? closeRest + (1 - closeRest) * rawNegClose : 0;
         targetUpperNorm = THREE.MathUtils.clamp(tp.upperJawLift, 0, 1.3);
         const explicitClose = THREE.MathUtils.clamp(tp.mouthClose ?? 0, 0, 1);
-        const restYield = 1 - THREE.MathUtils.clamp(targetLowerNorm * 3.5, 0, 1);
-        targetMouthClose = Math.max(explicitClose, closeRest * restYield);
+        targetMouthClose = Math.max(explicitClose, closeRest);
         targetTongueTip = THREE.MathUtils.clamp(tp.tongueTip, -1, 1);
         targetTongueLift = THREE.MathUtils.clamp(tp.tongueLift, -1, 1);
         targetTongueOut = THREE.MathUtils.clamp(tp.tongueOut, -1, 1);
@@ -5279,8 +5286,8 @@ export class ProceduralFaceRigController {
     } else if (viseme) {
       const intensity = THREE.MathUtils.clamp(viseme.mouthIntensity ?? 1, 0.15, 1.5);
       const visClose = THREE.MathUtils.clamp(viseme.close ?? 0, 0, 1);
-      const closeFade = Math.max(0, 1 - visClose * 0.85);
-      const openAh = THREE.MathUtils.clamp(viseme.openAh ?? 0, 0, 1.4);
+      const rawOpenAh = THREE.MathUtils.clamp(viseme.openAh ?? 0, -1, 1.4);
+      const openAh = Math.max(0, rawOpenAh);
       const roundOo = THREE.MathUtils.clamp(viseme.roundOo ?? 0, 0, 1.4);
       const wideEe = THREE.MathUtils.clamp(viseme.wideEe ?? 0, 0, 1.4);
       const smile = THREE.MathUtils.clamp(viseme.smile ?? 0, 0, 1.4);
@@ -5295,40 +5302,67 @@ export class ProceduralFaceRigController {
           ? viseme.jawBoneAmount
           : null;
 
-      // Explicit open/funnel/teeth channels still move the jaw even if visClose is non-zero (e.g. tuning MBP preset).
-      // Pure closed visemes (mbp default) keep openAh/roundOo/teeth at 0, so targetLowerNorm stays 0.
+      const rawFaceJaw =
+        normalizedFace?.attachMouth !== false
+          ? THREE.MathUtils.clamp(normalizedFace?.mouthOpen ?? 0, -1, 1.3)
+          : 0;
+      const faceJawOpen = Math.max(0, rawFaceJaw);
+      const visJawClose = rawOpenAh < 0 ? Math.min(1, -rawOpenAh) : 0;
+      const faceJawClose = rawFaceJaw < 0 ? Math.min(1, -rawFaceJaw) : 0;
+      const rawNegClose = Math.max(visJawClose, faceJawClose);
+      explicitJawClose =
+        rawNegClose > 0 ? closeRest + (1 - closeRest) * rawNegClose : 0;
+      const negCloseAtten = Math.max(0, 1 - rawNegClose);
+      const effectiveOpenAh = Math.max(0, Math.max(openAh, faceJawOpen) * negCloseAtten);
+      const funnelOpenDrive = mouthFunnelO * negCloseAtten;
+      // Scale incidental round/wide/teeth & speech-energy jaw opening smoothly from 0 at Rest
+      // so sliding across 0 on wide/round/teeth visemes (like E, EE, OO, F/V) never pops the jaw open.
+      const openRamp = THREE.MathUtils.clamp(effectiveOpenAh + funnelOpenDrive * 0.75, 0, 1);
+      const closeDrive = Math.max(visClose, rawNegClose);
+      const closeFade = Math.max(0, 1 - closeDrive * 0.85);
+      const incidentalOpenScale = openRamp * Math.max(0, 1 - closeDrive);
+
       const openDrive =
-        openAh * 0.9 + roundOo * 0.42 + mouthFunnelO * 0.48 + wideEe * 0.25 + teeth * 0.24;
+        effectiveOpenAh * 0.9 +
+        funnelOpenDrive * 0.48 +
+        (roundOo * 0.34 + wideEe * 0.22 + teeth * 0.22) * incidentalOpenScale;
       targetLowerNorm =
         directJaw !== null
-          ? THREE.MathUtils.clamp(directJaw, 0, 1.25)
+          ? THREE.MathUtils.clamp(Math.max(directJaw, faceJawOpen * 0.9) * negCloseAtten, 0, 1.25)
           : THREE.MathUtils.clamp(
-              (openDrive + energy * 0.12 * closeFade) * intensity,
+              (openDrive + energy * 0.1 * openRamp * closeFade) * intensity,
               0,
               1.25
             );
 
-      // Subtle upper jaw lift for emphatic open vowels, upper arch, snarl, or energetic peaks
+      // Subtle upper jaw lift proportional across the open range (continuous across Rest=0)
       targetUpperNorm = THREE.MathUtils.clamp(
-        (Math.max(0, openAh - 0.35) * 0.72 +
-          Math.max(0, upperCurve) * 0.48 +
-          Math.max(0, snarl) * 0.55 +
-          smile * 0.22 +
-          Math.max(0, energy - 0.55) * 0.3 * closeFade) *
+        (effectiveOpenAh * 0.45 +
+          (Math.max(0, upperCurve) * 0.48 +
+            Math.max(0, snarl) * 0.55 +
+            smile * 0.22) *
+            negCloseAtten +
+          Math.max(0, energy - 0.55) * 0.3 * openRamp * closeFade) *
           intensity,
         0,
         1.15
       );
 
-      targetJawForward = THREE.MathUtils.clamp(viseme.jawForward ?? 0, -1, 1);
+      const faceJawForward =
+        normalizedFace?.attachMouth !== false
+          ? THREE.MathUtils.clamp(normalizedFace?.jawForward ?? 0, -1, 1)
+          : 0;
+      targetJawForward = THREE.MathUtils.clamp(
+        (viseme.jawForward ?? 0) + (Math.abs(viseme.jawForward ?? 0) < 0.01 ? faceJawForward : 0),
+        -1,
+        1
+      );
 
-      const restYield = 1 - THREE.MathUtils.clamp(targetLowerNorm * 3.5, 0, 1);
-      const idleClose = !viseme.isSpeaking ? closeRest : closeRest * restYield;
       const faceClose =
         normalizedFace?.attachMouth !== false
-          ? THREE.MathUtils.clamp(normalizedFace?.mouthClose ?? 0, 0, 1) * restYield
+          ? THREE.MathUtils.clamp(normalizedFace?.mouthClose ?? 0, 0, 1)
           : 0;
-      targetMouthClose = Math.max(visClose, idleClose, faceClose);
+      targetMouthClose = Math.max(visClose, closeRest, faceClose);
 
       // Keep tongue still during automatic speech; only apply explicit manual pose/shape sliders
       targetTongueTip = THREE.MathUtils.clamp(viseme.tongueTip ?? 0, -1, 1);
@@ -5339,8 +5373,24 @@ export class ProceduralFaceRigController {
       targetTongueRootWidth = THREE.MathUtils.clamp(viseme.tongueRootWidth ?? 0, -1, 1);
       targetTongueTipWidth = THREE.MathUtils.clamp(viseme.tongueTipWidth ?? 0, -1, 1);
       targetTongueSize = THREE.MathUtils.clamp(viseme.tongueSize ?? 0, -1, 1);
-      speechEnergy = viseme.isSpeaking ? Math.max(energy, targetLowerNorm) : 0;
+      speechEnergy = viseme.isSpeaking ? Math.max(energy * openRamp, targetLowerNorm) : 0;
     } else {
+      const rawFaceJaw =
+        normalizedFace?.attachMouth !== false
+          ? THREE.MathUtils.clamp(normalizedFace?.mouthOpen ?? 0, -1, 1.3)
+          : 0;
+      const faceJawOpen = Math.max(0, rawFaceJaw);
+      const rawNegClose = rawFaceJaw < 0 ? Math.min(1, -rawFaceJaw) : 0;
+      explicitJawClose =
+        rawNegClose > 0 ? closeRest + (1 - closeRest) * rawNegClose : 0;
+      if (faceJawOpen > 0.005) {
+        targetLowerNorm = THREE.MathUtils.clamp(faceJawOpen * 0.9, 0, 1.25);
+        targetUpperNorm = THREE.MathUtils.clamp(faceJawOpen * 0.45, 0, 1.15);
+      }
+      targetJawForward =
+        normalizedFace?.attachMouth !== false
+          ? THREE.MathUtils.clamp(normalizedFace?.jawForward ?? 0, -1, 1)
+          : 0;
       const faceClose =
         normalizedFace?.attachMouth !== false
           ? THREE.MathUtils.clamp(normalizedFace?.mouthClose ?? 0, 0, 1)
@@ -5349,8 +5399,23 @@ export class ProceduralFaceRigController {
     }
 
     // Smooth exponential damping on jaws (positive X lowers jaw open; negative X closes/seals upward)
-    const jawCloseYield = 1 - THREE.MathUtils.clamp(targetLowerNorm * 3.6, 0, 1);
-    const effectiveMouthClose = targetMouthClose * jawCloseYield;
+    const calOpenCap =
+      viseme && typeof viseme.jawOpenLimit === 'number' && Number.isFinite(viseme.jawOpenLimit)
+        ? Math.max(0, viseme.jawOpenLimit * 0.9)
+        : null;
+    const calCloseCap =
+      viseme && typeof viseme.jawCloseLimit === 'number' && Number.isFinite(viseme.jawCloseLimit)
+        ? THREE.MathUtils.clamp(viseme.jawCloseLimit, 0, 1)
+        : null;
+    if (calOpenCap !== null) {
+      targetLowerNorm = Math.min(targetLowerNorm, calOpenCap);
+    }
+    const jawCloseYield = 1 - THREE.MathUtils.clamp(targetLowerNorm / 0.88, 0, 1);
+    const rawEffectiveMouthClose = Math.max(targetMouthClose * jawCloseYield, explicitJawClose);
+    const effectiveMouthClose =
+      calCloseCap !== null
+        ? Math.min(rawEffectiveMouthClose, calCloseCap)
+        : rawEffectiveMouthClose;
     const desiredLowerJawRad =
       targetLowerNorm * maxLowerRad - effectiveMouthClose * maxCloseRad;
     this.smoothLowerJawRad = THREE.MathUtils.damp(
@@ -5688,26 +5753,53 @@ export class ProceduralFaceRigController {
         targetMorphs.proc_lowerLipDrop *= sealAtten;
       }
 
-      // Apply all live speech viseme mouth/lip controls (works seamlessly even when close === 1 on MBP)
-      if (!useTestPose && viseme) {
-        const vSmile = THREE.MathUtils.clamp(viseme.smile ?? 0, 0, 1.4) * 0.72;
-        const vWide = THREE.MathUtils.clamp(viseme.wideEe ?? 0, 0, 1.4) * 0.75;
-        const vRound = THREE.MathUtils.clamp(viseme.roundOo ?? 0, 0, 1.4) * 0.72;
-        const vPursed = THREE.MathUtils.clamp(viseme.pursed ?? 0, 0, 1.2) * 0.85;
-        const vSnarl = THREE.MathUtils.clamp(viseme.snarl ?? 0, -1, 1);
-        const vTeeth = THREE.MathUtils.clamp(viseme.teeth ?? 0, 0, 1.4);
-        const vUpperCurve = THREE.MathUtils.clamp(viseme.upperMouthCurve ?? 0, -1, 1.3);
-        const vMouthSize = THREE.MathUtils.clamp(viseme.mouthSize ?? 0, -1, 1);
+      // Apply all live speech viseme + expression lip sculpting controls (works seamlessly even when close === 1 on MBP)
+      if (!useTestPose && (viseme || normalizedFace)) {
+        const useExprLips = normalizedFace && normalizedFace.attachMouth !== false;
+        const pickSigned = (visVal: number | undefined, exprVal: number | undefined, min: number, max: number) => {
+          const vv = visVal ?? 0;
+          const ev = useExprLips ? (exprVal ?? 0) : 0;
+          return THREE.MathUtils.clamp(Math.abs(vv) > 0.005 ? vv : ev, min, max);
+        };
+        const vSmile = THREE.MathUtils.clamp(viseme?.smile ?? 0, 0, 1.4) * 0.72;
+        const vWide = THREE.MathUtils.clamp(viseme?.wideEe ?? 0, 0, 1.4) * 0.75;
+        const vRound = THREE.MathUtils.clamp(viseme?.roundOo ?? 0, 0, 1.4) * 0.72;
+        const vPursed =
+          THREE.MathUtils.clamp(
+            Math.max(viseme?.pursed ?? 0, useExprLips ? (normalizedFace.mouthPursed ?? 0) : 0),
+            0,
+            1.2
+          ) * 0.85;
+        const vSnarl = THREE.MathUtils.clamp(viseme?.snarl ?? 0, -1, 1);
+        const vTeeth = THREE.MathUtils.clamp(viseme?.teeth ?? 0, 0, 1.4);
+        const vUpperCurve = pickSigned(viseme?.upperMouthCurve, normalizedFace?.upperMouthCurve, -1, 1.3);
+        const vMouthSize = pickSigned(viseme?.mouthSize, normalizedFace?.mouthSize, -1, 1);
 
-        const vUpperLipPurse = THREE.MathUtils.clamp(viseme.upperLipPurse ?? 0, 0, 1.2);
-        const vLowerLipPurse = THREE.MathUtils.clamp(viseme.lowerLipPurse ?? 0, 0, 1.2);
-        const vMouthFunnelO = THREE.MathUtils.clamp(viseme.mouthFunnelO ?? 0, 0, 1.2);
-        const vLipFlatten = THREE.MathUtils.clamp(viseme.lipFlatten ?? 0, 0, 1.2);
-        const vUpperLipRoll = THREE.MathUtils.clamp(viseme.upperLipRoll ?? 0, -1, 1);
-        const vLowerLipRoll = THREE.MathUtils.clamp(viseme.lowerLipRoll ?? 0, -1, 1);
-        const vUpperLipRaise = THREE.MathUtils.clamp(viseme.upperLipRaise ?? 0, -1, 1);
-        const vLowerLipRaise = THREE.MathUtils.clamp(viseme.lowerLipRaise ?? 0, -1, 1);
-        const vCheekPuff = THREE.MathUtils.clamp(viseme.cheekPuff ?? 0, -0.35, 1);
+        const vUpperLipPurse = THREE.MathUtils.clamp(
+          Math.max(viseme?.upperLipPurse ?? 0, useExprLips ? (normalizedFace.upperLipPurse ?? 0) : 0),
+          0,
+          1.2
+        );
+        const vLowerLipPurse = THREE.MathUtils.clamp(
+          Math.max(viseme?.lowerLipPurse ?? 0, useExprLips ? (normalizedFace.lowerLipPurse ?? 0) : 0),
+          0,
+          1.2
+        );
+        const vMouthFunnelO = THREE.MathUtils.clamp(
+          Math.max(viseme?.mouthFunnelO ?? 0, useExprLips ? (normalizedFace.mouthFunnelO ?? 0) : 0),
+          0,
+          1.2
+        );
+        const vLipFlatten = THREE.MathUtils.clamp(
+          Math.max(viseme?.lipFlatten ?? 0, useExprLips ? (normalizedFace.lipFlatten ?? 0) : 0),
+          0,
+          1.2
+        );
+        const vUpperLipRoll = pickSigned(viseme?.upperLipRoll, normalizedFace?.upperLipRoll, -1, 1);
+        const vLowerLipRoll = pickSigned(viseme?.lowerLipRoll, normalizedFace?.lowerLipRoll, -1, 1);
+        const vUpperLipRaise = THREE.MathUtils.clamp(viseme?.upperLipRaise ?? 0, -1, 1);
+        const vLowerLipRaise = THREE.MathUtils.clamp(viseme?.lowerLipRaise ?? 0, -1, 1);
+        const vCheekPuff = THREE.MathUtils.clamp(viseme?.cheekPuff ?? 0, -0.35, 1);
 
         if (vSmile > targetMorphs.proc_mouthSmile) targetMorphs.proc_mouthSmile = vSmile;
         if (vWide > targetMorphs.proc_mouthWide) targetMorphs.proc_mouthWide = vWide;

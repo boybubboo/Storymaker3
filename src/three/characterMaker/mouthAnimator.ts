@@ -173,6 +173,7 @@ export interface MouthAnimTargets {
   jawHingeAxis: JawHingeAxis;
   // Smoothed state (zero per-frame allocations)
   curClose: number;
+  curJawClose: number;
   curOpenAh: number;
   curRoundOo: number;
   curWideEe: number;
@@ -1428,6 +1429,7 @@ export function collectMouthAnimTargets(
     flipJawAxis: false,
     jawHingeAxis: 'auto',
     curClose: 0,
+    curJawClose: 0,
     curOpenAh: 0,
     curRoundOo: 0,
     curWideEe: 0,
@@ -1501,16 +1503,19 @@ export function applySpeechVisemeToMouth(
   const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
 
   const rawClose = frame.isSpeaking ? THREE.MathUtils.clamp(frame.close, 0, 1) : 0;
-  const openAhIn = frame.isSpeaking ? THREE.MathUtils.clamp(frame.openAh, 0, 1.4) : 0;
+  const rawOpenAh = frame.isSpeaking ? THREE.MathUtils.clamp(frame.openAh, -1, 1.4) : 0;
+  const openAhIn = Math.max(0, rawOpenAh);
+  const explicitJawCloseIn = rawOpenAh < 0 ? Math.min(1, -rawOpenAh) : 0;
   const funnelOIn = frame.isSpeaking ? THREE.MathUtils.clamp(frame.mouthFunnelO ?? 0, 0, 1) : 0;
-  const explicitOpenYield = THREE.MathUtils.clamp(openAhIn * 1.4 + funnelOIn * 0.9, 0, 1);
-  const tgtClose = rawClose * (1 - explicitOpenYield * 0.85);
+  const explicitOpenYield = THREE.MathUtils.clamp(openAhIn + funnelOIn * 0.75, 0, 1);
+  const tgtClose = Math.max(rawClose * (1 - explicitOpenYield), explicitJawCloseIn);
+  const tgtJawClose = Math.max(explicitJawCloseIn, rawClose * (1 - explicitOpenYield));
   const openFade = 1 - tgtClose;
   const pursedIn = frame.isSpeaking ? THREE.MathUtils.clamp(frame.pursed ?? 0, 0, 1) : 0;
   const tgtUpperLipPurse = frame.isSpeaking ? THREE.MathUtils.clamp(frame.upperLipPurse ?? 0, 0, 1) : 0;
   const tgtLowerLipPurse = frame.isSpeaking ? THREE.MathUtils.clamp(frame.lowerLipPurse ?? 0, 0, 1) : 0;
   const purseMix = Math.max(pursedIn, (tgtUpperLipPurse + tgtLowerLipPurse) * 0.5);
-  const tgtOpenAh = frame.isSpeaking ? THREE.MathUtils.clamp(openAhIn + funnelOIn * 0.25, 0, 1.4) * openFade * (1 - purseMix * 0.85) : 0;
+  const tgtOpenAh = frame.isSpeaking ? THREE.MathUtils.clamp(openAhIn + funnelOIn * 0.25, 0, 1.4) * (1 - explicitJawCloseIn) * (1 - purseMix * 0.85) : 0;
   const tgtRoundOo = frame.isSpeaking ? THREE.MathUtils.clamp(frame.roundOo + purseMix * 0.9 + funnelOIn * 0.85, 0, 1.4) * openFade : 0;
   const tgtWideEe = frame.isSpeaking ? THREE.MathUtils.clamp(frame.wideEe, 0, 1.4) * openFade * (1 - purseMix) : 0;
   const tgtLipFlatten = frame.isSpeaking ? THREE.MathUtils.clamp(frame.lipFlatten ?? 0, 0, 1) : 0;
@@ -1557,6 +1562,7 @@ export function applySpeechVisemeToMouth(
   const sliderDampRate = 38;
 
   targets.curClose = THREE.MathUtils.damp(targets.curClose, tgtClose, dampRate(targets.curClose, tgtClose), safeDt);
+  targets.curJawClose = THREE.MathUtils.damp(targets.curJawClose, tgtJawClose, dampRate(targets.curJawClose, tgtJawClose), safeDt);
   targets.curOpenAh = THREE.MathUtils.damp(targets.curOpenAh, tgtOpenAh, dampRate(targets.curOpenAh, tgtOpenAh), safeDt);
   targets.curRoundOo = THREE.MathUtils.damp(targets.curRoundOo, tgtRoundOo, dampRate(targets.curRoundOo, tgtRoundOo), safeDt);
   targets.curWideEe = THREE.MathUtils.damp(targets.curWideEe, tgtWideEe, dampRate(targets.curWideEe, tgtWideEe), safeDt);
@@ -1616,6 +1622,7 @@ export function applySpeechVisemeToMouth(
   // Snap tiny residuals cleanly to exact 0 when silent so resting pose stays pristine
   if (!frame.isSpeaking) {
     if (targets.curClose < 1e-4) targets.curClose = 0;
+    if (targets.curJawClose < 1e-4) targets.curJawClose = 0;
     if (targets.curOpenAh < 1e-4) targets.curOpenAh = 0;
     if (targets.curRoundOo < 1e-4) targets.curRoundOo = 0;
     if (targets.curWideEe < 1e-4) targets.curWideEe = 0;
@@ -1744,12 +1751,26 @@ export function applySpeechVisemeToMouth(
     // Scaled by autoScale = (1 - curDirectMix) * mouthIntensity so Direct Morph sculpts never fight auto presets.
     const ext = b.ext;
     const extAutoScale = autoScale * effScale;
-    const rawOpenVal =
+    const calOpenCap =
+      typeof frame.jawOpenLimit === 'number' && Number.isFinite(frame.jawOpenLimit)
+        ? Math.max(0, frame.jawOpenLimit)
+        : null;
+    const calCloseCap =
+      typeof frame.jawCloseLimit === 'number' && Number.isFinite(frame.jawCloseLimit)
+        ? THREE.MathUtils.clamp(frame.jawCloseLimit, 0, 1)
+        : null;
+    const effCloseWeight =
+      calCloseCap !== null
+        ? Math.min(Math.max(targets.curClose, targets.curJawClose), calCloseCap)
+        : Math.max(targets.curClose, targets.curJawClose);
+    const openRamp = THREE.MathUtils.clamp(targets.curOpenAh + targets.curMouthFunnelO * 0.75, 0, 1);
+    let rawOpenVal =
       targets.curOpenAh * 0.92 +
-      targets.curRoundOo * 0.32 +
-      targets.curWideEe * 0.22 +
-      targets.curTeeth * 0.25 -
-      targets.curClose * 0.65;
+      (targets.curRoundOo * 0.32 + targets.curWideEe * 0.22 + targets.curTeeth * 0.25) * openRamp -
+      effCloseWeight * 0.95;
+    if (calOpenCap !== null) {
+      rawOpenVal = Math.min(rawOpenVal, calOpenCap * 0.92);
+    }
     if (ext.open.length > 0) {
       setAllMorphIndices(inf, ext.open, Math.min(1, rawOpenVal) * extAutoScale);
     }
@@ -1757,7 +1778,7 @@ export function applySpeechVisemeToMouth(
       setAllMorphIndices(inf, ext.openExtreme, Math.max(0, (rawOpenVal - 0.85) * 1.4) * extAutoScale);
     }
     if (ext.close.length > 0) {
-      setAllMorphIndices(inf, ext.close, targets.curClose * autoScale);
+      setAllMorphIndices(inf, ext.close, effCloseWeight * autoScale);
     }
     if (ext.round.length > 0) {
       setAllMorphIndices(inf, ext.round, targets.curRoundOo * (1 - targets.curPursed * 0.35) * extAutoScale);
@@ -1952,14 +1973,28 @@ export function applySpeechVisemeToMouth(
   // 1c. Procedural Mesh-Jaw GPU morph fallback (for external GLBs with 0 mouth shape keys & unweighted/missing jaw bone)
   if (targets.synthMeshJawBindings.length > 0) {
     const dir = targets.flipJawAxis ? -1 : 1;
-    const rawOpen =
+    const calOpenCap =
+      typeof frame.jawOpenLimit === 'number' && Number.isFinite(frame.jawOpenLimit)
+        ? Math.max(0, frame.jawOpenLimit)
+        : null;
+    const calCloseCap =
+      typeof frame.jawCloseLimit === 'number' && Number.isFinite(frame.jawCloseLimit)
+        ? THREE.MathUtils.clamp(frame.jawCloseLimit, 0, 1)
+        : null;
+    const synthOpenRamp = THREE.MathUtils.clamp(targets.curOpenAh + targets.curMouthFunnelO * 0.75, 0, 1);
+    let rawOpen =
       (targets.curOpenAh * 1.0 +
-        targets.curRoundOo * 0.34 +
-        targets.curWideEe * 0.24 +
-        targets.curTeeth * 0.26 +
-        Math.max(0, targets.curSnarl) * 0.14) *
-      (1 - targets.curClose * 0.92);
-    const openVal = THREE.MathUtils.clamp(rawOpen * extIntensity * effScale, 0, 1.45) * dir;
+        (targets.curRoundOo * 0.34 +
+          targets.curWideEe * 0.24 +
+          targets.curTeeth * 0.26 +
+          Math.max(0, targets.curSnarl) * 0.14) *
+          synthOpenRamp) *
+      (1 - targets.curClose * 0.96);
+    if (calOpenCap !== null) rawOpen = Math.min(rawOpen, calOpenCap);
+    const cappedJawClose =
+      calCloseCap !== null ? Math.min(targets.curJawClose, calCloseCap) : targets.curJawClose;
+    const openVal =
+      THREE.MathUtils.clamp(rawOpen * extIntensity * effScale - cappedJawClose * 0.85, -0.85, 1.45) * dir;
     const wideVal = THREE.MathUtils.clamp(targets.curWideEe * extIntensity * effScale, 0, 1.25);
     const roundVal = THREE.MathUtils.clamp(
       Math.max(targets.curRoundOo, targets.curPursed * 0.9) * extIntensity * effScale,
@@ -2087,27 +2122,50 @@ export function applySpeechVisemeToMouth(
   // 4. External Jaw bone (CC_Base_JawRoot, generic Jaw) — uses character-space hinge axis
   // Auto-drives when no jawOpen blendshape exists OR on CC_Base hybrid rigs (where Jaw_Open requires CC_Base_JawRoot
   // rotation to drop the chin, lower teeth, and tongue). Explicit forceDriveJawBone boolean overrides auto mode.
-  const autoDriveJaw = !targets.hasExternalJawOpenMorph || targets.isCCBaseHybrid || targets.curJawDirect > 1e-4;
+  const autoDriveJaw =
+    !targets.hasExternalJawOpenMorph ||
+    targets.isCCBaseHybrid ||
+    targets.curJawDirect > 1e-4 ||
+    targets.curJawClose > 1e-4;
   const shouldDriveJaw =
     targets.jawRig !== null &&
     !targets.hasNativeMouth &&
     (targets.forceDriveJawBone === null ? autoDriveJaw : targets.forceDriveJawBone);
   if (shouldDriveJaw && targets.jawRig) {
     const dir = targets.flipJawAxis ? -1 : 1;
+    const calOpenCap =
+      typeof frame.jawOpenLimit === 'number' && Number.isFinite(frame.jawOpenLimit)
+        ? Math.max(0, frame.jawOpenLimit)
+        : null;
+    const calCloseCap =
+      typeof frame.jawCloseLimit === 'number' && Number.isFinite(frame.jawCloseLimit)
+        ? THREE.MathUtils.clamp(frame.jawCloseLimit, 0, 1)
+        : null;
     // CC_Base_JawRoot / ActorCore Jaw uses ~22–28 deg (0.38–0.48 rad) for Jaw_Open; scale cleanly with vowel/consonant energy
     const jawScale = targets.isCCBaseHybrid ? 0.95 : targets.hasExternalJawOpenMorph ? 0.55 : 1.08;
-    const autoJawAngle =
-      dir *
+    const jawOpenRamp = THREE.MathUtils.clamp(targets.curOpenAh + targets.curMouthFunnelO * 0.75, 0, 1);
+    let openJawAngle =
       jawScale *
       extIntensity *
       effScale *
       (targets.curOpenAh * 0.38 +
-        targets.curRoundOo * 0.17 +
-        targets.curWideEe * 0.11 +
-        targets.curTeeth * 0.11 +
-        Math.max(0, targets.curSnarl) * 0.06) *
-      (1 - targets.curClose * 0.92);
-    const directJawAngle = dir * targets.curJawDirect * effScale * 0.48;
+        (targets.curRoundOo * 0.17 +
+          targets.curWideEe * 0.11 +
+          targets.curTeeth * 0.11 +
+          Math.max(0, targets.curSnarl) * 0.06) *
+          jawOpenRamp) *
+      (1 - targets.curClose * 0.98);
+    if (calOpenCap !== null) {
+      openJawAngle = Math.min(openJawAngle, jawScale * extIntensity * effScale * calOpenCap * 0.38);
+    }
+    // Negative hinge rotation lifts the lower jaw cleanly past rest to a full closed position
+    const cappedJawClose =
+      calCloseCap !== null ? Math.min(targets.curJawClose, calCloseCap) : targets.curJawClose;
+    const closeJawAngle = cappedJawClose * 0.36;
+    const autoJawAngle = dir * (openJawAngle - closeJawAngle);
+    const cappedDirect =
+      calOpenCap !== null ? Math.min(targets.curJawDirect, calOpenCap) : targets.curJawDirect;
+    const directJawAngle = dir * cappedDirect * effScale * 0.48;
     const jawAngle = THREE.MathUtils.lerp(autoJawAngle, directJawAngle, targets.curDirectMix);
     const hingeAxis =
       targets.jawHingeAxis === 'x'

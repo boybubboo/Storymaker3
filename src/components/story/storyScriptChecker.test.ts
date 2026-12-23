@@ -109,6 +109,7 @@ test('analyzeScriptActions classifies ready, standIn, missing, and unconfigured 
     scriptText: [
       'Nigel walks to the Fallen Log.',
       'Nigel steps over the Fallen Log.',
+      'Nigel picks up the Red Ball.',
       'Nigel does a cartwheel near the Red Ball.',
       'Nigel waves at the camera.',
     ].join(' '),
@@ -117,12 +118,15 @@ test('analyzeScriptActions classifies ready, standIn, missing, and unconfigured 
     selectedPropIds: ['prop_log', 'prop_ball'],
   });
 
-  assert.equal(report.items.length, 4);
+  assert.equal(report.items.length, 5);
   assert.equal(report.items[0].status, 'ready');
-  assert.equal(report.items[1].status, 'standIn');
-  assert.equal(report.items[2].status, 'missing');
-  assert.equal(report.items[3].status, 'ready');
-  assert.equal(report.readyCount, 2);
+  assert.equal(report.items[1].status, 'ready');
+  assert.equal(report.items[1].coreMotionSlotId, 'step_over_obstacle');
+  assert.equal(report.items[1].motionPresetId, 'mot_walk');
+  assert.equal(report.items[2].status, 'standIn');
+  assert.equal(report.items[3].status, 'missing');
+  assert.equal(report.items[4].status, 'ready');
+  assert.equal(report.readyCount, 3);
   assert.equal(report.standInCount, 1);
   assert.equal(report.missingCount, 1);
 
@@ -131,6 +135,34 @@ test('analyzeScriptActions classifies ready, standIn, missing, and unconfigured 
     report.unconfiguredProps.map((p) => p.id),
     ['prop_log']
   );
+});
+
+test('analyzeScriptActions recognizes natural step-over log phrasings as built-in ready', () => {
+  const scene = makeScene();
+  const phrases = [
+    'Nigel steps over the Fallen Log.',
+    'step over log',
+    'Nigel does a step-over log.',
+    'Nigel stepped carefully over the Fallen Log.',
+    'Nigel steps up and over the log.',
+    'Nigel climbs over the log.',
+    'Nigel goes over the log.',
+  ];
+  for (const phrase of phrases) {
+    const report = analyzeScriptActions({
+      scriptText: phrase,
+      sceneState: scene,
+    });
+    assert.equal(report.items.length, 1, `Expected 1 beat for "${phrase}"`);
+    assert.equal(report.items[0].status, 'ready', `Expected "${phrase}" to be ready`);
+    assert.equal(
+      report.items[0].coreMotionSlotId,
+      'step_over_obstacle',
+      `Expected step_over_obstacle for "${phrase}"`
+    );
+    assert.equal(report.items[0].motionPresetId, 'mot_walk');
+    assert.equal(report.items[0].propId, 'prop_log', `Expected Fallen Log match for "${phrase}"`);
+  }
 });
 
 test('custom core motion binding upgrades standIn and missing actions to ready', () => {
@@ -167,12 +199,12 @@ test('custom core motion binding upgrades standIn and missing actions to ready',
 test('actionOverrides acceptedStandIn marks a stand-in beat as ready', () => {
   const scene = makeScene();
   const report = analyzeScriptActions({
-    scriptText: 'Nigel steps over the Fallen Log.',
+    scriptText: 'Nigel picks up the Red Ball.',
     sceneState: scene,
     actionOverrides: {
       0: {
         beatIndex: 0,
-        motionPresetId: 'mot_walk',
+        motionPresetId: 'mot_idle',
         acceptedStandIn: true,
       },
     },

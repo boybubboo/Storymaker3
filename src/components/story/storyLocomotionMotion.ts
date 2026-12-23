@@ -78,6 +78,21 @@ export const NEUTRAL_STEP_PUPPET_POSE: Partial<Record<StoryPuppetPartId, StoryPu
 };
 
 /**
+ * Shared recognition rules for grounded step-over vs aerial hop/vault-over beats.
+ * Exported here so Script Checker, Storyboarder (AI + heuristic), and Compiler stay in sync.
+ */
+export const STEP_OVER_AERIAL_RE =
+  /\b(?:vault(?:s|ed|ing)?|hurdl(?:e|es|ed|ing)|(?:hop(?:s|ped|ping)?|jump(?:s|ed|ing)?|leap(?:s|ed|ing)?)\s+(?:(?:right|straight|high|up)\s+)?(?:over|across))\b/i;
+
+export const STEP_OVER_GROUNDED_RE =
+  /\b(?:step(?:s|ped|ping)?[- ]over|(?:step(?:s|ped|ping)?|climb(?:s|ed|ing)?|walk(?:s|ed|ing)?|stride(?:s|d|ing)?|strode|march(?:es|ed|ing)?|cross(?:es|ed|ing)?)\s+(?:(?:right|straight|carefully|slowly|quickly|gently|cleanly|high|up|on|just|easily)\s+(?:and\s+)?){0,3}(?:over|across)|(?:go|goes|going|went|pass(?:es|ed|ing)?|get(?:s|ting)?|got)\s+(?:(?:right|straight|up|on)\s+(?:and\s+)?){0,2}over\s+(?:it|the|a|an|this|that|log|rock|wall|fence|bench|chair|curb|barrier|branch|stump|obstacle|crate|box|rail|bump|gap))\b/i;
+
+export const STEP_OVER_ANY_RE = new RegExp(
+  `${STEP_OVER_GROUNDED_RE.source}|${STEP_OVER_AERIAL_RE.source}`,
+  'i'
+);
+
+/**
  * Measures an obstacle prop's actual vertical height above ground and crossing thickness
  * against the character's measured leg length to tell whether a grounded step-over
  * will comfortably clear or needs a hop/vault/detour.
@@ -178,10 +193,44 @@ export function assessObstacleClearance(params: {
 }
 
 /**
- * 4-Phase Biomechanical Step-Over Sequence:
- * 1) Rear foot plants & anchors behind the near edge while shifting weight onto it
+ * Monotonic XZ root-progress easing curve for a 4-phase grounded step-over crossing (`u: 0..1`).
+ * Holds root weight closer to the locked rear foot while the lead leg climbs over the near edge
+ * (u 0..0.34), strides firmly onto the planted far foot (u 0.34..0.68), and clears the rear leg (0.68..1).
+ */
+export function easeStepOverCrossingProgress(u: number): number {
+  const t = clampNum(u, 0, 1);
+  // Piecewise smooth monotonic anchors aligned with tight 2-bone IK step-over:
+  // u=0.00 -> 0.00 (right behind near bark), u=0.22 -> 0.14 (lead climbs beside bark),
+  // u=0.54 -> 0.50 (pelvis directly over log crest at lead touchdown — zero rear-foot drag!),
+  // u=0.68 -> 0.70 (rear snaps up behind near face as weight shifts to far foot),
+  // u=0.86 -> 0.90 (rear sweeps cleanly above crest), u=1.00 -> 1.00
+  const knots: [number, number][] = [
+    [0.0, 0.0],
+    [0.22, 0.14],
+    [0.54, 0.5],
+    [0.68, 0.7],
+    [0.86, 0.9],
+    [1.0, 1.0],
+  ];
+  for (let i = 0; i < knots.length - 1; i++) {
+    const [u0, p0] = knots[i];
+    const [u1, p1] = knots[i + 1];
+    if (t <= u1) {
+      const local = clampNum((t - u0) / Math.max(1e-5, u1 - u0), 0, 1);
+      const s = local * local * (3 - 2 * local);
+      // Mix linear with smoothstep to keep progression continuous without stalling dead
+      const eased = local * 0.6 + s * 0.4;
+      return p0 + (p1 - p0) * eased;
+    }
+  }
+  return 1.0;
+}
+
+/**
+ * 4-Phase Biomechanical Step-Over Sequence (always grounded — zero mid-air root/hip levitation):
+ * 1) Rear foot plants & anchors solidly behind the near edge while shifting weight onto it
  * 2) Lead thigh & knee climb cleanly past prop height with ankle pitching toes upward to clear crest
- * 3) Lead foot touches down on far side & takes weight -> unlocking the rear foot
+ * 3) Lead foot touches down flat on far side & takes weight -> unlocking the rear foot
  * 4) Rear knee folds sharply upward/backward and toes point back to sweep cleanly over top
  */
 export function buildStepOverFootLockFrames(params: {
@@ -201,20 +250,23 @@ export function buildStepOverFootLockFrames(params: {
   const scale = clampNum(liftScale, 0.6, 1.5);
   const heightRatio = clampNum((propHeightMeters / effLeg) * scale, 0.24, 1.15);
 
-  const leadThighClimb = -clampNum(30 + heightRatio * 48, 28, 86);
-  const leadKneeClimb = clampNum(52 + heightRatio * 54, 48, 108);
-  const leadToeUpDeg = -clampNum(10 + heightRatio * 16, 8, 26);
+  const leadThighClimb = -clampNum(34 + heightRatio * 44, 32, 82);
+  const leadKneeClimb = clampNum(56 + heightRatio * 48, 52, 106);
+  const leadToeUpDeg = -clampNum(12 + heightRatio * 14, 10, 26);
 
-  const trailPullThigh = -clampNum(20 + heightRatio * 26, 18, 52);
-  const trailPullKnee = clampNum(62 + heightRatio * 40, 58, 108);
+  const trailPullThigh = -clampNum(22 + heightRatio * 24, 20, 50);
+  const trailPullKnee = clampNum(64 + heightRatio * 40, 60, 108);
   const trailToeClearDeg = clampNum(14 + heightRatio * 10, 12, 26);
 
-  const leadHipLift = Math.max(0, heightRatio - 0.52) * 0.085;
-  const trailHipLift = Math.max(0, heightRatio - 0.58) * 0.07;
+  // Grounded hip drop stays <= 0 (never lifts pelvis into mid-air!).
+  // Slight loading dip keeps the stance leg planted with natural knee softness.
+  const climbHipDrop = -clampNum(0.02 + Math.max(0, heightRatio - 0.5) * 0.012, 0.02, 0.028);
+  const plantHipDrop = -0.028;
+  const pullHipDrop = -clampNum(0.018 + Math.max(0, heightRatio - 0.5) * 0.008, 0.018, 0.024);
 
   const leadIsLeft = leadSide === 'left';
-  const shiftTowardTrailX = leadIsLeft ? -0.028 : 0.028;
-  const shiftTowardLeadX = leadIsLeft ? 0.028 : -0.028;
+  const shiftTowardTrailX = leadIsLeft ? -0.026 : 0.026;
+  const shiftTowardLeadX = leadIsLeft ? 0.026 : -0.026;
 
   const mapLegs = (
     leadLeg: StoryPuppetJointPose,
@@ -239,25 +291,25 @@ export function buildStepOverFootLockFrames(params: {
       curvePreset: 'smooth',
       puppetPose: {
         ...NEUTRAL_STEP_PUPPET_POSE,
-        hips: j(2, 0, leadIsLeft ? 1.5 : -1.5, shiftTowardTrailX * 0.45, -0.015, 0),
+        hips: j(2, 0, leadIsLeft ? 1.5 : -1.5, shiftTowardTrailX * 0.45, -0.018, 0),
         torso: j(3, 0, 0),
         ...mapLegs(
-          j(-10, 0, 0),
+          j(-12, 0, 0),
           j(24, 0, 0),
           j(-4, 0, 0),
-          j(5, 0, 0),
-          j(12, 0, 0),
-          j(2, 0, 0)
+          j(6, 0, 0),
+          j(8, 0, 0),
+          j(-10, 0, 0)
         ),
       },
     },
-    // Phase 2: Lead leg climbs high with toes tilted UP over top edge while rear foot stays locked behind
+    // Phase 2: Lead leg climbs high with toes tilted UP over top edge while rear foot stays locked flat behind
     {
       u: 0.34,
       curvePreset: 'smooth',
       puppetPose: {
-        hips: j(4, leadIsLeft ? -4 : 4, leadIsLeft ? 2.5 : -2.5, shiftTowardTrailX, -0.022 + leadHipLift, 0.02),
-        torso: j(9, leadIsLeft ? 4 : -4, 0),
+        hips: j(4, leadIsLeft ? -4 : 4, leadIsLeft ? 2.0 : -2.0, shiftTowardTrailX, climbHipDrop, 0.012),
+        torso: j(8, leadIsLeft ? 4 : -4, 0),
         head: j(-4, 0, 0),
         leftArm: j(leadIsLeft ? 14 : -18, 0, 0),
         rightArm: j(leadIsLeft ? -18 : 14, 0, 0),
@@ -267,31 +319,31 @@ export function buildStepOverFootLockFrames(params: {
           j(leadThighClimb, 0, leadIsLeft ? 3 : -3),
           j(leadKneeClimb, 0, 0),
           j(leadToeUpDeg, 0, 0),
-          j(15, 0, 0),
-          j(14, 0, 0),
-          j(10, 0, 0)
+          j(10, 0, 0),
+          j(8, 0, 0),
+          j(-14, 0, 0)
         ),
       },
     },
-    // Phase 2.5: Lead shin unfolds forward over far edge toward landing spot (rear foot still anchored!)
+    // Phase 2.5: Lead shin unfolds forward over far edge toward landing spot (rear foot still anchored, heel rolling to push off)
     {
       u: 0.54,
       curvePreset: 'linear',
       puppetPose: {
-        hips: j(3, 0, 0, 0, -0.016 + leadHipLift * 0.5, 0.025),
-        torso: j(7, 0, 0),
+        hips: j(3, 0, 0, 0, -0.022, 0.02),
+        torso: j(6, 0, 0),
         head: j(-3, 0, 0),
         leftArm: j(leadIsLeft ? 8 : -10, 0, 0),
         rightArm: j(leadIsLeft ? -10 : 8, 0, 0),
         leftLowerArm: j(-16, 0, 0),
         rightLowerArm: j(-16, 0, 0),
         ...mapLegs(
-          j(leadThighClimb * 0.66, 0, 0),
-          j(leadKneeClimb * 0.34, 0, 0),
+          j(leadThighClimb * 0.62, 0, 0),
+          j(leadKneeClimb * 0.3, 0, 0),
           j(-10, 0, 0),
-          j(19, 0, 0),
-          j(19, 0, 0),
-          j(15, 0, 0)
+          j(14, 0, 0),
+          j(12, 0, 0),
+          j(12, 0, 0)
         ),
       },
     },
@@ -300,29 +352,29 @@ export function buildStepOverFootLockFrames(params: {
       u: 0.68,
       curvePreset: 'smooth',
       puppetPose: {
-        hips: j(2, leadIsLeft ? 3 : -3, leadIsLeft ? -2 : 2, shiftTowardLeadX, -0.026, 0.01),
-        torso: j(6, leadIsLeft ? -3 : 3, 0),
+        hips: j(2, leadIsLeft ? 3 : -3, leadIsLeft ? -2 : 2, shiftTowardLeadX, plantHipDrop, 0.01),
+        torso: j(5, leadIsLeft ? -3 : 3, 0),
         head: j(-2, 0, 0),
         leftArm: j(leadIsLeft ? -10 : 10, 0, 0),
         rightArm: j(leadIsLeft ? 10 : -10, 0, 0),
         leftLowerArm: j(-16, 0, 0),
         rightLowerArm: j(-16, 0, 0),
         ...mapLegs(
-          j(-12, 0, 0),
-          j(18, 0, 0),
-          j(1, 0, 0),
-          j(12, 0, 0),
-          j(42, 0, 0),
-          j(14, 0, 0)
+          j(-10, 0, 0),
+          j(14, 0, 0),
+          j(-2, 0, 0),
+          j(10, 0, 0),
+          j(44, 0, 0),
+          j(16, 0, 0)
         ),
       },
     },
-    // Phase 4: Rear foot bends tightly backward & pulls cleanly over top without slicing prop
+    // Phase 4: Rear foot bends tightly backward & pulls cleanly over top while lead foot stays planted flat
     {
       u: 0.84,
       curvePreset: 'smooth',
       puppetPose: {
-        hips: j(3, 0, leadIsLeft ? -2 : 2, shiftTowardLeadX * 0.85, -0.014 + trailHipLift, 0),
+        hips: j(3, 0, leadIsLeft ? -2 : 2, shiftTowardLeadX * 0.85, pullHipDrop, 0),
         torso: j(5, 0, 0),
         head: j(-2, 0, 0),
         leftArm: j(leadIsLeft ? -14 : 12, 0, 0),
@@ -331,8 +383,8 @@ export function buildStepOverFootLockFrames(params: {
         rightLowerArm: j(-18, 0, 0),
         ...mapLegs(
           j(4, 0, 0),
-          j(11, 0, 0),
-          j(1, 0, 0),
+          j(8, 0, 0),
+          j(-10, 0, 0),
           j(trailPullThigh, 0, 0),
           j(trailPullKnee, 0, 0),
           j(trailToeClearDeg, 0, 0)

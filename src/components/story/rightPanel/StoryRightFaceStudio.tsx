@@ -32,8 +32,14 @@ import type { ProceduralTeethStyle } from '../../../types/motion';
 import type {
   StoryFaceHeadPose,
   StoryFaceTeethConfig,
+  StoryJawCalibration,
+  StoryLipSyncProfile,
   StorySceneItem,
 } from '../../../types/maker';
+import {
+  buildJawQuickStops,
+  hasJawCalibration,
+} from '../../../three/animation/jawCalibration';
 import {
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
@@ -45,13 +51,21 @@ import {
   FACE_REGION_META,
   type StoryFaceRegion,
 } from '../leftPanel/StoryFaceMannequinPicker';
-import { clampNum, STORY_EXPRESSION_PRESETS } from '../storyHelpers';
+import {
+  clampNum,
+  DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
+  STORY_EXPRESSION_PRESETS,
+} from '../storyHelpers';
 import { evaluateLayeredCharacterMotionAndFace } from '../storyLayerCurveHelpers';
 import {
   getPinIdsForFaceRegion,
   StoryFacePinControllers,
 } from './StoryFacePinControllers';
 import { SliderNumericPair } from './StoryRightShared';
+import {
+  StoryJawCalibrationBar,
+  type JawCalibrationPreviewState,
+} from './StoryJawCalibrationBar';
 import { StoryLiveFaceRigPanel } from './StoryLiveFaceRigPanel';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
 import {
@@ -78,11 +92,22 @@ interface FaceSliderSpec {
 
 const ALL_SLIDERS_BY_KEY: Record<string, FaceSliderSpec> = {
   smile: { key: 'smile', label: 'Smile / Frown', min: -1, max: 1.5, step: 0.02 },
+  mouthOpen: { key: 'mouthOpen', label: 'Jaw Open / Close (Close ↔ Open)', min: -1, max: 1.2, step: 0.02 },
   mouthCornerY: { key: 'mouthCornerY', label: 'Corners Up / Down', min: -1, max: 1.2, step: 0.02 },
   mouthWidth: { key: 'mouthWidth', label: 'Mouth Width (Pucker ↔ Wide)', min: -1, max: 1.2, step: 0.02 },
   upperLipLift: { key: 'upperLipLift', label: 'Upper Lip Lift / Sneer', min: -1, max: 1, step: 0.02 },
   lowerLipDrop: { key: 'lowerLipDrop', label: 'Lower Lip Drop / Pout', min: -1, max: 1, step: 0.02 },
   mouthClose: { key: 'mouthClose', label: 'Lip Seal / Mouth Close', min: 0, max: 1, step: 0.02 },
+  upperLipRoll: { key: 'upperLipRoll', label: 'Upper Lip Roll / Tuck (Flare ↔ In)', min: -1, max: 1, step: 0.02 },
+  lowerLipRoll: { key: 'lowerLipRoll', label: 'Lower Lip Roll / Tuck (Flare ↔ In)', min: -1, max: 1, step: 0.02 },
+  lipFlatten: { key: 'lipFlatten', label: 'Flatten Lip Curve', min: 0, max: 1, step: 0.02 },
+  upperLipPurse: { key: 'upperLipPurse', label: 'Upper Lip Purse', min: 0, max: 1, step: 0.02 },
+  lowerLipPurse: { key: 'lowerLipPurse', label: 'Lower Lip Purse', min: 0, max: 1, step: 0.02 },
+  mouthPursed: { key: 'mouthPursed', label: 'Pursed Lips (Whistle / Small O)', min: 0, max: 1, step: 0.02 },
+  mouthFunnelO: { key: 'mouthFunnelO', label: 'O Shape (Oval Funnel)', min: 0, max: 1, step: 0.02 },
+  upperMouthCurve: { key: 'upperMouthCurve', label: 'Upper Mouth Curve (Down ↔ Arch O)', min: -1, max: 1.25, step: 0.02 },
+  jawForward: { key: 'jawForward', label: 'Jaw In / Out (Back ↔ Forward)', min: -1, max: 1, step: 0.02 },
+  mouthSize: { key: 'mouthSize', label: 'Mouth Size (Smaller ↔ Larger)', min: -0.65, max: 0.55, step: 0.02 },
   cheekPuff: { key: 'cheekPuff', label: 'Cheek Puff / Hollow', min: -0.5, max: 1, step: 0.02 },
   nostrilFlare: { key: 'nostrilFlare', label: 'Nostril Flare', min: 0, max: 1.5, step: 0.02 },
   eyeOpen: { key: 'eyeOpen', label: 'Overall Eye Open', min: 0, max: 1.5, step: 0.02 },
@@ -109,7 +134,23 @@ const FACE_GROUP_SPECS: { id: string; title: string; keys: (keyof FaceParams)[] 
   {
     id: 'mouth',
     title: 'Mouth & Lips',
-    keys: ['smile', 'mouthCornerY', 'mouthWidth', 'upperLipLift', 'lowerLipDrop', 'mouthClose'],
+    keys: ['mouthOpen', 'smile', 'mouthCornerY', 'mouthWidth', 'upperLipLift', 'lowerLipDrop', 'mouthClose'],
+  },
+  {
+    id: 'lipSculpt',
+    title: 'Lip Roll, Curl & Shape',
+    keys: [
+      'upperLipRoll',
+      'lowerLipRoll',
+      'lipFlatten',
+      'upperLipPurse',
+      'lowerLipPurse',
+      'mouthPursed',
+      'mouthFunnelO',
+      'upperMouthCurve',
+      'jawForward',
+      'mouthSize',
+    ],
   },
   {
     id: 'cheeksNose',
@@ -147,20 +188,54 @@ const REGION_SLIDER_KEYS: Record<StoryFaceRegion, (keyof FaceParams)[]> = {
   eyes: ['eyeOpen', 'eyeYaw', 'eyePitch'],
   nostrils: ['nostrilFlare'],
   cheeks: ['cheekPuff'],
-  upperLip: ['upperLipLift', 'smile', 'mouthWidth', 'mouthClose'],
-  lowerLip: ['lowerLipDrop', 'mouthCornerY', 'mouthWidth', 'mouthClose'],
+  upperLip: [
+    'mouthOpen',
+    'upperLipLift',
+    'upperLipRoll',
+    'upperLipPurse',
+    'upperMouthCurve',
+    'lipFlatten',
+    'smile',
+    'mouthWidth',
+    'mouthClose',
+  ],
+  lowerLip: [
+    'mouthOpen',
+    'lowerLipDrop',
+    'lowerLipRoll',
+    'lowerLipPurse',
+    'mouthFunnelO',
+    'mouthPursed',
+    'jawForward',
+    'mouthSize',
+    'lipFlatten',
+    'mouthCornerY',
+    'mouthWidth',
+    'mouthClose',
+  ],
   upperTeeth: ['upperTeethSlide', 'upperTeethDepth', 'upperTeethHeight'],
   lowerTeeth: ['lowerTeethSlide', 'lowerTeethDepth', 'lowerTeethHeight'],
   tongue: [],
 };
 
 const MOUTH_OR_TEETH_FACE_KEYS = new Set<keyof FaceParams>([
+  'mouthOpen',
   'smile',
   'mouthCornerY',
   'mouthWidth',
   'upperLipLift',
   'lowerLipDrop',
   'mouthClose',
+  'upperLipRoll',
+  'lowerLipRoll',
+  'lipFlatten',
+  'upperLipPurse',
+  'lowerLipPurse',
+  'mouthPursed',
+  'mouthFunnelO',
+  'upperMouthCurve',
+  'jawForward',
+  'mouthSize',
   'upperTeethSlide',
   'upperTeethDepth',
   'upperTeethHeight',
@@ -203,6 +278,7 @@ interface StoryRightFaceStudioProps {
   selectedFaceRegion?: StoryFaceRegion | null;
   isExpressionPresetMode?: boolean;
   customExpressionOverrides?: Record<string, Partial<FaceParams>>;
+  customExpressionHeadOverrides?: Record<string, Partial<StoryFaceHeadPose>>;
   headPuppet?: HeadPuppetSettings;
   onChangeHeadPuppet?: (patch: Partial<HeadPuppetSettings>) => void;
   onToggleRecordHeadPuppet?: () => void;
@@ -211,6 +287,8 @@ interface StoryRightFaceStudioProps {
   liveFaceCaptureRef?: React.MutableRefObject<LiveFaceCaptureFrame | null>;
   previewTeethOpenCharId?: string | null;
   onChangePreviewTeethOpenCharId?: (charId: string | null) => void;
+  jawCalibrationPreview?: JawCalibrationPreviewState | null;
+  onChangeJawCalibrationPreview?: (next: JawCalibrationPreviewState | null) => void;
   liveFaceTuning?: LiveFaceRigTuning;
   liveFaceCalibration?: LiveFaceCalibrationProfile | null;
   onChangeLiveFaceTuning?: (next: LiveFaceRigTuning) => void;
@@ -229,7 +307,8 @@ interface StoryRightFaceStudioProps {
   ) => void;
   onSaveExpressionOverride?: (
     expressionId: string,
-    faceParams: Partial<FaceParams>
+    faceParams: Partial<FaceParams>,
+    headPose?: Partial<StoryFaceHeadPose> | null
   ) => void;
   onJumpToTime?: (t: number) => void;
 }
@@ -241,6 +320,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   selectedFaceRegion = null,
   isExpressionPresetMode = false,
   customExpressionOverrides,
+  customExpressionHeadOverrides,
   headPuppet,
   onChangeHeadPuppet,
   onToggleRecordHeadPuppet,
@@ -249,6 +329,8 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   liveFaceCaptureRef,
   previewTeethOpenCharId = null,
   onChangePreviewTeethOpenCharId,
+  jawCalibrationPreview = null,
+  onChangeJawCalibrationPreview,
   liveFaceTuning,
   liveFaceCalibration = null,
   onChangeLiveFaceTuning,
@@ -285,6 +367,10 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   const [beatSaveNotice, setBeatSaveNotice] = useState<string | null>(null);
   const [stickyFaceKeys, setStickyFaceKeys] = useState<string[]>([]);
   const [stickyHeadKeys, setStickyHeadKeys] = useState<string[]>([]);
+  const [frozenUsedFaceKeys, setFrozenUsedFaceKeys] = useState<{
+    face: string[];
+    head: string[];
+  } | null>(null);
   const [openTip, setOpenTip] = useState<string | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     head: false,
@@ -294,6 +380,19 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
     brows: false,
     teeth: false,
   });
+
+  useEffect(() => {
+    if (frozenUsedFaceKeys === null) return;
+    const unfreeze = () => setFrozenUsedFaceKeys(null);
+    window.addEventListener('pointerup', unfreeze);
+    window.addEventListener('pointercancel', unfreeze);
+    window.addEventListener('blur', unfreeze);
+    return () => {
+      window.removeEventListener('pointerup', unfreeze);
+      window.removeEventListener('pointercancel', unfreeze);
+      window.removeEventListener('blur', unfreeze);
+    };
+  }, [frozenUsedFaceKeys]);
 
   const toggleTip = (id: string) => setOpenTip((cur) => (cur === id ? null : id));
   const renderTipBtn = (id: string, label: string) => (
@@ -424,6 +523,12 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
 
   const activeExpressionId = evalNow.expressionId ?? sceneItem.expressionId ?? 'neutral';
 
+  useEffect(() => {
+    setStickyFaceKeys([]);
+    setStickyHeadKeys([]);
+    setFrozenUsedFaceKeys(null);
+  }, [sceneItem.id, activeExpressionId]);
+
   const presetBaseFace = useMemo<Required<FaceParams>>(() => {
     const expPreset = STORY_EXPRESSION_PRESETS.find((e) => e.id === activeExpressionId);
     const moodDef = MOOD_PRESETS.find((m) => m.id === (expPreset?.moodId ?? 'neutral'));
@@ -506,6 +611,23 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
       mergedPatch.lowerLidOpen = clampNum(baseOpen - sq * 0.65, 0, 1.5);
     }
 
+    // Opposing jaw-open and lip-seal channels linearly yield so neither snaps abruptly across zero
+    if ('mouthOpen' in patch && !('mouthClose' in patch)) {
+      const nextOpen = patch.mouthOpen ?? 0;
+      const curClose = effectiveFace.mouthClose ?? 0;
+      if (curClose > 0.005) {
+        if (nextOpen < -0.005) {
+          mergedPatch.mouthClose = 0;
+        } else if (nextOpen > 0.005) {
+          mergedPatch.mouthClose = Math.round(Math.max(0, Math.min(curClose, 1 - nextOpen)) * 100) / 100;
+        }
+      }
+    } else if ('mouthClose' in patch && (patch.mouthClose ?? 0) > 0.01 && !('mouthOpen' in patch)) {
+      if ((effectiveFace.mouthOpen ?? 0) > 0.005) {
+        mergedPatch.mouthOpen = 0;
+      }
+    }
+
     // Dragging any Mouth or Teeth slider automatically attaches mouth to the expression so edits show immediately
     const touchesMouthOrTeeth = (Object.keys(patch) as (keyof FaceParams)[]).some((k) =>
       MOUTH_OR_TEETH_FACE_KEYS.has(k)
@@ -517,7 +639,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
       setProtectLipSync(patch.attachMouth === false);
     }
 
-    const touchedKeys = Object.keys(patch).filter((k) => k in ALL_SLIDERS_BY_KEY);
+    const touchedKeys = Object.keys(mergedPatch).filter((k) => k in ALL_SLIDERS_BY_KEY);
     if (touchedKeys.length > 0) {
       setStickyFaceKeys((prev) => {
         const missing = touchedKeys.filter((k) => !prev.includes(k));
@@ -542,12 +664,33 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
     });
   };
 
+  const jawCal = sceneItem.lipSyncProfile?.jawCalibration;
+  const jawCalActive = hasJawCalibration(jawCal);
+  const activeJawQuickStops = buildJawQuickStops(jawCal);
+
+  const handleSaveJawCalibration = (nextCal: StoryJawCalibration | undefined) => {
+    const baseFit: StoryLipSyncProfile = {
+      ...DEFAULT_CHARACTER_LIP_SYNC_PROFILE,
+      ...(sceneItem.lipSyncProfile ?? {}),
+    };
+    if (nextCal && hasJawCalibration(nextCal)) {
+      onUpdateSceneItem(sceneItem.id, {
+        lipSyncProfile: { ...baseFit, jawCalibration: nextCal },
+      });
+    } else {
+      const cleaned: StoryLipSyncProfile = { ...baseFit };
+      delete cleaned.jawCalibration;
+      onUpdateSceneItem(sceneItem.id, { lipSyncProfile: cleaned });
+    }
+  };
+
+  const exprHeadOverride = customExpressionHeadOverrides?.[activeExpressionId];
   const effectiveHeadPose: Required<StoryFaceHeadPose> = {
-    tiltLRDeg: evalNow.faceHeadPose?.tiltLRDeg ?? sceneItem.faceHeadPose?.tiltLRDeg ?? 0,
-    tiltFBDeg: evalNow.faceHeadPose?.tiltFBDeg ?? sceneItem.faceHeadPose?.tiltFBDeg ?? 0,
-    turnLRDeg: evalNow.faceHeadPose?.turnLRDeg ?? sceneItem.faceHeadPose?.turnLRDeg ?? 0,
-    shiftFB: evalNow.faceHeadPose?.shiftFB ?? sceneItem.faceHeadPose?.shiftFB ?? 0,
-    shiftLR: evalNow.faceHeadPose?.shiftLR ?? sceneItem.faceHeadPose?.shiftLR ?? 0,
+    tiltLRDeg: evalNow.faceHeadPose?.tiltLRDeg ?? sceneItem.faceHeadPose?.tiltLRDeg ?? exprHeadOverride?.tiltLRDeg ?? 0,
+    tiltFBDeg: evalNow.faceHeadPose?.tiltFBDeg ?? sceneItem.faceHeadPose?.tiltFBDeg ?? exprHeadOverride?.tiltFBDeg ?? 0,
+    turnLRDeg: evalNow.faceHeadPose?.turnLRDeg ?? sceneItem.faceHeadPose?.turnLRDeg ?? exprHeadOverride?.turnLRDeg ?? 0,
+    shiftFB: evalNow.faceHeadPose?.shiftFB ?? sceneItem.faceHeadPose?.shiftFB ?? exprHeadOverride?.shiftFB ?? 0,
+    shiftLR: evalNow.faceHeadPose?.shiftLR ?? sceneItem.faceHeadPose?.shiftLR ?? exprHeadOverride?.shiftLR ?? 0,
   };
 
   const updateHeadField = (patch: Partial<StoryFaceHeadPose>) => {
@@ -569,20 +712,22 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   const isHeadControlUsed = (key: keyof StoryFaceHeadPose): boolean =>
     Math.abs(effectiveHeadPose[key] ?? 0) > 0.001;
 
-  const usedHeadSpecs = useMemo(
-    () =>
-      HEAD_SLIDERS.filter(
-        (s) => isHeadControlUsed(s.key) || stickyHeadKeys.includes(s.key)
-      ),
-    [
-      effectiveHeadPose.tiltLRDeg,
-      effectiveHeadPose.tiltFBDeg,
-      effectiveHeadPose.turnLRDeg,
-      effectiveHeadPose.shiftFB,
-      effectiveHeadPose.shiftLR,
-      stickyHeadKeys,
-    ]
-  );
+  const usedHeadSpecs = useMemo(() => {
+    if (frozenUsedFaceKeys !== null) {
+      return HEAD_SLIDERS.filter((s) => frozenUsedFaceKeys.head.includes(s.key));
+    }
+    return HEAD_SLIDERS.filter(
+      (s) => isHeadControlUsed(s.key) || stickyHeadKeys.includes(s.key)
+    );
+  }, [
+    effectiveHeadPose.tiltLRDeg,
+    effectiveHeadPose.tiltFBDeg,
+    effectiveHeadPose.turnLRDeg,
+    effectiveHeadPose.shiftFB,
+    effectiveHeadPose.shiftLR,
+    stickyHeadKeys,
+    frozenUsedFaceKeys,
+  ]);
 
   const isControlUsed = (key: keyof FaceParams): boolean => {
     const defVal = DEFAULT_FACE[key];
@@ -594,6 +739,11 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
   };
 
   const usedSliderSpecs = useMemo(() => {
+    if (frozenUsedFaceKeys !== null) {
+      return frozenUsedFaceKeys.face
+        .map((k) => ALL_SLIDERS_BY_KEY[k])
+        .filter((s): s is FaceSliderSpec => Boolean(s));
+    }
     const out: FaceSliderSpec[] = [];
     for (const grp of FACE_GROUP_SPECS) {
       for (const k of grp.keys) {
@@ -604,7 +754,7 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
       }
     }
     return out;
-  }, [effectiveFace, stickyFaceKeys]);
+  }, [effectiveFace, stickyFaceKeys, frozenUsedFaceKeys]);
 
   const activeRegionSpecs = useMemo(() => {
     if (!selectedFaceRegion) return [];
@@ -622,7 +772,11 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
     }
     if (selectedFaceRegion === 'head') {
       setStickyHeadKeys([]);
-      onUpdateSceneItem(sceneItem.id, { faceHeadPose: undefined });
+      onUpdateSceneItem(sceneItem.id, {
+        faceHeadPose: exprHeadOverride
+          ? { tiltLRDeg: 0, tiltFBDeg: 0, turnLRDeg: 0, shiftFB: 0, shiftLR: 0 }
+          : undefined,
+      });
       return;
     }
     const cur = { ...(evalNow.faceParams ?? sceneItem.faceParams ?? {}) } as Record<string, unknown>;
@@ -672,8 +826,23 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
       }
     }
     diff.attachMouth = effectiveFace.attachMouth;
-    onSaveExpressionOverride(activeExpressionId, diff);
-    onUpdateSceneItem(sceneItem.id, { faceParams: undefined });
+    const hasCustomHead =
+      Math.abs(effectiveHeadPose.tiltLRDeg) > 0.01 ||
+      Math.abs(effectiveHeadPose.tiltFBDeg) > 0.01 ||
+      Math.abs(effectiveHeadPose.turnLRDeg) > 0.01 ||
+      Math.abs(effectiveHeadPose.shiftFB) > 0.01 ||
+      Math.abs(effectiveHeadPose.shiftLR) > 0.01;
+    const savedHeadPose: Partial<StoryFaceHeadPose> | null = hasCustomHead
+      ? {
+          tiltLRDeg: Number(effectiveHeadPose.tiltLRDeg.toFixed(2)),
+          tiltFBDeg: Number(effectiveHeadPose.tiltFBDeg.toFixed(2)),
+          turnLRDeg: Number(effectiveHeadPose.turnLRDeg.toFixed(2)),
+          shiftFB: Number(effectiveHeadPose.shiftFB.toFixed(3)),
+          shiftLR: Number(effectiveHeadPose.shiftLR.toFixed(3)),
+        }
+      : null;
+    onSaveExpressionOverride(activeExpressionId, diff, savedHeadPose);
+    onUpdateSceneItem(sceneItem.id, { faceParams: undefined, faceHeadPose: undefined });
     setSavedDefaultNotice(true);
     setTimeout(() => setSavedDefaultNotice(false), 1400);
   };
@@ -1300,17 +1469,55 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
             const rawVal = effectiveFace[s.key];
             const numVal = typeof rawVal === 'number' ? rawVal : 0;
             return (
-              <SliderNumericPair
-                key={s.key}
-                label={s.label}
-                value={numVal}
-                min={s.min}
-                max={s.max}
-                step={s.step}
-                onChange={(nextVal) =>
-                  updateFaceField({ [s.key]: nextVal } as Partial<FaceParams>)
-                }
-              />
+              <div key={s.key}>
+                <SliderNumericPair
+                  label={s.label}
+                  value={numVal}
+                  min={s.min}
+                  max={s.key === 'mouthOpen' && jawCalActive ? 1 : s.max}
+                  step={s.step}
+                  calibratedSafeTrack={s.key === 'mouthOpen' && jawCalActive}
+                  defaultValue={
+                    s.key === 'eyeOpen' || s.key === 'upperLidOpen' || s.key === 'lowerLidOpen'
+                      ? 1
+                      : 0
+                  }
+                  quickStops={s.key === 'mouthOpen' ? activeJawQuickStops : undefined}
+                  onQuickStop={
+                    s.key === 'mouthOpen'
+                      ? (val) =>
+                          updateFaceField(
+                            (effectiveFace.mouthClose ?? 0) > 0.005
+                              ? { mouthOpen: val, mouthClose: 0 }
+                              : { mouthOpen: val }
+                          )
+                      : undefined
+                  }
+                  onChange={(nextVal) =>
+                    updateFaceField({ [s.key]: nextVal } as Partial<FaceParams>)
+                  }
+                />
+                {s.key === 'mouthOpen' && (
+                  <StoryJawCalibrationBar
+                    characterId={sceneItem.id}
+                    characterName={sceneItem.name}
+                    currentNormalizedJaw={numVal}
+                    jawCalibration={jawCal}
+                    jawCalibrationPreview={jawCalibrationPreview}
+                    onChangeJawCalibrationPreview={onChangeJawCalibrationPreview}
+                    onSaveJawCalibration={handleSaveJawCalibration}
+                    partLipsActive={isPreviewPartLips}
+                    onTogglePartLips={
+                      onChangePreviewTeethOpenCharId
+                        ? () =>
+                            onChangePreviewTeethOpenCharId(
+                              isPreviewPartLips ? null : sceneItem.id
+                            )
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
             );
           })}
 
@@ -1376,7 +1583,25 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
           </div>
 
           {/* CONTROLS USED */}
-          <div className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2">
+          <div
+            className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2"
+            onPointerDownCapture={() => {
+              const visibleFace = usedSliderSpecs.map((s) => s.key as string);
+              const visibleHead = usedHeadSpecs.map((s) => s.key as string);
+              if (visibleFace.length > 0) {
+                setStickyFaceKeys((prev) => {
+                  const missing = visibleFace.filter((k) => !prev.includes(k));
+                  return missing.length > 0 ? [...prev, ...missing] : prev;
+                });
+              }
+              if (visibleHead.length > 0) {
+                setStickyHeadKeys((prev) => {
+                  const missing = visibleHead.filter((k) => !prev.includes(k));
+                  return missing.length > 0 ? [...prev, ...missing] : prev;
+                });
+              }
+            }}
+          >
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-[#F3C454]">
                 Controls Used ({usedSliderSpecs.length + usedHeadSpecs.length})
@@ -1416,12 +1641,51 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                         label={s.label}
                         value={numVal}
                         min={s.min}
-                        max={s.max}
+                        max={s.key === 'mouthOpen' && jawCalActive ? 1 : s.max}
                         step={s.step}
+                        calibratedSafeTrack={s.key === 'mouthOpen' && jawCalActive}
+                        defaultValue={
+                          s.key === 'eyeOpen' ||
+                          s.key === 'upperLidOpen' ||
+                          s.key === 'lowerLidOpen'
+                            ? 1
+                            : 0
+                        }
+                        quickStops={s.key === 'mouthOpen' ? activeJawQuickStops : undefined}
+                        onQuickStop={
+                          s.key === 'mouthOpen'
+                            ? (val) =>
+                                updateFaceField(
+                                  (effectiveFace.mouthClose ?? 0) > 0.005
+                                    ? { mouthOpen: val, mouthClose: 0 }
+                                    : { mouthOpen: val }
+                                )
+                            : undefined
+                        }
                         onChange={(nextVal) =>
                           updateFaceField({ [s.key]: nextVal } as Partial<FaceParams>)
                         }
                       />
+                      {s.key === 'mouthOpen' && (
+                        <StoryJawCalibrationBar
+                          characterId={sceneItem.id}
+                          characterName={sceneItem.name}
+                          currentNormalizedJaw={numVal}
+                          jawCalibration={jawCal}
+                          jawCalibrationPreview={jawCalibrationPreview}
+                          onChangeJawCalibrationPreview={onChangeJawCalibrationPreview}
+                          onSaveJawCalibration={handleSaveJawCalibration}
+                          partLipsActive={isPreviewPartLips}
+                          onTogglePartLips={
+                            onChangePreviewTeethOpenCharId
+                              ? () =>
+                                  onChangePreviewTeethOpenCharId(
+                                    isPreviewPartLips ? null : sceneItem.id
+                                  )
+                              : undefined
+                          }
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -1434,8 +1698,19 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
             )}
           </div>
 
-          {/* ALL FACIAL CONTROLS (Collapsible sections for remaining unused controls) */}
-          <div className="space-y-1.5">
+          {/* ALL FACIAL CONTROLS (Collapsible sections — freeze Controls Used above during drag so sliders never jump) */}
+          <div
+            className="space-y-1.5"
+            onPointerDownCapture={() => {
+              setFrozenUsedFaceKeys(
+                (prev) =>
+                  prev ?? {
+                    face: usedSliderSpecs.map((s) => s.key as string),
+                    head: usedHeadSpecs.map((s) => s.key as string),
+                  }
+              );
+            }}
+          >
             <div className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
               All Facial Controls (Expand to Add)
             </div>
@@ -1572,12 +1847,52 @@ export const StoryRightFaceStudio: React.FC<StoryRightFaceStudioProps> = ({
                               label={s.label}
                               value={numVal}
                               min={s.min}
-                              max={s.max}
+                              max={s.key === 'mouthOpen' && jawCalActive ? 1 : s.max}
                               step={s.step}
+                              calibratedSafeTrack={s.key === 'mouthOpen' && jawCalActive}
+                              defaultValue={
+                                s.key === 'eyeOpen' ||
+                                s.key === 'upperLidOpen' ||
+                                s.key === 'lowerLidOpen'
+                                  ? 1
+                                  : 0
+                              }
+                              quickStops={s.key === 'mouthOpen' ? activeJawQuickStops : undefined}
+                              onQuickStop={
+                                s.key === 'mouthOpen'
+                                  ? (val) =>
+                                      updateFaceField(
+                                        (effectiveFace.mouthClose ?? 0) > 0.005
+                                          ? { mouthOpen: val, mouthClose: 0 }
+                                          : { mouthOpen: val }
+                                      )
+                                  : undefined
+                              }
                               onChange={(nextVal) =>
                                 updateFaceField({ [s.key]: nextVal } as Partial<FaceParams>)
                               }
                             />
+                            {s.key === 'mouthOpen' &&
+                              !usedSliderSpecs.some((u) => u.key === 'mouthOpen') && (
+                                <StoryJawCalibrationBar
+                                  characterId={sceneItem.id}
+                                  characterName={sceneItem.name}
+                                  currentNormalizedJaw={numVal}
+                                  jawCalibration={jawCal}
+                                  jawCalibrationPreview={jawCalibrationPreview}
+                                  onChangeJawCalibrationPreview={onChangeJawCalibrationPreview}
+                                  onSaveJawCalibration={handleSaveJawCalibration}
+                                  partLipsActive={isPreviewPartLips}
+                                  onTogglePartLips={
+                                    onChangePreviewTeethOpenCharId
+                                      ? () =>
+                                          onChangePreviewTeethOpenCharId(
+                                            isPreviewPartLips ? null : sceneItem.id
+                                          )
+                                      : undefined
+                                  }
+                                />
+                              )}
                           </div>
                         );
                       })}

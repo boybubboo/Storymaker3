@@ -56,6 +56,7 @@ import {
 } from '../../utils/storage/bundledDefaultScene';
 import { serializeSavePresetsFile } from '../../utils/vaults/presetVault';
 import { enrichCustomAssetVoiceMeta } from '../../three/animation/voiceDirector';
+import { mergeLiveStoryCharacterTweaksIntoAssetMeta } from '../story/storyCharacterDefaults';
 import { formatRelativeTime } from '../ui/MakerUI';
 import { CoreMotionChartLoader } from './CoreMotionChartLoader';
 
@@ -592,7 +593,12 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
       if (!buffer || buffer.byteLength === 0) {
         throw new Error('Could not find the 3D model binary for this character in storage.');
       }
-      const exportMeta = enrichCustomAssetVoiceMeta(selectedChar);
+      const exportMeta = mergeLiveStoryCharacterTweaksIntoAssetMeta(
+        enrichCustomAssetVoiceMeta(selectedChar),
+        currentProject?.storyScene,
+        currentProject?.heroCustomAssetId,
+        store.currentLevel?.entities
+      );
       const archive = await buildCharacterArchive(exportMeta, buffer, charFilename);
       const outcome = await saveBlobToDesktop(archive.blob, archive.filename, {
         description: 'Maker Character Package (.character.zip)',
@@ -630,7 +636,12 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
       if (!buffer || buffer.byteLength === 0) {
         throw new Error('Could not find the 3D model binary for this character in storage.');
       }
-      const exportMeta = enrichCustomAssetVoiceMeta(selectedChar);
+      const exportMeta = mergeLiveStoryCharacterTweaksIntoAssetMeta(
+        enrichCustomAssetVoiceMeta(selectedChar),
+        currentProject?.storyScene,
+        currentProject?.heroCustomAssetId,
+        store.currentLevel?.entities
+      );
       const archive = await buildCharacterArchive(exportMeta, buffer, charFilename);
       const res = await fetch('/api/defaults/character', {
         method: 'POST',

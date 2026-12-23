@@ -125,7 +125,8 @@ export interface CustomModelInstance {
     fromWalkGait?: import('../../types/maker').StoryWalkGaitSettings | null,
     fromLoop?: boolean,
     fromMixControl?: import('../../types/maker').StoryMotionClipControls | null,
-    fromPresetId?: string | null
+    fromPresetId?: string | null,
+    fromCancelHipsYawDeg?: number
   ) => void;
   evaluateDeterministicAtTime?: (
     slot: CustomClipSlot,
@@ -137,7 +138,8 @@ export interface CustomModelInstance {
     realDt: number,
     walkGaitOverride?: import('../../types/maker').StoryWalkGaitSettings | null,
     mixControl?: import('../../types/maker').StoryMotionClipControls | null,
-    presetIdOverride?: string | null
+    presetIdOverride?: string | null,
+    cancelHipsYawDeg?: number
   ) => void;
   applyStoryPostPoseFaceAndLook?: (
     realDt: number,
@@ -1837,7 +1839,7 @@ function instantiateFromCached(
     evaluateMaskedOverlay(slot, timeSec, speed, mask, weight, mirror = false, holdPose = false, walkGaitOverride, mixControl, presetIdOverride) {
       proceduralRig?.evaluateSlotAtTimeForMask(slot, timeSec, speed, mask, weight, mirror, holdPose, walkGaitOverride, mixControl, presetIdOverride);
     },
-    crossfadeScrubFrom(fromSlot, fromTimeSec, fromSpeed, fromHoldPose, fromMirror, blendAlpha, fromWalkGait, fromLoop, fromMixControl, fromPresetId) {
+    crossfadeScrubFrom(fromSlot, fromTimeSec, fromSpeed, fromHoldPose, fromMirror, blendAlpha, fromWalkGait, fromLoop, fromMixControl, fromPresetId, fromCancelHipsYawDeg) {
       proceduralRig?.crossfadeScrubPoseFrom(
         fromSlot,
         fromTimeSec,
@@ -1848,10 +1850,11 @@ function instantiateFromCached(
         fromWalkGait,
         fromLoop,
         fromMixControl,
-        fromPresetId
+        fromPresetId,
+        fromCancelHipsYawDeg
       );
     },
-    evaluateDeterministicAtTime(slot, scaledTimeSec, speed, holdPose, mirror, loop, realDt, walkGaitOverride, mixControl, presetIdOverride) {
+    evaluateDeterministicAtTime(slot, scaledTimeSec, speed, holdPose, mirror, loop, realDt, walkGaitOverride, mixControl, presetIdOverride, cancelHipsYawDeg) {
       proceduralRig?.evaluateSlotDeterministicAtTime(
         slot,
         scaledTimeSec,
@@ -1862,7 +1865,8 @@ function instantiateFromCached(
         realDt,
         walkGaitOverride,
         mixControl,
-        presetIdOverride
+        presetIdOverride,
+        cancelHipsYawDeg
       );
     },
     applyStoryPostPoseFaceAndLook(realDt, opts) {

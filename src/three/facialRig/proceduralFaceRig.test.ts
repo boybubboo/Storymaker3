@@ -2902,6 +2902,170 @@ test('ProceduralFaceRigController applies silent upper & lower teeth sliders eve
   ctrl.dispose();
 });
 
+test('ProceduralFaceRigController moves jaw linearly from Full Close (-1) through Rest (0) to Open (+1) without hair-trigger jump', () => {
+  const { root, head } = buildSyntheticTripoCharacter();
+  const settings = createDefaultProceduralFaceRigSettings();
+  settings.enabled = true;
+  settings.autoBlink = false;
+  settings.restMouthClose = 0.6;
+  settings.eyeL = { position: [0.055, 0.16, 0.13], radius: 0.028 };
+  settings.eyeR = { position: [-0.055, 0.16, 0.13], radius: 0.028 };
+  settings.upperJawPivot = { position: [0, 0.125, 0.06], radius: 0.14 };
+  settings.lowerJawPivot = { position: [0, 0.04, 0.03], radius: 0.16 };
+  settings.mouthCavity = { position: [0, 0.065, 0.095], scale: [0.06, 0.04, 0.065] };
+
+  const ctrl = new ProceduralFaceRigController(root, root);
+  ctrl.applySettings(settings);
+  const lowerBone = head.getObjectByName('Lower_Jaw')!;
+
+  const measureFaceJawDeg = (mouthOpen: number, mouthClose = 0) => {
+    const face = { ...DEFAULT_FACE, attachMouth: true, mouthOpen, mouthClose };
+    const vis = buildSilentFacePoseVisemeFrame(face);
+    for (let i = 0; i < 60; i++) ctrl.update(1 / 30, vis, face);
+    return THREE.MathUtils.radToDeg(lowerBone.rotation.x);
+  };
+
+  // 1. Full Close (-1) -> Rest (0) -> Open (+1) via expression faceParams (with restMouthClose=0.6)
+  const stops = [-1, -0.5, 0, 0.25, 0.5, 0.75, 1.0];
+  const angles = stops.map((v) => measureFaceJawDeg(v, 0));
+  for (let i = 1; i < angles.length; i++) {
+    assert.ok(
+      angles[i] > angles[i - 1] + 0.5,
+      `Jaw angle must increase monotonically at stop ${stops[i]} (prev=${angles[i - 1].toFixed(2)}deg, cur=${angles[i].toFixed(2)}deg)`
+    );
+  }
+  const openDeltas = [
+    angles[3] - angles[2],
+    angles[4] - angles[3],
+    angles[5] - angles[4],
+    angles[6] - angles[5],
+  ];
+  const avgOpenDelta = (angles[6] - angles[2]) / 4;
+  for (let i = 0; i < openDeltas.length; i++) {
+    assert.ok(
+      Math.abs(openDeltas[i] - avgOpenDelta) <= avgOpenDelta * 0.25,
+      `Quarter-step open delta ${i} must stay linear (delta=${openDeltas[i].toFixed(2)}deg, avg=${avgOpenDelta.toFixed(2)}deg)`
+    );
+  }
+
+  // 2. Test-pose lowerJawOpen slider from -1 -> 0 -> +1 must also scale linearly
+  const measureTestJawDeg = (lowerJawOpen: number) => {
+    ctrl.setTestPose({
+      active: true,
+      talkWave: false,
+      attachMouth: true,
+      eyeOpen: 1,
+      eyeSquint: 0,
+      eyeYaw: 0,
+      eyePitch: 0,
+      browInner: 0,
+      browMid: 0,
+      browOuter: 0,
+      lowerJawOpen,
+      upperJawLift: 0,
+      mouthCornerY: 0,
+      mouthWidth: 0,
+      cheekPuff: 0,
+      nostrilFlare: 0,
+      tongueTip: 0,
+      tongueLift: 0,
+      tongueOut: 0,
+    });
+    for (let i = 0; i < 60; i++) {
+      ctrl.update(1 / 30, null, DEFAULT_FACE);
+    }
+    return THREE.MathUtils.radToDeg(lowerBone.rotation.x);
+  };
+
+  const testStops = [-1, -0.5, 0, 0.25, 0.5, 0.75, 1.0];
+  const testAngles = testStops.map((v) => measureTestJawDeg(v));
+  for (let i = 1; i < testAngles.length; i++) {
+    assert.ok(
+      testAngles[i] > testAngles[i - 1] + 0.5,
+      `Test-pose jaw angle must increase monotonically at stop ${testStops[i]} (prev=${testAngles[i - 1].toFixed(2)}deg, cur=${testAngles[i].toFixed(2)}deg)`
+    );
+  }
+  const avgTestDelta = (testAngles[6] - testAngles[2]) / 4;
+  assert.ok(avgTestDelta > 2, `Expected positive jaw sweep across 0..1 (got avg=${avgTestDelta.toFixed(2)}deg)`);
+  for (let i = 3; i <= 6; i++) {
+    const d = testAngles[i] - testAngles[i - 1];
+    assert.ok(
+      Math.abs(d - avgTestDelta) <= avgTestDelta * 0.25,
+      `Test-pose jaw open step ${i} must stay linear (delta=${d.toFixed(2)}deg, avg=${avgTestDelta.toFixed(2)}deg)`
+    );
+  }
+
+  ctrl.setTestPose(null);
+  ctrl.dispose();
+});
+
+test('ProceduralFaceRigController keeps wide/round visemes (e.g. E) cleanly at Rest at openAh=0 with zero jump across -0.02 -> 0 -> +0.02', () => {
+  const { root, head } = buildSyntheticTripoCharacter();
+  const settings = createDefaultProceduralFaceRigSettings();
+  settings.enabled = true;
+  settings.autoBlink = false;
+  settings.restMouthClose = 0;
+  settings.eyeL = { position: [0.055, 0.16, 0.13], radius: 0.028 };
+  settings.eyeR = { position: [-0.055, 0.16, 0.13], radius: 0.028 };
+  settings.upperJawPivot = { position: [0, 0.125, 0.06], radius: 0.14 };
+  settings.lowerJawPivot = { position: [0, 0.04, 0.03], radius: 0.16 };
+  settings.mouthCavity = { position: [0, 0.065, 0.095], scale: [0.06, 0.04, 0.065] };
+
+  const ctrl = new ProceduralFaceRigController(root, root);
+  ctrl.applySettings(settings);
+  const lowerBone = head.getObjectByName('Lower_Jaw')!;
+
+  const measureVisemeE = (openAh: number) => {
+    const vis: SpeechVisemeFrame = {
+      openAh,
+      roundOo: 0,
+      wideEe: 0.8,
+      close: 0,
+      teeth: 0,
+      smile: 0.12,
+      snarl: 0,
+      energy: 1,
+      headBob: 0,
+      headTilt: 0,
+      isSpeaking: true,
+      mood: 'friendly',
+    };
+    for (let i = 0; i < 60; i++) ctrl.update(1 / 30, vis, DEFAULT_FACE);
+    return THREE.MathUtils.radToDeg(lowerBone.rotation.x);
+  };
+
+  const negTinyDeg = measureVisemeE(-0.02);
+  const restDeg = measureVisemeE(0);
+  const posTinyDeg = measureVisemeE(0.02);
+
+  assert.ok(
+    Math.abs(restDeg) < 0.5,
+    `Viseme E at Rest (openAh=0) should stay at rest (got ${restDeg.toFixed(2)}deg)`
+  );
+  assert.ok(
+    Math.abs(restDeg - negTinyDeg) < 1.2,
+    `Step from -0.02 to 0 on viseme E must be tiny & smooth (neg=${negTinyDeg.toFixed(2)}deg, rest=${restDeg.toFixed(2)}deg)`
+  );
+  assert.ok(
+    Math.abs(posTinyDeg - restDeg) < 1.2,
+    `Step from 0 to +0.02 on viseme E must be tiny & smooth (rest=${restDeg.toFixed(2)}deg, pos=${posTinyDeg.toFixed(2)}deg)`
+  );
+
+  const openSteps = [0, 0.25, 0.5, 0.75, 1.0].map((v) => measureVisemeE(v));
+  const avgStep = (openSteps[4] - openSteps[0]) / 4;
+  assert.ok(avgStep > 4, `Expected strong jaw opening sweep across 0..1 (got avg=${avgStep.toFixed(2)}deg)`);
+  for (let i = 1; i < openSteps.length; i++) {
+    const d = openSteps[i] - openSteps[i - 1];
+    assert.ok(
+      Math.abs(d - avgStep) <= avgStep * 0.25,
+      `Viseme E quarter-step ${i} must stay linear (delta=${d.toFixed(2)}deg, avg=${avgStep.toFixed(2)}deg)`
+    );
+  }
+
+  ctrl.dispose();
+});
+
+
 
 
 

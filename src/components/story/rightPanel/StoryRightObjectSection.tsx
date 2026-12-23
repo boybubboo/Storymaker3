@@ -106,7 +106,7 @@ export interface StoryRightObjectSectionProps {
   onJumpToTime?: (tNorm: number) => void;
   onUpdateHandPose?: (
     charId: string,
-    side: 'left' | 'right',
+    side: 'left' | 'right' | 'both',
     pose: Partial<StoryHandPose>,
     mirrorOpposite?: boolean,
     options?: { forceKey?: boolean; ignoreSymmetry?: boolean }

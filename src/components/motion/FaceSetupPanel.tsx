@@ -585,7 +585,7 @@ export const FaceSetupPanel: React.FC<FaceSetupPanelProps> = ({
     const keepAttachMouth = testPose.attachMouth !== false;
     onChangeTestPose({
       ...testPose,
-      active: presetId !== 'neutral' || testPose.lowerJawOpen > 0.01,
+      active: presetId !== 'neutral' || Math.abs(testPose.lowerJawOpen) > 0.01,
       talkWave: false,
       eyeOpen: nf.eyeOpen,
       eyeSquint: nf.eyeSquint,
@@ -3139,21 +3139,74 @@ export const FaceSetupPanel: React.FC<FaceSetupPanelProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-              <label className="block space-y-0.5">
+              <div className="block space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className={subTextCls}>Lower Jaw Open</span>
-                  <span className="font-mono tabular-nums">{Math.round(testPose.lowerJawOpen * 100)}%</span>
+                  <span className={subTextCls}>Lower Jaw Open / Close</span>
+                  <span className="font-mono tabular-nums">
+                    {testPose.lowerJawOpen < -0.005
+                      ? `Close ${Math.round(-testPose.lowerJawOpen * 100)}%`
+                      : `${Math.round(testPose.lowerJawOpen * 100)}%`}
+                  </span>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.02}
-                  value={testPose.lowerJawOpen}
-                  onChange={(e) => updateManualTest({ lowerJawOpen: Number(e.target.value) })}
-                  className={`w-full h-1.5 cursor-pointer ${accentRangeCls}`}
-                />
-              </label>
+                <div className="relative flex items-center">
+                  <span
+                    aria-hidden="true"
+                    style={{ left: `${(1 / 2.2) * 100}%` }}
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[2px] h-3 rounded-full bg-white/45"
+                  />
+                  <input
+                    type="range"
+                    min={-1}
+                    max={1.2}
+                    step={0.02}
+                    value={testPose.lowerJawOpen}
+                    onChange={(e) => {
+                      const nextOpen = Number(e.target.value);
+                      const curClose = testPose.mouthClose ?? 0;
+                      const nextClose =
+                        curClose > 0.005
+                          ? nextOpen < -0.005
+                            ? 0
+                            : nextOpen > 0.005
+                            ? Math.round(Math.max(0, Math.min(curClose, 1 - nextOpen)) * 100) / 100
+                            : curClose
+                          : curClose;
+                      updateManualTest({
+                        lowerJawOpen: nextOpen,
+                        ...(curClose > 0.005 ? { mouthClose: nextClose } : {}),
+                      });
+                    }}
+                    className={`relative z-10 w-full h-1.5 cursor-pointer ${accentRangeCls}`}
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-1 pt-0.5">
+                  {(
+                    [
+                      { label: 'Full Close', val: -1, active: testPose.lowerJawOpen <= -0.95 },
+                      { label: 'Rest', val: 0, active: Math.abs(testPose.lowerJawOpen) <= 0.03 },
+                      { label: 'Open', val: 0.85, active: testPose.lowerJawOpen >= 0.72 },
+                    ] as const
+                  ).map((stop) => (
+                    <button
+                      key={stop.label}
+                      type="button"
+                      onClick={() =>
+                        updateManualTest({
+                          lowerJawOpen: stop.val,
+                          mouthClose: 0,
+                        })
+                      }
+                      className={`py-0.5 px-1.5 rounded text-[9.5px] font-extrabold border transition-colors ${
+                        stop.active
+                          ? 'bg-[#F3C454] text-[#121A14] border-[#F3C454]'
+                          : 'bg-[#132319] text-[#C7DBC9] border-[#365B43]/75 hover:border-[#F3C454] hover:text-[#F3C454]'
+                      }`}
+                    >
+                      {stop.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <label className="block space-y-0.5">
                 <div className="flex items-center justify-between text-[11px]">

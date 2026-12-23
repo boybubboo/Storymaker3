@@ -1,15 +1,19 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Bird,
+  Bookmark,
+  BookmarkPlus,
   Box,
   Bug,
+  Check,
   CloudRain,
   CloudSnow,
   Coffee,
   Droplets,
   Feather,
   Flame,
+  FlipHorizontal2,
   Flower2,
   Footprints,
   Heart,
@@ -21,13 +25,16 @@ import {
   Mountain,
   Music,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Star,
+  Trash2,
   Upload,
   User,
   Waves,
   Wind,
+  X,
 } from 'lucide-react';
 import {
   STORY_FX_CATALOG,
@@ -59,9 +66,16 @@ import type {
   AudioClipMeta,
   CoreMotionCategoryId,
   CustomMotionPreset,
+  MotionActorTarget,
+  SavedPosePreset,
   StoryAnimationFormatBadge,
   StorySceneItem,
 } from '../../../types/maker';
+import {
+  countSavedPoseJoints,
+  resolveCharacterSavedPoses,
+} from '../storySavedPoses';
+import { getStoryActorDefaultsKey } from '../storyCharacterDefaults';
 import {
   classifyMotionPresetDeterministically,
   detectMotionOrigin,
@@ -81,6 +95,7 @@ import {
   type StoryAssetPreviewTarget,
   type StoryModifyContext,
 } from '../storyHelpers';
+import { uid } from '../../../utils/terrain';
 import type { AssetCategoryTab } from './StoryLeftShared';
 
 type AnimCreatorFilter = 'all' | 'native' | 'mixamo' | 'actorcore' | 'imported' | 'mixed';
@@ -259,6 +274,23 @@ export interface StoryLeftAssetsTabProps {
     sourceAssetId?: string
   ) => void;
   onOpenFullVisualBrowser?: () => void;
+  openPosesInAssetsNonce?: number;
+  savedPoseVersion?: number;
+  onSaveCharacterPose?: (charId: string, name: string) => SavedPosePreset | null;
+  onApplySavedCharacterPose?: (
+    charId: string,
+    pose: SavedPosePreset,
+    opts?: { mirror?: boolean }
+  ) => void;
+  onOverwriteSavedCharacterPose?: (charId: string, poseId: string) => SavedPosePreset | null;
+  onDeleteSavedPoseByTarget?: (actorTarget: MotionActorTarget, poseId: string) => void;
+}
+
+interface StoryPoseCatalogEntry {
+  pose: SavedPosePreset;
+  ownerName: string;
+  ownerActorTarget: MotionActorTarget;
+  ownerKey: string;
 }
 
 export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
@@ -276,13 +308,23 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
   isPickingMixSlotB = false,
   onPickAnimForMixSlotB,
   onOpenFullVisualBrowser,
+  openPosesInAssetsNonce = 0,
+  savedPoseVersion = 0,
+  onSaveCharacterPose,
+  onApplySavedCharacterPose,
+  onOverwriteSavedCharacterPose,
+  onDeleteSavedPoseByTarget,
 }) => {
   const { currentProject, currentLevel, customAssets } = store;
   const [assetQuery, setAssetQuery] = useState('');
-  const [animCategoryFilter, setAnimCategoryFilter] = useState<'all' | CoreMotionCategoryId>('all');
+  const [animCategoryFilter, setAnimCategoryFilter] = useState<'all' | CoreMotionCategoryId | 'poses'>('all');
   const [animMoodFilter, setAnimMoodFilter] = useState<string>('all');
   const [animCreatorFilter, setAnimCreatorFilter] = useState<AnimCreatorFilter>('all');
   const [animStarredOnly, setAnimStarredOnly] = useState<boolean>(false);
+  const [poseScope, setPoseScope] = useState<'active' | 'all'>('active');
+  const [savingPoseInline, setSavingPoseInline] = useState(false);
+  const [poseNameDraft, setPoseNameDraft] = useState('');
+  const [poseFeedback, setPoseFeedback] = useState<string | null>(null);
   const [generalSourceFilter, setGeneralSourceFilter] = useState<'all' | 'native' | 'imported'>('all');
   const [fxSubFilter, setFxSubFilter] = useState<'all' | StoryFxCategoryId>('all');
   const [audioSubFilter, setAudioSubFilter] = useState<'all' | 'voice' | 'sfx' | 'ambience' | 'music'>('all');
@@ -290,6 +332,12 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
   const [isImportingAnim, setIsImportingAnim] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const animImportInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (openPosesInAssetsNonce > 0) {
+      setAnimCategoryFilter('poses');
+    }
+  }, [openPosesInAssetsNonce]);
 
   const studioActors = useMemo(
     () => listStudioActors(currentProject, currentLevel, customAssets),
@@ -399,8 +447,8 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
     // Custom / Imported / Mixamo / Mixed animations first (starred first, then recently updated), then Native catalog
     return items.sort((a, b) => {
       if (a.kind !== 'animation' || b.kind !== 'animation') return 0;
-      const aImp = a.formatBadge !== 'NATIVE' ? 0 : 1;
-      const bImp = b.formatBadge !== 'NATIVE' ? 0 : 1;
+      const aImp = a.formatBadge !== 'NATIVE' || a.preset.sourceType === 'custom' ? 0 : 1;
+      const bImp = b.formatBadge !== 'NATIVE' || b.preset.sourceType === 'custom' ? 0 : 1;
       if (aImp !== bImp) return aImp - bImp;
       if (aImp === 0) {
         const favDiff = Number(Boolean(b.preset.isFavorite)) - Number(Boolean(a.preset.isFavorite));
@@ -505,7 +553,9 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
     }
 
     if (assetTab === 'animation' || (assetTab === 'all' && animCategoryFilter !== 'all')) {
-      if (animCategoryFilter !== 'all') {
+      if (animCategoryFilter === 'poses') {
+        pool = [];
+      } else if (animCategoryFilter !== 'all') {
         pool = pool.filter((item) => {
           if (item.kind !== 'animation') return assetTab !== 'animation';
           return inferUnifiedCoreCategory(item.preset) === animCategoryFilter;
@@ -612,6 +662,83 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, [animationAssets]);
 
+  const allCastSavedPoses = useMemo<StoryPoseCatalogEntry[]>(() => {
+    const entries: StoryPoseCatalogEntry[] = [];
+    const seenPoseIds = new Set<string>();
+    const addActorPoses = (
+      actorTarget: MotionActorTarget | undefined | null,
+      ownerName: string
+    ) => {
+      if (!actorTarget) return;
+      const ownerKey = getStoryActorDefaultsKey(actorTarget) ?? ownerName;
+      const linkedAssetId = resolveLinkedCustomAssetId(
+        actorTarget,
+        currentProject?.heroCustomAssetId,
+        currentLevel?.entities
+      );
+      const linkedMeta = linkedAssetId
+        ? customAssets.find((a) => a.id === linkedAssetId)
+        : undefined;
+      const poses = resolveCharacterSavedPoses(linkedMeta?.savedPoses, actorTarget);
+      for (const pose of poses) {
+        if (seenPoseIds.has(pose.id)) continue;
+        seenPoseIds.add(pose.id);
+        entries.push({
+          pose,
+          ownerName,
+          ownerActorTarget: actorTarget,
+          ownerKey,
+        });
+      }
+    };
+
+    if (activeCharacter?.actorTarget) {
+      addActorPoses(activeCharacter.actorTarget, activeCharacter.name);
+    }
+    for (const actor of studioActors) {
+      addActorPoses(actor.target, actor.label);
+    }
+    return entries;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeCharacter?.actorTarget,
+    activeCharacter?.name,
+    currentLevel?.entities,
+    currentProject?.heroCustomAssetId,
+    customAssets,
+    studioActors,
+    savedPoseVersion,
+  ]);
+
+  const activeCharacterPoseKey = activeCharacter?.actorTarget
+    ? getStoryActorDefaultsKey(activeCharacter.actorTarget) ?? activeCharacter.name
+    : null;
+
+  const activeCharacterPosesCount = useMemo(
+    () =>
+      activeCharacterPoseKey
+        ? allCastSavedPoses.filter((e) => e.ownerKey === activeCharacterPoseKey).length
+        : 0,
+    [allCastSavedPoses, activeCharacterPoseKey]
+  );
+
+  const visibleSavedPoses = useMemo(() => {
+    const q = assetQuery.trim().toLowerCase();
+    const base =
+      activeCharacterPoseKey && poseScope === 'active'
+        ? allCastSavedPoses.filter((e) => e.ownerKey === activeCharacterPoseKey)
+        : allCastSavedPoses;
+    if (!q) return base;
+    return base.filter(
+      (e) =>
+        e.pose.name.toLowerCase().includes(q) ||
+        e.ownerName.toLowerCase().includes(q)
+    );
+  }, [allCastSavedPoses, activeCharacterPoseKey, poseScope, assetQuery]);
+
+  const isPosesView =
+    (assetTab === 'animation' || assetTab === 'all') && animCategoryFilter === 'poses';
+
   const handleImportAnimationFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setIsImportingAnim(true);
@@ -708,6 +835,65 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
     }
   };
 
+  const handleCreateBlankMotion = async () => {
+    const activeTarget = activeCharacter?.actorTarget;
+    const targetMeta =
+      activeTarget?.kind === 'customAsset'
+        ? customAssets.find((a) => a.id === activeTarget.assetId)
+        : undefined;
+    const actorTarget =
+      activeTarget ?? {
+        kind: 'standardHumanoid' as const,
+        category: 'hero' as const,
+        label: 'Standard Humanoid',
+      };
+    const nowIso = new Date().toISOString();
+    const blankPreset: CustomMotionPreset = {
+      id: `custom_${uid()}`,
+      name: 'New Motion',
+      slot: 'idle',
+      category: 'custom',
+      coreCategory: 'anchors_idles',
+      duration: 2.0,
+      loop: false,
+      autoCloseLoop: false,
+      easing: 'smooth',
+      updatedAt: nowIso,
+      actorCategory: 'hero',
+      rigArchetype: 'humanoid',
+      canonicalArmRestDeg: 0,
+      armFrameVersion: 2,
+      blendInSec: 0.15,
+      blendOutSec: 0.15,
+      defaultBodyMask: 'fullBody',
+      upperBodyFriendly: false,
+      sourceType: 'custom',
+      sourceFormat: 'builtin',
+      keyframes: [
+        { id: uid(), time: 0, bones: {}, hipsOffsetY: 0, easing: 'smooth' },
+        { id: uid(), time: 1, bones: {}, hipsOffsetY: 0, easing: 'smooth' },
+      ],
+      calibration: {
+        miniKeys: [
+          { id: `mk_${uid()}`, timeNorm: 0, bones: {}, hipsOffsetY: 0 },
+        ],
+      },
+    };
+    await store.saveUniversalMotionPreset(blankPreset, actorTarget, targetMeta);
+    onChangeAssetTab('animation');
+    onSelectAsset({
+      kind: 'animation',
+      id: `anim_${blankPreset.id}`,
+      name: blankPreset.name,
+      subtitle: `${blankPreset.duration.toFixed(1)}s · Custom`,
+      preset: blankPreset,
+      formatBadge: resolveAnimationFormatBadge(blankPreset),
+      sourceAssetId: targetMeta?.id,
+      imported: true,
+    });
+    setAnimImportStatus('Created blank 2.0s motion — rename, key poses & commit on the right.');
+  };
+
   return (
     <div className="space-y-2.5">
       {isPickingMixSlotB && (
@@ -739,7 +925,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
           [
             { id: 'all', label: 'All' },
             { id: 'character', label: 'Characters' },
-            { id: 'animation', label: `Animations (${animationAssets.length})` },
+            {
+              id: 'animation',
+              label: `Animations (${animationAssets.length + allCastSavedPoses.length})`,
+            },
             { id: 'prop', label: 'Props' },
             { id: 'fx', label: `Particle FX (${fxAssets.length})` },
             { id: 'backdrop', label: 'Backdrops' },
@@ -868,9 +1057,67 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setAnimCategoryFilter('poses')}
+              title="Saved character poses — save & load poses anytime without changing Character Default"
+              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap tabular-nums transition-colors ${
+                animCategoryFilter === 'poses'
+                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
+                  : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+              }`}
+            >
+              Poses ({activeCharacterPoseKey ? activeCharacterPosesCount : allCastSavedPoses.length})
+            </button>
           </div>
 
-          {assetTab === 'animation' ? (
+          {animCategoryFilter === 'poses' ? (
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#365B43]/50">
+              {activeCharacterPoseKey ? (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPoseScope('active')}
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap tabular-nums transition-colors ${
+                      poseScope === 'active'
+                        ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
+                        : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                    }`}
+                  >
+                    {activeCharacter?.name} ({activeCharacterPosesCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPoseScope('all')}
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap tabular-nums transition-colors ${
+                      poseScope === 'all'
+                        ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
+                        : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                    }`}
+                  >
+                    All Cast ({allCastSavedPoses.length})
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[9.5px] font-semibold text-[#9CB0A3]">
+                  All saved cast poses ({allCastSavedPoses.length})
+                </span>
+              )}
+              {activeCharacter && onSaveCharacterPose && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPoseNameDraft(`Pose ${activeCharacterPosesCount + 1}`);
+                    setSavingPoseInline((v) => !v);
+                  }}
+                  className="px-2 py-0.5 rounded text-[9px] font-black inline-flex items-center gap-1 bg-[#2BB673] hover:bg-[#34C882] text-[#07150D] whitespace-nowrap"
+                >
+                  <BookmarkPlus size={10} />
+                  <span>+ Save Current Pose</span>
+                </button>
+              )}
+            </div>
+          ) : assetTab === 'animation' ? (
             <div className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-[#365B43]/50">
               <div className="flex flex-wrap items-center gap-1">
                 {(
@@ -981,7 +1228,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
       )}
 
       {/* Dedicated Animation Importer + Full Visual Library Launcher */}
-      {(assetTab === 'animation' || assetTab === 'import') && (
+      {(assetTab === 'animation' || assetTab === 'import') && !isPosesView && (
         <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-dashed border-[#365B43] space-y-2 text-center">
           <input
             ref={animImportInputRef}
@@ -1015,8 +1262,19 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               </button>
             )}
           </div>
+          {assetTab === 'animation' && (
+            <button
+              type="button"
+              onClick={() => void handleCreateBlankMotion()}
+              title="Create a blank 2.0s editable motion to rename, key poses on its mini timeline, and commit"
+              className="w-full py-1.5 px-2.5 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1.5 bg-[#15251B] hover:bg-[#1D3526] text-[#F3C454] border border-[#365B43] hover:border-[#F3C454] transition-colors"
+            >
+              <Plus size={12} />
+              <span>Blank Motion (2.0s)</span>
+            </button>
+          )}
           <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
-            Select any clip below to preview or drop onto timeline, or sort in Full Visual Library.
+            Select any clip below to preview or drop onto timeline, or create a blank motion to key yourself.
           </div>
           {animImportStatus && (
             <div className="text-[11px] font-semibold text-emerald-900 dark:text-[#F3C454]">
@@ -1052,7 +1310,216 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
         </div>
       )}
 
-      {filteredAssets.length === 0 ? (
+      {isPosesView ? (
+        <div className="space-y-2.5">
+          {savingPoseInline && activeCharacter && onSaveCharacterPose && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const created = onSaveCharacterPose(activeCharacter.id, poseNameDraft);
+                setSavingPoseInline(false);
+                if (created) {
+                  setPoseFeedback(`Saved "${created.name}"`);
+                  window.setTimeout(() => setPoseFeedback(null), 2200);
+                }
+              }}
+              className="p-2.5 rounded-xl bg-[#D1E2CE]/80 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-800 dark:text-[#F3C454]">
+                <span className="inline-flex items-center gap-1 truncate">
+                  <Bookmark size={11} />
+                  <span>Save Pose · {activeCharacter.name}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSavingPoseInline(false)}
+                  aria-label="Cancel saving pose"
+                  className="p-0.5 text-slate-500 hover:text-slate-900 dark:text-[#9CB0A3] dark:hover:text-white"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={poseNameDraft}
+                  onChange={(e) => setPoseNameDraft(e.target.value)}
+                  placeholder="Pose name"
+                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-white dark:bg-[#15251B] border border-[#365B43] focus:border-[#F3C454] focus:outline-none text-xs font-bold text-slate-900 dark:text-white"
+                />
+                <button
+                  type="submit"
+                  className={`px-3 py-1 rounded-lg text-[11px] font-black whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                >
+                  Save
+                </button>
+              </div>
+              <p className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3]">
+                Saves current viewport joints &amp; hand grips for {activeCharacter.name} without changing Character Default.
+              </p>
+            </form>
+          )}
+
+          {poseFeedback && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-[#2BB673]/15 border border-[#2BB673]/50 text-[10.5px] font-bold text-emerald-800 dark:text-[#6EE7B7] inline-flex items-center gap-1.5 w-full">
+              <Check size={12} />
+              <span>{poseFeedback}</span>
+            </div>
+          )}
+
+          {visibleSavedPoses.length === 0 ? (
+            <div className="p-4 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-center space-y-2">
+              <p className="text-xs text-slate-600 dark:text-[#9CB0A3]">
+                {activeCharacter
+                  ? `No saved poses yet for ${activeCharacter.name}.`
+                  : 'Select a character in the scene to save or load poses.'}
+              </p>
+              {activeCharacter && onSaveCharacterPose && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPoseNameDraft(`Pose ${activeCharacterPosesCount + 1}`);
+                    setSavingPoseInline(true);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                >
+                  <BookmarkPlus size={12} />
+                  <span>Save Current Pose</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {visibleSavedPoses.map(({ pose, ownerName, ownerActorTarget, ownerKey }) => {
+                const jointCount = countSavedPoseJoints(pose);
+                const hasHands = Boolean(
+                  pose.storyHandPoses?.left || pose.storyHandPoses?.right
+                );
+                const detail =
+                  jointCount > 0
+                    ? `${jointCount} joint${jointCount === 1 ? '' : 's'}${hasHands ? ' · Hands' : ''}`
+                    : hasHands
+                    ? 'Hand grip'
+                    : 'Neutral';
+                const subtitle =
+                  poseScope === 'all' || !activeCharacterPoseKey
+                    ? `${ownerName} · ${detail}`
+                    : detail;
+                const isSameOwner = Boolean(activeCharacterPoseKey && ownerKey === activeCharacterPoseKey);
+                return (
+                  <div
+                    key={pose.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (!activeCharacter || !onApplySavedCharacterPose) {
+                        setPoseFeedback('Select a character in the scene to load this pose.');
+                        window.setTimeout(() => setPoseFeedback(null), 2400);
+                        return;
+                      }
+                      onApplySavedCharacterPose(activeCharacter.id, pose);
+                      setPoseFeedback(`Loaded "${pose.name}"`);
+                      window.setTimeout(() => setPoseFeedback(null), 2000);
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && activeCharacter && onApplySavedCharacterPose) {
+                        e.preventDefault();
+                        onApplySavedCharacterPose(activeCharacter.id, pose);
+                      }
+                    }}
+                    title={
+                      activeCharacter
+                        ? `Click to load "${pose.name}" onto ${activeCharacter.name}`
+                        : `Select a character in the scene to load "${pose.name}"`
+                    }
+                    className="group rounded-xl border-2 border-[#365B43]/80 hover:border-[#F3C454] bg-[#D1E2CE]/75 dark:bg-[#0F1C14] overflow-hidden flex flex-col cursor-pointer transition-colors"
+                  >
+                    <div className="relative aspect-square w-full bg-[#0A1F13] flex items-center justify-center overflow-hidden">
+                      {pose.thumbnailDataUrl ? (
+                        <img
+                          src={pose.thumbnailDataUrl}
+                          alt={pose.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-2xl bg-[#152D1E] border border-[#365B43] flex items-center justify-center text-[#F3C454]">
+                          <User size={24} />
+                        </div>
+                      )}
+
+                      <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute top-1.5 left-1.5 flex items-center gap-1">
+                        {activeCharacter && onApplySavedCharacterPose && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onApplySavedCharacterPose(activeCharacter.id, pose, { mirror: true });
+                              setPoseFeedback(`Loaded mirrored "${pose.name}"`);
+                              window.setTimeout(() => setPoseFeedback(null), 2000);
+                            }}
+                            title={`Load "${pose.name}" mirrored (Left ↔ Right)`}
+                            aria-label={`Load ${pose.name} mirrored`}
+                            className="w-6 h-6 rounded-lg bg-[#0A1F13]/90 border border-[#365B43] hover:border-[#F3C454] text-[#F3C454] flex items-center justify-center shadow"
+                          >
+                            <FlipHorizontal2 size={11} />
+                          </button>
+                        )}
+                        {isSameOwner && activeCharacter && onOverwriteSavedCharacterPose && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const updated = onOverwriteSavedCharacterPose(
+                                activeCharacter.id,
+                                pose.id
+                              );
+                              if (updated) {
+                                setPoseFeedback(`Updated "${updated.name}"`);
+                                window.setTimeout(() => setPoseFeedback(null), 2000);
+                              }
+                            }}
+                            title={`Update "${pose.name}" with current pose`}
+                            aria-label={`Update ${pose.name}`}
+                            className="w-6 h-6 rounded-lg bg-[#0A1F13]/90 border border-[#365B43] hover:border-[#6EE7B7] text-[#6EE7B7] flex items-center justify-center shadow"
+                          >
+                            <RefreshCw size={11} />
+                          </button>
+                        )}
+                      </div>
+
+                      {onDeleteSavedPoseByTarget && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteSavedPoseByTarget(ownerActorTarget, pose.id);
+                          }}
+                          title={`Delete "${pose.name}"`}
+                          aria-label={`Delete ${pose.name}`}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#0A1F13]/90 border border-[#365B43] hover:border-[#F87171] text-[#F87171] flex items-center justify-center shadow"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="p-2 space-y-0.5">
+                      <div className="text-xs font-extrabold truncate leading-tight">
+                        {pose.name}
+                      </div>
+                      <div className="text-[10px] font-medium text-slate-600 dark:text-[#9CB0A3] truncate leading-tight tabular-nums">
+                        {subtitle}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : filteredAssets.length === 0 ? (
         <div className="p-4 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-center text-xs text-slate-600 dark:text-[#9CB0A3]">
           {assetTab === 'animation'
             ? 'No animations match this filter. Try Resetting filters or importing a clip above.'

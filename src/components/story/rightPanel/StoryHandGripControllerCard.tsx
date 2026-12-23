@@ -359,10 +359,11 @@ export const StoryHandGripControllerCard: React.FC<
           <button
             type="button"
             onClick={() => onCopyToOpposite(side)}
+            title={`Mirror this ${side} hand's wrist bend, grip, and fingers to the ${side === 'left' ? 'right' : 'left'} hand`}
             className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
           >
             <FlipHorizontal2 size={10} />
-            <span>Copy to {side === 'left' ? 'Right' : 'Left'}</span>
+            <span>Apply Mirror → {side === 'left' ? 'Right' : 'Left'}</span>
           </button>
         )}
         <button

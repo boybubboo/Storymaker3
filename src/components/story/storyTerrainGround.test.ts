@@ -109,6 +109,19 @@ test('resolvePlantedWorldY lifts buried characters onto terrain and tracks uphil
   });
   assert.ok(Math.abs(elevatedY - 5.2) < 0.01, `expected 5.2 preserved, got ${elevatedY}`);
 
+  // Small intentional upward hop/lift (+0.08m) while stationary must not snap back down to ground
+  const smallLiftY = resolvePlantedWorldY({
+    worldImported: true,
+    level,
+    baseX: 0,
+    baseY: 4.08,
+    baseZ: 0,
+    worldX: 0,
+    worldZ: 0,
+    keepFeetPlanted: true,
+  });
+  assert.ok(Math.abs(smallLiftY - 4.08) < 0.01, `expected 4.08 preserved, got ${smallLiftY}`);
+
   // Character with keepFeetPlanted=false is free to fly or go below terrain
   const freeY = resolvePlantedWorldY({
     worldImported: true,

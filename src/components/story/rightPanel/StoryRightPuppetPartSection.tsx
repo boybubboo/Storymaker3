@@ -8,6 +8,7 @@ import type {
   StorySceneItem,
   StorySceneState,
 } from '../../../types/maker';
+import type { StoryTransformTool } from '../../../types/story';
 import {
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
@@ -19,17 +20,23 @@ import {
   STORY_HAND_GESTURE_PRESETS,
   STORY_PUPPET_PARTS,
 } from '../storyHelpers';
-import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
+import {
+  evaluateLayeredCharacterMotionAndFace,
+  evaluateLimbPinsAtTime,
+  getActiveTargetLayer,
+} from '../storyLayerCurveHelpers';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
 } from './StoryHandGripControllerCard';
+import { StoryTorsoContactBar } from './StoryTorsoContactBar';
 
 interface StoryRightPuppetPartSectionProps {
   sceneState: StorySceneState;
   itemId: string;
   part: StoryPuppetPartId;
+  playhead?: number;
   activeCharacter: StorySceneItem | null;
   onUpdateSceneItem: (id: string, patch: Partial<StorySceneItem>) => void;
   onSelectPuppetPart: (part: StoryPuppetPartId | null) => void;
@@ -43,11 +50,15 @@ interface StoryRightPuppetPartSectionProps {
   onResetCharacterToNeutral?: (itemId: string) => void;
   onUpdateHandPose?: (
     charId: string,
-    side: 'left' | 'right',
+    side: 'left' | 'right' | 'both',
     pose: Partial<StoryHandPose>,
-    mirrorOpposite?: boolean
+    mirrorOpposite?: boolean,
+    options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
+  transformTool?: StoryTransformTool;
+  onChangeTransformTool?: (tool: StoryTransformTool) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
+  onSetLimbPinsBatch?: (charId: string, pinIds: StoryLimbPinId[], pinned: boolean) => void;
 }
 
 const PART_TO_LIMB_PIN: Partial<Record<StoryPuppetPartId, { pinId: StoryLimbPinId; limbLabel: string; poleLabel: string }>> = {
@@ -69,6 +80,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
   sceneState,
   itemId,
   part,
+  playhead = 0,
   activeCharacter,
   onUpdateSceneItem,
   onSelectPuppetPart,
@@ -76,14 +88,23 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
   onResetPuppetJoint,
   onResetCharacterToNeutral,
   onUpdateHandPose,
+  transformTool,
+  onChangeTransformTool,
   onToggleLimbPin,
+  onSetLimbPinsBatch,
 }) => {
   const { hoverBind } = useStoryToolHelp();
+  const [handEditBoth, setHandEditBoth] = React.useState(false);
   const targetChar =
     sceneState.items.find((i) => i.id === itemId) ?? activeCharacter;
   const partDef =
     STORY_PUPPET_PARTS.find((p) => p.id === part) ?? STORY_PUPPET_PARTS[0];
   const activeLayer = targetChar ? getActiveTargetLayer(targetChar) : null;
+  const liveEvaluatedHands = targetChar
+    ? evaluateLayeredCharacterMotionAndFace(targetChar, playhead, sceneState.duration).handPoses
+    : undefined;
+  const resolvedHandSource =
+    liveEvaluatedHands ?? activeLayer?.handPoses ?? targetChar?.handPoses;
   const jointPose: StoryPuppetJointPose =
     activeLayer?.puppetPose?.[partDef.id] ?? EMPTY_PUPPET_JOINT_POSE;
   const clamped = targetChar?.puppetClamp ?? true;
@@ -147,6 +168,56 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
           </button>
         </div>
       </div>
+
+      {/* Hand & Grip Controller prominently placed at the top when L/R Hand is selected */}
+      {(partDef.id === 'leftHand' || partDef.id === 'rightHand') && onUpdateHandPose && (() => {
+        const side: 'left' | 'right' = partDef.id === 'leftHand' ? 'left' : 'right';
+        const effectiveSide: 'left' | 'right' | 'both' = handEditBoth ? 'both' : side;
+        const leftVal = normalizeStoryHandGripValue(resolvedHandSource?.left);
+        const rightVal = normalizeStoryHandGripValue(resolvedHandSource?.right);
+        return (
+          <StoryHandGripControllerCard
+            left={leftVal}
+            right={rightVal}
+            activeSide={effectiveSide}
+            onChangeActiveSide={(nextSide) => {
+              if (nextSide === 'both') {
+                setHandEditBoth(true);
+              } else {
+                setHandEditBoth(false);
+                if (nextSide === 'left') onSelectPuppetPart('leftHand');
+                else if (nextSide === 'right') onSelectPuppetPart('rightHand');
+              }
+            }}
+            onUpdateSide={(targetSide, patch) => {
+              onUpdateHandPose(targetChar.id, targetSide, patch, false);
+            }}
+            onCopyToOpposite={(fromSide) => {
+              const src = fromSide === 'left' ? leftVal : rightVal;
+              const opp = fromSide === 'left' ? 'right' : 'left';
+              onUpdateHandPose(targetChar.id, opp, { ...src }, false, { ignoreSymmetry: true });
+            }}
+            onResetSide={(targetSide) => {
+              const resetPose = { ...DEFAULT_HAND_POSE, wristBendDeg: 0, wristRotateDeg: 0 };
+              onUpdateHandPose(targetChar.id, targetSide, resetPose, false, {
+                ignoreSymmetry: targetSide === 'both',
+              });
+            }}
+          />
+        );
+      })()}
+
+      {/* Contextual Body Lift & Contact Lock bar when Torso or Hips is selected */}
+      {(partDef.id === 'torso' || partDef.id === 'hips') && (
+        <StoryTorsoContactBar
+          character={targetChar}
+          playhead={playhead}
+          transformTool={transformTool}
+          onChangeTransformTool={onChangeTransformTool}
+          onSetLimbPinsBatch={onSetLimbPinsBatch}
+          onToggleLimbPin={onToggleLimbPin}
+        />
+      )}
 
       {/* Axis-by-Axis Rotation Controls */}
       <div className="space-y-2">
@@ -284,120 +355,92 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
-          <div className="bg-[#E6F0E4]/60 dark:bg-[#15251B]/80 p-1.5 rounded-lg border border-[#365B43]/70 space-y-1">
-            <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-rose-500 font-black">X</span>
-              <span className="font-mono text-[10px]">
-                {jointPose.offsetX.toFixed(2)}m
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-0.35}
-              max={0.35}
-              step={0.01}
-              value={jointPose.offsetX}
-              onChange={(e) =>
-                onUpdatePuppetJoint(targetChar.id, partDef.id, {
-                  offsetX: Number(e.target.value),
-                })
-              }
-              className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
-            />
-          </div>
+          {(() => {
+            const isBodyRootPart = partDef.id === 'torso' || partDef.id === 'hips';
+            const offsetLimit = isBodyRootPart ? 1.0 : 0.35;
+            return (
+              <>
+                <div className="bg-[#E6F0E4]/60 dark:bg-[#15251B]/80 p-1.5 rounded-lg border border-[#365B43]/70 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold">
+                    <span className="text-rose-500 font-black">X</span>
+                    <span className="font-mono text-[10px]">
+                      {jointPose.offsetX.toFixed(2)}m
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-offsetLimit}
+                    max={offsetLimit}
+                    step={0.01}
+                    value={jointPose.offsetX}
+                    onChange={(e) =>
+                      onUpdatePuppetJoint(targetChar.id, partDef.id, {
+                        offsetX: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+                  />
+                </div>
 
-          <div className="bg-[#E6F0E4]/60 dark:bg-[#15251B]/80 p-1.5 rounded-lg border border-[#365B43]/70 space-y-1">
-            <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-emerald-500 font-black">Y</span>
-              <span className="font-mono text-[10px]">
-                {jointPose.offsetY.toFixed(2)}m
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-0.35}
-              max={0.35}
-              step={0.01}
-              value={jointPose.offsetY}
-              onChange={(e) =>
-                onUpdatePuppetJoint(targetChar.id, partDef.id, {
-                  offsetY: Number(e.target.value),
-                })
-              }
-              className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
-            />
-          </div>
+                <div className="bg-[#E6F0E4]/60 dark:bg-[#15251B]/80 p-1.5 rounded-lg border border-[#365B43]/70 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold">
+                    <span className="text-emerald-500 font-black">Y</span>
+                    <span className="font-mono text-[10px]">
+                      {jointPose.offsetY.toFixed(2)}m
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-offsetLimit}
+                    max={offsetLimit}
+                    step={0.01}
+                    value={jointPose.offsetY}
+                    onChange={(e) =>
+                      onUpdatePuppetJoint(targetChar.id, partDef.id, {
+                        offsetY: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+                  />
+                </div>
 
-          <div className="bg-[#E6F0E4]/60 dark:bg-[#15251B]/80 p-1.5 rounded-lg border border-[#365B43]/70 space-y-1">
-            <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-sky-500 font-black">Z</span>
-              <span className="font-mono text-[10px]">
-                {jointPose.offsetZ.toFixed(2)}m
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-0.35}
-              max={0.35}
-              step={0.01}
-              value={jointPose.offsetZ}
-              onChange={(e) =>
-                onUpdatePuppetJoint(targetChar.id, partDef.id, {
-                  offsetZ: Number(e.target.value),
-                })
-              }
-              className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
-            />
-          </div>
+                <div className="bg-[#E6F0E4]/60 dark:bg-[#15251B]/80 p-1.5 rounded-lg border border-[#365B43]/70 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold">
+                    <span className="text-sky-500 font-black">Z</span>
+                    <span className="font-mono text-[10px]">
+                      {jointPose.offsetZ.toFixed(2)}m
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-offsetLimit}
+                    max={offsetLimit}
+                    step={0.01}
+                    value={jointPose.offsetZ}
+                    onChange={(e) =>
+                      onUpdatePuppetJoint(targetChar.id, partDef.id, {
+                        offsetZ: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+                  />
+                </div>
+              </>
+            );
+          })()}
         </div>
       </div>
 
-      {/* Hand & Grip Controller (Triggered when Left Hand or Right Hand is selected) */}
+      {/* Hand Gesture Presets & Splay (when Left Hand or Right Hand is selected) */}
       {(partDef.id === 'leftHand' || partDef.id === 'rightHand') && (() => {
         const side: 'left' | 'right' = partDef.id === 'leftHand' ? 'left' : 'right';
-        const handSource = activeLayer?.handPoses ?? targetChar.handPoses;
-        const leftVal = normalizeStoryHandGripValue(handSource?.left);
-        const rightVal = normalizeStoryHandGripValue(handSource?.right);
+        const effectiveTarget: 'left' | 'right' | 'both' = handEditBoth ? 'both' : side;
         const handPose: StoryHandPose =
-          (side === 'left' ? handSource?.left : handSource?.right) ??
+          (side === 'left' ? resolvedHandSource?.left : resolvedHandSource?.right) ??
           DEFAULT_HAND_POSE;
 
         return (
           <div className="pt-2 border-t border-[#365B43]/60 space-y-2.5">
-            {onUpdateHandPose && (
-              <StoryHandGripControllerCard
-                left={leftVal}
-                right={rightVal}
-                activeSide={side}
-                onChangeActiveSide={(nextSide) => {
-                  if (nextSide === 'left') onSelectPuppetPart('leftHand');
-                  else if (nextSide === 'right') onSelectPuppetPart('rightHand');
-                }}
-                onUpdateSide={(targetSide, patch) => {
-                  if (targetSide === 'both') {
-                    onUpdateHandPose(targetChar.id, 'left', { ...leftVal, ...patch }, false);
-                    onUpdateHandPose(targetChar.id, 'right', { ...rightVal, ...patch }, false);
-                  } else {
-                    const base = targetSide === 'left' ? leftVal : rightVal;
-                    onUpdateHandPose(targetChar.id, targetSide, { ...base, ...patch }, false);
-                  }
-                }}
-                onCopyToOpposite={(fromSide) => {
-                  const src = fromSide === 'left' ? leftVal : rightVal;
-                  const opp = fromSide === 'left' ? 'right' : 'left';
-                  onUpdateHandPose(targetChar.id, opp, { ...src }, false);
-                }}
-                onResetSide={(targetSide) => {
-                  const resetPose = { ...DEFAULT_HAND_POSE, wristBendDeg: 0, wristRotateDeg: 0 };
-                  if (targetSide === 'both') {
-                    onUpdateHandPose(targetChar.id, 'left', resetPose, false);
-                    onUpdateHandPose(targetChar.id, 'right', resetPose, false);
-                  } else {
-                    onUpdateHandPose(targetChar.id, targetSide, resetPose, false);
-                  }
-                }}
-              />
-            )}
 
             {/* Hand Gesture Presets */}
             <div className="space-y-1.5">
@@ -414,7 +457,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
                       type="button"
                       onClick={() => {
                         if (onUpdateHandPose) {
-                          onUpdateHandPose(targetChar.id, side, { ...gp.pose, preset: gp.id });
+                          onUpdateHandPose(targetChar.id, effectiveTarget, { ...gp.pose, preset: gp.id });
                         }
                       }}
                       title={gp.description}
@@ -444,7 +487,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
                     type="button"
                     onClick={() => {
                       if (onUpdateHandPose) {
-                        onUpdateHandPose(targetChar.id, side, { splay: 0 });
+                        onUpdateHandPose(targetChar.id, effectiveTarget, { splay: 0 });
                       }
                     }}
                     className="px-1.5 py-0.2 rounded text-[10px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
@@ -461,7 +504,7 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
                 value={handPose.splay ?? 0}
                 onChange={(e) => {
                   if (onUpdateHandPose) {
-                    onUpdateHandPose(targetChar.id, side, {
+                    onUpdateHandPose(targetChar.id, effectiveTarget, {
                       splay: Number(e.target.value),
                     });
                   }
@@ -477,7 +520,8 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
       {(() => {
         const limbMeta = PART_TO_LIMB_PIN[partDef.id];
         if (!limbMeta) return null;
-        const isPinned = Boolean(targetChar.poseAssist?.pins?.[limbMeta.pinId]?.pinned);
+        const liveLimbPins = evaluateLimbPinsAtTime(targetChar, playhead);
+        const isPinned = Boolean(liveLimbPins[limbMeta.pinId]?.pinned);
         const poleVal = targetChar.poseAssist?.poleTwistDeg?.[limbMeta.pinId] ?? 0;
         return (
           <div className="p-2 rounded-lg bg-[#C3D7C0]/55 dark:bg-[#13241A] border border-[#365B43]/80 space-y-2">
@@ -500,11 +544,44 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
               </button>
             )}
             <div {...hoverBind('posePoleTwist')} className="space-y-0.5">
-              <div className="flex items-center justify-between text-[10px] font-bold">
+              <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
                 <span className="text-slate-700 dark:text-[#DCE8DC]">{limbMeta.poleLabel}</span>
-                <span className="font-mono text-[#D99B26] dark:text-[#F3C454]">
-                  {poleVal > 0 ? `+${Math.round(poleVal)}°` : `${Math.round(poleVal)}°`}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[#D99B26] dark:text-[#F3C454]">
+                    {poleVal > 0 ? `+${Math.round(poleVal)}°` : `${Math.round(poleVal)}°`}
+                  </span>
+                  {(() => {
+                    const oppMap: Record<StoryLimbPinId, StoryLimbPinId> = {
+                      leftFoot: 'rightFoot',
+                      rightFoot: 'leftFoot',
+                      leftHand: 'rightHand',
+                      rightHand: 'leftHand',
+                    };
+                    const oppPinId = oppMap[limbMeta.pinId];
+                    const oppLabel = limbMeta.pinId.startsWith('left') ? 'R' : 'L';
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSceneItem(targetChar.id, {
+                            poseAssist: {
+                              ...(targetChar.poseAssist ?? {}),
+                              poleTwistDeg: {
+                                ...(targetChar.poseAssist?.poleTwistDeg ?? {}),
+                                [oppPinId]: -poleVal,
+                              },
+                            },
+                          })
+                        }
+                        title={`Apply Mirror aim angle to opposite (${oppLabel}) side`}
+                        className="px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[9px] font-extrabold inline-flex items-center gap-0.5"
+                      >
+                        <FlipHorizontal2 size={8.5} />
+                        <span>→ {oppLabel}</span>
+                      </button>
+                    );
+                  })()}
+                </div>
               </div>
               <input
                 type="range"
@@ -552,10 +629,19 @@ export const StoryRightPuppetPartSection: React.FC<StoryRightPuppetPartSectionPr
             onClick={() =>
               onUpdatePuppetJoint(targetChar.id, partDef.id, jointPose, true)
             }
-            className={`py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+            title={
+              partDef.oppositeId
+                ? `Mirror this joint's rotation & position symmetrically to the ${partDef.id.startsWith('left') ? 'Right' : 'Left'} side`
+                : 'Center joint has no opposite side'
+            }
+            className={`py-1.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
           >
             <FlipHorizontal2 size={11} />
-            <span>Mirror Side</span>
+            <span>
+              {partDef.oppositeId
+                ? `Apply Mirror → ${partDef.id.startsWith('left') ? 'R' : 'L'}`
+                : 'Apply Mirror'}
+            </span>
           </button>
           <button
             type="button"

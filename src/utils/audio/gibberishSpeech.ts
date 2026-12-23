@@ -63,6 +63,10 @@ export interface SpeechVisemeFrame {
   pinOffsets?: FacePinOffsets;
   /** Multiplier for auto-mapped external mouth channels (default 1.0; does not scale direct morphOverrides). */
   mouthIntensity?: number;
+  /** Optional calibrated physiological ceiling for jaw opening (>= 0) so incidental channels never exceed saved Max Open. */
+  jawOpenLimit?: number;
+  /** Optional calibrated physiological ceiling for upward jaw closure (0..1) so lip-seal/close never overlaps upper jaw. */
+  jawCloseLimit?: number;
   energy: number;
   headBob: number;
   headTilt: number;

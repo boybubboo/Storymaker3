@@ -121,7 +121,7 @@ export interface MouthSliderDef {
 }
 
 export const MOUTH_SHAPE_KEYS: MouthSliderDef[] = [
-  { key: 'openAh', label: 'Jaw open', hint: 'How far the jaw drops. Zero is shut.', group: 'Lips and jaw', min: 0, max: 1.4 },
+  { key: 'openAh', label: 'Jaw open / close', hint: 'Left closes the jaw completely shut; right drops the jaw open.', group: 'Lips and jaw', min: -1, max: 1.4, lo: 'Full close', hi: 'Wide open' },
   { key: 'jawForward', label: 'Jaw in / out', hint: 'Slides the lower jaw back inside (for F/V overbite) or forward out (for M/B/P seal)', group: 'Lips and jaw', min: -1, max: 1, lo: 'Back (F/V)', hi: 'Forward (M)' },
   { key: 'close', label: 'Lips pressed', hint: 'Pressed shut, like m, b, p. Closes the mouth completely.', group: 'Lips and jaw', min: 0, max: 1 },
   { key: 'lipFlatten', label: 'Flatten lip curve', hint: 'Flattens the curved U-smile shape of the lips into a flatter horizontal seal for M/B/P', group: 'Lips and jaw', min: 0, max: 1, lo: 'Natural curve', hi: 'Flat seal' },
@@ -513,7 +513,9 @@ export function seedDirectMorphsFromAutoShape(
   };
 
   const mouthSizeScale = Math.max(0.35, 1 + THREE.MathUtils.clamp(shape.mouthSize ?? 0, -0.65, 0.55));
-  const close = THREE.MathUtils.clamp(shape.close ?? 0, 0, 1);
+  const rawOpenAh = THREE.MathUtils.clamp(shape.openAh ?? 0, -1, 1.4);
+  const jawClose = rawOpenAh < 0 ? Math.min(1, -rawOpenAh) : 0;
+  const close = Math.max(THREE.MathUtils.clamp(shape.close ?? 0, 0, 1), jawClose);
   const openFade = 1 - close * 0.45;
   const pursed = THREE.MathUtils.clamp(shape.pursed ?? 0, 0, 1);
   const upperPurse = THREE.MathUtils.clamp(shape.upperLipPurse ?? 0, 0, 1);
@@ -521,7 +523,7 @@ export function seedDirectMorphsFromAutoShape(
   const funnelO = THREE.MathUtils.clamp(shape.mouthFunnelO ?? 0, 0, 1);
   const lowerRoll = THREE.MathUtils.clamp(shape.lowerLipRoll ?? 0, -1, 1);
   const upperRaise = THREE.MathUtils.clamp(shape.upperLipRaise ?? 0, -1, 1);
-  const openAh = THREE.MathUtils.clamp(shape.openAh ?? 0, 0, 1.4) * (1 - close * 0.35) * (1 - pursed * 0.85) * mouthSizeScale;
+  const openAh = Math.max(0, rawOpenAh) * (1 - close * 0.35) * (1 - pursed * 0.85) * mouthSizeScale;
   const roundOo = THREE.MathUtils.clamp((shape.roundOo ?? 0) + pursed * 0.9 + funnelO * 0.75, 0, 1.4);
   const wideEe = THREE.MathUtils.clamp(shape.wideEe ?? 0, 0, 1.4) * (1 - pursed * 0.85) * mouthSizeScale;
   const smile = THREE.MathUtils.clamp(shape.smile ?? 0, 0, 1.4) * (1 - pursed * 0.8) * mouthSizeScale;
@@ -645,8 +647,30 @@ export interface FaceParams {
   cheekPuff?: number;
   /** Nostril flare (0 = neutral, 1 = flared wide). */
   nostrilFlare?: number;
+  /** Jaw / mouth opening (0 = shut/rest, 1 = wide open, 1.3 = extreme open). */
+  mouthOpen?: number;
   /** Lip seal / mouth close (0 = natural/open rest, 1 = lips pressed shut for M/B/P or closed pose). */
   mouthClose?: number;
+  /** Upper lip roll / fold (-1 = flare/curl outward, +1 = roll/tuck inward over top teeth). */
+  upperLipRoll?: number;
+  /** Lower lip roll / fold (-1 = pout/curl outward, +1 = roll/tuck inward over bottom teeth). */
+  lowerLipRoll?: number;
+  /** Flattens U-smile lip curvature into a flatter horizontal seal (0..1). */
+  lipFlatten?: number;
+  /** Upper lip purse toward center (top of W shape, 0..1). */
+  upperLipPurse?: number;
+  /** Lower lip purse toward center (bottom of W shape, 0..1). */
+  lowerLipPurse?: number;
+  /** Pursed lips into a small whistle/circle (0..1). */
+  mouthPursed?: number;
+  /** Oval O funnel mouth shape (0..1). */
+  mouthFunnelO?: number;
+  /** Curves upper lip center down (-1) or arched up (+1.25) while keeping corners anchored. */
+  upperMouthCurve?: number;
+  /** Slides lower jaw back (-1 overbite) or forward (+1 underbite/seal). */
+  jawForward?: number;
+  /** Shrinks (-0.65) or enlarges (+0.55) overall mouth size around center. */
+  mouthSize?: number;
   /** Upper teeth vertical slide (-1 = slid up out of sight, +1 = dropped down). */
   upperTeethSlide?: number;
   /** Upper teeth depth (-1 = tucked back inside mouth, +1 = pushed forward). */
@@ -699,7 +723,18 @@ export const DEFAULT_FACE: Required<FaceParams> = {
   lowerLipDrop: 0,
   cheekPuff: 0,
   nostrilFlare: 0,
+  mouthOpen: 0,
   mouthClose: 0,
+  upperLipRoll: 0,
+  lowerLipRoll: 0,
+  lipFlatten: 0,
+  upperLipPurse: 0,
+  lowerLipPurse: 0,
+  mouthPursed: 0,
+  mouthFunnelO: 0,
+  upperMouthCurve: 0,
+  jawForward: 0,
+  mouthSize: 0,
   upperTeethSlide: 0,
   upperTeethDepth: 0,
   upperTeethHeight: 0,
@@ -957,7 +992,18 @@ export const FACE_SLIDERS: FaceSliderDef[] = [
   { key: 'mouthWidth', label: 'Mouth Width', group: 'Mouth', min: -1, max: 1, lo: 'Pucker', hi: 'Wide' },
   { key: 'upperLipLift', label: 'Upper Lip', group: 'Mouth', min: -1, max: 1, lo: 'Tuck', hi: 'Sneer' },
   { key: 'lowerLipDrop', label: 'Lower Lip', group: 'Mouth', min: -1, max: 1, lo: 'Pout', hi: 'Drop' },
+  { key: 'mouthOpen', label: 'Jaw Open / Close', group: 'Mouth', min: -1, max: 1.2, lo: 'Full Close', hi: 'Open' },
   { key: 'mouthClose', label: 'Mouth Closed (M / B / P)', group: 'Mouth', min: 0, max: 1, lo: 'Rest', hi: 'Sealed' },
+  { key: 'upperLipRoll', label: 'Upper Lip Roll / Tuck', group: 'Mouth', min: -1, max: 1, lo: 'Flare Out', hi: 'Tuck In' },
+  { key: 'lowerLipRoll', label: 'Lower Lip Roll / Tuck', group: 'Mouth', min: -1, max: 1, lo: 'Flare Out', hi: 'Tuck In' },
+  { key: 'lipFlatten', label: 'Flatten Lip Curve', group: 'Mouth', min: 0, max: 1, lo: 'Natural', hi: 'Flat Seal' },
+  { key: 'upperLipPurse', label: 'Upper Lip Purse', group: 'Mouth', min: 0, max: 1, lo: 'Relaxed', hi: 'Tight' },
+  { key: 'lowerLipPurse', label: 'Lower Lip Purse', group: 'Mouth', min: 0, max: 1, lo: 'Relaxed', hi: 'Tight' },
+  { key: 'mouthPursed', label: 'Pursed Lips', group: 'Mouth', min: 0, max: 1, lo: 'Relaxed', hi: 'Whistle' },
+  { key: 'mouthFunnelO', label: 'O Shape (Oval)', group: 'Mouth', min: 0, max: 1, lo: 'Relaxed', hi: 'Oval O' },
+  { key: 'upperMouthCurve', label: 'Upper Mouth Curve', group: 'Mouth', min: -1, max: 1.25, lo: 'Down', hi: 'Arch Up' },
+  { key: 'jawForward', label: 'Jaw In / Out', group: 'Mouth', min: -1, max: 1, lo: 'Back', hi: 'Forward' },
+  { key: 'mouthSize', label: 'Mouth Size', group: 'Mouth', min: -0.65, max: 0.55, lo: 'Smaller', hi: 'Larger' },
   { key: 'upperTeethSlide', label: 'Top Teeth Up / Down', group: 'Mouth', min: -1, max: 1, lo: 'Tuck Up', hi: 'Drop Down' },
   { key: 'upperTeethDepth', label: 'Top Teeth In / Out', group: 'Mouth', min: -1, max: 1, lo: 'Back Inside', hi: 'Forward' },
   { key: 'lowerTeethSlide', label: 'Bottom Teeth Down / Up', group: 'Mouth', min: -1, max: 1, lo: 'Hide Down', hi: 'Raise Up' },
@@ -1043,7 +1089,18 @@ export function normalizeFaceParams(raw: Partial<FaceParams>): Required<FacePara
     lowerLipDrop: raw.lowerLipDrop ?? DEFAULT_FACE.lowerLipDrop,
     cheekPuff: raw.cheekPuff ?? DEFAULT_FACE.cheekPuff,
     nostrilFlare: raw.nostrilFlare ?? DEFAULT_FACE.nostrilFlare,
+    mouthOpen: THREE.MathUtils.clamp(raw.mouthOpen ?? DEFAULT_FACE.mouthOpen, -1, 1.3),
     mouthClose: THREE.MathUtils.clamp(raw.mouthClose ?? DEFAULT_FACE.mouthClose, 0, 1),
+    upperLipRoll: THREE.MathUtils.clamp(raw.upperLipRoll ?? DEFAULT_FACE.upperLipRoll, -1, 1),
+    lowerLipRoll: THREE.MathUtils.clamp(raw.lowerLipRoll ?? DEFAULT_FACE.lowerLipRoll, -1, 1),
+    lipFlatten: THREE.MathUtils.clamp(raw.lipFlatten ?? DEFAULT_FACE.lipFlatten, 0, 1),
+    upperLipPurse: THREE.MathUtils.clamp(raw.upperLipPurse ?? DEFAULT_FACE.upperLipPurse, 0, 1),
+    lowerLipPurse: THREE.MathUtils.clamp(raw.lowerLipPurse ?? DEFAULT_FACE.lowerLipPurse, 0, 1),
+    mouthPursed: THREE.MathUtils.clamp(raw.mouthPursed ?? DEFAULT_FACE.mouthPursed, 0, 1),
+    mouthFunnelO: THREE.MathUtils.clamp(raw.mouthFunnelO ?? DEFAULT_FACE.mouthFunnelO, 0, 1),
+    upperMouthCurve: THREE.MathUtils.clamp(raw.upperMouthCurve ?? DEFAULT_FACE.upperMouthCurve, -1, 1.25),
+    jawForward: THREE.MathUtils.clamp(raw.jawForward ?? DEFAULT_FACE.jawForward, -1, 1),
+    mouthSize: THREE.MathUtils.clamp(raw.mouthSize ?? DEFAULT_FACE.mouthSize, -0.65, 0.55),
     upperTeethSlide: THREE.MathUtils.clamp(raw.upperTeethSlide ?? DEFAULT_FACE.upperTeethSlide, -1, 1),
     upperTeethDepth: THREE.MathUtils.clamp(raw.upperTeethDepth ?? DEFAULT_FACE.upperTeethDepth, -1, 1),
     upperTeethHeight: THREE.MathUtils.clamp(raw.upperTeethHeight ?? DEFAULT_FACE.upperTeethHeight, -1, 1),
@@ -1064,7 +1121,12 @@ export function faceParamsToMouthShape(
   const width = THREE.MathUtils.clamp(nf.mouthWidth ?? 0, -1, 1);
   const lowerDrop = THREE.MathUtils.clamp(nf.lowerLipDrop ?? 0, -1, 1);
   const upperLift = THREE.MathUtils.clamp(nf.upperLipLift ?? 0, -1, 1);
-  const close = THREE.MathUtils.clamp(nf.mouthClose ?? 0, 0, 1);
+  const jawOpen = THREE.MathUtils.clamp(nf.mouthOpen ?? 0, -1, 1.3);
+  const jawCloseAmt = jawOpen < 0 ? Math.min(1, -jawOpen) : 0;
+  const close = Math.max(THREE.MathUtils.clamp(nf.mouthClose ?? 0, 0, 1), jawCloseAmt);
+  const explicitLowerRoll = THREE.MathUtils.clamp(nf.lowerLipRoll ?? 0, -1, 1);
+  const explicitUpperRoll = THREE.MathUtils.clamp(nf.upperLipRoll ?? 0, -1, 1);
+  const explicitPursed = THREE.MathUtils.clamp(nf.mouthPursed ?? 0, 0, 1);
   const filteredPins = cloneFacePinOffsets(
     nf.pinOffsets
       ? (Object.fromEntries(
@@ -1072,17 +1134,36 @@ export function faceParamsToMouthShape(
         ) as FacePinOffsets)
       : undefined
   );
+  const resolvedOpenAh =
+    jawCloseAmt > 0.005
+      ? jawOpen
+      : close >= 0.99 && jawOpen <= 0.005
+      ? 0
+      : Math.max(Math.max(0, jawOpen), Math.max(0, lowerDrop));
   return {
     ...NEUTRAL_MOUTH,
-    openAh: Math.max(0, lowerDrop) * (1 - close * 0.7),
+    openAh: resolvedOpenAh,
     wideEe: Math.max(0, width),
     roundOo: width < 0 ? -width * 0.75 : 0,
-    pursed: width < 0 ? -width * 0.65 : 0,
+    pursed: Math.max(explicitPursed, width < 0 ? -width * 0.65 : 0),
     close,
     smile: Math.max(nf.smile ?? 0, Math.max(0, cornerY)),
     snarl: cornerY < 0 ? cornerY : Math.max(0, upperLift * 0.5),
     upperLipRaise: upperLift,
-    lowerLipRoll: lowerDrop < 0 ? -lowerDrop * 0.65 : 0,
+    upperLipRoll: explicitUpperRoll,
+    lowerLipRoll:
+      Math.abs(explicitLowerRoll) > 0.005
+        ? explicitLowerRoll
+        : lowerDrop < 0
+        ? -lowerDrop * 0.65
+        : 0,
+    lipFlatten: THREE.MathUtils.clamp(nf.lipFlatten ?? 0, 0, 1),
+    upperLipPurse: THREE.MathUtils.clamp(nf.upperLipPurse ?? 0, 0, 1),
+    lowerLipPurse: THREE.MathUtils.clamp(nf.lowerLipPurse ?? 0, 0, 1),
+    mouthFunnelO: THREE.MathUtils.clamp(nf.mouthFunnelO ?? 0, 0, 1),
+    upperMouthCurve: THREE.MathUtils.clamp(nf.upperMouthCurve ?? 0, -1, 1.25),
+    jawForward: THREE.MathUtils.clamp(nf.jawForward ?? 0, -1, 1),
+    mouthSize: THREE.MathUtils.clamp(nf.mouthSize ?? 0, -0.65, 0.55),
     cheekPuff: nf.cheekPuff ?? 0,
     upperTeeth: nf.upperTeethSlide ?? 0,
     upperTeethDepth: nf.upperTeethDepth ?? 0,
@@ -1115,6 +1196,7 @@ export function buildSilentFacePoseVisemeFrame(
   out.snarl = attachMouth ? shape.snarl : 0;
   out.pursed = attachMouth ? (shape.pursed ?? 0) : 0;
   out.upperLipRaise = attachMouth ? (shape.upperLipRaise ?? 0) : 0;
+  out.upperLipRoll = attachMouth ? (shape.upperLipRoll ?? 0) : 0;
   out.lowerLipRoll = attachMouth ? (shape.lowerLipRoll ?? 0) : 0;
   out.cheekPuff = shape.cheekPuff ?? 0;
 
@@ -1125,15 +1207,15 @@ export function buildSilentFacePoseVisemeFrame(
   out.upperTeethThickness = shape.upperTeethThickness ?? 0;
   out.lowerTeethThickness = shape.lowerTeethThickness ?? 0;
 
-  out.upperMouthCurve = 0;
+  out.upperMouthCurve = attachMouth ? (shape.upperMouthCurve ?? 0) : 0;
   out.upperTeethCurve = 0;
   out.lowerTeethCurve = 0;
-  out.mouthSize = 0;
-  out.jawForward = 0;
-  out.lipFlatten = 0;
-  out.upperLipPurse = 0;
-  out.lowerLipPurse = 0;
-  out.mouthFunnelO = 0;
+  out.mouthSize = attachMouth ? (shape.mouthSize ?? 0) : 0;
+  out.jawForward = attachMouth ? (shape.jawForward ?? 0) : 0;
+  out.lipFlatten = attachMouth ? (shape.lipFlatten ?? 0) : 0;
+  out.upperLipPurse = attachMouth ? (shape.upperLipPurse ?? 0) : 0;
+  out.lowerLipPurse = attachMouth ? (shape.lowerLipPurse ?? 0) : 0;
+  out.mouthFunnelO = attachMouth ? (shape.mouthFunnelO ?? 0) : 0;
   out.lowerLipRaise = 0;
   out.teeth = 0;
   out.upperTeethWidth = 0;
@@ -1167,7 +1249,15 @@ export function buildSilentFacePoseVisemeFrame(
     Math.abs(out.snarl) > 0.005 ||
     Math.abs(out.pursed) > 0.005 ||
     Math.abs(out.upperLipRaise) > 0.005 ||
+    Math.abs(out.upperLipRoll) > 0.005 ||
     Math.abs(out.lowerLipRoll) > 0.005 ||
+    Math.abs(out.lipFlatten) > 0.005 ||
+    Math.abs(out.upperLipPurse) > 0.005 ||
+    Math.abs(out.lowerLipPurse) > 0.005 ||
+    Math.abs(out.mouthFunnelO) > 0.005 ||
+    Math.abs(out.upperMouthCurve) > 0.005 ||
+    Math.abs(out.jawForward) > 0.005 ||
+    Math.abs(out.mouthSize) > 0.005 ||
     Math.abs(out.cheekPuff) > 0.005 ||
     Math.abs(out.upperTeeth) > 0.005 ||
     Math.abs(out.lowerTeeth) > 0.005 ||
@@ -1213,7 +1303,18 @@ export function sampleKeys(keys: DirectorKey[], t: number): { face: FaceParams; 
     lowerLipDrop: lerp(fa.lowerLipDrop ?? 0, fb.lowerLipDrop ?? 0, k),
     cheekPuff: lerp(fa.cheekPuff ?? 0, fb.cheekPuff ?? 0, k),
     nostrilFlare: lerp(fa.nostrilFlare ?? 0, fb.nostrilFlare ?? 0, k),
+    mouthOpen: lerp(fa.mouthOpen ?? 0, fb.mouthOpen ?? 0, k),
     mouthClose: lerp(fa.mouthClose ?? 0, fb.mouthClose ?? 0, k),
+    upperLipRoll: lerp(fa.upperLipRoll ?? 0, fb.upperLipRoll ?? 0, k),
+    lowerLipRoll: lerp(fa.lowerLipRoll ?? 0, fb.lowerLipRoll ?? 0, k),
+    lipFlatten: lerp(fa.lipFlatten ?? 0, fb.lipFlatten ?? 0, k),
+    upperLipPurse: lerp(fa.upperLipPurse ?? 0, fb.upperLipPurse ?? 0, k),
+    lowerLipPurse: lerp(fa.lowerLipPurse ?? 0, fb.lowerLipPurse ?? 0, k),
+    mouthPursed: lerp(fa.mouthPursed ?? 0, fb.mouthPursed ?? 0, k),
+    mouthFunnelO: lerp(fa.mouthFunnelO ?? 0, fb.mouthFunnelO ?? 0, k),
+    upperMouthCurve: lerp(fa.upperMouthCurve ?? 0, fb.upperMouthCurve ?? 0, k),
+    jawForward: lerp(fa.jawForward ?? 0, fb.jawForward ?? 0, k),
+    mouthSize: lerp(fa.mouthSize ?? 0, fb.mouthSize ?? 0, k),
     upperTeethSlide: lerp(fa.upperTeethSlide ?? 0, fb.upperTeethSlide ?? 0, k),
     upperTeethDepth: lerp(fa.upperTeethDepth ?? 0, fb.upperTeethDepth ?? 0, k),
     upperTeethHeight: lerp(fa.upperTeethHeight ?? 0, fb.upperTeethHeight ?? 0, k),
@@ -1497,6 +1598,10 @@ export interface VoiceOverrideFrame {
   jawHingeAxis?: JawHingeAxis;
   /** Scales auto-mapped mouth presets for external rigs (0.15..1.5); direct sculpted morphs stay 1:1. */
   mouthIntensity?: number;
+  /** Optional calibrated anatomical jaw open cap (>= 0). */
+  jawOpenLimit?: number;
+  /** Optional calibrated anatomical upward jaw close cap (0..1). */
+  jawCloseLimit?: number;
 }
 
 interface FacePart {

@@ -202,6 +202,21 @@ function scoreEntryForFile(
   };
 }
 
+/**
+ * Scores an already-imported CustomMotionPreset against a Core Motion Chart slot
+ * so dropdowns surface the closest matching Mixamo / ActorCore candidates first.
+ */
+export function scorePresetForCoreSlot(
+  preset: CustomMotionPreset,
+  entry: CoreMotionManifestEntry
+): number {
+  let score = scoreEntryForFile(preset.name, (preset.tags ?? []).join(' '), entry)?.score ?? 0;
+  if (preset.coreCategory && preset.coreCategory === entry.category) score += 26;
+  if (entry.nativeFallbackSlot && preset.slot === entry.nativeFallbackSlot) score += 22;
+  if (preset.isFavorite) score += 10;
+  return score;
+}
+
 export function buildSmartSortPlan(
   collected: CollectedMotionFile[],
   bindings: Record<string, CoreMotionSlotBinding>,

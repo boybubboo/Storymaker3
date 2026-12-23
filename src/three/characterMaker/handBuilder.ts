@@ -160,6 +160,7 @@ export function getHandGesturePresetPose(
 export type NormalizedHandPoseState = Required<
   Pick<HandPoseState, 'fingerBend' | 'thumbBend' | 'indexBend' | 'middleBend' | 'ringBend' | 'pinkyBend'>
 > & {
+  splay?: number;
   preset?: HandGesturePresetId;
 };
 
@@ -200,6 +201,10 @@ export function normalizeHandPoseState(
       HAND_BEND_MIN,
       HAND_BEND_MAX
     );
+  const splay =
+    typeof input.splay === 'number' && Number.isFinite(input.splay)
+      ? THREE.MathUtils.clamp(input.splay, -0.5, 0.5)
+      : undefined;
   return {
     fingerBend,
     thumbBend,
@@ -207,6 +212,7 @@ export function normalizeHandPoseState(
     middleBend: resolveFinger(input.middleBend),
     ringBend: resolveFinger(input.ringBend),
     pinkyBend: resolveFinger(input.pinkyBend),
+    ...(splay !== undefined ? { splay } : {}),
     preset: input.preset,
   };
 }

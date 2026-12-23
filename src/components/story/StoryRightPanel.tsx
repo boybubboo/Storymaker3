@@ -31,6 +31,7 @@ import type {
   StoryCameraItem,
   StoryCameraLookCue,
   StoryCinemaPresetId,
+  StoryFaceHeadPose,
   StoryHandPose,
   StoryLightItem,
   StoryLimbPinId,
@@ -70,6 +71,7 @@ import {
   StoryRightMotionPresetSection,
   StoryRightVisemeSection,
 } from './rightPanel/StoryRightMediaAndFaceSection';
+import type { JawCalibrationPreviewState } from './rightPanel/StoryJawCalibrationBar';
 import { StoryRightPuppetPartSection } from './rightPanel/StoryRightPuppetPartSection';
 import { StoryRightRenderSection } from './rightPanel/StoryRightRenderSection';
 import { StoryRightSkyAtmosphereSection } from './rightPanel/StoryRightSkyAtmosphereSection';
@@ -118,7 +120,11 @@ interface StoryRightPanelProps {
   onClearHeadPuppetLayer?: (charId: string) => void;
   onSelectFaceRegion?: (region: StoryFaceRegion | null) => void;
   onExitExpressionPresetMode?: () => void;
-  onSaveExpressionOverride?: (expressionId: string, faceParams: Partial<FaceParams>) => void;
+  onSaveExpressionOverride?: (
+    expressionId: string,
+    faceParams: Partial<FaceParams>,
+    headPose?: Partial<StoryFaceHeadPose> | null
+  ) => void;
   onAddAssetToScene: (asset: StoryAssetPreviewTarget) => void;
   onApplyBackdrop: (backdropId: string) => void;
   onUpdateSceneItem: (id: string, patch: Partial<StorySceneItem>) => void;
@@ -152,12 +158,14 @@ interface StoryRightPanelProps {
   };
   onUpdateHandPose?: (
     charId: string,
-    side: 'left' | 'right',
+    side: 'left' | 'right' | 'both',
     pose: Partial<StoryHandPose>,
     mirrorOpposite?: boolean,
     options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
+  onSetLimbPinsBatch?: (charId: string, pinIds: StoryLimbPinId[], pinned: boolean) => void;
+  onKeyLimbPins?: (charId: string) => void;
   onUnpinAllLimbs?: (charId: string) => void;
   onCaptureRagdollPose?: (charId: string) => void;
   onUpdateVisemeOverride: (visemeId: string, patch: Partial<MouthShape>) => void;
@@ -233,7 +241,12 @@ interface StoryRightPanelProps {
     patch: Partial<StoryMotionChainStep>
   ) => void;
   onApplyPoseToClip?: (itemId: string, stepId: string) => void;
-  onSplitMotionStep: (itemId: string, stepId: string, splitTimeNorm: number) => void;
+  onSplitMotionStep: (
+    itemId: string,
+    stepIdOrIds: string | string[],
+    splitTimeNorm: number,
+    opts?: { fallbackMidpointIfOutside?: boolean }
+  ) => string[] | void;
   onDuplicateMotionStep: (itemId: string, stepId: string) => void;
   onDeleteMotionStep: (itemId: string, stepId: string) => void;
   onUpdateKeyframe: (
@@ -302,6 +315,8 @@ interface StoryRightPanelProps {
   liveFaceCaptureRef?: React.MutableRefObject<LiveFaceCaptureFrame | null>;
   previewTeethOpenCharId?: string | null;
   onChangePreviewTeethOpenCharId?: (charId: string | null) => void;
+  jawCalibrationPreview?: JawCalibrationPreviewState | null;
+  onChangeJawCalibrationPreview?: (next: JawCalibrationPreviewState | null) => void;
   liveFaceTuning?: LiveFaceRigTuning;
   liveFaceCalibration?: LiveFaceCalibrationProfile | null;
   onChangeLiveFaceTuning?: (next: LiveFaceRigTuning) => void;
@@ -406,6 +421,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   getSavedCharacterDefaultInfo,
   onUpdateHandPose,
   onToggleLimbPin,
+  onSetLimbPinsBatch,
+  onKeyLimbPins,
   onUnpinAllLimbs,
   onCaptureRagdollPose,
   onUpdateVisemeOverride,
@@ -492,6 +509,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   liveFaceCaptureRef,
   previewTeethOpenCharId = null,
   onChangePreviewTeethOpenCharId,
+  jawCalibrationPreview = null,
+  onChangeJawCalibrationPreview,
   liveFaceTuning,
   liveFaceCalibration = null,
   onChangeLiveFaceTuning,
@@ -750,6 +769,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             selectedFaceRegion={selectedFaceRegion}
             isExpressionPresetMode={isExpressionPresetMode}
             customExpressionOverrides={sceneState.customExpressionOverrides}
+            customExpressionHeadOverrides={sceneState.customExpressionHeadOverrides}
             headPuppet={headPuppet}
             onChangeHeadPuppet={onChangeHeadPuppet}
             onToggleRecordHeadPuppet={onToggleRecordHeadPuppet}
@@ -758,6 +778,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             liveFaceCaptureRef={liveFaceCaptureRef}
             previewTeethOpenCharId={previewTeethOpenCharId}
             onChangePreviewTeethOpenCharId={onChangePreviewTeethOpenCharId}
+            jawCalibrationPreview={jawCalibrationPreview}
+            onChangeJawCalibrationPreview={onChangeJawCalibrationPreview}
             liveFaceTuning={liveFaceTuning}
             liveFaceCalibration={liveFaceCalibration}
             onChangeLiveFaceTuning={onChangeLiveFaceTuning}
@@ -815,7 +837,11 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                       : undefined
                   }
                   onUpdateHandPose={onUpdateHandPose}
+                  transformTool={transformTool}
+                  onChangeTransformTool={onChangeTransformTool}
                   onToggleLimbPin={onToggleLimbPin}
+                  onSetLimbPinsBatch={onSetLimbPinsBatch}
+                  onKeyLimbPins={onKeyLimbPins}
                   onUnpinAllLimbs={onUnpinAllLimbs}
                   onCaptureRagdollPose={onCaptureRagdollPose}
                   onUpdateMotionStep={onUpdateMotionStep}
@@ -938,6 +964,10 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onSplitTimelineChip={onSplitTimelineChip}
             onDeleteTimelineChip={onDeleteTimelineChip}
             onUpdateSceneItem={onUpdateSceneItem}
+            previewTeethOpenCharId={previewTeethOpenCharId}
+            onChangePreviewTeethOpenCharId={onChangePreviewTeethOpenCharId}
+            jawCalibrationPreview={jawCalibrationPreview}
+            onChangeJawCalibrationPreview={onChangeJawCalibrationPreview}
           />
         )}
 
@@ -946,6 +976,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             sceneState={sceneState}
             itemId={resolvedContext.itemId}
             part={resolvedContext.part}
+            playhead={playhead}
             activeCharacter={activeCharacter}
             onUpdateSceneItem={onUpdateSceneItem}
             onSelectPuppetPart={onSelectPuppetPart}
@@ -953,7 +984,10 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onResetPuppetJoint={onResetPuppetJoint}
             onResetCharacterToNeutral={onResetCharacterToNeutral}
             onUpdateHandPose={onUpdateHandPose}
+            transformTool={transformTool}
+            onChangeTransformTool={onChangeTransformTool}
             onToggleLimbPin={onToggleLimbPin}
+            onSetLimbPinsBatch={onSetLimbPinsBatch}
           />
         )}
 

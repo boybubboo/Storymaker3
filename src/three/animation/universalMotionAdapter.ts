@@ -578,7 +578,7 @@ function createVirtualInstanceWrapper(opts: {
     evaluateMaskedOverlay: (slot, timeSec, speed, mask, weight, mirror = false, holdPose = false, walkGaitOverride, mixControl, presetIdOverride) => {
       controller.evaluateSlotAtTimeForMask(slot, timeSec, speed, mask, weight, mirror, holdPose, walkGaitOverride, mixControl, presetIdOverride);
     },
-    crossfadeScrubFrom: (fromSlot, fromTimeSec, fromSpeed, fromHoldPose, fromMirror, blendAlpha, fromWalkGait, fromLoop, fromMixControl, fromPresetId) => {
+    crossfadeScrubFrom: (fromSlot, fromTimeSec, fromSpeed, fromHoldPose, fromMirror, blendAlpha, fromWalkGait, fromLoop, fromMixControl, fromPresetId, fromCancelHipsYawDeg) => {
       controller.crossfadeScrubPoseFrom(
         fromSlot,
         fromTimeSec,
@@ -589,10 +589,11 @@ function createVirtualInstanceWrapper(opts: {
         fromWalkGait,
         fromLoop,
         fromMixControl,
-        fromPresetId
+        fromPresetId,
+        fromCancelHipsYawDeg
       );
     },
-    evaluateDeterministicAtTime: (slot, scaledTimeSec, speed, holdPose, mirror, loop, realDt, walkGaitOverride, mixControl, presetIdOverride) => {
+    evaluateDeterministicAtTime: (slot, scaledTimeSec, speed, holdPose, mirror, loop, realDt, walkGaitOverride, mixControl, presetIdOverride, cancelHipsYawDeg) => {
       controller.evaluateSlotDeterministicAtTime(
         slot,
         scaledTimeSec,
@@ -603,7 +604,8 @@ function createVirtualInstanceWrapper(opts: {
         realDt,
         walkGaitOverride,
         mixControl,
-        presetIdOverride
+        presetIdOverride,
+        cancelHipsYawDeg
       );
     },
     applyStoryPostPoseFaceAndLook: (realDt, opts) => {

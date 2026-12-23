@@ -25,6 +25,7 @@ import {
 import type {
   AudioClipMeta,
   StoryAnimationLayer,
+  StoryHandPose,
   StoryLimbPinId,
   StoryMotionChainStep,
   StoryPinPathPlan,
@@ -90,6 +91,8 @@ export interface StoryLeftAnimateTabProps {
   onPreviewSpeech: () => void;
   isSpeakingPreview: boolean;
   onSelectPuppetPart: (part: StoryPuppetPartId | null) => void;
+  marionetteMode?: boolean;
+  onToggleMarionetteMode?: () => void;
   onTogglePuppetMode: () => void;
   onTogglePuppetSymmetry: () => void;
   onToggleKeepFeetPlanted: () => void;
@@ -102,6 +105,13 @@ export interface StoryLeftAnimateTabProps {
     mirrorOpposite?: boolean
   ) => void;
   onResetPuppetJoint?: (charId: string, partId: StoryPuppetPartId) => void;
+  onUpdateHandPose?: (
+    charId: string,
+    side: 'left' | 'right' | 'both',
+    pose: Partial<StoryHandPose>,
+    mirrorOpposite?: boolean,
+    options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
+  ) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   pinClickMode?: 'none' | 'placeRed' | 'addWaypoint';
   selectedPinTarget?: 'none' | 'green' | 'red';
@@ -154,6 +164,8 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onPreviewSpeech: _onPreviewSpeech,
   isSpeakingPreview: _isSpeakingPreview,
   onSelectPuppetPart,
+  marionetteMode = false,
+  onToggleMarionetteMode,
   onTogglePuppetMode,
   onTogglePuppetSymmetry,
   onToggleKeepFeetPlanted,
@@ -161,6 +173,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onResetPuppetPose,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
+  onUpdateHandPose,
   onToggleLimbPin,
   pinClickMode = 'none',
   selectedPinTarget = 'none',
@@ -324,6 +337,23 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               </button>
             </div>
 
+            {onToggleMarionetteMode && (
+              <button
+                type="button"
+                onClick={onToggleMarionetteMode}
+                title={
+                  marionetteMode
+                    ? 'Exit 3D Puppet Mode (restore Move/Rotate gizmos)'
+                    : '3D Puppet Mode — drag floating joint dots directly on the character with full-body reach'
+                }
+                className={`px-2 py-1 rounded-lg text-[10px] font-black whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
+                  marionetteMode ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                }`}
+              >
+                {marionetteMode ? 'Puppet On' : 'Puppet'}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onTogglePuppetMode}
@@ -413,6 +443,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 onResetPuppetJoint(charId, partId);
               }
             }}
+            onUpdateHandPose={onUpdateHandPose}
             onToggleLimbPin={onToggleLimbPin}
             onResetAllPuppetJoints={onResetPuppetPose}
           />

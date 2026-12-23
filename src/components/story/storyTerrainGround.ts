@@ -105,10 +105,14 @@ export function resolvePlantedWorldY(params: {
   const baseTerrainY = sampleStoryWorldGroundY(level, baseX, baseZ, baseY);
   const destTerrainY = sampleStoryWorldGroundY(level, worldX, worldZ, baseY);
   const heightAboveBase = baseY - baseTerrainY;
+  const horizontalTravel = Math.hypot(worldX - baseX, worldZ - baseZ);
 
-  if (heightAboveBase <= 0.12) {
+  // Buried below terrain -> lift onto surface.
+  // Grounded & walking across sloped terrain -> follow uphill and downhill contours.
+  if (heightAboveBase <= 0.005 || (horizontalTravel > 0.01 && heightAboveBase <= 0.12)) {
     return destTerrainY;
   }
+  // Intentionally lifted above terrain (e.g. hopping onto a log or sitting on a prop) -> preserve lift.
   return Math.max(destTerrainY, baseY);
 }
 

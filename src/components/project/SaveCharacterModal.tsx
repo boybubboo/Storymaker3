@@ -17,6 +17,7 @@ import {
   saveBlobToDesktop,
 } from '../../utils/storage/makerArchive';
 import { enrichCustomAssetVoiceMeta } from '../../three/animation/voiceDirector';
+import { mergeLiveStoryCharacterTweaksIntoAssetMeta } from '../story/storyCharacterDefaults';
 
 interface SaveCharacterModalProps {
   store: MakerStore;
@@ -77,7 +78,12 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
       if (!buffer || buffer.byteLength === 0) {
         throw new Error('Could not find the 3D model binary for this character in storage.');
       }
-      const exportMeta = enrichCustomAssetVoiceMeta(selectedAsset);
+      const exportMeta = mergeLiveStoryCharacterTweaksIntoAssetMeta(
+        enrichCustomAssetVoiceMeta(selectedAsset),
+        currentProject?.storyScene,
+        currentProject?.heroCustomAssetId,
+        store.currentLevel?.entities
+      );
       const archive = await buildCharacterArchive(exportMeta, buffer, filenameBase);
       const outcome = await saveBlobToDesktop(archive.blob, archive.filename, {
         description: 'Maker Character Package (.character.zip)',

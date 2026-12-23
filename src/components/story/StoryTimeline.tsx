@@ -31,6 +31,7 @@ import {
   Scissors,
   Smile,
   Sparkles,
+  SplitSquareHorizontal,
   Square,
   Sun,
   Trash2,
@@ -69,6 +70,7 @@ import {
   computeStretchedMotionStepPatch,
   estimateDialogueDurationSec,
   formatFrameTimecode,
+  stepTimelineFrame,
   getStoryMotionPresetDefault,
   phonemeShortBadge,
   resolveMotionChainSpans,
@@ -99,6 +101,10 @@ import {
 } from './storySpeechEnhancements';
 import { useStoryToolHelp } from './StoryToolHelpContext';
 import { buildCameraTimelineSpans } from './storyCameraTimeline';
+import {
+  isPlayheadInsideMotionSpan,
+  resolveSplittableMotionTargetsAtPlayhead,
+} from './storyMotionSplit';
 
 export type TimelineSelectionTarget = TimelineSelectableTarget | null;
 
@@ -139,7 +145,12 @@ interface StoryTimelineProps {
     stepId: string,
     patch: Partial<StoryMotionChainStep>
   ) => void;
-  onSplitMotionStep: (itemId: string, stepId: string, splitTimeNorm: number) => void;
+  onSplitMotionStep: (
+    itemId: string,
+    stepIdOrIds: string | string[],
+    splitTimeNorm: number,
+    opts?: { fallbackMidpointIfOutside?: boolean }
+  ) => string[] | void;
   onDuplicateMotionStep: (itemId: string, stepId: string) => void;
   onDeleteMotionStep: (itemId: string, stepId: string) => void;
   onBatchDeleteTimelineTargets: (targets: TimelineSelectableTarget[], label?: string) => void;
@@ -995,6 +1006,57 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
     [effectiveSelection, onBatchDeleteTimelineTargets, sceneState]
   );
 
+  const playheadSplitTarget = useMemo(
+    () =>
+      resolveSplittableMotionTargetsAtPlayhead(
+        sceneState,
+        effectiveSelection,
+        characterTargetItem,
+        playhead
+      ),
+    [characterTargetItem, effectiveSelection, playhead, sceneState]
+  );
+
+  const handleActionSplit = useCallback(
+    (explicitTarget?: TimelineSelectionTarget) => {
+      if (explicitTarget) {
+        if (explicitTarget.kind !== 'motionClip') return;
+        const created = onSplitMotionStep(
+          explicitTarget.itemId,
+          explicitTarget.stepId,
+          playhead,
+          { fallbackMidpointIfOutside: true }
+        );
+        if (Array.isArray(created) && created.length > 0) {
+          setMultiSelection(
+            created.map((stepId) => ({
+              kind: 'motionClip',
+              itemId: explicitTarget.itemId,
+              stepId,
+            }))
+          );
+        }
+        return;
+      }
+      if (!playheadSplitTarget) return;
+      const created = onSplitMotionStep(
+        playheadSplitTarget.itemId,
+        playheadSplitTarget.stepIds,
+        playhead
+      );
+      if (Array.isArray(created) && created.length > 0) {
+        setMultiSelection(
+          created.map((stepId) => ({
+            kind: 'motionClip',
+            itemId: playheadSplitTarget.itemId,
+            stepId,
+          }))
+        );
+      }
+    },
+    [onSplitMotionStep, playhead, playheadSplitTarget]
+  );
+
   const handleActionPaste = useCallback(() => {
     if (!clipboard || clipboardItemCount(clipboard) === 0) return;
     const pasted = onPasteTimelineClipboard(
@@ -1079,6 +1141,14 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
         return;
       }
 
+      if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key.toLowerCase() === 's') {
+        if (playheadSplitTarget) {
+          ev.preventDefault();
+          handleActionSplit();
+        }
+        return;
+      }
+
       if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey) {
         const k = ev.key.toLowerCase();
         if (k === 'c' && effectiveSelection.length > 0) {
@@ -1111,6 +1181,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
     handleActionCut,
     handleActionDelete,
     handleActionPaste,
+    handleActionSplit,
+    playheadSplitTarget,
     multiSelection.length,
   ]);
 
@@ -1182,13 +1254,6 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
     } else if (target.kind === 'audioClip') {
       const au = sceneState.items.find((i) => i.id === target.itemId);
       if (au) onUpdateSceneItem(au.id, { loop: !au.loop });
-    }
-  };
-
-  const handleActionSplit = (target = selectedClipOrKey) => {
-    if (!target) return;
-    if (target.kind === 'motionClip') {
-      onSplitMotionStep(target.itemId, target.stepId, playhead);
     }
   };
 
@@ -1348,18 +1413,18 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onScrub(clampNum(playhead - frameStepNorm, 0, 1))}
+            onClick={() => onScrub(stepTimelineFrame(playhead, durationSec, fps, -1))}
             {...hoverBind('tlStepBack')}
-            title={showTips ? undefined : 'Step -1 Frame'}
+            title={showTips ? undefined : 'Step -1 Frame (←, Shift+← for 10)'}
             className="px-1.5 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold inline-flex items-center"
           >
             <ChevronLeft size={12} />
           </button>
           <button
             type="button"
-            onClick={() => onScrub(clampNum(playhead + frameStepNorm, 0, 1))}
+            onClick={() => onScrub(stepTimelineFrame(playhead, durationSec, fps, 1))}
             {...hoverBind('tlStepFwd')}
-            title={showTips ? undefined : 'Step +1 Frame'}
+            title={showTips ? undefined : 'Step +1 Frame (→, Shift+→ for 10)'}
             className="px-1.5 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold inline-flex items-center"
           >
             <ChevronRight size={12} />
@@ -1689,6 +1754,36 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             </span>
           </div>
 
+          {/* Dedicated Split at Playhead Button (works on selected clip OR active clip under playhead) */}
+          <span className="inline-flex" {...hoverBind('tlSplitClip')}>
+            <button
+              type="button"
+              disabled={!playheadSplitTarget}
+              onClick={() => handleActionSplit()}
+              title={
+                showTips
+                  ? undefined
+                  : playheadSplitTarget
+                  ? `Split ${playheadSplitTarget.labels.join(' + ')} at Playhead (${(
+                      playhead * durationSec
+                    ).toFixed(2)}s) [S]`
+                  : 'Move playhead inside a motion clip to Split (S)'
+              }
+              className={`px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-tight inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                playheadSplitTarget
+                  ? 'bg-[#1D2D22] border-[#F3C454]/70 text-[#F3C454] hover:bg-[#F3C454] hover:text-[#171C18]'
+                  : 'bg-[#0B1710] border-[#365B43] text-[#7D9685] opacity-55 cursor-not-allowed'
+              }`}
+            >
+              <SplitSquareHorizontal size={10} />
+              <span>
+                {playheadSplitTarget && playheadSplitTarget.stepIds.length > 1
+                  ? `Split (${playheadSplitTarget.stepIds.length})`
+                  : 'Split'}
+              </span>
+            </button>
+          </span>
+
           {/* Selected Clip/Key Action Bar */}
           {effectiveSelection.length > 0 && (
             <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-[#0B1710] border border-[#365B43]">
@@ -1733,19 +1828,6 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 >
                   <Repeat size={10} />
                   <span>Loop</span>
-                </button>
-              )}
-              {effectiveSelection.length === 1 &&
-                selectedClipOrKey?.kind === 'motionClip' && (
-                <button
-                  type="button"
-                  onClick={() => handleActionSplit()}
-                  {...hoverBind('tlSplitClip')}
-                  title={showTips ? undefined : 'Split Clip at Playhead'}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#DCE8DC] hover:text-[#F3C454] inline-flex items-center gap-0.5"
-                >
-                  <Scissors size={10} />
-                  <span>Split</span>
                 </button>
               )}
               {effectiveSelection.length === 1 &&
@@ -3958,7 +4040,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               style={{ left: `${playhead * 100}%` }}
               className="absolute top-0 bottom-0 w-0.5 bg-[#F3C454] -translate-x-1/2 pointer-events-none z-30"
             >
-              <div className="w-3 h-3 rounded-full bg-[#F3C454] border-2 border-[#171C18] -translate-x-[5px] -translate-y-0.5" />
+              <div
+                className={`w-3 h-3 rounded-full bg-[#F3C454] border-2 border-[#171C18] -translate-x-[5px] -translate-y-0.5 ${
+                  playheadSplitTarget ? 'ring-2 ring-[#F3C454]/45' : ''
+                }`}
+              />
             </div>
           </div>
         </div>
@@ -4022,32 +4108,47 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 <span>Auto-React Face</span>
               </button>
             )}
-            {contextMenu.target.kind === 'motionClip' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleActionSnapToPrevious(contextMenu.target);
-                    setContextMenu(null);
-                  }}
-                  className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
-                >
-                  <Sparkles size={12} className="text-[#6EE7B7]" />
-                  <span>Snap Seamless to Previous</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleActionSplit(contextMenu.target);
-                    setContextMenu(null);
-                  }}
-                  className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
-                >
-                  <Scissors size={12} className="text-[#F3C454]" />
-                  <span>Split at Playhead</span>
-                </button>
-              </>
-            )}
+            {contextMenu.target.kind === 'motionClip' && (() => {
+              const ctxTarget = contextMenu.target;
+              const ctxItem = sceneState.items.find((i) => i.id === ctxTarget.itemId);
+              const ctxSpan = resolveMotionChainSpans(ctxItem?.motionChain ?? []).find(
+                (sp) => sp.step.id === ctxTarget.stepId
+              );
+              const canCutAtPlayhead = ctxSpan
+                ? isPlayheadInsideMotionSpan(
+                    ctxSpan.startTime,
+                    ctxSpan.durationNorm,
+                    playhead,
+                    durationSec
+                  )
+                : false;
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleActionSnapToPrevious(ctxTarget);
+                      setContextMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                  >
+                    <Sparkles size={12} className="text-[#6EE7B7]" />
+                    <span>Snap Seamless to Previous</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleActionSplit(ctxTarget);
+                      setContextMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                  >
+                    <SplitSquareHorizontal size={12} className="text-[#F3C454]" />
+                    <span>{canCutAtPlayhead ? 'Split at Playhead (S)' : 'Split Clip in Half'}</span>
+                  </button>
+                </>
+              );
+            })()}
             <button
               type="button"
               onClick={() => {
