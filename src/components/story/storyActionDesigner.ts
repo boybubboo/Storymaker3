@@ -18,6 +18,7 @@ export type StoryActionDesignerCategory =
 export type StoryActionDesignerId =
   | 'stepOver'
   | 'jumpOver'
+  | 'runningJump'
   | 'vaultOver'
   | 'climbOver'
   | 'dropDown'
@@ -221,7 +222,7 @@ export function computeStepOverEndpoints(
   approachDistance: number = DEFAULT_STEP_OVER_STANDOFF_M
 ): { startZ: number; endZ: number; frontStandoff: number } {
   const propD = Math.max(0.12, propDepthMeters);
-  const frontStandoff = clampNum(approachDistance, 0.08, 0.65);
+  const frontStandoff = clampNum(approachDistance, 0.08, 1.6);
   const startZ = -(propD * 0.5 + frontStandoff);
   const farMargin = clampNum(frontStandoff + 0.02, 0.14, 0.45);
   const endZ = propD * 0.5 + farMargin;
@@ -292,9 +293,9 @@ export const STORY_ACTION_DESIGNER_PRESETS: StoryActionDesignerPresetDef[] = [
   {
     id: 'jumpOver',
     category: 'traverse',
-    label: 'Jump / Hop Over',
-    shortLabel: 'Jump Over',
-    description: 'Springy crouch launch, tucked mid-air arc, and cushioned landing',
+    label: 'Stationary Jump',
+    shortLabel: 'Stationary Jump',
+    description: 'Two-foot crouch launch, tucked mid-air arc, and spring landing settle',
     slot: 'jump',
     propShape: 'obstacleMed',
     defaultPropHeight: 0.58,
@@ -304,7 +305,7 @@ export const STORY_ACTION_DESIGNER_PRESETS: StoryActionDesignerPresetDef[] = [
     params: {
       actionId: 'jumpOver',
       durationSec: 1.05,
-      approachDistance: 0.58,
+      approachDistance: 0.42,
       anticipation: 1.0,
       clearanceLift: 1.15,
       torsoLean: 0.55,
@@ -315,6 +316,34 @@ export const STORY_ACTION_DESIGNER_PRESETS: StoryActionDesignerPresetDef[] = [
       turnAngleDeg: 0,
       phaseEntryEnd: 0.26,
       phasePeakEnd: 0.68,
+    },
+  },
+  {
+    id: 'runningJump',
+    category: 'traverse',
+    label: 'Running Jump',
+    shortLabel: 'Running Jump',
+    description: 'Run-up strides into single-foot launch ahead of obstacle, split-stride flight & spring landing',
+    slot: 'jump',
+    propShape: 'obstacleMed',
+    defaultPropHeight: 0.56,
+    defaultPropDepth: 0.44,
+    defaultPropWidth: 1.15,
+    pinObstacleMode: 'hopOver',
+    params: {
+      actionId: 'runningJump',
+      durationSec: 1.38,
+      approachDistance: 1.45,
+      anticipation: 0.9,
+      clearanceLift: 1.15,
+      torsoLean: 0.72,
+      handPlantHeight: 0,
+      armSpread: 0.85,
+      landingAbsorb: 1.1,
+      leadSide: 'left',
+      turnAngleDeg: 0,
+      phaseEntryEnd: 0.42,
+      phasePeakEnd: 0.74,
     },
   },
   {
@@ -799,11 +828,14 @@ export function analyzeActionFit(params: {
       rec = 'climbOver';
     }
     const recDef = getActionPresetById(rec);
-    const matches = rec === params.actionId || params.actionId === 'dropDown';
+    const matches =
+      rec === params.actionId ||
+      params.actionId === 'dropDown' ||
+      (rec === 'jumpOver' && params.actionId === 'runningJump');
     const isTight =
       !matches &&
       ((params.actionId === 'stepOver' && h <= leg * 0.68) ||
-        (params.actionId === 'jumpOver' && h <= leg * 1.05) ||
+        ((params.actionId === 'jumpOver' || params.actionId === 'runningJump') && h <= leg * 1.12) ||
         (params.actionId === 'vaultOver' && h <= leg * 1.62));
     return {
       propHeightMeters: h,
@@ -1189,6 +1221,49 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+/**
+ * Deterministic underdamped second-order spring-damper landing impulse response.
+ * Simulates alive post-impact compression, phase-lagged torso/head whip, arm recoil,
+ * and soft elastic rebound settle (works cleanly in both live playback and backward scrubbing).
+ */
+export function computeSpringLandingImpulse(
+  recovU: number,
+  absorb: number,
+  impactScale = 1.0
+): {
+  hipsDip: number;
+  kneeFlexDeg: number;
+  torsoWhipDeg: number;
+  headBobDeg: number;
+  armRecoilDeg: number;
+} {
+  const t = clampNum(recovU, 0, 1);
+  const a = clampNum(absorb, 0, 1.6) * clampNum(impactScale, 0.3, 1.8);
+  if (t <= 0.001 || a <= 0.001) {
+    return { hipsDip: 0, kneeFlexDeg: 0, torsoWhipDeg: 0, headBobDeg: 0, armRecoilDeg: 0 };
+  }
+  // Underdamped spring impulse: rapid compression peak around t~0.24, slight elastic rebound around t~0.72, settled by t=1
+  const envEnd = 1 - smoothstep(clampNum((t - 0.8) / 0.2, 0, 1));
+  const springWave = (phaseShift: number, damp: number, freq: number) => {
+    const shifted = Math.max(0, t - phaseShift);
+    return Math.exp(-damp * shifted) * Math.sin(freq * shifted) * envEnd;
+  };
+
+  // Primary hip/knee absorption wave (positive = compression, tiny negative = elastic rebound)
+  const hipWave = springWave(0.0, 4.2, 6.4);
+  const torsoWave = springWave(0.04, 3.8, 6.8);
+  const headWave = springWave(0.09, 3.4, 7.2);
+  const armWave = springWave(0.06, 3.9, 6.6);
+
+  return {
+    hipsDip: -0.22 * a * hipWave,
+    kneeFlexDeg: Math.max(-8, 62 * a * hipWave),
+    torsoWhipDeg: 28 * a * torsoWave,
+    headBobDeg: 18 * a * headWave,
+    armRecoilDeg: 34 * a * armWave,
+  };
+}
+
 function b(rx = 0, ry = 0, rz = 0): BonePoseAngles {
   return [rx, ry, rz];
 }
@@ -1342,7 +1417,7 @@ export function evaluateActionDesignerFrame(params: {
   };
 
   const hRatio = clampNum((propH / leg) * lift, 0.2, 1.8);
-  const halfCrossZ = propD * 0.5 + clampNum(action.approachDistance, 0.18, 0.95);
+  const halfCrossZ = propD * 0.5 + clampNum(action.approachDistance, 0.08, 1.8);
 
   switch (action.actionId) {
     case 'stepOver': {
@@ -1470,43 +1545,341 @@ export function evaluateActionDesignerFrame(params: {
     case 'jumpOver': {
       const crouch = bell(entryU) * ant;
       const airArc = bell(peakU);
-      const land = bell(recovU) * absorb;
+      const spring = computeSpringLandingImpulse(recovU, absorb, 1.0);
       const jumpPeakY = Math.max(0.28, propH - leg * 0.28 + 0.24) * clampNum(lift, 0.6, 1.5);
+      const startZ = -(propD * 0.5 + clampNum(action.approachDistance, 0.12, 1.6));
+      const endZ = propD * 0.5 + clampNum(Math.min(action.approachDistance, 0.62), 0.26, 0.72);
 
       rootOffsetZ =
         u < p1
-          ? -halfCrossZ
+          ? startZ
           : u < p2
-          ? lerp(-halfCrossZ, halfCrossZ, smoothstep(peakU))
-          : halfCrossZ;
+          ? lerp(startZ, endZ, smoothstep(peakU))
+          : endZ;
       rootOffsetY = jumpPeakY * airArc;
-      hipsOffsetY = -0.14 * crouch - 0.16 * land;
+      hipsOffsetY = -0.14 * crouch + spring.hipsDip;
 
       const tuck = clampNum(52 + hRatio * 28, 45, 92) * airArc;
-      const crouchLeg = 42 * crouch + 46 * land;
-      bones.spine = b(22 * lean * crouch + 16 * lean * airArc + 24 * lean * land, 0, 0);
-      bones.chest = b(10 * crouch + 8 * land, 0, 0);
-      bones.head = b(-12 * crouch - 6 * airArc, 0, 0);
+      const crouchLeg = 42 * crouch + Math.max(0, spring.kneeFlexDeg * 0.75);
+      bones.spine = b(22 * lean * crouch + 16 * lean * airArc + spring.torsoWhipDeg * clampNum(lean, 0.35, 1.4), 0, 0);
+      bones.chest = b(10 * crouch + spring.torsoWhipDeg * 0.4, 0, 0);
+      bones.head = b(-12 * crouch - 6 * airArc + spring.headBobDeg, 0, 0);
 
       bones.leftUpperLeg = b(-crouchLeg - tuck, 0, 4 * airArc);
       bones.leftLowerLeg = b(crouchLeg * 1.85 + tuck * 1.25, 0, 0);
-      bones.leftFoot = b(18 * airArc - 14 * crouch, 0, 0);
+      bones.leftFoot = b(18 * airArc - 14 * crouch - Math.max(0, spring.kneeFlexDeg * 0.2), 0, 0);
       bones.rightUpperLeg = b(-crouchLeg - tuck * 0.92, 0, -4 * airArc);
       bones.rightLowerLeg = b(crouchLeg * 1.85 + tuck * 1.18, 0, 0);
-      bones.rightFoot = b(18 * airArc - 14 * crouch, 0, 0);
+      bones.rightFoot = b(18 * airArc - 14 * crouch - Math.max(0, spring.kneeFlexDeg * 0.2), 0, 0);
 
-      const armSwing = 42 * crouch - 92 * airArc + 26 * land;
-      bones.leftUpperArm = b(armSwing, 0, (16 + 18 * spread) * airArc + 10 * land);
-      bones.leftLowerArm = b(-32 * crouch - 44 * airArc - 24 * land, 0, 0);
-      bones.rightUpperArm = b(armSwing, 0, -(16 + 18 * spread) * airArc - 10 * land);
-      bones.rightLowerArm = b(-32 * crouch - 44 * airArc - 24 * land, 0, 0);
+      const armSwing = 42 * crouch - 92 * airArc + spring.armRecoilDeg;
+      bones.leftUpperArm = b(armSwing, 0, (16 + 18 * spread) * airArc + Math.abs(spring.armRecoilDeg) * 0.35);
+      bones.leftLowerArm = b(-32 * crouch - 44 * airArc - Math.max(0, spring.armRecoilDeg * 0.7), 0, 0);
+      bones.rightUpperArm = b(armSwing, 0, -(16 + 18 * spread) * airArc - Math.abs(spring.armRecoilDeg) * 0.35);
+      bones.rightLowerArm = b(-32 * crouch - 44 * airArc - Math.max(0, spring.armRecoilDeg * 0.7), 0, 0);
+      break;
+    }
+
+    case 'runningJump': {
+      // Multi-stride athletic run-up with ground-locked 2-bone IK footsteps:
+      // Each planted foot locks solidly to the floor while the body pivots & propels forward over it
+      // (zero "pedaling"/sliding), and ONLY on the final propelling foot ahead of the obstacle does
+      // the body settle into a loaded spring before launching upward & forward!
+      const takeoffStandoff = clampNum(0.32 + propH * 0.24, 0.3, 0.54);
+      const runUpStartDist = Math.max(takeoffStandoff + 0.35, clampNum(action.approachDistance, 0.6, 2.8));
+      const startZ = -(propD * 0.5 + runUpStartDist);
+      const takeoffZ = -(propD * 0.5 + takeoffStandoff);
+      const landingZ = propD * 0.5 + clampNum(0.36 + propH * 0.24, 0.34, 0.68);
+      const endZ = landingZ + clampNum(0.46, 0.3, 0.72);
+      const jumpPeakY = Math.max(0.32, propH - leg * 0.24 + 0.26) * clampNum(lift, 0.65, 1.5);
+
+      const thighLen = leg * 0.51;
+      const shinLen = leg * 0.49;
+      const ankleClear = Math.max(0.03, hip - leg);
+      const floorAnkleY = 0.03 + ankleClear * 0.35;
+      const maxLegReach = (thighLen + shinLen) * 0.985;
+
+      const runDist = Math.max(0.35, takeoffZ - startZ);
+      const stepEst = clampNum(leg * 0.68, 0.42, 0.62);
+      const runSteps = Math.max(2, Math.round(runDist / stepEst));
+      const stepStride = runDist / runSteps;
+
+      // World Z coordinates for every ground contact k = 0..runSteps.
+      // Parity ensures final propelling step k = runSteps is ALWAYS the lead (takeoff) foot at takeoffZ!
+      const stepZAt = (k: number) => lerp(startZ, takeoffZ, k / runSteps);
+      const isLeadStep = (k: number) => (runSteps - k) % 2 === 0;
+
+      // Exact stance contact windows in normalized entryU (0..1):
+      // Foot k lands ahead of the pelvis at (k - 0.34)/runSteps and stays 100% LOCKED on the floor
+      // as the entire body pivots forward over it all the way until (k + 0.64)/runSteps — right as the
+      // opposite foot finishes swinging forward and is about to plant at (k + 1 - 0.34)/runSteps!
+      // The final propelling step (k = runSteps) locks at (runSteps - 0.34)/runSteps and stays locked through entryU = 1.
+      const strikeFrac = 0.34;
+      const liftFrac = 0.64;
+      const uStrike = (k: number) => (k === 0 ? 0 : (k - strikeFrac) / runSteps);
+      const uLift = (k: number) => (k >= runSteps ? 1.0 : (k + liftFrac) / runSteps);
+
+      // Strictly ZERO during all earlier running steps; only compresses once final propelling foot plants!
+      const finalStrikeU = uStrike(runSteps);
+      const takeoffSpringRaw = smoothstep(clampNum((entryU - finalStrikeU) / Math.max(0.08, 1 - finalStrikeU), 0, 1));
+      const takeoffSpring = takeoffSpringRaw * clampNum(ant, 0.25, 1.5);
+      const springBlend = clampNum(takeoffSpring, 0, 1);
+
+      const flightParabola = 4 * peakU * (1 - peakU);
+      const spring = computeSpringLandingImpulse(recovU, absorb, 1.15);
+
+      // Helper to evaluate a foot's exact world (Z, Y), lock status, and smooth C1 swing peel at any entryU (0..1)
+      const evalFootWorldTarget = (
+        forLead: boolean,
+        eu: number
+      ): { footZ: number; footY: number; locked: boolean; contactW: number; stanceT: number; swingT: number } => {
+        const contacts: number[] = [];
+        for (let k = 0; k <= runSteps; k++) {
+          if (isLeadStep(k) === forLead) contacts.push(k);
+        }
+        // Check if currently locked in any stance contact window
+        for (const k of contacts) {
+          const sU = uStrike(k);
+          const lU = uLift(k);
+          if (eu >= sU - 1e-6 && eu <= lU + 1e-6) {
+            const stanceT = clampNum((eu - sU) / Math.max(0.04, lU - sU), 0, 1);
+            return { footZ: stepZAt(k), footY: floorAnkleY, locked: true, contactW: 1, stanceT, swingT: 0 };
+          }
+        }
+        // Otherwise in swing phase between previous contact (or virtual pre-start contact) and next contact (or post-run)
+        let prevK: number | null = null;
+        let nextK: number | null = null;
+        for (const k of contacts) {
+          if (uLift(k) < eu) prevK = k;
+          if (nextK === null && uStrike(k) > eu) nextK = k;
+        }
+        if (prevK === null && nextK !== null) {
+          // Initial swing before this leg's first ground strike (foot peels smoothly from behind startZ to stepZAt(nextK))
+          const z0 = startZ - stepStride * 0.48;
+          const z1 = stepZAt(nextK);
+          const swingT = clampNum(eu / Math.max(0.05, uStrike(nextK)), 0, 1);
+          const footZ = lerp(z0, z1, smoothstep(swingT));
+          const footY = floorAnkleY + leg * 0.25 * Math.pow(Math.sin(swingT * Math.PI), 1.85);
+          const contactW = smoothstep(clampNum((swingT - 0.86) / 0.14, 0, 1));
+          return { footZ, footY, locked: false, contactW, stanceT: 0, swingT };
+        }
+        if (prevK !== null && nextK !== null) {
+          // Smooth C1 running swing from locked toe-off at stepZAt(prevK) to locked touchdown at stepZAt(nextK)
+          // (sin^1.85 guarantees zero vertical velocity at liftoff & touchdown — never snaps up!)
+          const t0 = uLift(prevK);
+          const t1 = uStrike(nextK);
+          const swingT = clampNum((eu - t0) / Math.max(0.05, t1 - t0), 0, 1);
+          const footZ = lerp(stepZAt(prevK), stepZAt(nextK), smoothstep(swingT));
+          const footY = floorAnkleY + leg * 0.28 * Math.pow(Math.sin(swingT * Math.PI), 1.85);
+          const contactW = Math.max(
+            1 - smoothstep(clampNum(swingT / 0.14, 0, 1)),
+            smoothstep(clampNum((swingT - 0.86) / 0.14, 0, 1))
+          );
+          return { footZ, footY, locked: false, contactW, stanceT: 0, swingT };
+        }
+        // After this leg's final run-up push-off (trail leg peels gently off stepZAt(runSteps - 1) and swings into takeoff drive)
+        const lastK = prevK ?? Math.max(0, runSteps - 1);
+        const t0 = uLift(lastK);
+        const driveT = clampNum((eu - t0) / Math.max(0.06, 1 - t0), 0, 1);
+        const driveEase = smoothstep(driveT);
+        const footZ = lerp(stepZAt(lastK), takeoffZ + 0.04, driveEase);
+        const footY = floorAnkleY + leg * 0.26 * driveEase * driveEase;
+        const contactW = 1 - smoothstep(clampNum(driveT / 0.18, 0, 1));
+        return { footZ, footY, locked: false, contactW, stanceT: 0, swingT: driveT };
+      };
+
+      // Helper to solve pelvis accommodation dip + both leg IK poses cleanly at any entryU (reused at eu=1 for seamless launch!)
+      const solveRunUpLegsAt = (eu: number, springAmt: number, springB: number) => {
+        // Pelvis travels smoothly forward from startZ cleanly over & slightly past takeoffZ (+0.03m pivot)
+        const rZ = lerp(startZ, takeoffZ + 0.03, eu);
+        const leadTgt = evalFootWorldTarget(true, eu);
+        const trailTgt = evalFootWorldTarget(false, eu);
+
+        // Smooth continuous subtle running rhythm (ZERO jump/pop on foot release — never feels like Step 1 is hopping!)
+        const stepProgress = eu * runSteps;
+        const rY = 0.014 * (0.5 - 0.5 * Math.cos(2 * Math.PI * stepProgress)) * (1 - springB);
+        let hOffY = -0.048 - 0.115 * springAmt;
+
+        // Smooth C1 pelvis reach accommodation so locked stance feet stay 100% glued to the floor without any release snap
+        const initHipsY = hip + rY + hOffY;
+        let stanceDip = 0;
+        for (const tgt of [leadTgt, trailTgt]) {
+          if (tgt.contactW <= 0.001) continue;
+          const dz = tgt.footZ - rZ;
+          const dy = tgt.footY - initHipsY;
+          const dist = Math.hypot(dz, dy);
+          if (dist > maxLegReach && Math.abs(dz) < maxLegReach * 0.96) {
+            const maxVert = Math.sqrt(Math.max(0.01, maxLegReach * maxLegReach - dz * dz));
+            const neededHipsY = tgt.footY + maxVert;
+            stanceDip = Math.max(stanceDip, Math.min(leg * 0.26, Math.max(0, initHipsY - neededHipsY)) * tgt.contactW);
+          }
+        }
+        hOffY -= stanceDip;
+        const hipsYBase = hip + rY + hOffY;
+
+        const solveOne = (tgt: ReturnType<typeof evalFootWorldTarget>, isFinalTakeoffFoot: boolean) => {
+          const solved = solveSagittalLegIK(hipsYBase, tgt.footZ - rZ, tgt.footY, thighLen, shinLen);
+          let footRx = solved.footRx;
+          if (tgt.locked) {
+            // Flat locked foot through stance; smooth heel-peel toe-push in final 30% of non-takeoff push-off
+            if (!isFinalTakeoffFoot && tgt.stanceT > 0.7) {
+              footRx += 20 * smoothstep((tgt.stanceT - 0.7) / 0.3);
+            }
+          } else {
+            // Exact C1 continuity across toe-off (matches +20deg at swingT=0) -> toes lifted in mid-swing -> flat strike at swingT=1
+            const toeFollow = 20 * (1 - smoothstep(clampNum(tgt.swingT / 0.28, 0, 1)));
+            const midClear = -10 * Math.pow(Math.sin(tgt.swingT * Math.PI), 1.6);
+            footRx = solved.footRx + toeFollow + midClear;
+          }
+          return { thighRx: solved.thighRx, kneeRx: solved.kneeRx, footRx };
+        };
+
+        const leadSolved = solveOne(leadTgt, eu >= finalStrikeU - 1e-6);
+        const trailSolved = solveOne(trailTgt, false);
+        return { rZ, rY, hOffY, leadSolved, trailSolved };
+      };
+
+      const stepProgress = entryU * runSteps;
+      const armPhase = Math.cos((runSteps - stepProgress) * Math.PI); // +1 at lead plant, -1 at trail plant
+      const takeoffLeadArm = 32;
+      const takeoffTrailArm = -48;
+      const leanBase = clampNum(lean, 0.3, 1.4);
+
+      if (u < p1) {
+        const solved = solveRunUpLegsAt(entryU, takeoffSpring, springBlend);
+        rootOffsetZ = solved.rZ;
+        rootOffsetY = solved.rY;
+        hipsOffsetY = solved.hOffY;
+
+        bones.spine = b(
+          11 * leanBase + 10 * takeoffSpring,
+          sideSign * 7 * armPhase * (1 - springBlend),
+          0
+        );
+        bones.chest = b(
+          4 * leanBase + 4 * takeoffSpring,
+          sideSign * 5 * armPhase * (1 - springBlend),
+          0
+        );
+        bones.head = b(-6 - 4 * springBlend, 0, 0);
+
+        setLeadTrailLegs(
+          b(solved.leadSolved.thighRx, 0, 0),
+          b(solved.leadSolved.kneeRx, 0, 0),
+          b(solved.leadSolved.footRx, 0, 0),
+          b(solved.trailSolved.thighRx, 0, 0),
+          b(solved.trailSolved.kneeRx, 0, 0),
+          b(solved.trailSolved.footRx, 0, 0)
+        );
+        // Natural opposite athletic run arm swing -> loads smoothly into takeoff drive on the final foot plant
+        setLeadTrailArms(
+          b(lerp(38 * armPhase, takeoffLeadArm, springBlend), 0, sideSign * (6 + 4 * spread * springBlend)),
+          b(lerp(-82, -62, springBlend), 0, 0),
+          b(lerp(-38 * armPhase, takeoffTrailArm, springBlend), 0, -sideSign * (6 + 4 * spread * springBlend)),
+          b(lerp(-82, -68, springBlend), 0, 0)
+        );
+      } else if (u < p2) {
+        // Ballistic parabolic flight across obstacle, propelling straight off the locked takeoff foot!
+        const endRunSpring = clampNum(ant, 0.25, 1.5);
+        const endRunBlend = clampNum(endRunSpring, 0, 1);
+        const atLaunch = solveRunUpLegsAt(1, endRunSpring, endRunBlend);
+        const launchBlend = 1 - smoothstep(clampNum(peakU / 0.16, 0, 1));
+
+        rootOffsetZ = lerp(atLaunch.rZ, landingZ, peakU);
+        rootOffsetY = jumpPeakY * flightParabola;
+        hipsOffsetY = lerp(-0.04 * (1 - flightParabola), atLaunch.hOffY, launchBlend);
+
+        const pushOff = 1 - smoothstep(clampNum(peakU / 0.32, 0, 1));
+        const midAir = bell(peakU);
+        const prepLand = smoothstep(clampNum((peakU - 0.62) / 0.38, 0, 1));
+        const tuckScale = clampNum(0.85 + hRatio * 0.35, 0.85, 1.4);
+
+        // Opposite (trail) leg drives high forward first to clear the log, then extends to catch the far landing;
+        // Takeoff (lead) leg extends powerfully off takeoffZ at launch, then snaps into a tight hurdle tuck over the log!
+        const leadAirThigh = lerp(
+          34 * pushOff - 52 * tuckScale * Math.sin(clampNum((peakU - 0.22) / 0.78, 0, 1) * Math.PI) + 18 * prepLand,
+          atLaunch.leadSolved.thighRx,
+          launchBlend
+        );
+        const leadAirKnee = lerp(
+          12 * pushOff + 96 * tuckScale * Math.sin(clampNum((peakU - 0.18) / 0.82, 0, 1) * Math.PI) * (1 - 0.4 * prepLand),
+          atLaunch.leadSolved.kneeRx,
+          launchBlend
+        );
+        const trailAirThigh = lerp(
+          -78 * tuckScale * Math.sin(clampNum(peakU / 0.86, 0, 1) * Math.PI) - 36 * prepLand,
+          atLaunch.trailSolved.thighRx,
+          launchBlend
+        );
+        const trailAirKnee = lerp(
+          82 * tuckScale * Math.sin(clampNum(peakU / 0.75, 0, 1) * Math.PI) + 18 * prepLand,
+          atLaunch.trailSolved.kneeRx,
+          launchBlend
+        );
+
+        bones.spine = b(
+          lerp((20 + 10 * midAir) * leanBase, 11 * leanBase + 10 * endRunSpring, launchBlend),
+          sideSign * (-10 * midAir),
+          0
+        );
+        bones.chest = b(lerp(10 * midAir, 4 * leanBase + 4 * endRunSpring, launchBlend), sideSign * (-6 * midAir), 0);
+        bones.head = b(-10 * Math.max(midAir, launchBlend), 0, 0);
+
+        setLeadTrailLegs(
+          b(leadAirThigh, 0, sideSign * 5 * midAir),
+          b(leadAirKnee, 0, 0),
+          b(lerp(28 * pushOff - 14 * midAir, atLaunch.leadSolved.footRx, launchBlend), 0, 0),
+          b(trailAirThigh, 0, -sideSign * 5 * midAir),
+          b(trailAirKnee, 0, 0),
+          b(lerp(-16 * midAir + 10 * prepLand, atLaunch.trailSolved.footRx, launchBlend), 0, 0)
+        );
+        setLeadTrailArms(
+          b(lerp(-86 * midAir + 22 * prepLand, takeoffLeadArm, launchBlend), 0, sideSign * (16 + 16 * spread) * midAir),
+          b(lerp(-58 * midAir - 24 * prepLand, -62, launchBlend), 0, 0),
+          b(lerp(34 * pushOff - 48 * midAir - 22 * prepLand, takeoffTrailArm, launchBlend), 0, -sideSign * (14 + 14 * spread) * midAir),
+          b(lerp(-46 * midAir - 34 * prepLand, -68, launchBlend), 0, 0)
+        );
+      } else {
+        // Far-side landing on trail leg + damped-spring impact jolt + forward run-out settle onto lead leg!
+        const runOutEase = smoothstep(recovU);
+        rootOffsetZ = lerp(landingZ, endZ, runOutEase);
+        rootOffsetY = 0;
+        hipsOffsetY = spring.hipsDip;
+
+        const catchLegFlex = Math.max(0, spring.kneeFlexDeg * 0.85);
+        const stepThrough = smoothstep(clampNum((recovU - 0.28) / 0.62, 0, 1));
+        const settleEnd = 1 - smoothstep(clampNum((recovU - 0.78) / 0.22, 0, 1));
+
+        bones.spine = b(
+          (14 * settleEnd + spring.torsoWhipDeg) * clampNum(lean, 0.35, 1.4),
+          sideSign * 6 * settleEnd,
+          0
+        );
+        bones.chest = b(spring.torsoWhipDeg * 0.45, 0, 0);
+        bones.head = b(spring.headBobDeg - 6 * settleEnd, 0, 0);
+
+        setLeadTrailLegs(
+          b((-34 * (1 - stepThrough) - 18 * stepThrough) * settleEnd - catchLegFlex * 0.35, 0, 0),
+          b((54 * (1 - stepThrough) + 22 * stepThrough) * settleEnd + catchLegFlex * 0.65, 0, 0),
+          b(-10 * settleEnd, 0, 0),
+          b((-26 * (1 - stepThrough) + 18 * stepThrough) * settleEnd - catchLegFlex * 0.65, 0, 0),
+          b(catchLegFlex * 1.45 + 16 * settleEnd, 0, 0),
+          b(-Math.max(0, catchLegFlex * 0.28), 0, 0)
+        );
+        setLeadTrailArms(
+          b(spring.armRecoilDeg * 1.05 - 16 * stepThrough * settleEnd, 0, sideSign * (10 + 10 * spread) * settleEnd),
+          b(-42 * settleEnd - Math.max(0, spring.armRecoilDeg * 0.65), 0, 0),
+          b(-24 * (1 - stepThrough) * settleEnd + spring.armRecoilDeg * 0.85, 0, -sideSign * (10 + 10 * spread) * settleEnd),
+          b(-46 * settleEnd - Math.max(0, spring.armRecoilDeg * 0.6), 0, 0)
+        );
+      }
       break;
     }
 
     case 'vaultOver': {
       const crouch = bell(entryU) * ant;
       const vaultArc = bell(peakU);
-      const land = bell(recovU) * absorb;
+      const spring = computeSpringLandingImpulse(recovU, absorb, 0.95);
       const vaultPeakY = Math.max(0.32, propH - leg * 0.22 + 0.18) * clampNum(lift, 0.65, 1.45);
       const reachAdj = clampNum(action.handPlantHeight * 50, -25, 25);
 
@@ -1517,26 +1890,26 @@ export function evaluateActionDesignerFrame(params: {
           ? lerp(-propD * 0.45, halfCrossZ * 0.95, smoothstep(peakU))
           : halfCrossZ * 0.95;
       rootOffsetY = vaultPeakY * vaultArc;
-      hipsOffsetY = -0.1 * crouch - 0.15 * land;
+      hipsOffsetY = -0.1 * crouch + spring.hipsDip;
 
       bones.hips = b(12 * vaultArc, sideSign * 22 * vaultArc, sideSign * -24 * vaultArc);
-      bones.spine = b(38 * lean * vaultArc + 18 * crouch + 20 * land, sideSign * -12 * vaultArc, 0);
-      bones.chest = b(14 * vaultArc, 0, 0);
-      bones.head = b(-18 * vaultArc, 0, 0);
+      bones.spine = b(38 * lean * vaultArc + 18 * crouch + spring.torsoWhipDeg * 0.85, sideSign * -12 * vaultArc, 0);
+      bones.chest = b(14 * vaultArc + spring.torsoWhipDeg * 0.35, 0, 0);
+      bones.head = b(-18 * vaultArc + spring.headBobDeg, 0, 0);
 
       // Both hands reach down/forward to plant on the wall top edge during peak
-      const plantArm = -78 * vaultArc - 34 * crouch + reachAdj * vaultArc;
-      bones.leftUpperArm = b(plantArm, 0, (14 + 14 * spread) * vaultArc);
-      bones.leftLowerArm = b(-16 * vaultArc - 24 * crouch, 0, 0);
-      bones.rightUpperArm = b(plantArm, 0, -(14 + 14 * spread) * vaultArc);
-      bones.rightLowerArm = b(-16 * vaultArc - 24 * crouch, 0, 0);
+      const plantArm = -78 * vaultArc - 34 * crouch + reachAdj * vaultArc + spring.armRecoilDeg * 0.65;
+      bones.leftUpperArm = b(plantArm, 0, (14 + 14 * spread) * vaultArc + Math.abs(spring.armRecoilDeg) * 0.25);
+      bones.leftLowerArm = b(-16 * vaultArc - 24 * crouch - Math.max(0, spring.armRecoilDeg * 0.5), 0, 0);
+      bones.rightUpperArm = b(plantArm, 0, -(14 + 14 * spread) * vaultArc - Math.abs(spring.armRecoilDeg) * 0.25);
+      bones.rightLowerArm = b(-16 * vaultArc - 24 * crouch - Math.max(0, spring.armRecoilDeg * 0.5), 0, 0);
 
-      // Legs tuck & sweep sideways over the barrier
-      const tuck = 76 * vaultArc + 32 * crouch + 40 * land;
+      // Legs tuck & sweep sideways over the barrier, then compress softly on landing
+      const tuck = 76 * vaultArc + 32 * crouch + Math.max(0, spring.kneeFlexDeg * 0.72);
       bones.leftUpperLeg = b(-tuck, 0, sideSign * 18 * vaultArc);
-      bones.leftLowerLeg = b(tuck * 1.25, 0, 0);
+      bones.leftLowerLeg = b(tuck * 1.25 + Math.max(0, spring.kneeFlexDeg * 0.5), 0, 0);
       bones.rightUpperLeg = b(-tuck * 0.88, 0, sideSign * 14 * vaultArc);
-      bones.rightLowerLeg = b(tuck * 1.15, 0, 0);
+      bones.rightLowerLeg = b(tuck * 1.15 + Math.max(0, spring.kneeFlexDeg * 0.45), 0, 0);
       break;
     }
 
@@ -1585,7 +1958,7 @@ export function evaluateActionDesignerFrame(params: {
     case 'dropDown': {
       const stepOff = smoothstep(entryU);
       const fall = smoothstep(peakU);
-      const land = bell(recovU) * absorb;
+      const spring = computeSpringLandingImpulse(recovU, absorb, 1.25);
 
       rootOffsetZ =
         u < p1
@@ -1594,18 +1967,21 @@ export function evaluateActionDesignerFrame(params: {
           ? lerp(propD * 0.45, halfCrossZ + 0.15, fall)
           : halfCrossZ + 0.15;
       rootOffsetY = u < p1 ? propH : u < p2 ? propH * (1 - fall * fall) : 0;
-      hipsOffsetY = -0.2 * land;
+      hipsOffsetY = spring.hipsDip;
 
       const air = bell(peakU);
-      bones.spine = b(12 * air + 28 * lean * land, 0, 0);
-      bones.leftUpperLeg = b(-24 * air - 54 * land, 0, 4 * air);
-      bones.leftLowerLeg = b(40 * air + 92 * land, 0, 0);
-      bones.rightUpperLeg = b(-18 * air - 54 * land, 0, -4 * air);
-      bones.rightLowerLeg = b(32 * air + 92 * land, 0, 0);
-      bones.leftUpperArm = b(-28 * air + 18 * land, 0, (24 + 20 * spread) * air + 12 * land);
-      bones.rightUpperArm = b(-28 * air + 18 * land, 0, -(24 + 20 * spread) * air - 12 * land);
-      bones.leftLowerArm = b(-26 * air - 30 * land, 0, 0);
-      bones.rightLowerArm = b(-26 * air - 30 * land, 0, 0);
+      const landFlex = Math.max(0, spring.kneeFlexDeg * 0.85);
+      bones.spine = b(12 * air + spring.torsoWhipDeg * clampNum(lean, 0.4, 1.4), 0, 0);
+      bones.chest = b(spring.torsoWhipDeg * 0.4, 0, 0);
+      bones.head = b(spring.headBobDeg, 0, 0);
+      bones.leftUpperLeg = b(-24 * air - landFlex, 0, 4 * air);
+      bones.leftLowerLeg = b(40 * air + landFlex * 1.65, 0, 0);
+      bones.rightUpperLeg = b(-18 * air - landFlex, 0, -4 * air);
+      bones.rightLowerLeg = b(32 * air + landFlex * 1.65, 0, 0);
+      bones.leftUpperArm = b(-28 * air + spring.armRecoilDeg, 0, (24 + 20 * spread) * air + Math.abs(spring.armRecoilDeg) * 0.35);
+      bones.rightUpperArm = b(-28 * air + spring.armRecoilDeg, 0, -(24 + 20 * spread) * air - Math.abs(spring.armRecoilDeg) * 0.35);
+      bones.leftLowerArm = b(-26 * air - Math.max(0, spring.armRecoilDeg * 0.75), 0, 0);
+      bones.rightLowerArm = b(-26 * air - Math.max(0, spring.armRecoilDeg * 0.75), 0, 0);
       break;
     }
 
@@ -1615,8 +1991,9 @@ export function evaluateActionDesignerFrame(params: {
       const settle = bell(recovU) * absorb;
       const desiredSeatHipDrop = clampNum(-(hip - propH) * 0.86, -hip * 0.62, -0.1);
       const kneeAngle = clampNum(62 + (1 - propH / leg) * 44, 58, 108);
+      const startSeatOffset = clampNum(action.approachDistance - 0.18, 0.04, 1.6);
 
-      rootOffsetZ = lerp(0.18, -0.02, tSit);
+      rootOffsetZ = lerp(startSeatOffset, -0.02, tSit);
       hipsOffsetY = desiredSeatHipDrop * tSit - 0.025 * settle;
       bones.spine = b(30 * lean * bell(tSit) + 4 * tSit, 0, 0);
       bones.head = b(-10 * bell(tSit), 0, 0);
@@ -1642,8 +2019,9 @@ export function evaluateActionDesignerFrame(params: {
       const noseOverToes = bell(clampNum(u / p2, 0, 1)) * ant;
       const desiredSeatHipDrop = clampNum(-(hip - propH) * 0.86, -hip * 0.62, -0.1);
       const kneeAngle = clampNum(62 + (1 - propH / leg) * 44, 58, 108);
+      const endStandOffset = clampNum(action.approachDistance - 0.16, 0.06, 1.6);
 
-      rootOffsetZ = lerp(-0.02, 0.2, tRise);
+      rootOffsetZ = lerp(-0.02, endStandOffset, tRise);
       hipsOffsetY = desiredSeatHipDrop * seatedAmt;
       bones.spine = b(36 * lean * noseOverToes + 4 * seatedAmt, 0, 0);
       bones.head = b(-12 * noseOverToes, 0, 0);
@@ -1662,7 +2040,8 @@ export function evaluateActionDesignerFrame(params: {
 
     case 'leanAgainst': {
       const tLean = smoothstep(clampNum(u / p2, 0, 1));
-      rootOffsetZ = lerp(0.14, -0.06, tLean);
+      const startLeanZ = clampNum(action.approachDistance - 0.18, 0.04, 1.6);
+      rootOffsetZ = lerp(startLeanZ, -0.06, tLean);
       hipsOffsetY = -0.04 * tLean;
       bones.hips = b(-8 * tLean, sideSign * 10 * tLean, sideSign * 4 * tLean);
       bones.spine = b((-12 + 6 * lean) * tLean, 0, sideSign * -6 * tLean);
@@ -1684,6 +2063,7 @@ export function evaluateActionDesignerFrame(params: {
 
     case 'kneelCrouch': {
       const tDown = smoothstep(clampNum(u / p2, 0, 1));
+      rootOffsetZ = -clampNum(action.approachDistance - 0.22, 0, 1.6);
       hipsOffsetY = -leg * 0.44 * tDown;
       bones.spine = b(24 * lean * tDown, 0, 0);
       bones.head = b(-12 * tDown, 0, 0);
@@ -1711,7 +2091,7 @@ export function evaluateActionDesignerFrame(params: {
       const lowFactor = clampNum(1 - propH / (hip * 1.15), 0, 1);
       const highFactor = clampNum((propH - hip * 1.15) / (hip * 0.9), 0, 1);
 
-      rootOffsetZ = -clampNum(action.approachDistance, 0.22, 0.72) + 0.08 * reachPeak;
+      rootOffsetZ = -clampNum(action.approachDistance, 0.08, 1.6) + 0.08 * reachPeak;
       hipsOffsetY = -leg * 0.34 * lowFactor * reachPeak;
 
       const bendDeg = (54 * lowFactor + 14 * (1 - lowFactor) - 18 * highFactor) * clampNum(lean, 0.2, 1.4) * reachPeak;
@@ -1740,7 +2120,7 @@ export function evaluateActionDesignerFrame(params: {
       const pull = bell(peakU);
       const heightAdj = clampNum(((propH - hip) / hip) * 45, -35, 55);
 
-      rootOffsetZ = -clampNum(action.approachDistance, 0.3, 0.75) - 0.14 * pull;
+      rootOffsetZ = -clampNum(action.approachDistance, 0.08, 1.6) - 0.14 * pull;
       bones.spine = b(14 * lean * reach, sideSign * (-14 * reach + 18 * pull), 0);
       setLeadTrailArms(
         b((-74 - heightAdj) * reach, sideSign * -10 * pull, sideSign * 8 * spread * reach),
@@ -1763,7 +2143,7 @@ export function evaluateActionDesignerFrame(params: {
       const brace = smoothstep(entryU) * (1 - smoothstep(recovU));
       const drive = bell(peakU);
 
-      rootOffsetZ = -clampNum(action.approachDistance, 0.35, 0.8) + 0.12 * drive;
+      rootOffsetZ = -clampNum(action.approachDistance, 0.08, 1.6) + 0.12 * drive;
       hipsOffsetY = -0.1 * brace - 0.05 * drive;
       bones.spine = b((26 + 14 * drive) * lean * brace, 0, 0);
       bones.head = b(-12 * brace, 0, 0);

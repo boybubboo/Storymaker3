@@ -231,13 +231,13 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     scene.add(hemi, key, rim);
 
     const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.5, 1.55, 0.06, 36),
+      new THREE.CylinderGeometry(2.65, 2.7, 0.06, 40),
       new THREE.MeshStandardMaterial({ color: '#0E2819', roughness: 0.88, metalness: 0.06 })
     );
     floor.position.y = -0.03;
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(3.0, 10, '#E7D26A', '#2A4D38');
+    const grid = new THREE.GridHelper(5.2, 16, '#E7D26A', '#2A4D38');
     (grid.material as THREE.Material).transparent = true;
     (grid.material as THREE.Material).opacity = 0.22;
     grid.position.y = 0.004;

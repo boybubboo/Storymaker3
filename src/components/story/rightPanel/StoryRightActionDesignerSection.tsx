@@ -1154,6 +1154,55 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                 )}
               </div>
             )}
+
+            {/* Contextual 1-line Clear strip — appears ONLY when keys or limb locks exist */}
+            {(customKeys.length > 0 || hasUnsavedDraft || limbPins.length > 0 || Boolean(params.propCarry)) && (
+              <div className="flex items-center justify-end gap-1.5 pt-0.5 text-[9px] font-bold">
+                {(customKeys.length > 0 || hasUnsavedDraft) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftDelta(null);
+                      setParams((prev) => ({ ...prev, customKeys: [] }));
+                    }}
+                    title="Clear all manual pose keyframes and unkeyed edits (keeps preset sliders & limb locks)"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-slate-600 dark:text-[#9CB0A3] hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 transition-colors whitespace-nowrap"
+                  >
+                    <RotateCcw size={8.5} />
+                    <span>Clear Keys{customKeys.length > 0 ? ` (${customKeys.length})` : ''}</span>
+                  </button>
+                )}
+                {(limbPins.length > 0 || Boolean(params.propCarry)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setParams((prev) => ({ ...prev, limbPins: [], propCarry: null }));
+                    }}
+                    title="Clear all foot/hand locks and prop carry spans (keeps preset sliders & keyframes)"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-slate-600 dark:text-[#9CB0A3] hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 transition-colors whitespace-nowrap"
+                  >
+                    <Unlock size={8.5} />
+                    <span>
+                      Clear Locks ({limbPins.length + (params.propCarry ? 1 : 0)})
+                    </span>
+                  </button>
+                )}
+                {(customKeys.length > 0 || hasUnsavedDraft) && (limbPins.length > 0 || Boolean(params.propCarry)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftDelta(null);
+                      setParams((prev) => ({ ...prev, customKeys: [], limbPins: [], propCarry: null }));
+                    }}
+                    title="Clear all keyframes and limb locks at once (keeps preset sliders)"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 size={8.5} />
+                    <span>Clear All</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1317,6 +1366,20 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                   )}
                 </div>
               </div>
+              {/* Universal Start Distance slider (positions character closer/further from obstacle or prop at start of action) */}
+              {activePresetDef.propShape !== 'none' && (
+                <div className="pt-1.5 border-t border-[#365B43]/35">
+                  <SliderNumericPair
+                    label="Start Distance"
+                    value={params.approachDistance}
+                    min={activeActionId === 'runningJump' ? 0.6 : 0.08}
+                    max={activeActionId === 'runningJump' ? 2.6 : 1.6}
+                    step={0.02}
+                    unit="m"
+                    onChange={(v) => patchParams({ approachDistance: v })}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1599,6 +1662,16 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                       </div>
                     </div>
                   )}
+                  <div className="flex justify-end pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setParams((prev) => ({ ...prev, limbPins: [], propCarry: null }))}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9.5px] font-extrabold text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 transition-colors whitespace-nowrap"
+                    >
+                      <Trash2 size={9.5} />
+                      <span>Clear All Locks</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1863,15 +1936,31 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
               {/* Frame Utility Row */}
               <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={handleResetFrameSculpt}
-                  disabled={!hasUnsavedDraft && !isSculptDeltaNonZero(evaluatedSculptAtPlayhead)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70 text-slate-700 dark:text-[#DCE8DC] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  <RotateCcw size={10} />
-                  <span>Reset Frame</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleResetFrameSculpt}
+                    disabled={!hasUnsavedDraft && !isSculptDeltaNonZero(evaluatedSculptAtPlayhead)}
+                    className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70 text-slate-700 dark:text-[#DCE8DC] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                  >
+                    <RotateCcw size={10} />
+                    <span>Reset Frame</span>
+                  </button>
+                  {customKeys.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftDelta(null);
+                        setParams((prev) => ({ ...prev, customKeys: [] }));
+                      }}
+                      title="Remove all manual pose keyframes"
+                      className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 whitespace-nowrap"
+                    >
+                      <Trash2 size={10} />
+                      <span>Clear Keys ({customKeys.length})</span>
+                    </button>
+                  )}
+                </div>
                 {hasUnsavedDraft && (
                   <button
                     type="button"
@@ -2106,18 +2195,6 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                           ))}
                         </div>
                       </div>
-                    )}
-
-                    {activePresetDef.propShape !== 'none' && (
-                      <SliderNumericPair
-                        label={activeActionId === 'stepOver' ? 'Front Standoff' : 'Approach Offset'}
-                        value={params.approachDistance}
-                        min={0.08}
-                        max={0.95}
-                        step={0.02}
-                        unit="m"
-                        onChange={(v) => patchParams({ approachDistance: v })}
-                      />
                     )}
 
                     <SliderNumericPair

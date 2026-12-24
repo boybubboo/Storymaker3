@@ -9431,6 +9431,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                 const modeMap: Record<string, 'stepOver' | 'hopOver' | 'vaultOver' | undefined> = {
                   stepOver: 'stepOver',
                   jumpOver: 'hopOver',
+                  runningJump: 'hopOver',
                   vaultOver: 'vaultOver',
                   climbOver: 'vaultOver',
                 };
