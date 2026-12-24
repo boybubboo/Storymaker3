@@ -293,14 +293,15 @@ test('stepOver starts right at the front face of the log with zero body-sliding 
   );
 });
 
-test('jumpOver is renamed Stationary Jump and runningJump performs a split-stride run-up, single-foot launch ahead of the log, and spring landing', () => {
+test('jumpOver is renamed Stationary Jump and runningJump begins right at the lead takeoff footstrike, loads spring on locked foot, and launches into split-stride flight', () => {
   const stationary = getActionPresetById('jumpOver');
   const running = getActionPresetById('runningJump');
   const stepOver = getActionPresetById('stepOver');
 
   assert.equal(stationary.label, 'Stationary Jump');
   assert.equal(running.label, 'Running Jump');
-  assert.ok(running.params.approachDistance >= 1.2, 'runningJump should start multiple feet before the log');
+  // Takeoff plant sits further ahead of the obstacle than Step Over's close 0.14m standoff
+  assert.ok(running.params.approachDistance > stepOver.params.approachDistance + 0.2);
 
   const propH = 0.56;
   const propD = 0.38;
@@ -318,23 +319,23 @@ test('jumpOver is renamed Stationary Jump and runningJump performs a split-strid
     propHeightMeters: propH,
     propDepthMeters: propD,
   });
-  const runStride = evaluateActionDesignerFrame({
+  const runTakeoffLoaded = evaluateActionDesignerFrame({
     action: running.params,
-    u: 0.26,
+    u: running.params.phaseEntryEnd - 0.005,
     metrics: DEFAULT_CHARACTER_PIN_METRICS,
     propHeightMeters: propH,
     propDepthMeters: propD,
   });
   const runFlight = evaluateActionDesignerFrame({
     action: running.params,
-    u: 0.58,
+    u: 0.46,
     metrics: DEFAULT_CHARACTER_PIN_METRICS,
     propHeightMeters: propH,
     propDepthMeters: propD,
   });
   const runImpact = evaluateActionDesignerFrame({
     action: running.params,
-    u: 0.80,
+    u: 0.74,
     metrics: DEFAULT_CHARACTER_PIN_METRICS,
     propHeightMeters: propH,
     propDepthMeters: propD,
@@ -347,118 +348,111 @@ test('jumpOver is renamed Stationary Jump and runningJump performs a split-strid
     propDepthMeters: propD,
   });
 
-  // Starts well further back than stepOver
+  // Starts further ahead of the obstacle than close-front stepOver
   assert.ok(
-    runStart.rootOffsetZ < stepStart.rootOffsetZ - 0.9,
-    `runningJump start (${runStart.rootOffsetZ}) should be much further back than stepOver (${stepStart.rootOffsetZ})`
+    runStart.rootOffsetZ < stepStart.rootOffsetZ - 0.3,
+    `runningJump start (${runStart.rootOffsetZ}) should be further ahead of obstacle than stepOver (${stepStart.rootOffsetZ})`
   );
 
-  // Split-stride during run-up and mid-air hurdle flight (legs are NOT side-by-side)
-  const strideDiff = Math.abs(runStride.bones.leftUpperLeg[0] - runStride.bones.rightUpperLeg[0]);
-  assert.ok(strideDiff > 18, `expected alternating run-up stride separation, got ${strideDiff.toFixed(1)} deg`);
-
-  // Early run-up steps stay in a normal upright running posture (no premature jump dip/lock),
-  // and ONLY the final takeoff plant right before launch (u ~ 0.415) settles into the spring coil!
-  const runTakeoffPlant = evaluateActionDesignerFrame({
-    action: running.params,
-    u: running.params.phaseEntryEnd - 0.005,
-    metrics: DEFAULT_CHARACTER_PIN_METRICS,
-    propHeightMeters: propH,
-    propDepthMeters: propD,
-  });
+  // Begins mid-stride with lead foot already planted ahead of hips and back foot trailing behind (NOT feet side-by-side)
+  const startLimbs = computeActionLimbPositions(runStart, DEFAULT_CHARACTER_PIN_METRICS);
+  const loadedLimbs = computeActionLimbPositions(runTakeoffLoaded, DEFAULT_CHARACTER_PIN_METRICS);
   assert.ok(
-    runStride.hipsOffsetY > -0.07,
-    `early run-up step must stay upright normal run (no premature crouch), got hipsOffsetY=${runStride.hipsOffsetY}`
-  );
-  assert.ok(
-    runTakeoffPlant.hipsOffsetY < runStride.hipsOffsetY - 0.08,
-    `final takeoff plant must compress into a spring before launch (${runTakeoffPlant.hipsOffsetY} vs ${runStride.hipsOffsetY})`
+    startLimbs.leftFoot[2] - startLimbs.rightFoot[2] > 0.35,
+    `expected split-stride footstrike at u=0, got foot deltaZ=${(startLimbs.leftFoot[2] - startLimbs.rightFoot[2]).toFixed(3)}`
   );
 
-  // Verify Step 1 (lead-up step, trail/right foot for leadSide='left') stays LOCKED on the floor all the way until Step 2 plants!
-  const step1Early = evaluateActionDesignerFrame({
-    action: running.params,
-    u: running.params.phaseEntryEnd * 0.38,
-    metrics: DEFAULT_CHARACTER_PIN_METRICS,
-    propHeightMeters: propH,
-    propDepthMeters: propD,
-  });
-  const step1Late = evaluateActionDesignerFrame({
-    action: running.params,
-    u: running.params.phaseEntryEnd * 0.8,
-    metrics: DEFAULT_CHARACTER_PIN_METRICS,
-    propHeightMeters: propH,
-    propDepthMeters: propD,
-  });
-  const step1JustReleased = evaluateActionDesignerFrame({
-    action: running.params,
-    u: running.params.phaseEntryEnd * 0.85,
-    metrics: DEFAULT_CHARACTER_PIN_METRICS,
-    propHeightMeters: propH,
-    propDepthMeters: propD,
-  });
-  const step1EarlyLimbs = computeActionLimbPositions(step1Early, DEFAULT_CHARACTER_PIN_METRICS);
-  const step1LateLimbs = computeActionLimbPositions(step1Late, DEFAULT_CHARACTER_PIN_METRICS);
-  const step1ReleasedLimbs = computeActionLimbPositions(step1JustReleased, DEFAULT_CHARACTER_PIN_METRICS);
+  // Lead takeoff foot stays 100% LOCKED on the floor while pelvis pivots forward and compresses into the launch spring!
   assert.ok(
-    step1Late.rootOffsetZ - step1Early.rootOffsetZ > 0.35,
-    `pelvis must travel forward over Step 1 locked foot (deltaZ=${(step1Late.rootOffsetZ - step1Early.rootOffsetZ).toFixed(3)})`
+    runTakeoffLoaded.rootOffsetZ - runStart.rootOffsetZ > 0.16,
+    `pelvis must pivot forward over locked takeoff foot (deltaZ=${(runTakeoffLoaded.rootOffsetZ - runStart.rootOffsetZ).toFixed(3)})`
   );
   assert.ok(
-    Math.abs(step1LateLimbs.rightFoot[2] - step1EarlyLimbs.rightFoot[2]) < 0.025,
-    `Step 1 foot must stay locked in Z all the way through entryU=0.80 (${step1EarlyLimbs.rightFoot[2].toFixed(3)} -> ${step1LateLimbs.rightFoot[2].toFixed(3)})`
+    Math.abs(loadedLimbs.leftFoot[2] - startLimbs.leftFoot[2]) < 0.025,
+    `takeoff foot must stay locked in Z (${startLimbs.leftFoot[2].toFixed(3)} -> ${loadedLimbs.leftFoot[2].toFixed(3)})`
   );
   assert.ok(
-    Math.abs(step1EarlyLimbs.rightFoot[1] - 0.03) < 0.04 && Math.abs(step1LateLimbs.rightFoot[1] - 0.03) < 0.04,
-    `Step 1 foot must stay locked on floor Y (${step1EarlyLimbs.rightFoot[1].toFixed(3)}, ${step1LateLimbs.rightFoot[1].toFixed(3)})`
-  );
-  // Smooth liftoff after release (NO upward snap of foot or pelvis!)
-  assert.ok(
-    step1ReleasedLimbs.rightFoot[1] - step1LateLimbs.rightFoot[1] < 0.04,
-    `Step 1 foot must peel off gently without snapping up (${step1LateLimbs.rightFoot[1].toFixed(3)} -> ${step1ReleasedLimbs.rightFoot[1].toFixed(3)})`
+    Math.abs(startLimbs.leftFoot[1] - 0.03) < 0.04 && Math.abs(loadedLimbs.leftFoot[1] - 0.03) < 0.04,
+    `takeoff foot must stay locked on floor Y (${startLimbs.leftFoot[1].toFixed(3)}, ${loadedLimbs.leftFoot[1].toFixed(3)})`
   );
   assert.ok(
-    Math.abs(step1JustReleased.rootOffsetY - step1Late.rootOffsetY) < 0.015,
-    `pelvis must not snap upward when Step 1 releases (${step1Late.rootOffsetY.toFixed(3)} -> ${step1JustReleased.rootOffsetY.toFixed(3)})`
+    runTakeoffLoaded.hipsOffsetY < runStart.hipsOffsetY - 0.08,
+    `takeoff plant must compress into spring before launch (${runTakeoffLoaded.hipsOffsetY} vs ${runStart.hipsOffsetY})`
   );
 
-  // Verify Step 2 (final propelling step, lead/left foot) stays LOCKED on the floor while body pivots & loads spring!
-  const step2Early = evaluateActionDesignerFrame({
-    action: running.params,
-    u: running.params.phaseEntryEnd * 0.87,
-    metrics: DEFAULT_CHARACTER_PIN_METRICS,
-    propHeightMeters: propH,
-    propDepthMeters: propD,
-  });
-  const step2Late = evaluateActionDesignerFrame({
-    action: running.params,
-    u: running.params.phaseEntryEnd * 0.99,
-    metrics: DEFAULT_CHARACTER_PIN_METRICS,
-    propHeightMeters: propH,
-    propDepthMeters: propD,
-  });
-  const step2EarlyLimbs = computeActionLimbPositions(step2Early, DEFAULT_CHARACTER_PIN_METRICS);
-  const step2LateLimbs = computeActionLimbPositions(step2Late, DEFAULT_CHARACTER_PIN_METRICS);
+  // Soft gold takeoff floor ring appears throughout plant and disappears while airborne
   assert.ok(
-    step2Late.rootOffsetZ - step2Early.rootOffsetZ > 0.08,
-    `pelvis must pivot forward over final takeoff foot (deltaZ=${(step2Late.rootOffsetZ - step2Early.rootOffsetZ).toFixed(3)})`
+    runStart.autoGroundContacts.some((c) => c.limb === 'leftFoot' && c.kind === 'takeoff'),
+    'Lead takeoff foot should emit a takeoff floor ring at u=0'
   );
   assert.ok(
-    Math.abs(step2LateLimbs.leftFoot[2] - step2EarlyLimbs.leftFoot[2]) < 0.025,
-    `final takeoff foot must stay locked in Z without pedaling (${step2EarlyLimbs.leftFoot[2].toFixed(3)} -> ${step2LateLimbs.leftFoot[2].toFixed(3)})`
+    runTakeoffLoaded.autoGroundContacts.some((c) => c.limb === 'leftFoot' && c.kind === 'takeoff'),
+    'Lead takeoff foot should keep takeoff floor ring through spring load'
   );
-  assert.ok(
-    Math.abs(step2EarlyLimbs.leftFoot[1] - 0.03) < 0.04 && Math.abs(step2LateLimbs.leftFoot[1] - 0.03) < 0.04,
-    `final takeoff foot must stay locked on floor Y (${step2EarlyLimbs.leftFoot[1].toFixed(3)}, ${step2LateLimbs.leftFoot[1].toFixed(3)})`
-  );
+  assert.equal(runFlight.autoGroundContacts.length, 0, 'No floor contact rings should appear while airborne');
 
+  // Split-stride hurdle flight above the obstacle
   const flightDiff = Math.abs(runFlight.bones.leftUpperLeg[0] - runFlight.bones.rightUpperLeg[0]);
   assert.ok(flightDiff > 25, `expected split-stride flight pose, got ${flightDiff.toFixed(1)} deg`);
-
-  // Airborne clearance above the log
   assert.ok(runFlight.rootOffsetY > 0.25, `expected parabolic flight rootOffsetY > 0.25m, got ${runFlight.rootOffsetY}`);
 
-  // Spring landing compression right after touchdown and full settle on far side
+  // Touchdown continuity across 67% -> 69% (ZERO snap into two-foot squat!)
+  const beforeTouchdown = evaluateActionDesignerFrame({
+    action: running.params,
+    u: running.params.phasePeakEnd - 0.01,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: propH,
+    propDepthMeters: propD,
+  });
+  const afterTouchdown = evaluateActionDesignerFrame({
+    action: running.params,
+    u: running.params.phasePeakEnd + 0.01,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: propH,
+    propDepthMeters: propD,
+  });
+  assert.ok(
+    Math.abs(afterTouchdown.bones.leftUpperLeg[0] - beforeTouchdown.bones.leftUpperLeg[0]) < 12,
+    `lead leg must not snap across touchdown (${beforeTouchdown.bones.leftUpperLeg[0].toFixed(1)} -> ${afterTouchdown.bones.leftUpperLeg[0].toFixed(1)})`
+  );
+  assert.ok(
+    Math.abs(afterTouchdown.bones.rightUpperLeg[0] - beforeTouchdown.bones.rightUpperLeg[0]) < 12,
+    `catch leg must not snap across touchdown (${beforeTouchdown.bones.rightUpperLeg[0].toFixed(1)} -> ${afterTouchdown.bones.rightUpperLeg[0].toFixed(1)})`
+  );
+
+  // Hurdler catch foot (rightFoot) LOCKS solidly onto the floor during spring absorption & forward run-out pivot!
+  const catchLate = evaluateActionDesignerFrame({
+    action: running.params,
+    u: 0.92,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: propH,
+    propDepthMeters: propD,
+  });
+  const catchEarlyLimbs = computeActionLimbPositions(afterTouchdown, DEFAULT_CHARACTER_PIN_METRICS);
+  const catchLateLimbs = computeActionLimbPositions(catchLate, DEFAULT_CHARACTER_PIN_METRICS);
+  assert.ok(
+    catchLate.rootOffsetZ - afterTouchdown.rootOffsetZ > 0.3,
+    `pelvis must pivot forward over locked catch foot (deltaZ=${(catchLate.rootOffsetZ - afterTouchdown.rootOffsetZ).toFixed(3)})`
+  );
+  assert.ok(
+    Math.abs(catchLateLimbs.rightFoot[2] - catchEarlyLimbs.rightFoot[2]) < 0.025,
+    `catch foot must stay locked in Z during landing & run-out (${catchEarlyLimbs.rightFoot[2].toFixed(3)} -> ${catchLateLimbs.rightFoot[2].toFixed(3)})`
+  );
+  assert.ok(
+    Math.abs(catchEarlyLimbs.rightFoot[1] - 0.03) < 0.04 && Math.abs(catchLateLimbs.rightFoot[1] - 0.03) < 0.04,
+    `catch foot must stay flush on floor (${catchEarlyLimbs.rightFoot[1].toFixed(3)}, ${catchLateLimbs.rightFoot[1].toFixed(3)})`
+  );
+  assert.ok(
+    afterTouchdown.autoGroundContacts.some((c) => c.limb === 'rightFoot' && c.kind === 'stance'),
+    'Locked catch foot should show a subtle stance floor ring on landing'
+  );
+
+  // Finishes in an open split-stride running pose (NOT two feet side-by-side!) with spring impact compression
+  const endLimbs = computeActionLimbPositions(runEnd, DEFAULT_CHARACTER_PIN_METRICS);
+  assert.ok(
+    endLimbs.leftFoot[2] - endLimbs.rightFoot[2] > 0.35,
+    `Running Jump must finish in an open running stride, got foot deltaZ=${(endLimbs.leftFoot[2] - endLimbs.rightFoot[2]).toFixed(3)}`
+  );
   assert.ok(runImpact.hipsOffsetY < -0.05, `expected spring landing hip compression, got ${runImpact.hipsOffsetY}`);
   assert.ok(runEnd.rootOffsetZ > propD * 0.5 + 0.5, `expected far-side run-out finish, got ${runEnd.rootOffsetZ}`);
 });
@@ -466,17 +460,15 @@ test('jumpOver is renamed Stationary Jump and runningJump performs a split-strid
 test('Start Distance (approachDistance) shifts starting Z cleanly across obstacle and prop actions', () => {
   for (const id of ['stepOver', 'jumpOver', 'runningJump', 'standToSit', 'pickUp'] as const) {
     const preset = getActionPresetById(id);
-    const closerDist = id === 'runningJump' ? 0.7 : 0.2;
-    const furtherDist = id === 'runningJump' ? 2.0 : 1.4;
     const closer = evaluateActionDesignerFrame({
-      action: { ...preset.params, approachDistance: closerDist },
+      action: { ...preset.params, approachDistance: 0.2 },
       u: 0,
       metrics: DEFAULT_CHARACTER_PIN_METRICS,
       propHeightMeters: preset.defaultPropHeight,
       propDepthMeters: preset.defaultPropDepth,
     });
     const further = evaluateActionDesignerFrame({
-      action: { ...preset.params, approachDistance: furtherDist },
+      action: { ...preset.params, approachDistance: 1.4 },
       u: 0,
       metrics: DEFAULT_CHARACTER_PIN_METRICS,
       propHeightMeters: preset.defaultPropHeight,

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ArrowRight, SlidersHorizontal } from 'lucide-react';
 import type { MakerStore } from '../../store/useMakerStore';
 import type { FaceParams, MouthShape } from '../../three/animation/voiceDirector';
 import type {
@@ -791,13 +791,57 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
     >
       {/* Clean Contextual MODIFY Header */}
       <div className="px-3.5 py-2.5 border-b-2 border-[#365B43] bg-[#C8DEC4]/85 dark:bg-[#0D1A12] flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-900 dark:text-[#F3C454]">
             <SlidersHorizontal size={12} />
-            <span>MODIFY · {contextHeaderLabel.type}</span>
+            <span className="truncate">MODIFY · {contextHeaderLabel.type}</span>
           </div>
-          <div className="text-xs font-extrabold truncate text-slate-900 dark:text-white mt-0.5">
-            {contextHeaderLabel.name}
+          <div className="flex items-center justify-between gap-1.5 mt-0.5">
+            <div className="text-xs font-extrabold truncate text-slate-900 dark:text-white">
+              {contextHeaderLabel.name}
+            </div>
+            {!faceStudioActive &&
+              resolvedContext?.kind === 'actionDesigner' &&
+              (resolvedContext.returnToPinPath || onOpenPinPath || onOpenWalkDesigner) && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {resolvedContext.returnToPinPath && onReturnToPinPath ? (
+                    <button
+                      type="button"
+                      onClick={onReturnToPinPath}
+                      title="Back to Pin & Path"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-400/50 transition-colors"
+                    >
+                      <ArrowLeft size={9.5} />
+                      <span>Pin &amp; Path</span>
+                    </button>
+                  ) : onOpenPinPath ? (
+                    <button
+                      type="button"
+                      onClick={onOpenPinPath}
+                      title="Open Pin & Path"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Pin &amp; Path</span>
+                      <ArrowRight size={9.5} />
+                    </button>
+                  ) : null}
+                  {onOpenWalkDesigner && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenWalkDesigner({
+                          returnToPinPath: resolvedContext.returnToPinPath,
+                        })
+                      }
+                      title="Open Walk Designer"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Walk Designer</span>
+                      <ArrowRight size={9.5} />
+                    </button>
+                  )}
+                </div>
+              )}
           </div>
         </div>
         {selectedIds.length > 1 && resolvedContext?.kind === 'sceneItem' && (

@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -145,9 +143,6 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   returnToPinPath = false,
   previewTargetForCharacter,
   onSelectCharacter,
-  onReturnToPinPath,
-  onOpenWalkDesigner,
-  onOpenPinPath,
   onAddAssetToScene,
   onAddMotionToChain,
   onApplyToPinPath,
@@ -1012,8 +1007,11 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
               </button>
             </div>
 
-            <span className="text-[9.5px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9CB0A3] whitespace-nowrap shrink-0">
-              {currentSec.toFixed(2)}s · {playheadPct}%
+            <span
+              title={`${currentSec.toFixed(2)}s / ${params.durationSec.toFixed(2)}s`}
+              className="pl-1.5 text-[9.5px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9CB0A3] whitespace-nowrap shrink-0"
+            >
+              {playheadPct}%
             </span>
           </div>
 
@@ -1209,171 +1207,136 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
       {/* Independently Scrollable Controls Below the Locked Viewer */}
       <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-2 space-y-1.5">
-        {/* Contextual Pillar Handoff Strip */}
-        {(returnToPinPath || onOpenWalkDesigner || onOpenPinPath) && (
-          <div className="flex items-center justify-between gap-1.5">
-            {returnToPinPath && onReturnToPinPath ? (
-              <button
-                type="button"
-                onClick={onReturnToPinPath}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
-              >
-                <ArrowLeft size={11} />
-                <span>Back to Pin &amp; Path</span>
-              </button>
-            ) : onOpenPinPath ? (
-              <button
-                type="button"
-                onClick={onOpenPinPath}
-                className="px-2 py-1 rounded-lg text-[10px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border border-[#365B43]/70 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              >
-                <span>Pin &amp; Path</span>
-                <ArrowRight size={10} />
-              </button>
-            ) : (
-              <span />
-            )}
-
-            {onOpenWalkDesigner && (
-              <button
-                type="button"
-                onClick={onOpenWalkDesigner}
-                className="px-2 py-1 rounded-lg text-[10px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border border-[#365B43]/70 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              >
-                <span>Walk Designer</span>
-                <ArrowRight size={10} />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 1. Action Presets — 4 Compact Category Dropdowns (Obstacles, Sit & Rest, Pick Up, Turns) */}
+        {/* 1. Action Presets — Compact Category Tabs + Single Active Preset Picker */}
         <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setPresetsOpen((v) => !v)}
-            aria-expanded={presetsOpen}
-            className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#365B43]/15 transition-colors"
-          >
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-900 dark:text-[#F3C454] min-w-0">
-              {presetsOpen ? <ChevronDown size={11} className="shrink-0" /> : <ChevronRight size={11} className="shrink-0" />}
-              <span className="truncate">Action Presets</span>
-            </span>
-            <span className="text-[10px] font-extrabold text-emerald-900 dark:text-[#DCE8DC] truncate max-w-[140px]">
-              {activePresetDef.label}
-              {hasSavedOverride ? ' *' : ''}
-            </span>
-          </button>
+          <div className="px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPresetsOpen((v) => !v)}
+              aria-expanded={presetsOpen}
+              title={activePresetDef.description}
+              className="flex-1 min-w-0 flex items-center gap-1.5 text-left hover:opacity-85 transition-opacity"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-900 dark:text-[#F3C454] shrink-0">
+                {presetsOpen ? <ChevronDown size={11} className="shrink-0" /> : <ChevronRight size={11} className="shrink-0" />}
+                <span>Action Presets</span>
+              </span>
+              {!presetsOpen && (
+                <span className="text-[10px] font-extrabold text-emerald-900 dark:text-[#DCE8DC] truncate">
+                  · {activePresetDef.label}
+                  {hasSavedOverride ? ' *' : ''}
+                </span>
+              )}
+            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const finalParams = resolveFinalParams();
+                  const next = { ...savedOverrides, [activeActionId]: { ...finalParams } };
+                  setSavedOverrides(next);
+                  saveStoryActionPresetOverrides(next);
+                  setSaveNotice('Saved!');
+                  setTimeout(() => setSaveNotice(null), 1500);
+                }}
+                title={`Save current poses, locks & timing over "${activePresetDef.label}"`}
+                className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-amber-900 dark:text-[#F3C454] whitespace-nowrap"
+              >
+                <Save size={9.5} />
+                <span>{saveNotice ?? 'Save'}</span>
+              </button>
+              {(hasSavedOverride || customKeys.length > 0 || limbPins.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasSavedOverride) {
+                      const next = { ...savedOverrides };
+                      delete next[activeActionId];
+                      setSavedOverrides(next);
+                      saveStoryActionPresetOverrides(next);
+                    }
+                    setParams({ ...activePresetDef.params });
+                    setDraftDelta(null);
+                    setTimeNorm(0);
+                    setIsPlaying(false);
+                    if (!selectedPropItem) {
+                      setPropHeight(activePresetDef.defaultPropHeight);
+                      setPropDepth(activePresetDef.defaultPropDepth);
+                      setPropWidth(activePresetDef.defaultPropWidth);
+                    }
+                  }}
+                  title="Reset preset, keyframes, and limb locks to factory default"
+                  className="p-1 rounded-md text-slate-600 dark:text-[#9CB0A3] hover:text-rose-700 dark:hover:text-rose-300 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70"
+                >
+                  <RotateCcw size={9.5} />
+                </button>
+              )}
+            </div>
+          </div>
 
           {presetsOpen && (
             <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/50 space-y-1.5">
-              {/* 4 Dedicated Category Dropdowns (2x2) */}
-              <div className="grid grid-cols-2 gap-1.5">
+              {/* 1-Row Category Tab Strip */}
+              <div
+                role="tablist"
+                aria-label="Action preset categories"
+                className="grid grid-cols-4 gap-0.5 rounded-lg bg-[#E6F0E4]/85 dark:bg-[#0A140E] border border-[#365B43]/80 p-0.5"
+              >
                 {STORY_ACTION_CATEGORIES.map((cat) => {
-                  const items = STORY_ACTION_DESIGNER_PRESETS.filter((p) => p.category === cat.id);
                   const isActiveCat = activePresetDef.category === cat.id;
-                  const selectVal = isActiveCat ? activeActionId : '';
+                  const firstInCat = STORY_ACTION_DESIGNER_PRESETS.find((p) => p.category === cat.id);
                   return (
-                    <label key={cat.id} className="block space-y-0.5 min-w-0">
-                      <span
-                        className={`block text-[9px] font-black uppercase tracking-wider truncate ${
-                          isActiveCat
-                            ? 'text-amber-800 dark:text-[#F3C454]'
-                            : 'text-slate-600 dark:text-[#8EA696]'
-                        }`}
-                      >
-                        {cat.shortLabel}
-                      </span>
-                      <select
-                        aria-label={`${cat.label} presets`}
-                        value={selectVal}
-                        onChange={(e) => {
-                          const nextId = e.target.value as StoryActionDesignerId;
-                          if (nextId) handleSelectPreset(nextId);
-                        }}
-                        className={`w-full px-1.5 py-1 rounded-lg text-[11px] font-bold truncate focus:outline-none transition-colors ${
-                          isActiveCat
-                            ? 'bg-[#E6F0E4] dark:bg-[#172B1F] border border-[#F3C454] text-slate-900 dark:text-[#F4EFE4]'
-                            : 'bg-[#E6F0E4]/75 dark:bg-[#122017] border border-[#365B43]/80 text-slate-700 dark:text-[#B5C9BC] hover:border-[#F3C454]/70'
-                        }`}
-                      >
-                        {!isActiveCat && <option value="">Choose {cat.shortLabel}…</option>}
-                        {items.map((p) => {
-                          const isSaved = Boolean(savedOverrides[p.id]);
-                          return (
-                            <option key={p.id} value={p.id}>
-                              {p.label}
-                              {isSaved ? ' *' : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </label>
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActiveCat}
+                      onClick={() => {
+                        if (!isActiveCat && firstInCat) {
+                          handleSelectPreset(firstInCat.id);
+                        }
+                      }}
+                      className={`px-1 py-1 rounded-md text-[9.5px] font-black truncate transition-colors ${
+                        isActiveCat
+                          ? 'bg-[#F3C454] text-[#0D1A12] shadow-sm'
+                          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-[#F4EFE4]'
+                      }`}
+                    >
+                      {cat.shortLabel}
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Compact 1-Line Description + Save / Reset */}
-              <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                <span
-                  className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate min-w-0"
-                  title={activePresetDef.description}
-                >
-                  {activePresetDef.description}
-                </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const finalParams = resolveFinalParams();
-                      const next = { ...savedOverrides, [activeActionId]: { ...finalParams } };
-                      setSavedOverrides(next);
-                      saveStoryActionPresetOverrides(next);
-                      setSaveNotice('Saved!');
-                      setTimeout(() => setSaveNotice(null), 1500);
-                    }}
-                    title={`Save current poses, locks & timing over "${activePresetDef.label}"`}
-                    className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-amber-900 dark:text-[#F3C454] whitespace-nowrap"
-                  >
-                    <Save size={9.5} />
-                    <span>{saveNotice ?? 'Save'}</span>
-                  </button>
-                  {(hasSavedOverride || customKeys.length > 0 || limbPins.length > 0) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (hasSavedOverride) {
-                          const next = { ...savedOverrides };
-                          delete next[activeActionId];
-                          setSavedOverrides(next);
-                          saveStoryActionPresetOverrides(next);
-                        }
-                        setParams({ ...activePresetDef.params });
-                        setDraftDelta(null);
-                        setTimeNorm(0);
-                        setIsPlaying(false);
-                        if (!selectedPropItem) {
-                          setPropHeight(activePresetDef.defaultPropHeight);
-                          setPropDepth(activePresetDef.defaultPropDepth);
-                          setPropWidth(activePresetDef.defaultPropWidth);
-                        }
-                      }}
-                      title="Reset preset, keyframes, and limb locks to factory default"
-                      className="p-1 rounded-md text-slate-600 dark:text-[#9CB0A3] hover:text-rose-700 dark:hover:text-rose-300 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70"
-                    >
-                      <RotateCcw size={9.5} />
-                    </button>
-                  )}
-                </div>
-              </div>
+              {/* Single Active Category Preset Picker */}
+              <select
+                aria-label={`${activePresetDef.category} presets`}
+                value={activeActionId}
+                onChange={(e) => {
+                  const nextId = e.target.value as StoryActionDesignerId;
+                  if (nextId) handleSelectPreset(nextId);
+                }}
+                className="w-full px-2 py-1 rounded-lg text-[11px] font-bold bg-[#E6F0E4] dark:bg-[#172B1F] border border-[#F3C454]/85 text-slate-900 dark:text-[#F4EFE4] focus:outline-none focus:border-[#F3C454] transition-colors"
+              >
+                {STORY_ACTION_DESIGNER_PRESETS.filter((p) => p.category === activePresetDef.category).map((p) => {
+                  const isSaved = Boolean(savedOverrides[p.id]);
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                      {isSaved ? ' *' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+
               {/* Universal Start Distance slider (positions character closer/further from obstacle or prop at start of action) */}
               {activePresetDef.propShape !== 'none' && (
                 <div className="pt-1.5 border-t border-[#365B43]/35">
                   <SliderNumericPair
                     label="Start Distance"
                     value={params.approachDistance}
-                    min={activeActionId === 'runningJump' ? 0.6 : 0.08}
-                    max={activeActionId === 'runningJump' ? 2.6 : 1.6}
+                    min={activeActionId === 'runningJump' ? 0.14 : 0.08}
+                    max={1.6}
                     step={0.02}
                     unit="m"
                     onChange={(v) => patchParams({ approachDistance: v })}

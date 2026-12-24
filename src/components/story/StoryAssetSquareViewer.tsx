@@ -302,6 +302,33 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       rightHand: makeLimbPinMarker(handLockMat),
     };
 
+    // Subtle flat floor rings showing automatic ground-locked feet while scrubbing
+    const autoFootStanceMat = new THREE.MeshBasicMaterial({
+      color: '#86EFAC',
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const autoFootTakeoffMat = new THREE.MeshBasicMaterial({
+      color: '#F3C454',
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const makeAutoFootRing = () => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.068, 0.098, 28), autoFootStanceMat);
+      m.rotation.x = -Math.PI * 0.5;
+      m.visible = false;
+      limbPinGroup.add(m);
+      return m;
+    };
+    const autoFootRings = {
+      leftFoot: makeAutoFootRing(),
+      rightFoot: makeAutoFootRing(),
+    };
+
     let carryablePropMesh: THREE.Mesh | null = null;
     const carryRestPos = new THREE.Vector3();
 
@@ -735,6 +762,19 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               marker.scale.set(s, s, s);
             }
 
+            // Update faint floor contact rings for automatic preset ground-locked feet (hidden if manually pinned)
+            autoFootRings.leftFoot.visible = false;
+            autoFootRings.rightFoot.visible = false;
+            for (const contact of frame.autoGroundContacts) {
+              if (limbPinMarkers[contact.limb].visible) continue;
+              const ring = autoFootRings[contact.limb];
+              ring.material = contact.kind === 'takeoff' ? autoFootTakeoffMat : autoFootStanceMat;
+              ring.position.set(contact.position[0], contact.position[1], contact.position[2]);
+              const rs = 0.86 + 0.16 * contact.weight;
+              ring.scale.set(rs, rs, rs);
+              ring.visible = true;
+            }
+
             // Move carryable prop along carrying hand when propCarry is active
             if (carryablePropMesh) {
               if (frame.propCarryPos) {
@@ -760,6 +800,8 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               limbPinMarkers.rightFoot.visible = false;
               limbPinMarkers.leftHand.visible = false;
               limbPinMarkers.rightHand.visible = false;
+              autoFootRings.leftFoot.visible = false;
+              autoFootRings.rightFoot.visible = false;
               cur.runtime.instance.group.position.set(0, 0, 0);
               cur.runtime.instance.group.rotation.y = 0;
               cur.runtime.instance.setTestOverride(null);
@@ -901,6 +943,8 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       pinMat.dispose();
       footLockMat.dispose();
       handLockMat.dispose();
+      autoFootStanceMat.dispose();
+      autoFootTakeoffMat.dispose();
       disposeObject3D(floor);
       disposeObject3D(grid);
       envTex?.dispose();
