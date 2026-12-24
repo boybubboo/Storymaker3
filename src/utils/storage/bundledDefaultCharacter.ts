@@ -2,6 +2,10 @@ import type { CustomAssetMeta, StorySceneState } from '../../types/maker';
 import { parseUploadedGlbFile } from '../../three/rendering/gltfAssetManager';
 import { cloneProceduralFaceRigSettings } from '../../three/facialRig/proceduralFaceRig';
 import { cloneSpringBoneChains } from '../../components/story/springBones/SpringBoneManager';
+import {
+  buildStoryCharacterDefaultsPatch,
+  crossHydrateCharacterMetaVisemes,
+} from '../../components/story/storyCharacterDefaults';
 import { parseCharacterArchiveZip } from './makerArchive';
 
 export const BUNDLED_DEFAULT_CHARACTER_ID_KEY = 'maker.bundledDefaultCharacterId.v1';
@@ -75,12 +79,12 @@ export async function parseBundledCharacterPayload(
             : {}),
         }
       : undefined;
-    const finalMeta: CustomAssetMeta = {
+    const finalMeta: CustomAssetMeta = crossHydrateCharacterMetaVisemes({
       ...meta,
       id: meta.id || 'bundled_default_character',
       category: 'character',
       ...(normalizedRigSettings ? { rigSettings: normalizedRigSettings } : {}),
-    };
+    });
     return {
       meta: finalMeta,
       buffer,
@@ -187,6 +191,7 @@ export function upgradeDefaultStorySceneWithCharacter(
   scene: StorySceneState,
   characterMeta: CustomAssetMeta
 ): StorySceneState {
+  const hydratedMeta = crossHydrateCharacterMetaVisemes(characterMeta);
   let changed = false;
   const nextItems = scene.items.map((item) => {
     if (
@@ -196,16 +201,20 @@ export function upgradeDefaultStorySceneWithCharacter(
       item.name === 'Standard Humanoid'
     ) {
       changed = true;
-      const clonedSpringChains = cloneSpringBoneChains(characterMeta.springBoneChains);
+      const defaultsPatch = hydratedMeta.storyDefaults
+        ? buildStoryCharacterDefaultsPatch(hydratedMeta.storyDefaults)
+        : {};
+      const clonedSpringChains = cloneSpringBoneChains(hydratedMeta.springBoneChains);
       return {
         ...item,
-        name: characterMeta.name,
+        ...defaultsPatch,
+        name: hydratedMeta.name,
         subtitle: 'Default studio character',
         actorTarget: {
           kind: 'customAsset' as const,
           category: 'hero' as const,
-          assetId: characterMeta.id,
-          label: characterMeta.name,
+          assetId: hydratedMeta.id,
+          label: hydratedMeta.name,
         },
         ...(clonedSpringChains.length > 0 ? { springBoneChains: clonedSpringChains } : {}),
       };

@@ -1,12 +1,20 @@
 import {
   createDefaultLivingLife,
+  type CustomRigSettings,
   type MotionActorTarget,
   type StoryCharacterDefaults,
   type StoryMotionChainStep,
   type StorySceneItem,
+  type StorySceneState,
   type StorySpringBoneChain,
 } from '../../types/maker';
 import { uid } from '../../utils/terrain';
+import {
+  extractCustomVisemeMapFromLibrary,
+  syncSavedVisemeLibraryWithOverrides,
+  type MouthShape,
+} from '../../three/animation/voiceDirector';
+import { cloneSpringBoneChains } from './springBones/SpringBoneManager';
 
 type StoryActorTarget = MotionActorTarget;
 
@@ -349,15 +357,90 @@ export function mergeCharacterCalibrationIntoDefaults(
 }
 
 /**
+ * Cross-hydrates `storyDefaults.characterVisemeDefaults` and `rigSettings.visemeLibrary`
+ * on a loaded or bundled `CustomAssetMeta` so both Story lip-sync and Motion Studio
+ * stay 100% in sync (with `storyDefaults.characterVisemeDefaults` winning over stale
+ * stock entries when both exist).
+ */
+export function crossHydrateCharacterMetaVisemes<
+  TMeta extends {
+    id: string;
+    name: string;
+    storyDefaults?: StoryCharacterDefaults;
+    rigSettings?: CustomRigSettings;
+  }
+>(meta: TMeta): TMeta {
+  const fromRig = extractCustomVisemeMapFromLibrary(meta.rigSettings?.visemeLibrary);
+  const fromDefaults = (meta.storyDefaults?.characterVisemeDefaults ?? {}) as Record<
+    string,
+    Partial<MouthShape>
+  >;
+  const mergedKeys = new Set([...Object.keys(fromRig), ...Object.keys(fromDefaults)]);
+  if (mergedKeys.size === 0) return meta;
+
+  const unifiedVisemes: Record<string, Partial<MouthShape>> = {};
+  for (const k of mergedKeys) {
+    unifiedVisemes[k] = deepClone({
+      ...(fromRig[k] ?? {}),
+      ...(fromDefaults[k] ?? {}),
+    });
+  }
+
+  const nextStoryDefaults: StoryCharacterDefaults = meta.storyDefaults
+    ? {
+        ...deepClone(meta.storyDefaults),
+        characterVisemeDefaults: unifiedVisemes,
+      }
+    : {
+        expressionId: 'neutral',
+        puppetMode: 'FK',
+        puppetSymmetry: false,
+        puppetClamp: true,
+        keepFeetPlanted: true,
+        autoBalance: true,
+        characterVisemeDefaults: unifiedVisemes,
+        savedAt: new Date().toISOString(),
+      };
+
+  const syncedLibrary = syncSavedVisemeLibraryWithOverrides(
+    meta.rigSettings?.visemeLibrary,
+    unifiedVisemes
+  );
+
+  const nextRigSettings: CustomRigSettings | undefined = meta.rigSettings
+    ? {
+        ...meta.rigSettings,
+        visemeLibrary: syncedLibrary,
+      }
+    : undefined;
+
+  return {
+    ...meta,
+    storyDefaults: nextStoryDefaults,
+    ...(nextRigSettings ? { rigSettings: nextRigSettings } : {}),
+  };
+}
+
+/**
  * Before exporting a `.character.zip` to the user's local drive, merges any live
  * Story-stage character tweaks (jaw calibration limits, Mouth Fit, viseme defaults,
- * default face params, teeth config) onto `meta.storyDefaults` so nothing is lost.
+ * pending scene viseme overrides, default face params, teeth config) onto both
+ * `meta.storyDefaults` and `meta.rigSettings.visemeLibrary` so nothing is lost.
  */
 export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
-  TMeta extends { id: string; name: string; storyDefaults?: StoryCharacterDefaults }
+  TMeta extends {
+    id: string;
+    name: string;
+    storyDefaults?: StoryCharacterDefaults;
+    rigSettings?: CustomRigSettings;
+  }
 >(
   meta: TMeta,
-  storyScene?: { items?: StorySceneItem[] } | null,
+  storyScene?: {
+    items?: StorySceneItem[];
+    customVisemeOverrides?: Record<string, Partial<MouthShape>>;
+    visemeStrength?: number;
+  } | null,
   heroCustomAssetId?: string | null,
   entities?: ReadonlyArray<{ id: string; customAssetId?: string | null }>
 ): TMeta {
@@ -372,27 +455,200 @@ export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
 
   const liveChar = storyScene?.items?.find((it) => {
     if (it.kind !== 'character') return false;
+    if (it.customAssetId === meta.id) return true;
     const linkedId = resolveLinkedCustomAssetId(it.actorTarget, heroCustomAssetId, entities);
     return linkedId === meta.id;
   });
 
   if (liveChar) {
+    const pendingOverrides = storyScene?.customVisemeOverrides ?? {};
+    const liveVisemes: Record<string, Partial<MouthShape>> = {
+      ...(liveChar.characterVisemeDefaults ?? {}),
+      ...pendingOverrides,
+    };
+    const charWithPending: StorySceneItem =
+      Object.keys(liveVisemes).length > 0
+        ? { ...liveChar, characterVisemeDefaults: liveVisemes }
+        : liveChar;
     const hasCalibrationTweaks = Boolean(
-      liveChar.lipSyncProfile ||
-        (liveChar.characterVisemeDefaults &&
-          Object.keys(liveChar.characterVisemeDefaults).length > 0) ||
-        (liveChar.defaultFaceParams && Object.keys(liveChar.defaultFaceParams).length > 0) ||
-        (liveChar.faceTeethConfig && Object.keys(liveChar.faceTeethConfig).length > 0)
+      charWithPending.lipSyncProfile ||
+        (charWithPending.characterVisemeDefaults &&
+          Object.keys(charWithPending.characterVisemeDefaults).length > 0) ||
+        (charWithPending.defaultFaceParams &&
+          Object.keys(charWithPending.defaultFaceParams).length > 0) ||
+        (charWithPending.faceTeethConfig &&
+          Object.keys(charWithPending.faceTeethConfig).length > 0)
     );
     if (hasCalibrationTweaks || mergedDefaults) {
-      mergedDefaults = mergeCharacterCalibrationIntoDefaults(mergedDefaults, liveChar);
+      mergedDefaults = mergeCharacterCalibrationIntoDefaults(mergedDefaults, charWithPending);
     }
   }
 
-  if (!mergedDefaults) return meta;
+  const fromRig = extractCustomVisemeMapFromLibrary(meta.rigSettings?.visemeLibrary);
+  const unifiedVisemes: Record<string, Partial<MouthShape>> = {
+    ...fromRig,
+    ...((localFallback?.characterVisemeDefaults ?? {}) as Record<string, Partial<MouthShape>>),
+    ...((meta.storyDefaults?.characterVisemeDefaults ?? {}) as Record<string, Partial<MouthShape>>),
+    ...((mergedDefaults?.characterVisemeDefaults ?? {}) as Record<string, Partial<MouthShape>>),
+  };
+
+  if (Object.keys(unifiedVisemes).length > 0) {
+    mergedDefaults = {
+      ...(mergedDefaults ?? {
+        expressionId: liveChar?.expressionId ?? 'neutral',
+        puppetMode: liveChar?.puppetMode ?? 'FK',
+        puppetSymmetry: Boolean(liveChar?.puppetSymmetry),
+        puppetClamp: liveChar?.puppetClamp ?? true,
+        keepFeetPlanted: liveChar?.keepFeetPlanted ?? true,
+        autoBalance: liveChar?.autoBalance ?? true,
+        savedAt: new Date().toISOString(),
+      }),
+      characterVisemeDefaults: deepClone(unifiedVisemes),
+    };
+  }
+
+  const hasRigVisemes = Object.keys(unifiedVisemes).length > 0;
+  let nextRigSettings = meta.rigSettings;
+  if (nextRigSettings || hasRigVisemes) {
+    const baseRig: CustomRigSettings = nextRigSettings ?? {
+      mode: 'procedural',
+      boneMap: {},
+      limbSwingAxis: 'auto',
+      armRelaxAngle: 0,
+      armSpreadAngle: 0,
+      idleArmSpreadAngle: 0,
+      mirrorArmRelax: true,
+      mirrorLimbSwing: false,
+      motionStrength: 1,
+      headMotion: 1,
+      facingOffsetDeg: 0,
+    };
+    const nextIntensity =
+      typeof mergedDefaults?.lipSyncProfile?.strength === 'number'
+        ? mergedDefaults.lipSyncProfile.strength
+        : typeof storyScene?.visemeStrength === 'number'
+        ? storyScene.visemeStrength
+        : baseRig.visemeMouthIntensity;
+    nextRigSettings = {
+      ...baseRig,
+      ...(hasRigVisemes
+        ? {
+            visemeLibrary: syncSavedVisemeLibraryWithOverrides(
+              baseRig.visemeLibrary,
+              unifiedVisemes
+            ),
+          }
+        : {}),
+      ...(typeof nextIntensity === 'number' && Number.isFinite(nextIntensity)
+        ? { visemeMouthIntensity: nextIntensity }
+        : {}),
+    };
+  }
+
+  if (!mergedDefaults && nextRigSettings === meta.rigSettings) return meta;
   return {
     ...meta,
-    storyDefaults: mergedDefaults,
+    ...(mergedDefaults ? { storyDefaults: mergedDefaults } : {}),
+    ...(nextRigSettings ? { rigSettings: nextRigSettings } : {}),
   };
 }
 
+/**
+ * Applies saved character defaults and spring chains from an imported `.character.zip`
+ * onto any matching character already placed in the active Story scene, clearing
+ * stale scene `customVisemeOverrides` keys that would otherwise mask restored shapes.
+ */
+export function applyImportedCharacterToStoryScene(
+  scene: StorySceneState,
+  savedMeta: {
+    id: string;
+    name: string;
+    storyDefaults?: StoryCharacterDefaults;
+    springBoneChains?: StorySpringBoneChain[];
+  },
+  heroCustomAssetId?: string | null,
+  entities?: ReadonlyArray<{ id: string; customAssetId?: string | null }>
+): StorySceneState {
+  const defaultsPatch = savedMeta.storyDefaults
+    ? buildStoryCharacterDefaultsPatch(savedMeta.storyDefaults)
+    : {};
+  const hasDefaultsPatch = Object.keys(defaultsPatch).length > 0;
+  const hasSpringChains = Boolean(
+    savedMeta.springBoneChains && savedMeta.springBoneChains.length > 0
+  );
+
+  let updatedAnyChar = false;
+  const nextItems = scene.items.map((item) => {
+    if (item.kind !== 'character') return item;
+    const linkedId =
+      item.customAssetId ??
+      resolveLinkedCustomAssetId(item.actorTarget, heroCustomAssetId, entities);
+    if (linkedId !== savedMeta.id) return item;
+
+    updatedAnyChar = true;
+    // Preserve live scene placement, timeline keyframes, speech clips, and motion chains
+    // while restoring character-level facial setup, Mouth Fit, jaw limits, and visemes.
+    const nextItem: StorySceneItem = { ...item };
+    if (defaultsPatch.defaultFaceParams) {
+      nextItem.defaultFaceParams = defaultsPatch.defaultFaceParams;
+    }
+    if (defaultsPatch.faceParams) {
+      nextItem.faceParams = defaultsPatch.faceParams;
+    }
+    if (defaultsPatch.faceHeadPose) {
+      nextItem.faceHeadPose = defaultsPatch.faceHeadPose;
+    }
+    if (defaultsPatch.faceTeethConfig) {
+      nextItem.faceTeethConfig = defaultsPatch.faceTeethConfig;
+    }
+    if (defaultsPatch.characterVisemeDefaults) {
+      nextItem.characterVisemeDefaults = defaultsPatch.characterVisemeDefaults;
+    }
+    if (defaultsPatch.lipSyncProfile) {
+      nextItem.lipSyncProfile = defaultsPatch.lipSyncProfile;
+    }
+    if (defaultsPatch.livingLife) {
+      nextItem.livingLife = defaultsPatch.livingLife;
+    }
+    if (defaultsPatch.secondaryMotion) {
+      nextItem.secondaryMotion = defaultsPatch.secondaryMotion;
+    }
+    if (defaultsPatch.poseAssist) {
+      nextItem.poseAssist = defaultsPatch.poseAssist;
+    }
+    if (defaultsPatch.bodyCollision) {
+      nextItem.bodyCollision = defaultsPatch.bodyCollision;
+    }
+    if (hasSpringChains) {
+      nextItem.springBoneChains = cloneSpringBoneChains(savedMeta.springBoneChains);
+    }
+    return hasDefaultsPatch || hasSpringChains ? nextItem : item;
+  });
+
+  if (!updatedAnyChar) return scene;
+
+  let nextOverrides = scene.customVisemeOverrides;
+  const restoredVisemes = savedMeta.storyDefaults?.characterVisemeDefaults;
+  if (nextOverrides && restoredVisemes && Object.keys(nextOverrides).length > 0) {
+    const filtered: Record<string, Partial<MouthShape>> = {};
+    let removedAny = false;
+    for (const [k, v] of Object.entries(nextOverrides)) {
+      if (k in restoredVisemes) {
+        removedAny = true;
+      } else {
+        filtered[k] = v;
+      }
+    }
+    if (removedAny) {
+      nextOverrides = filtered;
+    }
+  }
+
+  return {
+    ...scene,
+    items: nextItems,
+    ...(nextOverrides !== scene.customVisemeOverrides
+      ? { customVisemeOverrides: nextOverrides }
+      : {}),
+  };
+}

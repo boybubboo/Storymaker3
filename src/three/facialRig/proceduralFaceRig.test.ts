@@ -3065,7 +3065,141 @@ test('ProceduralFaceRigController keeps wide/round visemes (e.g. E) cleanly at R
   ctrl.dispose();
 });
 
+test('ProceduralFaceRigController keeps round/funnel O visemes compact when Jaw Open Scale is low instead of blowing jaw open', () => {
+  const { root, head, skinnedMesh } = buildSyntheticTripoCharacter();
+  const settings = createDefaultProceduralFaceRigSettings();
+  settings.enabled = true;
+  settings.autoBlink = false;
+  settings.restMouthClose = 0;
+  settings.eyeL = { position: [0.055, 0.16, 0.13], radius: 0.028 };
+  settings.eyeR = { position: [-0.055, 0.16, 0.13], radius: 0.028 };
+  settings.upperJawPivot = { position: [0, 0.125, 0.06], radius: 0.14 };
+  settings.lowerJawPivot = { position: [0, 0.04, 0.03], radius: 0.16 };
+  settings.mouthCavity = { position: [0, 0.065, 0.095], scale: [0.06, 0.04, 0.065] };
 
+  const ctrl = new ProceduralFaceRigController(root, root);
+  ctrl.applySettings(settings);
+  const lowerBone = head.getObjectByName('Lower_Jaw')!;
+  const dict = skinnedMesh.morphTargetDictionary!;
 
+  // Simulates Nigel's O viseme: openAh=0.6 * jawScale(0.2) = 0.12, while roundOo=1.2*1.8 -> 1.4 and mouthFunnelO=0.72*1.8 -> 1.0
+  const scaledOVise: SpeechVisemeFrame = {
+    openAh: 0.12,
+    roundOo: 1.4,
+    wideEe: 0.04,
+    close: 0,
+    teeth: 0,
+    smile: -1,
+    snarl: -0.46,
+    energy: 0.5,
+    headBob: 0,
+    headTilt: 0,
+    isSpeaking: true,
+    mood: 'friendly',
+    mouthFunnelO: 1.0,
+    upperLipPurse: 1.0,
+    lowerLipPurse: 1.0,
+    upperMouthCurve: 1.0,
+    mouthSize: -0.31,
+  };
 
+  for (let i = 0; i < 60; i++) ctrl.update(1 / 30, scaledOVise, DEFAULT_FACE);
+  const jawDeg = THREE.MathUtils.radToDeg(lowerBone.rotation.x);
+  const inf = skinnedMesh.morphTargetInfluences!;
+
+  assert.ok(
+    jawDeg > 2 && jawDeg < 10.5,
+    `Scaled O viseme jaw opening must stay compact when Jaw Open Scale is 0.2x (got ${jawDeg.toFixed(2)}deg)`
+  );
+  assert.ok(
+    inf[dict.proc_mouthFunnelO] > 0.85,
+    `O funnel lip shaping must still reach full strength (got ${inf[dict.proc_mouthFunnelO]})`
+  );
+
+  ctrl.dispose();
+});
+
+test('ProceduralFaceRigController prevents inside-out mouth pinching and midline crossing under scaled O viseme with pin offsets', () => {
+  const { root, head, skinnedMesh } = buildSyntheticTripoCharacter();
+  const settings = createDefaultProceduralFaceRigSettings();
+  settings.enabled = true;
+  settings.eyeL = { position: [0.055, 0.16, 0.13], radius: 0.028 };
+  settings.eyeR = { position: [-0.055, 0.16, 0.13], radius: 0.028 };
+  settings.upperJawPivot = { position: [0, 0.125, 0.06], radius: 0.14 };
+  settings.lowerJawPivot = { position: [0, 0.04, 0.03], radius: 0.16 };
+  settings.mouthCavity = { position: [0, 0.065, 0.095], scale: [0.06, 0.04, 0.065] };
+
+  const ctrl = new ProceduralFaceRigController(root, root);
+  ctrl.applySettings(settings);
+
+  const upperBone = head.getObjectByName('Upper_Jaw') as THREE.Bone;
+
+  // Extreme round/funnel O frame with full narrowing, upper lip curve, and inward pin offsets
+  const extremeO: SpeechVisemeFrame = {
+    openAh: 0.12,
+    roundOo: 1.4,
+    wideEe: 0.0,
+    close: 0,
+    teeth: 0,
+    smile: -1,
+    snarl: -0.46,
+    energy: 0.5,
+    headBob: 0,
+    headTilt: 0,
+    isSpeaking: true,
+    mood: 'friendly',
+    mouthFunnelO: 1.0,
+    upperLipPurse: 1.0,
+    lowerLipPurse: 1.0,
+    upperMouthCurve: 1.0,
+    mouthSize: -0.31,
+    pinOffsets: {
+      upperLipSideL: [-0.015, 0, 0],
+      upperLipSideR: [0.015, 0, 0],
+    },
+  };
+
+  for (let i = 0; i < 30; i++) ctrl.update(1 / 30, extremeO, DEFAULT_FACE);
+
+  // 1. Upper snout lift must be gated by openRamp, not tilted upward on small jaw opening
+  const upperJawPitchDeg = THREE.MathUtils.radToDeg(upperBone.rotation.x);
+  assert.ok(
+    Math.abs(upperJawPitchDeg) < 3.0,
+    `Upper snout lift should remain modest on small jaw opening (got ${upperJawPitchDeg.toFixed(2)}deg)`
+  );
+
+  // 2. Vertex positions in the skinned mesh geometry must never cross the midline X=0
+  const posAttr = skinnedMesh.geometry.attributes.position as THREE.BufferAttribute;
+  const arr = posAttr.array as Float32Array;
+  const morphAttr = skinnedMesh.geometry.morphAttributes.position;
+  const influences = skinnedMesh.morphTargetInfluences!;
+
+  let crossedCount = 0;
+  for (let v = 0; v < posAttr.count; v++) {
+    const vi3 = v * 3;
+    let finalX = arr[vi3];
+    if (morphAttr && morphAttr.length > 0) {
+      for (let m = 0; m < morphAttr.length; m++) {
+        const inf = influences[m] ?? 0;
+        if (inf > 0) {
+          finalX += (morphAttr[m].array[vi3] ?? 0) * inf;
+        }
+      }
+    }
+    const restX = arr[vi3]; // rest or pin-deformed baseline
+    if (restX > 0.005 && finalX <= 0) {
+      crossedCount++;
+    } else if (restX < -0.005 && finalX >= 0) {
+      crossedCount++;
+    }
+  }
+
+  assert.equal(
+    crossedCount,
+    0,
+    `No mouth vertices may invert across the facial midline X=0 (got ${crossedCount} crossed vertices)`
+  );
+
+  ctrl.dispose();
+});
 

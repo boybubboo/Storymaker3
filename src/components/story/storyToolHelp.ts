@@ -709,10 +709,10 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
     accent: 'sky',
   },
   tlZoom: {
-    title: 'Timeline Zoom',
+    title: 'Timeline Zoom (1x–32x)',
     tag: 'View',
-    summary: 'Zooms horizontally into the timeline so you can grab tiny keyframes and lip-sync phoneme chips with surgical precision.',
-    tip: 'Slide left or hit Fit to see the whole scene at a glance again.',
+    summary: 'Magnifies the timeline up to 32x centered on your playhead so tiny lip-sync phoneme chips become large, easy-to-select targets.',
+    tip: 'Use +, -, the scroll wheel over tracks, or click Fit to jump back to 100%.',
     accent: 'sky',
   },
   tlFit: {

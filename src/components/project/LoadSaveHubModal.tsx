@@ -607,12 +607,18 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
       if (outcome !== 'cancelled') {
         const hasFace = Boolean(exportMeta.rigSettings?.proceduralFaceRig?.enabled);
         const visemeCount = exportMeta.rigSettings?.visemeLibrary?.length ?? 0;
+        const customVisemeCount = Object.keys(
+          exportMeta.storyDefaults?.characterVisemeDefaults ?? {}
+        ).length;
+        const hasMouthFit = Boolean(exportMeta.storyDefaults?.lipSyncProfile);
         const moodCount = exportMeta.rigSettings?.voiceMoodPresets?.length ?? 0;
         setFeedback({
           kind: 'ok',
           text: `Saved ${archive.filename} (${formatBytes(archive.zipBytes)}) with ${
             hasFace ? 'eyeballs, eyelids, socket fill, teeth, tongue, face pins, ' : ''
           }rig${visemeCount > 0 ? `, ${visemeCount} visemes` : ''}${
+            customVisemeCount > 0 ? ` (${customVisemeCount} sculpted)` : ''
+          }${hasMouthFit ? ', Mouth Fit & jaw limits' : ''}${
             moodCount > 0 ? ` & ${moodCount} expressions` : ''
           } intact.`,
         });
@@ -750,6 +756,10 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
       }
       const faceOn = Boolean(imported.rigSettings?.proceduralFaceRig?.enabled);
       const visemes = imported.rigSettings?.visemeLibrary?.length ?? 0;
+      const sculptedVisemes = Object.keys(
+        imported.storyDefaults?.characterVisemeDefaults ?? {}
+      ).length;
+      const hasMouthFit = Boolean(imported.storyDefaults?.lipSyncProfile);
       const moods = imported.rigSettings?.voiceMoodPresets?.length ?? 0;
       setFeedback({
         kind: 'ok',
@@ -760,6 +770,8 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
                 ? ' with eyes, eyelids, socket fill, teeth, tongue, face pins'
                 : ' with rig settings'
             }${visemes > 0 ? `, ${visemes} visemes` : ''}${
+              sculptedVisemes > 0 ? ` (${sculptedVisemes} sculpted)` : ''
+            }${hasMouthFit ? ', Mouth Fit & jaw limits' : ''}${
               moods > 0 ? `, ${moods} expressions` : ''
             } restored${assignLoadedCharAsHero && currentProject ? ' and assigned as Active Hero' : ''}.`,
         actionLabel: 'Open in Motion Maker',
@@ -1736,17 +1748,30 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
                             {(selectedChar.customAnimations ?? []).length} custom motion
                             {(selectedChar.customAnimations ?? []).length === 1 ? '' : 's'}
                             {(() => {
-                              const enriched = enrichCustomAssetVoiceMeta(selectedChar);
+                              const enriched = mergeLiveStoryCharacterTweaksIntoAssetMeta(
+                                enrichCustomAssetVoiceMeta(selectedChar),
+                                currentProject?.storyScene,
+                                currentProject?.heroCustomAssetId,
+                                store.currentLevel?.entities
+                              );
                               const vCount = enriched.rigSettings?.visemeLibrary?.length ?? 0;
+                              const sculptedCount = Object.keys(
+                                enriched.storyDefaults?.characterVisemeDefaults ?? {}
+                              ).length;
                               const mCount = enriched.rigSettings?.voiceMoodPresets?.length ?? 0;
-                              if (!vCount && !mCount) return '';
-                              return ` · ${vCount} visemes · ${mCount} expressions`;
+                              const fitTag = enriched.storyDefaults?.lipSyncProfile
+                                ? ' · Mouth Fit'
+                                : '';
+                              if (!vCount && !mCount && !sculptedCount) return '';
+                              return ` · ${vCount} visemes${
+                                sculptedCount > 0 ? ` (${sculptedCount} sculpted)` : ''
+                              }${fitTag} · ${mCount} expressions`;
                             })()}
                           </div>
                           {selectedChar.rigSettings?.proceduralFaceRig?.enabled && (
                             <div className="text-[11px] font-semibold text-[#20B46A]">
                               Includes eyeballs, eyelids, eye socket fill, teeth/fangs, tongue,
-                              expression pins, visemes &amp; saved closed mouth (requires .character.zip)
+                              expression pins, visemes, Mouth Fit &amp; saved jaw limits (requires .character.zip)
                             </div>
                           )}
                         </div>

@@ -40,6 +40,8 @@ import {
   User,
   Volume2,
   VolumeX,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { DialogueWord } from '../../three/animation/voiceDirector';
 import type {
@@ -105,6 +107,13 @@ import {
   isPlayheadInsideMotionSpan,
   resolveSplittableMotionTargetsAtPlayhead,
 } from './storyMotionSplit';
+import {
+  buildTimelineRulerTicks,
+  MAX_TIMELINE_ZOOM,
+  MIN_TIMELINE_ZOOM,
+  sliderPctToTimelineZoom,
+  timelineZoomToSliderPct,
+} from './storyTimelineZoom';
 
 export type TimelineSelectionTarget = TimelineSelectableTarget | null;
 
@@ -434,7 +443,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
   >(null);
 
   const fps: StoryFps = sceneState.fps ?? 30;
-  const zoom = clampNum(sceneState.timelineZoom ?? 1, 1, 4);
+  const zoom = clampNum(sceneState.timelineZoom ?? 1, MIN_TIMELINE_ZOOM, MAX_TIMELINE_ZOOM);
   const durationSec = Math.max(1, sceneState.duration);
   const totalFrames = Math.max(1, Math.round(durationSec * fps));
   const frameStepNorm = 1 / totalFrames;
@@ -725,24 +734,38 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
     return clampNum((clientX - rect.left) / rect.width, 0, 1);
   };
 
-  const rulerTicks = useMemo(() => {
-    const count = Math.min(24, Math.max(8, Math.round(durationSec * (zoom >= 2 ? 2 : 1))));
-    const arr: { norm: number; label: string; major: boolean }[] = [];
-    for (let i = 0; i <= count; i++) {
-      const norm = i / count;
-      const sec = norm * durationSec;
-      const fr = Math.round(norm * totalFrames);
-      arr.push({
-        norm,
-        label: zoom >= 2 ? `${sec.toFixed(1)}s (${fr}f)` : `${sec.toFixed(1)}s`,
-        major: i % 2 === 0,
-      });
-    }
-    return arr;
-  }, [durationSec, totalFrames, zoom]);
+  const rulerTicks = useMemo(
+    () => buildTimelineRulerTicks(durationSec, totalFrames, zoom),
+    [durationSec, totalFrames, zoom]
+  );
 
-  const zoomStateRef = useRef({ zoom, onChangeZoom });
-  zoomStateRef.current = { zoom, onChangeZoom };
+  const zoomStateRef = useRef({ zoom, onChangeZoom, playhead });
+  zoomStateRef.current = { zoom, onChangeZoom, playhead };
+
+  const applyPlayheadAnchoredZoom = useCallback((rawNext: number) => {
+    const { onChangeZoom: applyZoom, playhead: curPlayhead } = zoomStateRef.current;
+    const nextZoom = clampNum(Number(rawNext.toFixed(2)), MIN_TIMELINE_ZOOM, MAX_TIMELINE_ZOOM);
+    const el = scrollWrapRef.current;
+    if (!el) {
+      applyZoom(nextZoom);
+      return;
+    }
+    const viewW = Math.max(1, el.clientWidth);
+    const prevScrollW = Math.max(1, el.scrollWidth);
+    const playheadScreenX = curPlayhead * prevScrollW - el.scrollLeft;
+    const targetScreenX =
+      playheadScreenX >= 0 && playheadScreenX <= viewW ? playheadScreenX : viewW * 0.5;
+
+    applyZoom(nextZoom);
+    requestAnimationFrame(() => {
+      const nextScrollW = Math.max(1, el.scrollWidth);
+      el.scrollLeft = clampNum(
+        curPlayhead * nextScrollW - targetScreenX,
+        0,
+        Math.max(0, nextScrollW - viewW)
+      );
+    });
+  }, []);
 
   // Gentle scroll-wheel & two-finger trackpad pinch/magnify zoom anchored at cursor
   useEffect(() => {
@@ -757,9 +780,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
       e.preventDefault();
       const { zoom: curZoom, onChangeZoom: applyZoom } = zoomStateRef.current;
       const clampedDelta = clampNum(e.deltaY, -40, 40);
-      const sensitivity = isPinch ? 0.0045 : 0.0022;
+      const sensitivity = isPinch ? 0.0045 : 0.0028;
       const factor = Math.exp(-clampedDelta * sensitivity);
-      const nextZoom = clampNum(Number((curZoom * factor).toFixed(3)), 1, 4);
+      const nextZoom = clampNum(Number((curZoom * factor).toFixed(3)), MIN_TIMELINE_ZOOM, MAX_TIMELINE_ZOOM);
       if (Math.abs(nextZoom - curZoom) < 0.002) return;
 
       const rect = el.getBoundingClientRect();
@@ -1146,6 +1169,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
           ev.preventDefault();
           handleActionSplit();
         }
+        return;
+      }
+
+      if (!ev.ctrlKey && !ev.metaKey && (ev.key === '=' || ev.key === '+' || ev.key === '-')) {
+        ev.preventDefault();
+        const factor = ev.key === '-' ? 1 / 1.4 : 1.4;
+        applyPlayheadAnchoredZoom(zoomStateRef.current.zoom * factor);
         return;
       }
 
@@ -1910,19 +1940,43 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             {formatFrameTimecode(playhead, durationSec, fps)}
           </span>
 
-          {/* Horizontal Zoom + Fit All */}
-          <div className="flex items-center gap-1">
+          {/* Horizontal Zoom (1x–32x) + Step Buttons + Fit All */}
+          <div className="flex items-center gap-1" {...hoverBind('tlZoom')}>
+            <button
+              type="button"
+              aria-label="Zoom out timeline"
+              disabled={zoom <= MIN_TIMELINE_ZOOM + 0.01}
+              onClick={() => applyPlayheadAnchoredZoom(zoom / 1.5)}
+              title={showTips ? undefined : 'Zoom Out (-)'}
+              className="p-0.5 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] disabled:opacity-40"
+            >
+              <ZoomOut size={11} />
+            </button>
             <input
               type="range"
               aria-label="Timeline horizontal zoom"
-              min={1}
-              max={4}
-              step={0.1}
-              value={zoom}
-              onChange={(e) => onChangeZoom(Number(e.target.value))}
-              {...hoverBind('tlZoom')}
-              className="w-16 accent-[#F3C454] cursor-pointer"
+              min={0}
+              max={100}
+              step={0.5}
+              value={timelineZoomToSliderPct(zoom)}
+              onChange={(e) =>
+                applyPlayheadAnchoredZoom(sliderPctToTimelineZoom(Number(e.target.value)))
+              }
+              className="w-20 accent-[#F3C454] cursor-pointer"
             />
+            <button
+              type="button"
+              aria-label="Zoom in timeline"
+              disabled={zoom >= MAX_TIMELINE_ZOOM - 0.01}
+              onClick={() => applyPlayheadAnchoredZoom(zoom * 1.5)}
+              title={showTips ? undefined : 'Zoom In (+)'}
+              className="p-0.5 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] disabled:opacity-40"
+            >
+              <ZoomIn size={11} />
+            </button>
+            <span className="font-mono text-[10px] font-extrabold tabular-nums text-[#17281E] dark:text-[#F3C454] min-w-[30px] text-center">
+              {zoom >= 10 ? `${zoom.toFixed(0)}x` : `${zoom.toFixed(1)}x`}
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -1968,7 +2022,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             {/* Ruler Header Spacer */}
             <div className="h-7 px-2.5 border-b border-[#365B43] flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
               <span>Time Ruler</span>
-              <span>{zoom.toFixed(1)}x</span>
+              <span>{zoom >= 10 ? `${zoom.toFixed(0)}x` : `${zoom.toFixed(1)}x`}</span>
             </div>
 
             {/* 1. Audio & Speech Label */}
@@ -2281,7 +2335,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       t.major ? 'h-3 bg-[#365B43]' : 'h-2 bg-[#365B43]/60'
                     }`}
                   />
-                  {i < rulerTicks.length && (
+                  {t.major && i < rulerTicks.length && (
                     <span className="absolute top-3 left-1 text-[9px] font-mono tabular-nums text-slate-700 dark:text-[#9CB0A3] whitespace-nowrap">
                       {t.label}
                     </span>
@@ -2520,7 +2574,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     }}
                     style={{
                       left: `${startNorm * 100}%`,
-                      width: `${Math.max(4, durNorm * 100)}%`,
+                      width: `${Math.max(4 / zoom, durNorm * 100)}%`,
                     }}
                     className={`absolute top-1 bottom-1 rounded-lg bg-[#0E2419]/90 overflow-hidden flex flex-col z-10 transition-shadow ${
                       isSpeechSel
@@ -2636,9 +2690,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         </div>
                       ) : (
                         clip.words.map((word) => {
+                          const minWordPct = Math.max(0.12, 1.2 / zoom);
                           const wStartPct = clampNum((word.start / clipDurSec) * 100, 0, 100);
-                          const wEndPct = clampNum((word.end / clipDurSec) * 100, wStartPct + 1, 100);
-                          const wWidthPct = Math.max(1.5, wEndPct - wStartPct);
+                          const wEndPct = clampNum((word.end / clipDurSec) * 100, wStartPct + minWordPct * 0.7, 100);
+                          const wWidthPct = Math.max(minWordPct, wEndPct - wStartPct);
                           const chips =
                             word.chips.length > 0
                               ? word.chips

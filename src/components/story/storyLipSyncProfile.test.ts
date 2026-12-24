@@ -152,3 +152,58 @@ test('co-articulation smoothness gently blends neighboring phonemes', () => {
     `expected smoothing to soften AH peak (${smooth.mouth.openAh}) below crisp (${crisp.mouth.openAh})`
   );
 });
+
+test('blendMouthShapes and speech co-articulation smoothing preserve sculpted viseme pinOffsets', () => {
+  const customO: MouthShape = {
+    ...NEUTRAL_MOUTH,
+    openAh: 0.6,
+    roundOo: 1.2,
+    mouthFunnelO: 0.72,
+    pinOffsets: {
+      upperLipMid: [0, 0.014, 0.008],
+      lowerLipMid: [0, -0.012, 0.006],
+    },
+  };
+  const customLib = PHONEME_LIBRARY.map((p) => (p.id === 'o' ? { ...p, shape: customO } : p));
+  const clip: StorySpeechTrackClip = {
+    id: 'sp_pins',
+    characterId: 'char_nigel',
+    name: 'To',
+    source: 'tts',
+    startTimeNorm: 0,
+    durationSec: 1.0,
+    dialogueText: 'to',
+    words: [
+      {
+        id: 'w1',
+        text: 'to',
+        start: 0.0,
+        end: 0.6,
+        chips: [{ id: 'c1', phoneme: 'o', weight: 1 }],
+      },
+    ],
+  };
+
+  const evaluated = evaluateSpeechClipsAtSec([clip], 0.3, 2.0, customLib, {
+    strength: 1,
+    jawScale: 0.2,
+    widthScale: 0.2,
+    roundScale: 1.8,
+    offsetMs: 0,
+    smoothness: 0.35,
+  });
+
+  assert.equal(evaluated.speaking, true);
+  assert.ok(
+    evaluated.mouth.pinOffsets?.upperLipMid &&
+      evaluated.mouth.pinOffsets.upperLipMid[1] > 0.008,
+    `expected sculpted O upperLipMid pinOffset to survive smoothing (got ${JSON.stringify(evaluated.mouth.pinOffsets)})`
+  );
+  assert.ok(
+    evaluated.mouth.pinOffsets?.lowerLipMid &&
+      evaluated.mouth.pinOffsets.lowerLipMid[1] < -0.007,
+    `expected sculpted O lowerLipMid pinOffset to survive smoothing (got ${JSON.stringify(evaluated.mouth.pinOffsets)})`
+  );
+  approx(evaluated.mouth.openAh, 0.6 * 0.2, 0.02, 'smoothed O jaw scale');
+});
+

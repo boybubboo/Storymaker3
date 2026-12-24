@@ -478,6 +478,7 @@ interface StoryViewport3DProps {
   liveFacePlayheadRef?: React.MutableRefObject<number>;
   liveFaceCaptureRef?: React.MutableRefObject<LiveFaceCaptureFrame | null>;
   previewTeethOpenCharId?: string | null;
+  previewVisemeTarget?: { characterId?: string; visemeId: string } | null;
   jawCalibrationPreview?: { characterId: string; rawJaw: number } | null;
   liveFaceTuning?: LiveFaceRigTuning;
   liveFaceCalibration?: LiveFaceCalibrationProfile | null;
@@ -1747,6 +1748,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   liveFacePlayheadRef,
   liveFaceCaptureRef,
   previewTeethOpenCharId = null,
+  previewVisemeTarget = null,
   jawCalibrationPreview = null,
   liveFaceTuning,
   liveFaceCalibration = null,
@@ -1854,6 +1856,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     liveFaceCharId,
     liveFaceCaptureRef,
     previewTeethOpenCharId,
+    previewVisemeTarget,
     jawCalibrationPreview,
     storyAnimPreview,
     storyMixPreview,
@@ -1929,6 +1932,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     liveFaceCharId,
     liveFaceCaptureRef,
     previewTeethOpenCharId,
+    previewVisemeTarget,
     jawCalibrationPreview,
     storyAnimPreview,
     storyMixPreview,
@@ -6776,6 +6780,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     )
                   : null;
 
+              const chartPreviewVisemeId =
+                !cur.isPlaying &&
+                !isOffline &&
+                !cur.isPreviewMode &&
+                cur.previewVisemeTarget &&
+                (!cur.previewVisemeTarget.characterId ||
+                  cur.previewVisemeTarget.characterId === item.id)
+                  ? cur.previewVisemeTarget.visemeId
+                  : null;
+
               if (cur.speakingTargetId === item.id && cur.speakingMouth) {
                 mouthShape = jawCalActive
                   ? applyJawCalibrationToMouthShape({ ...NEUTRAL_MOUTH, ...cur.speakingMouth }, charJawCal)
@@ -6787,6 +6801,20 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   speechHeadYaw = cur.speakingMeta.headYawMod;
                   speechHeadRoll = cur.speakingMeta.headRollMod;
                   speechBrowMod = cur.speakingMeta.browRaiseMod;
+                }
+              } else if (chartPreviewVisemeId) {
+                if (chartPreviewVisemeId !== 'rest') {
+                  const vDef = STORY_VISEME_CHART.find((v) => v.id === chartPreviewVisemeId);
+                  const targetPhonemeId = vDef?.phonemeId ?? chartPreviewVisemeId;
+                  const fromLib =
+                    charPhonemeLib.find((p) => p.id === targetPhonemeId)?.shape ??
+                    getPhoneme(targetPhonemeId).shape;
+                  mouthShape = applyCharacterLipSyncProfile(
+                    { ...NEUTRAL_MOUTH, ...fromLib },
+                    item.lipSyncProfile
+                  );
+                  mouthAlreadyCalibrated = jawCalActive;
+                  isSpeaking = true;
                 }
               } else if (activeSpeechEval && activeSpeechEval.speaking) {
                 mouthShape = activeSpeechEval.mouth;
@@ -6951,6 +6979,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     openAh: Math.max(mouthShape.openAh ?? 0, 0.36),
                   };
                 }
+              } else if (cur.previewTeethOpenCharId === item.id) {
+                faceParams.attachMouth = true;
+                faceParams.mouthClose = 0;
+                faceParams.lowerLipDrop = Math.max(faceParams.lowerLipDrop ?? 0, 0.52);
+                faceParams.upperLipLift = Math.max(faceParams.upperLipLift ?? 0, 0.28);
+                mouthShape = {
+                  ...mouthShape,
+                  close: 0,
+                  openAh: Math.max(mouthShape.openAh ?? 0, 0.36),
+                };
               }
 
               // Raw live preview while calibrating Close / Rest / Max Open jaw limits

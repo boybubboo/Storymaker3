@@ -1121,7 +1121,7 @@ export function bakeProceduralExpressionMorphsOnMesh(
       addDelta(
         'proc_mouthPucker',
         v,
-        -vx * 0.34 * lipEnv * (0.35 + 0.65 * cornerT),
+        -vx * 0.20 * lipEnv * (0.35 + 0.65 * cornerT),
         0,
         mouthPuckerAmpZ * 0.95 * lipEnv * (0.45 + 0.55 * midBellW)
       );
@@ -1134,6 +1134,7 @@ export function bakeProceduralExpressionMorphsOnMesh(
       if (radLen > 1e-5) {
         const sizeMag = mouthHalfW * 0.28 * lipEnv;
         const invR = 1 / radLen;
+        const shrinkAmpX = Math.min(sizeMag * 0.85, Math.abs(vx) * 0.12);
         addDelta(
           'proc_mouthGrow',
           v,
@@ -1144,7 +1145,7 @@ export function bakeProceduralExpressionMorphsOnMesh(
         addDelta(
           'proc_mouthShrink',
           v,
-          -radX * invR * sizeMag * 0.85,
+          -sideSign * shrinkAmpX,
           -radY * invR * sizeMag * 0.65,
           -radZ * invR * sizeMag * 0.55
         );
@@ -1239,30 +1240,30 @@ export function bakeProceduralExpressionMorphsOnMesh(
           'proc_upperLipCurveUp',
           v,
           0,
-          lipMidAmpY * 0.92 * upEnv * upArchBell,
+          lipMidAmpY * 0.45 * upEnv * upArchBell,
           mouthPuckerAmpZ * 0.18 * upEnv * upArchBell
         );
         addDelta(
           'proc_upperLipCurveDown',
           v,
           0,
-          -lipMidAmpY * 0.88 * upEnv * upArchBell,
+          -lipMidAmpY * 0.55 * upEnv * upArchBell,
           -mouthPuckerAmpZ * 0.14 * upEnv * upArchBell
         );
         // Upper lip purse: shrink very small toward center X and arch upper lip upward into top of W
         addDelta(
           'proc_upperLipPurse',
           v,
-          -vx * 0.62 * upEnv * (0.25 + 0.75 * upCornerT),
-          lipMidAmpY * (0.72 * upMidBell - 0.34 * upSideDip) * upEnv,
+          -vx * 0.22 * upEnv * (0.25 + 0.75 * upCornerT),
+          lipMidAmpY * (0.38 * upMidBell - 0.18 * upSideDip) * upEnv,
           mouthPuckerAmpZ * 0.75 * upEnv * (0.4 + 0.6 * upMidBell)
         );
         // Oval O funnel (upper half): sides inward, upper lip center lifted high
         addDelta(
           'proc_mouthFunnelO',
           v,
-          -vx * 0.36 * upEnv * upCornerT,
-          lipMidAmpY * 1.15 * upEnv * (0.35 + 0.65 * upMidBell),
+          -vx * 0.16 * upEnv * upCornerT,
+          lipMidAmpY * 0.52 * upEnv * (0.35 + 0.65 * upMidBell),
           mouthPuckerAmpZ * 0.52 * upEnv * (0.45 + 0.55 * upMidBell)
         );
         // Flatten upper lip U/smile curvature toward a level horizontal seam
@@ -1356,16 +1357,16 @@ export function bakeProceduralExpressionMorphsOnMesh(
         addDelta(
           'proc_lowerLipPurse',
           v,
-          -vx * 0.62 * loEnv * (0.25 + 0.75 * loCornerT),
-          lipMidAmpY * (-0.36 * loMidBell + 0.28 * loSideLift) * loEnv,
+          -vx * 0.22 * loEnv * (0.25 + 0.75 * loCornerT),
+          lipMidAmpY * (-0.22 * loMidBell + 0.16 * loSideLift) * loEnv,
           mouthPuckerAmpZ * 0.68 * loEnv * (0.4 + 0.6 * loMidBell)
         );
         // Oval O funnel (lower half): sides inward, lower lip bottom pushed lower
         addDelta(
           'proc_mouthFunnelO',
           v,
-          -vx * 0.36 * loEnv * loCornerT,
-          -lipMidAmpY * 1.25 * loEnv * (0.35 + 0.65 * loMidBell),
+          -vx * 0.16 * loEnv * loCornerT,
+          -lipMidAmpY * 0.58 * loEnv * (0.35 + 0.65 * loMidBell),
           mouthPuckerAmpZ * 0.52 * loEnv * (0.45 + 0.55 * loMidBell)
         );
         // Flatten lower lip U/smile curvature toward a level horizontal seam

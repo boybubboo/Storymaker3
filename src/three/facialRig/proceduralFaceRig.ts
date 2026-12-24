@@ -5315,17 +5315,19 @@ export class ProceduralFaceRigController {
       const negCloseAtten = Math.max(0, 1 - rawNegClose);
       const effectiveOpenAh = Math.max(0, Math.max(openAh, faceJawOpen) * negCloseAtten);
       const funnelOpenDrive = mouthFunnelO * negCloseAtten;
-      // Scale incidental round/wide/teeth & speech-energy jaw opening smoothly from 0 at Rest
-      // so sliding across 0 on wide/round/teeth visemes (like E, EE, OO, F/V) never pops the jaw open.
-      const openRamp = THREE.MathUtils.clamp(effectiveOpenAh + funnelOpenDrive * 0.75, 0, 1);
+      // Scale incidental round/wide/teeth, funnel & speech-energy jaw opening smoothly from 0 at Rest
+      // so sliding across 0 on wide/round/teeth visemes never pops open AND low Jaw Open Scale
+      // keeps round/O visemes compact instead of forcing the lower jaw wide open.
+      const openRamp = THREE.MathUtils.clamp(effectiveOpenAh, 0, 1);
       const closeDrive = Math.max(visClose, rawNegClose);
       const closeFade = Math.max(0, 1 - closeDrive * 0.85);
       const incidentalOpenScale = openRamp * Math.max(0, 1 - closeDrive);
+      const boundedFunnelJaw = Math.min(funnelOpenDrive * 0.42, effectiveOpenAh * 0.65);
 
       const openDrive =
         effectiveOpenAh * 0.9 +
-        funnelOpenDrive * 0.48 +
-        (roundOo * 0.34 + wideEe * 0.22 + teeth * 0.22) * incidentalOpenScale;
+        boundedFunnelJaw +
+        (roundOo * 0.18 + wideEe * 0.14 + teeth * 0.14) * incidentalOpenScale;
       targetLowerNorm =
         directJaw !== null
           ? THREE.MathUtils.clamp(Math.max(directJaw, faceJawOpen * 0.9) * negCloseAtten, 0, 1.25)
@@ -5338,9 +5340,10 @@ export class ProceduralFaceRigController {
       // Subtle upper jaw lift proportional across the open range (continuous across Rest=0)
       targetUpperNorm = THREE.MathUtils.clamp(
         (effectiveOpenAh * 0.45 +
-          (Math.max(0, upperCurve) * 0.48 +
-            Math.max(0, snarl) * 0.55 +
-            smile * 0.22) *
+          (Math.max(0, upperCurve) * 0.2 +
+            Math.max(0, snarl) * 0.35 +
+            smile * 0.18) *
+            openRamp *
             negCloseAtten +
           Math.max(0, energy - 0.55) * 0.3 * openRamp * closeFade) *
           intensity,
@@ -5981,6 +5984,16 @@ export class ProceduralFaceRigController {
               arr[vi3] += dx * w;
               arr[vi3 + 1] += dy * w;
               arr[vi3 + 2] += dz * w;
+            }
+          }
+
+          // Safety clamp: ensure pin deformations never invert vertices across the facial midline X=0
+          for (let vi3 = 0; vi3 < arr.length; vi3 += 3) {
+            const restX = bind.restPositions[vi3];
+            if (restX > 0.003 && arr[vi3] < 0.002) {
+              arr[vi3] = Math.max(0.002, restX * 0.15);
+            } else if (restX < -0.003 && arr[vi3] > -0.002) {
+              arr[vi3] = Math.min(-0.002, restX * 0.15);
             }
           }
         }

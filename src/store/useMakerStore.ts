@@ -308,7 +308,11 @@ import {
   saveLibraryAsDefault,
   saveMoodPresetsForCharacter,
 } from '../three/animation/voiceDirector';
-import { saveLocalStoryCharacterDefaults } from '../components/story/storyCharacterDefaults';
+import {
+  applyImportedCharacterToStoryScene,
+  crossHydrateCharacterMetaVisemes,
+  saveLocalStoryCharacterDefaults,
+} from '../components/story/storyCharacterDefaults';
 import { cloneProceduralFaceRigSettings } from '../three/facialRig/proceduralFaceRig';
 
 import {
@@ -1153,19 +1157,26 @@ export function useMakerStore() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  const syncImportedCharacterRuntime = useCallback((savedMeta: CustomAssetMeta) => {
+  const syncImportedCharacterRuntime = useCallback((rawMeta: CustomAssetMeta) => {
+    const savedMeta = crossHydrateCharacterMetaVisemes(rawMeta);
     evictCachedAsset(savedMeta.id);
     if (savedMeta.rigSettings) {
       const rs = savedMeta.rigSettings;
       const actorKey = `customAsset:${savedMeta.id}`;
+      const storyActorKey = `asset:${savedMeta.id}`;
       if (Array.isArray(rs.visemeLibrary) && rs.visemeLibrary.length > 0) {
-        saveLibraryAsDefault(hydratePhonemeLibrary(rs.visemeLibrary), actorKey, savedMeta.name);
+        const hydratedLib = hydratePhonemeLibrary(rs.visemeLibrary);
+        saveLibraryAsDefault(hydratedLib, actorKey, savedMeta.name);
+        saveLibraryAsDefault(hydratedLib, storyActorKey, savedMeta.name);
       }
       if (typeof rs.visemeMouthIntensity === 'number' && Number.isFinite(rs.visemeMouthIntensity)) {
         saveCharacterMouthIntensity(rs.visemeMouthIntensity, actorKey, savedMeta.name);
+        saveCharacterMouthIntensity(rs.visemeMouthIntensity, storyActorKey, savedMeta.name);
       }
       if (Array.isArray(rs.voiceMoodPresets) && rs.voiceMoodPresets.length > 0) {
-        saveMoodPresetsForCharacter(hydrateMoodPresetList(rs.voiceMoodPresets), actorKey, savedMeta.name);
+        const hydratedMoods = hydrateMoodPresetList(rs.voiceMoodPresets);
+        saveMoodPresetsForCharacter(hydratedMoods, actorKey, savedMeta.name);
+        saveMoodPresetsForCharacter(hydratedMoods, storyActorKey, savedMeta.name);
       }
     }
     if (savedMeta.storyDefaults) {
@@ -1320,12 +1331,12 @@ export function useMakerStore() {
               : {}),
           }
         : undefined;
-      const savedMeta: CustomAssetMeta = {
+      const savedMeta = crossHydrateCharacterMetaVisemes({
         ...meta,
         id: nextId,
         ...(normalizedRigSettings ? { rigSettings: normalizedRigSettings } : {}),
         createdAt: new Date().toISOString(),
-      };
+      });
       await saveAssetRecord(savedMeta, buffer);
       syncImportedCharacterRuntime(savedMeta);
       setCustomAssets((prev) => {
@@ -1333,9 +1344,34 @@ export function useMakerStore() {
         customAssetsRef.current = next;
         return next;
       });
+      const activeProjId = currentProjectIDRef.current;
+      if (activeProjId) {
+        let updatedLiveScene = false;
+        applyProjectsState((prev) =>
+          prev.map((proj) => {
+            if (proj.id !== activeProjId || !proj.storyScene) return proj;
+            const lvl =
+              proj.levels.find((l) => l.id === selectedLevelIDRef.current) ??
+              proj.levels[0] ??
+              null;
+            const nextScene = applyImportedCharacterToStoryScene(
+              proj.storyScene,
+              savedMeta,
+              proj.heroCustomAssetId,
+              lvl?.entities
+            );
+            if (nextScene === proj.storyScene) return proj;
+            updatedLiveScene = true;
+            return { ...proj, storyScene: nextScene };
+          })
+        );
+        if (updatedLiveScene) {
+          setStorySyncNonce((n) => n + 1);
+        }
+      }
       return savedMeta;
     },
-    [syncImportedCharacterRuntime, uploadCustomGlb]
+    [applyProjectsState, syncImportedCharacterRuntime, uploadCustomGlb]
   );
 
   const updateCustomAssetMeta = useCallback(async (meta: CustomAssetMeta) => {

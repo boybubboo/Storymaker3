@@ -11,6 +11,7 @@ import type { MakerStore } from '../../store/useMakerStore';
 import {
   computeEnvelope,
   saveLibraryAsDefault,
+  serializePhonemeLibrary,
   type DialogueWord,
   type MouthShape,
 } from '../../three/animation/voiceDirector';
@@ -6590,14 +6591,47 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     (itemId: string) => {
       const charItem = sceneState.items.find((i) => i.id === itemId && i.kind === 'character');
       if (!charItem) return;
-      const defaults = extractStoryCharacterDefaults(charItem);
+      const pendingVisemes = sceneState.customVisemeOverrides ?? {};
+      const mergedVisemes =
+        Object.keys(pendingVisemes).length > 0
+          ? { ...(charItem.characterVisemeDefaults ?? {}), ...pendingVisemes }
+          : charItem.characterVisemeDefaults;
+      const enrichedItem: StorySceneItem =
+        mergedVisemes && Object.keys(mergedVisemes).length > 0
+          ? { ...charItem, characterVisemeDefaults: mergedVisemes }
+          : charItem;
+      const defaults = extractStoryCharacterDefaults(enrichedItem);
       // Always mirror to localStorage fallback so even built-in heroes remember defaults.
-      saveLocalStoryCharacterDefaults(charItem.actorTarget, defaults);
-      const linkedAssetId = resolveLinkedCustomAssetId(
-        charItem.actorTarget,
-        store.currentProject?.heroCustomAssetId,
-        store.currentLevel?.entities
-      );
+      saveLocalStoryCharacterDefaults(enrichedItem.actorTarget, defaults);
+      const updatedLib = buildCharacterPhonemeLibrary(enrichedItem);
+      const serializedLib = serializePhonemeLibrary(updatedLib);
+      const charKey = getStoryCharacterVoiceKey(enrichedItem);
+      saveLibraryAsDefault(updatedLib, charKey, enrichedItem.name);
+      if (Object.keys(pendingVisemes).length > 0) {
+        updateStoryScene(
+          (prev) => ({
+            ...prev,
+            customVisemeOverrides: {},
+            items: prev.items.map((it) =>
+              it.id === itemId && mergedVisemes
+                ? { ...it, characterVisemeDefaults: mergedVisemes }
+                : it
+            ),
+          }),
+          false
+        );
+      }
+      const linkedAssetId =
+        enrichedItem.customAssetId ??
+        resolveLinkedCustomAssetId(
+          enrichedItem.actorTarget,
+          store.currentProject?.heroCustomAssetId,
+          store.currentLevel?.entities
+        );
+      if (linkedAssetId) {
+        saveLibraryAsDefault(updatedLib, `customAsset:${linkedAssetId}`, enrichedItem.name);
+        saveLibraryAsDefault(updatedLib, `asset:${linkedAssetId}`, enrichedItem.name);
+      }
       const linkedMeta = linkedAssetId
         ? store.customAssets.find((a) => a.id === linkedAssetId)
         : undefined;
@@ -6605,13 +6639,24 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         void store.updateCustomAssetMeta({
           ...linkedMeta,
           storyDefaults: defaults,
-          ...(charItem.springBoneChains && charItem.springBoneChains.length > 0
-            ? { springBoneChains: cloneSpringBoneChains(charItem.springBoneChains) }
+          ...(linkedMeta.rigSettings
+            ? {
+                rigSettings: {
+                  ...linkedMeta.rigSettings,
+                  visemeLibrary: serializedLib,
+                  ...(typeof enrichedItem.lipSyncProfile?.strength === 'number'
+                    ? { visemeMouthIntensity: enrichedItem.lipSyncProfile.strength }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(enrichedItem.springBoneChains && enrichedItem.springBoneChains.length > 0
+            ? { springBoneChains: cloneSpringBoneChains(enrichedItem.springBoneChains) }
             : {}),
         });
       }
     },
-    [sceneState.items, store]
+    [sceneState.customVisemeOverrides, sceneState.items, store, updateStoryScene]
   );
 
   const getCharacterSavedPoses = useCallback(
@@ -8582,6 +8627,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                   kind: 'viseme',
                   visemeId,
                   expressionId: activeCharacter?.expressionId,
+                  characterId: activeCharacter?.id,
                 });
               }}
               onChangeDialogueText={(dialogueText) => {
@@ -8782,6 +8828,18 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             speakingTargetId={speakingTargetId}
             speakingMouth={speakingMouth}
             speakingMeta={speakingMeta}
+            previewVisemeTarget={
+              !isPlaying &&
+              !isPlayingChain &&
+              !isRecording &&
+              modifyContext?.kind === 'viseme' &&
+              !modifyContext.chipId
+                ? {
+                    characterId: modifyContext.characterId ?? activeCharacter?.id,
+                    visemeId: modifyContext.visemeId,
+                  }
+                : null
+            }
             draggingAssetRef={draggingAssetRef}
             viewportActionsRef={viewportActionsRef}
             initialCameraPose={store.pendingStoryCameraPose}
@@ -9378,43 +9436,50 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                   ? sceneState.items.find((i) => i.id === targetCharId) ?? activeCharacter
                   : activeCharacter;
                 if (targetChar) {
-                  const updatedLib = buildCharacterPhonemeLibrary(
-                    targetChar,
-                    sceneState.customVisemeOverrides
-                  ).map((p) => (p.id === visemeId ? { ...p, shape: { ...shape } } : p));
-                  const charKey = getStoryCharacterVoiceKey(targetChar);
-                  saveLibraryAsDefault(updatedLib, charKey, targetChar.name);
-                  const nextCharacterVisemeDefaults = {
+                  // Save ALL pending customVisemeOverrides together with the active viseme
+                  // so editing multiple phonemes (O, E, EE, etc.) never leaves sibling edits unsaved.
+                  const nextCharacterVisemeDefaults: Record<string, Partial<MouthShape>> = {
                     ...(targetChar.characterVisemeDefaults ?? {}),
+                    ...(sceneState.customVisemeOverrides ?? {}),
                     [visemeId]: { ...shape },
                   };
-                  updateStoryScene(
-                    (prev) => {
-                      const nextSceneOverrides = { ...(prev.customVisemeOverrides ?? {}) };
-                      delete nextSceneOverrides[visemeId];
-                      return {
-                        ...prev,
-                        customVisemeOverrides: nextSceneOverrides,
-                        items: prev.items.map((it) =>
-                          it.id !== targetChar.id
-                            ? it
-                            : {
-                                ...it,
-                                characterVisemeDefaults: nextCharacterVisemeDefaults,
-                              }
-                        ),
-                      };
-                    },
-                    { label: `Save Default Phoneme (${visemeId}) for ${targetChar.name}` }
-                  );
                   const nextTargetChar: StorySceneItem = {
                     ...targetChar,
                     characterVisemeDefaults: nextCharacterVisemeDefaults,
                   };
-                  const linkedAssetId = resolveLinkedCustomAssetId(
-                    nextTargetChar.actorTarget,
-                    store.currentProject?.heroCustomAssetId,
-                    store.currentLevel?.entities
+                  const updatedLib = buildCharacterPhonemeLibrary(nextTargetChar);
+                  const serializedLib = serializePhonemeLibrary(updatedLib);
+                  const charKey = getStoryCharacterVoiceKey(targetChar);
+                  saveLibraryAsDefault(updatedLib, charKey, targetChar.name);
+                  const linkedAssetId =
+                    targetChar.customAssetId ??
+                    resolveLinkedCustomAssetId(
+                      nextTargetChar.actorTarget,
+                      store.currentProject?.heroCustomAssetId,
+                      store.currentLevel?.entities
+                    );
+                  if (linkedAssetId) {
+                    saveLibraryAsDefault(updatedLib, `customAsset:${linkedAssetId}`, targetChar.name);
+                    saveLibraryAsDefault(updatedLib, `asset:${linkedAssetId}`, targetChar.name);
+                  }
+                  updateStoryScene(
+                    (prev) => ({
+                      ...prev,
+                      customVisemeOverrides: {},
+                      items: prev.items.map((it) =>
+                        it.id !== targetChar.id
+                          ? it
+                          : {
+                              ...it,
+                              characterVisemeDefaults: {
+                                ...(it.characterVisemeDefaults ?? {}),
+                                ...(prev.customVisemeOverrides ?? {}),
+                                [visemeId]: { ...shape },
+                              },
+                            }
+                      ),
+                    }),
+                    { label: `Save Default Phoneme (${visemeId}) for ${targetChar.name}` }
                   );
                   const linkedMeta = linkedAssetId
                     ? store.customAssets.find((a) => a.id === linkedAssetId)
@@ -9428,6 +9493,17 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                     void store.updateCustomAssetMeta({
                       ...linkedMeta,
                       storyDefaults: mergedDefaults,
+                      ...(linkedMeta.rigSettings
+                        ? {
+                            rigSettings: {
+                              ...linkedMeta.rigSettings,
+                              visemeLibrary: serializedLib,
+                              ...(typeof nextTargetChar.lipSyncProfile?.strength === 'number'
+                                ? { visemeMouthIntensity: nextTargetChar.lipSyncProfile.strength }
+                                : {}),
+                            },
+                          }
+                        : {}),
                     });
                   }
                 } else {
@@ -9669,6 +9745,16 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               setViewportPreviewSource('main');
               setIsPlaying(false);
               setPlayhead(t);
+              if (
+                modifyContext?.kind === 'viseme' &&
+                !modifyContext.chipId &&
+                sceneState.items.some(
+                  (it) => (it.speechClips && it.speechClips.length > 0) || Boolean(it.dialogueText?.trim())
+                )
+              ) {
+                const targetId = modifyContext.characterId ?? activeCharacter?.id;
+                setModifyContext(targetId ? { kind: 'sceneItem', itemId: targetId } : null);
+              }
               if (audioScrubEnabled) {
                 playStoryAudioScrubGrain(sceneState, t);
               }

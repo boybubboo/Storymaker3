@@ -37,6 +37,7 @@ import {
 } from '../../three/animation/jawCalibration';
 import {
   autoTimeWords,
+  lerpFacePinOffsets,
   loadSavedLibrary,
   NEUTRAL_MOUTH,
   PHONEME_LIBRARY,
@@ -1729,6 +1730,14 @@ export function blendMouthShapes(a: MouthShape, b: MouthShape, t: number): Mouth
       const na = typeof va === 'number' ? va : 0;
       const nb = typeof vb === 'number' ? vb : 0;
       (out as unknown as Record<string, number>)[key as string] = na * inv + nb * k;
+    }
+  }
+  if (a.pinOffsets || b.pinOffsets) {
+    const blendedPins = lerpFacePinOffsets(a.pinOffsets, b.pinOffsets, k);
+    if (blendedPins && Object.keys(blendedPins).length > 0) {
+      out.pinOffsets = blendedPins;
+    } else {
+      delete out.pinOffsets;
     }
   }
   return out;

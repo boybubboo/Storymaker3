@@ -1438,13 +1438,95 @@ export function saveMoodPresetsForCharacter(
   }
 }
 
+export function extractCustomVisemeMapFromLibrary(
+  saved?: SavedPhonemeEntry[] | Phoneme[] | null
+): Record<string, Partial<MouthShape>> {
+  if (!Array.isArray(saved) || saved.length === 0) return {};
+  const out: Record<string, Partial<MouthShape>> = {};
+  for (const base of PHONEME_LIBRARY) {
+    const hit = saved.find((s) => s.id === base.id);
+    if (!hit) continue;
+    const candidate = withDefaults((hit.shape ?? {}) as Partial<MouthShape>);
+    const stock = withDefaults(base.shape);
+    const keys = new Set([
+      ...Object.keys(stock),
+      ...Object.keys(candidate),
+    ]) as Set<keyof MouthShape>;
+    let differs = false;
+    for (const key of keys) {
+      if (key === 'pinOffsets') {
+        if (!areFacePinOffsetsEqual(candidate.pinOffsets, stock.pinOffsets)) {
+          differs = true;
+          break;
+        }
+        continue;
+      }
+      if (key === 'morphOverrides') {
+        const ca = candidate.morphOverrides ?? {};
+        const cb = stock.morphOverrides ?? {};
+        const mKeys = new Set([...Object.keys(ca), ...Object.keys(cb)]);
+        for (const mk of mKeys) {
+          if (Math.abs((ca[mk] ?? 0) - (cb[mk] ?? 0)) > 0.0005) {
+            differs = true;
+            break;
+          }
+        }
+        if (differs) break;
+        continue;
+      }
+      const va = candidate[key];
+      const vb = stock[key];
+      if (typeof va === 'number' || typeof vb === 'number') {
+        if (
+          Math.abs((typeof va === 'number' ? va : 0) - (typeof vb === 'number' ? vb : 0)) > 0.0005
+        ) {
+          differs = true;
+          break;
+        }
+      } else if (Boolean(va) !== Boolean(vb)) {
+        differs = true;
+        break;
+      }
+    }
+    if (differs) {
+      out[base.id] = candidate;
+    }
+  }
+  return out;
+}
+
+export function syncSavedVisemeLibraryWithOverrides(
+  existing?: SavedPhonemeEntry[] | null,
+  overrides?: Record<string, Partial<MouthShape>> | null
+): SavedPhonemeEntry[] {
+  const baseLib =
+    Array.isArray(existing) && existing.length > 0
+      ? hydratePhonemeLibrary(existing)
+      : PHONEME_LIBRARY.map((p) => ({ ...p, shape: withDefaults(p.shape) }));
+  if (!overrides || Object.keys(overrides).length === 0) {
+    return serializePhonemeLibrary(baseLib);
+  }
+  const merged = baseLib.map((p) => {
+    const ov = overrides[p.id];
+    if (!ov) return p;
+    return {
+      ...p,
+      shape: withDefaults({
+        ...p.shape,
+        ...ov,
+      }),
+    };
+  });
+  return serializePhonemeLibrary(merged);
+}
+
 /**
- * Ensures any viseme library, mouth intensity, or expression presets stored in localStorage for a custom character
- * are merged into `meta.rigSettings` before exporting a `.character.zip` or project archive.
+ * Ensures any viseme library, mouth intensity, or expression presets stored in localStorage
+ * or `storyDefaults.characterVisemeDefaults` for a custom character are merged into
+ * `meta.rigSettings` before exporting a `.character.zip` or project archive.
  */
 export function enrichCustomAssetVoiceMeta(meta: CustomAssetMeta): CustomAssetMeta {
-  if (typeof localStorage === 'undefined') return meta;
-  const actorKey = `customAsset:${meta.id}`;
+  const candidateKeys = [`customAsset:${meta.id}`, `asset:${meta.id}`];
   const existingRig = meta.rigSettings;
   let nextVisemes = existingRig?.visemeLibrary;
   let nextIntensity = existingRig?.visemeMouthIntensity;
@@ -1454,61 +1536,84 @@ export function enrichCustomAssetVoiceMeta(meta: CustomAssetMeta): CustomAssetMe
   const hasSavedMoods = Boolean(Array.isArray(nextMoods) && nextMoods.length > 0);
   const hasSavedIntensity = typeof nextIntensity === 'number' && Number.isFinite(nextIntensity);
 
-  if (!hasSavedVisemes) {
-    const rawById = localStorage.getItem(`${CHAR_LIB_PREFIX}${actorKey}`);
-    let raw = rawById;
-    if (!raw) {
-      for (const nameKey of getCandidateCharLabelKeys(meta.name)) {
-        raw = localStorage.getItem(`${CHAR_NAME_LIB_PREFIX}${nameKey}`);
+  if (typeof localStorage !== 'undefined') {
+    if (!hasSavedVisemes) {
+      let raw: string | null = null;
+      for (const actorKey of candidateKeys) {
+        raw = localStorage.getItem(`${CHAR_LIB_PREFIX}${actorKey}`);
         if (raw) break;
       }
-    }
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as SavedPhonemeEntry[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          nextVisemes = parsed;
+      if (!raw) {
+        for (const nameKey of getCandidateCharLabelKeys(meta.name)) {
+          raw = localStorage.getItem(`${CHAR_NAME_LIB_PREFIX}${nameKey}`);
+          if (raw) break;
         }
-      } catch {
-        // ignore malformed localStorage cache
+      }
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as SavedPhonemeEntry[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            nextVisemes = parsed;
+          }
+        } catch {
+          // ignore malformed localStorage cache
+        }
       }
     }
-  }
 
-  if (!hasSavedIntensity) {
-    let rawInt = localStorage.getItem(`${CHAR_INTENSITY_PREFIX}${actorKey}`);
-    if (rawInt === null) {
-      for (const nameKey of getCandidateCharLabelKeys(meta.name)) {
-        rawInt = localStorage.getItem(`${CHAR_INTENSITY_PREFIX}name:${nameKey}`);
+    if (!hasSavedIntensity) {
+      let rawInt: string | null = null;
+      for (const actorKey of candidateKeys) {
+        rawInt = localStorage.getItem(`${CHAR_INTENSITY_PREFIX}${actorKey}`);
         if (rawInt !== null) break;
       }
+      if (rawInt === null) {
+        for (const nameKey of getCandidateCharLabelKeys(meta.name)) {
+          rawInt = localStorage.getItem(`${CHAR_INTENSITY_PREFIX}name:${nameKey}`);
+          if (rawInt !== null) break;
+        }
+      }
+      if (rawInt !== null) {
+        const parsedInt = Number(rawInt);
+        if (Number.isFinite(parsedInt)) {
+          nextIntensity = THREE.MathUtils.clamp(parsedInt, 0.15, 1.5);
+        }
+      }
     }
-    if (rawInt !== null) {
-      const parsedInt = Number(rawInt);
-      if (Number.isFinite(parsedInt)) {
-        nextIntensity = THREE.MathUtils.clamp(parsedInt, 0.15, 1.5);
+
+    if (!hasSavedMoods) {
+      let rawMood: string | null = null;
+      for (const actorKey of candidateKeys) {
+        rawMood = localStorage.getItem(`${CHAR_MOOD_PREFIX}${actorKey}`);
+        if (rawMood) break;
+      }
+      if (!rawMood) {
+        for (const nameKey of getCandidateCharLabelKeys(meta.name)) {
+          rawMood = localStorage.getItem(`${CHAR_NAME_MOOD_PREFIX}${nameKey}`);
+          if (rawMood) break;
+        }
+      }
+      if (rawMood) {
+        try {
+          const parsedMood = JSON.parse(rawMood) as SavedVoiceMoodPreset[];
+          if (Array.isArray(parsedMood) && parsedMood.length > 0) {
+            nextMoods = parsedMood;
+          }
+        } catch {
+          // ignore malformed localStorage cache
+        }
       }
     }
   }
 
-  if (!hasSavedMoods) {
-    let rawMood = localStorage.getItem(`${CHAR_MOOD_PREFIX}${actorKey}`);
-    if (!rawMood) {
-      for (const nameKey of getCandidateCharLabelKeys(meta.name)) {
-        rawMood = localStorage.getItem(`${CHAR_NAME_MOOD_PREFIX}${nameKey}`);
-        if (rawMood) break;
-      }
-    }
-    if (rawMood) {
-      try {
-        const parsedMood = JSON.parse(rawMood) as SavedVoiceMoodPreset[];
-        if (Array.isArray(parsedMood) && parsedMood.length > 0) {
-          nextMoods = parsedMood;
-        }
-      } catch {
-        // ignore malformed localStorage cache
-      }
-    }
+  const storyVisemeOverrides = meta.storyDefaults?.characterVisemeDefaults as
+    | Record<string, Partial<MouthShape>>
+    | undefined;
+  if (storyVisemeOverrides && Object.keys(storyVisemeOverrides).length > 0) {
+    nextVisemes = syncSavedVisemeLibraryWithOverrides(nextVisemes, storyVisemeOverrides);
+  }
+  if (!hasSavedIntensity && typeof meta.storyDefaults?.lipSyncProfile?.strength === 'number') {
+    nextIntensity = THREE.MathUtils.clamp(meta.storyDefaults.lipSyncProfile.strength, 0.15, 1.5);
   }
 
   if (

@@ -1763,10 +1763,10 @@ export function applySpeechVisemeToMouth(
       calCloseCap !== null
         ? Math.min(Math.max(targets.curClose, targets.curJawClose), calCloseCap)
         : Math.max(targets.curClose, targets.curJawClose);
-    const openRamp = THREE.MathUtils.clamp(targets.curOpenAh + targets.curMouthFunnelO * 0.75, 0, 1);
+    const openRamp = THREE.MathUtils.clamp(targets.curOpenAh, 0, 1);
     let rawOpenVal =
       targets.curOpenAh * 0.92 +
-      (targets.curRoundOo * 0.32 + targets.curWideEe * 0.22 + targets.curTeeth * 0.25) * openRamp -
+      (targets.curRoundOo * 0.2 + targets.curWideEe * 0.16 + targets.curTeeth * 0.2) * openRamp -
       effCloseWeight * 0.95;
     if (calOpenCap !== null) {
       rawOpenVal = Math.min(rawOpenVal, calOpenCap * 0.92);
