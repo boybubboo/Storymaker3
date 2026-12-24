@@ -59,6 +59,7 @@ interface StoryAssetSquareViewerProps {
   forcedWalkGait?: StoryWalkGaitSettings | null;
   hideInlineControls?: boolean;
   hideHeader?: boolean;
+  viewportClassName?: string;
 }
 
 const PREVIEW_SLOTS: { slot: CustomClipSlot; label: string }[] = [
@@ -84,6 +85,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   forcedWalkGait = null,
   hideInlineControls = false,
   hideHeader = false,
+  viewportClassName = 'aspect-square',
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -649,7 +651,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
           <div className="relative">
             <div
               ref={mountRef}
-              className="w-full aspect-square rounded-2xl bg-[#0A1F13] border-[3px] border-[#365B43] overflow-hidden cursor-grab active:cursor-grabbing"
+              className={`w-full ${viewportClassName} rounded-2xl bg-[#0A1F13] border-[3px] border-[#365B43] overflow-hidden cursor-grab active:cursor-grabbing`}
             />
             {hideInlineControls && (
               <button

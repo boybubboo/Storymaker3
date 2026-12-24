@@ -144,13 +144,14 @@ export interface StoryMotionPresetDef {
   slot: CustomClipSlot;
   defaultSpeed: number;
   summary: string;
+  hiddenInMotionPicker?: boolean;
 }
 
 export const STORY_MOTION_PRESETS: StoryMotionPresetDef[] = [
   { id: 'mot_idle', label: 'Balanced Idle', category: 'Idles', slot: 'idle', defaultSpeed: 1.0, summary: 'Relaxed breathing stance' },
   { id: 'mot_sit', label: 'Seated Idle', category: 'Idles', slot: 'sit', defaultSpeed: 0.9, summary: 'Calm seated posture' },
-  { id: 'mot_walk', label: 'Casual Walk', category: 'Walks', slot: 'walk', defaultSpeed: 1.0, summary: 'Steady natural stride' },
-  { id: 'mot_walk_brisk', label: 'Brisk Walk', category: 'Walks', slot: 'walk', defaultSpeed: 1.3, summary: 'Energetic forward walk' },
+  { id: 'mot_walk', label: 'Walk Designer', category: 'Walks', slot: 'walk', defaultSpeed: 1.0, summary: 'Design custom walks & runs' },
+  { id: 'mot_walk_brisk', label: 'Brisk Walk', category: 'Walks', slot: 'walk', defaultSpeed: 1.3, summary: 'Energetic forward walk', hiddenInMotionPicker: true },
   { id: 'mot_run', label: 'Steady Run', category: 'Runs', slot: 'run', defaultSpeed: 1.0, summary: 'Balanced athletic jog' },
   { id: 'mot_sprint', label: 'Fast Sprint', category: 'Runs', slot: 'run', defaultSpeed: 1.45, summary: 'High-tempo sprint cycle' },
   { id: 'mot_jump', label: 'Cheer Jump', category: 'Reactions', slot: 'jump', defaultSpeed: 1.0, summary: 'Upward hop & landing' },

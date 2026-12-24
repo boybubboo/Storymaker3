@@ -230,13 +230,12 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
     }
   }, [modifyContext, animateSubTab]);
 
-  const filteredMotionPresets = useMemo(
-    () =>
-      motionCat === 'All'
-        ? STORY_MOTION_PRESETS
-        : STORY_MOTION_PRESETS.filter((p) => p.category === motionCat),
-    [motionCat]
-  );
+  const filteredMotionPresets = useMemo(() => {
+    const visible = STORY_MOTION_PRESETS.filter((p) => !p.hiddenInMotionPicker);
+    return motionCat === 'All'
+      ? visible
+      : visible.filter((p) => p.category === motionCat);
+  }, [motionCat]);
 
   const activeAnimLayer: StoryAnimationLayer | null = useMemo(
     () => (activeCharacter ? getActiveTargetLayer(activeCharacter) : null),
@@ -485,7 +484,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 >
                   <div className="text-xs font-extrabold truncate">{preset.label}</div>
                   <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
-                    {preset.category}
+                    {preset.id === 'mot_walk' ? 'Walks & Runs' : preset.category}
                   </div>
                 </button>
               );

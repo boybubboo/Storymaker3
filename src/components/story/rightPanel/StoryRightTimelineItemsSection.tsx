@@ -568,10 +568,11 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
           onChangeSpeed={(speed) =>
             onUpdateMotionStep(item.id, step.id, { speed })
           }
-          onChangeGait={(walkGait, recommendedSpeed) =>
+          onChangeGait={(walkGait, recommendedSpeed, cat) =>
             onUpdateMotionStep(item.id, step.id, {
               walkGait,
               ...(recommendedSpeed !== undefined ? { speed: recommendedSpeed } : {}),
+              ...(cat ? { slot: cat === 'run' ? 'run' : 'walk' } : {}),
             })
           }
         />

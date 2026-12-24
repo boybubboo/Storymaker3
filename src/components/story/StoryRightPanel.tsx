@@ -676,7 +676,9 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
               : 'Asset Preview',
         };
       case 'motionPreset':
-        return { name: resolvedContext.preset.label, type: 'Motion Clip' };
+        return resolvedContext.preset.id === 'mot_walk'
+          ? { name: 'Walk Designer', type: 'Walks & Runs' }
+          : { name: resolvedContext.preset.label, type: 'Motion Clip' };
       case 'viseme': {
         const vDef = STORY_VISEME_CHART.find((v) => v.id === resolvedContext.visemeId);
         return { name: vDef?.label ?? 'Mouth Shape', type: 'Phoneme / Viseme' };
@@ -760,7 +762,13 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
         )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-3 space-y-3">
+      <div
+        className={
+          !faceStudioActive && resolvedContext?.kind === 'motionPreset'
+            ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
+            : 'flex-1 min-h-0 overflow-y-auto maker-scroll p-3 space-y-3'
+        }
+      >
         {faceStudioActive && activeCharacter ? (
           <StoryRightFaceStudio
             sceneItem={activeCharacter}

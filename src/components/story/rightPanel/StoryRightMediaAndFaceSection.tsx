@@ -7,6 +7,7 @@ import {
   type MouthShape,
 } from '../../../three/animation/voiceDirector';
 import type {
+  CustomClipSlot,
   StoryAnimLayerMask,
   StoryJawCalibration,
   StoryLipSyncProfile,
@@ -67,6 +68,8 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   onApplyMotionToCharacter,
   onAddMotionToChain,
 }) => {
+  const isLocoPreset = isLocomotionSlot(preset.slot);
+  const [locoSlot, setLocoSlot] = useState<CustomClipSlot>(preset.slot);
   const [presetSpeed, setPresetSpeed] = useState(preset.defaultSpeed);
   const [presetBlendIn, setPresetBlendIn] = useState(0.28);
   const [presetBlendOut, setPresetBlendOut] = useState(0.25);
@@ -74,7 +77,7 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   const [presetLoop, setPresetLoop] = useState(true);
   const [presetMask, setPresetMask] = useState<StoryAnimLayerMask>('fullBody');
   const [presetAutoTravel, setPresetAutoTravel] = useState(true);
-  const isLocoPreset = isLocomotionSlot(preset.slot);
+  const [timingOpen, setTimingOpen] = useState(!isLocoPreset);
   const initialLocoPreset = () => {
     const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
     return def;
@@ -87,6 +90,7 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
 
   useEffect(() => {
     const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
+    setLocoSlot(preset.slot);
     setPresetSpeed(isLocoPreset && def ? def.recommendedSpeed : preset.defaultSpeed);
     setPresetBlendIn(0.28);
     setPresetBlendOut(0.25);
@@ -94,163 +98,209 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
     setPresetLoop(true);
     setPresetMask('fullBody');
     setPresetAutoTravel(true);
+    setTimingOpen(!isLocoPreset);
     setPresetActionSettings({});
     if (def) {
       setPresetWalkGait({ ...def.gait });
     }
   }, [preset.id, preset.slot, preset.defaultSpeed, isLocoPreset]);
 
+  const effectiveSlot: CustomClipSlot = isLocoPreset ? locoSlot : preset.slot;
+  const activeGaitPresetDef = isLocoPreset
+    ? getWalkGaitPresetById(presetWalkGait.styleId)
+    : undefined;
+  const effectiveClipLabel =
+    isLocoPreset && activeGaitPresetDef ? activeGaitPresetDef.label : preset.label;
+
   return (
-    <div className="space-y-3">
-      <StoryAssetSquareViewer
-        asset={previewTargetForMotion}
-        project={store.currentProject}
-        currentLevel={store.currentLevel}
-        customAssets={store.customAssets}
-        onAddAssetToScene={onAddAssetToScene}
-        forcedSlot={preset.slot}
-        forcedSpeed={presetSpeed}
-        forcedMirror={presetMirror}
-        forcedWalkGait={isLocoPreset ? presetWalkGait : null}
-        hideInlineControls
-        hideHeader
-      />
-
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-        <div>
-          <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-            {preset.label}
-          </div>
-          <div className="text-[11px] text-slate-600 dark:text-[#9CB0A3]">
-            {preset.category} · {preset.summary}
-          </div>
-        </div>
-
-        <SliderNumericPair
-          label="Speed"
-          value={presetSpeed}
-          min={0.25}
-          max={2.5}
-          step={0.05}
-          unit="x"
-          onChange={setPresetSpeed}
+    <div className="h-full min-h-0 flex flex-col">
+      {/* Locked Top Animated Viewing Screen */}
+      <div className="shrink-0 p-2.5 pb-2 border-b-2 border-[#365B43]/80 bg-[#C8DEC4]/45 dark:bg-[#0B1710]/85">
+        <StoryAssetSquareViewer
+          asset={previewTargetForMotion}
+          project={store.currentProject}
+          currentLevel={store.currentLevel}
+          customAssets={store.customAssets}
+          onAddAssetToScene={onAddAssetToScene}
+          forcedSlot={effectiveSlot}
+          forcedSpeed={presetSpeed}
+          forcedMirror={presetMirror}
+          forcedWalkGait={isLocoPreset ? presetWalkGait : null}
+          hideInlineControls
+          hideHeader
+          viewportClassName="h-[206px] xl:h-[222px]"
         />
+      </div>
 
-        <SliderNumericPair
-          label="Blend In"
-          value={presetBlendIn}
-          min={0}
-          max={1}
-          step={0.05}
-          unit="s"
-          onChange={setPresetBlendIn}
-        />
-
-        <SliderNumericPair
-          label="Blend Out"
-          value={presetBlendOut}
-          min={0}
-          max={1}
-          step={0.05}
-          unit="s"
-          onChange={setPresetBlendOut}
-        />
-
-        <label className="space-y-1 text-[10px] font-bold block">
-          <span className="text-slate-600 dark:text-[#9CB0A3]">Apply to Body Mask</span>
-          <select
-            value={presetMask}
-            onChange={(e) => setPresetMask(e.target.value as StoryAnimLayerMask)}
-            className="w-full px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:outline-none"
-          >
-            {LAYER_MASK_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => setPresetMirror((m) => !m)}
-            className={`py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
-              presetMirror ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
-            }`}
-          >
-            <FlipHorizontal2 size={12} />
-            <span>Mirror L/R</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPresetLoop((l) => !l)}
-            className={`py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
-              presetLoop ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
-            }`}
-          >
-            <span>Loop: {presetLoop ? 'On' : 'Off'}</span>
-          </button>
-        </div>
-
+      {/* Independently Scrollable Controls Below the Locked Viewer */}
+      <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-2.5 space-y-2">
+        {/* Walk & Run Presets + Active Preset Controllers + Travel & Foot Lock */}
         {isLocoPreset && (
           <StoryWalkGaitControls
-            slot={preset.slot}
+            slot={effectiveSlot}
             autoTravel={presetAutoTravel}
             gait={presetWalkGait}
             speed={presetSpeed}
             onChangeAutoTravel={setPresetAutoTravel}
             onChangeSpeed={setPresetSpeed}
-            onChangeGait={(nextGait, recSpeed) => {
+            onChangeGait={(nextGait, recSpeed, cat) => {
               setPresetWalkGait(nextGait);
               if (recSpeed !== undefined) setPresetSpeed(recSpeed);
+              if (cat) setLocoSlot(cat === 'run' ? 'run' : 'walk');
             }}
           />
         )}
 
+        {/* Timing, Blending, Body Mask, Mirror & Loop (Collapsible) */}
+        <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setTimingOpen((v) => !v)}
+            aria-expanded={timingOpen}
+            className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#365B43]/15 transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-slate-900 dark:text-[#DCE8DC] min-w-0">
+              {timingOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
+              <span className="truncate">
+                {isLocoPreset ? 'Timing & Blending' : `${preset.label} Controls`}
+              </span>
+            </span>
+            <span className="text-[10px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9CB0A3] shrink-0">
+              {presetSpeed.toFixed(1)}x · {presetLoop ? 'Loop' : 'Once'}
+            </span>
+          </button>
+
+          {timingOpen && (
+            <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
+              {!isLocoPreset && (
+                <div className="text-[11px] text-slate-600 dark:text-[#9CB0A3]">
+                  {preset.category} · {preset.summary}
+                </div>
+              )}
+
+              {!isLocoPreset && (
+                <SliderNumericPair
+                  label="Speed"
+                  value={presetSpeed}
+                  min={0.25}
+                  max={2.5}
+                  step={0.05}
+                  unit="x"
+                  onChange={setPresetSpeed}
+                />
+              )}
+
+              <SliderNumericPair
+                label="Blend In"
+                value={presetBlendIn}
+                min={0}
+                max={1}
+                step={0.05}
+                unit="s"
+                onChange={setPresetBlendIn}
+              />
+
+              <SliderNumericPair
+                label="Blend Out"
+                value={presetBlendOut}
+                min={0}
+                max={1}
+                step={0.05}
+                unit="s"
+                onChange={setPresetBlendOut}
+              />
+
+              <label className="space-y-1 text-[10px] font-bold block">
+                <span className="text-slate-600 dark:text-[#9CB0A3]">Apply to Body Mask</span>
+                <select
+                  value={presetMask}
+                  onChange={(e) => setPresetMask(e.target.value as StoryAnimLayerMask)}
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:outline-none"
+                >
+                  {LAYER_MASK_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPresetMirror((m) => !m)}
+                  className={`py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                    presetMirror ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                  }`}
+                >
+                  <FlipHorizontal2 size={12} />
+                  <span>Mirror L/R</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPresetLoop((l) => !l)}
+                  className={`py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                    presetLoop ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
+                  }`}
+                >
+                  <span>Loop: {presetLoop ? 'On' : 'Off'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
         <StoryActionSettingsCard
-          slot={preset.slot}
+          slot={effectiveSlot}
           presetId={preset.id}
-          label={preset.label}
+          label={effectiveClipLabel}
           settings={presetActionSettings}
           onChange={setPresetActionSettings}
         />
+      </div>
 
-        <div className="space-y-1.5 pt-1">
-          <button
-            type="button"
-            onClick={() =>
-              onAddMotionToChain({
-                id: `chain_${uid()}`,
-                presetId: preset.id,
-                label: preset.label,
-                slot: preset.slot,
-                speed: presetSpeed,
-                blendIn: presetBlendIn,
-                blendOut: presetBlendOut,
-                mirror: presetMirror,
-                loop: presetLoop,
-                bodyMask: presetMask,
-                autoTravel: isLocoPreset ? presetAutoTravel : undefined,
-                walkGait: isLocoPreset ? { ...presetWalkGait } : undefined,
-                ...(Object.keys(presetActionSettings).length > 0
-                  ? { actionSettings: { ...presetActionSettings } }
-                  : {}),
-              })
-            }
-            className={`w-full py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
-          >
-            <Plus size={13} />
-            <span>Add to Motion Chain</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onApplyMotionToCharacter(preset, presetSpeed, presetMirror)}
-            className={`w-full py-1.5 rounded-xl text-[11px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
-          >
-            Set as Active Character Motion
-          </button>
-        </div>
+      {/* Pinned Primary Actions Footer */}
+      <div className="shrink-0 px-2.5 py-2 border-t-2 border-[#365B43]/80 bg-[#C8DEC4]/85 dark:bg-[#0D1A12] flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() =>
+            onAddMotionToChain({
+              id: `chain_${uid()}`,
+              presetId: isLocoPreset && effectiveSlot === 'run' ? 'mot_run' : preset.id,
+              label: effectiveClipLabel,
+              slot: effectiveSlot,
+              speed: presetSpeed,
+              blendIn: presetBlendIn,
+              blendOut: presetBlendOut,
+              mirror: presetMirror,
+              loop: presetLoop,
+              bodyMask: presetMask,
+              autoTravel: isLocoPreset ? presetAutoTravel : undefined,
+              walkGait: isLocoPreset ? { ...presetWalkGait } : undefined,
+              ...(Object.keys(presetActionSettings).length > 0
+                ? { actionSettings: { ...presetActionSettings } }
+                : {}),
+            })
+          }
+          className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+        >
+          <Plus size={13} />
+          <span>Add to Chain</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onApplyMotionToCharacter(
+              { ...preset, slot: effectiveSlot, label: effectiveClipLabel },
+              presetSpeed,
+              presetMirror
+            )
+          }
+          title="Set as Active Character Motion"
+          className={`py-2 px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+        >
+          Set Active
+        </button>
       </div>
     </div>
   );
