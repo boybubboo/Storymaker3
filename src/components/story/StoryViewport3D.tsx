@@ -175,6 +175,7 @@ import {
   evaluateLimbPinsAtTime,
   getActiveTargetLayer,
 } from './storyLayerCurveHelpers';
+import { computeMotionChainSeamAlignment } from './storyMotionSeamAlign';
 import {
   computeAutoTravelOffsetAtTime,
   computeFootLockedStepMetrics,
@@ -6428,7 +6429,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       evalDuration,
                       resolvePreset
                     ).carryYawDeg;
-                    return baseYaw + carry;
+                    const seam = computeMotionChainSeamAlignment(
+                      item,
+                      tNorm,
+                      evalDuration,
+                      resolvePreset
+                    ).seamYawDeg;
+                    return baseYaw + carry + seam;
                   },
                   motionStrength: rigSettings?.motionStrength ?? 1.0,
                   slotTuningBySlot: rigSettings?.slotTuning
@@ -6485,17 +6492,31 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   cur.sceneState.items.find((x) => x.kind === 'character')?.id === item.id))
                 ? cur.previewStoryboardShot
                 : null;
+            const resolveActivePreset = (
+              presetId: string | null | undefined,
+              slot: Parameters<NonNullable<typeof rig>['resolveMotionPresetForPlayback']>[1]
+            ) => rig?.resolveMotionPresetForPlayback(presetId, slot) ?? null;
             const yawCarry =
               (item.motionChain?.length ?? 0) > 0 && !activeShot
                 ? computeMotionChainYawCarryDeg(
                     item,
                     evalPlayhead,
                     evalDuration,
-                    (presetId, slot) => rig?.resolveMotionPresetForPlayback(presetId, slot) ?? null
+                    resolveActivePreset
                   )
                 : null;
-            if (!isDraggingThisRoot && yawCarry && Math.abs(yawCarry.carryYawDeg) > 0.01) {
-              entry.group.rotation.y += THREE.MathUtils.degToRad(yawCarry.carryYawDeg);
+            const seamAlign =
+              (item.motionChain?.length ?? 0) > 0 && !activeShot
+                ? computeMotionChainSeamAlignment(
+                    item,
+                    evalPlayhead,
+                    evalDuration,
+                    resolveActivePreset
+                  )
+                : null;
+            const totalCarryYawDeg = (yawCarry?.carryYawDeg ?? 0) + (seamAlign?.seamYawDeg ?? 0);
+            if (!isDraggingThisRoot && Math.abs(totalCarryYawDeg) > 0.01) {
+              entry.group.rotation.y += THREE.MathUtils.degToRad(totalCarryYawDeg);
             }
             if (activeShot) {
               const sT = Math.max(0, Math.min(1, cur.previewShotProgress ?? 0));
@@ -7697,6 +7718,38 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
             }
 
+            // Apply smooth decaying vertical seam height bridge for clips with alignToPrev enabled
+            // (works even when the character has zero manual puppet edits).
+            const seamBridgeY = seamAlign?.heightBridgeOffsetY ?? 0;
+            if (Math.abs(seamBridgeY) > 0.002) {
+              const bridgeHipsNode =
+                resolveCharacterBoneNode(entry, 'hips') ??
+                resolveCharacterBoneNode(entry, 'spine');
+              if (bridgeHipsNode) {
+                const hipsKey = resolveCharacterBoneNode(entry, 'hips') ? 'hips' : 'spine';
+                if (!entry.restBonePositions.has(hipsKey)) {
+                  entry.restBonePositions.set(hipsKey, bridgeHipsNode.position.clone());
+                }
+                entry.group.updateMatrixWorld(true);
+                const parentObj = bridgeHipsNode.parent;
+                if (parentObj && parentObj !== entry.group) {
+                  _hipsParentInvMat4.copy(parentObj.matrixWorld).invert();
+                  _hipsCharToParentMat4.multiplyMatrices(
+                    _hipsParentInvMat4,
+                    entry.group.matrixWorld
+                  );
+                  _hipsOffsetOrigin.set(0, 0, 0).applyMatrix4(_hipsCharToParentMat4);
+                  _hipsOffsetTarget
+                    .set(0, seamBridgeY, 0)
+                    .applyMatrix4(_hipsCharToParentMat4)
+                    .sub(_hipsOffsetOrigin);
+                  bridgeHipsNode.position.add(_hipsOffsetTarget);
+                } else {
+                  bridgeHipsNode.position.y += seamBridgeY;
+                }
+              }
+            }
+
             // Cascadeur / HumanIK Full-Body Pose Assist (Limb Pins, Floor Squat IK, CoM Auto-Balance, Gaze, Naturalize, Settle/Ragdoll)
             const evaluatedPins = evaluateLimbPinsAtTime(item, evalPlayhead);
             const poseAssist = item.poseAssist
@@ -7980,7 +8033,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   evaluateYawDegAtTime: (tNorm) => {
                     const baseYaw = evaluateLayeredItemTransform(item, tNorm, evalDuration).rotationDeg[1];
                     const carry = computeMotionChainYawCarryDeg(item, tNorm, evalDuration, resolvePresetFn).carryYawDeg;
-                    return baseYaw + carry;
+                    const seam = computeMotionChainSeamAlignment(item, tNorm, evalDuration, resolvePresetFn).seamYawDeg;
+                    return baseYaw + carry + seam;
                   },
                   motionStrength: rigSettings?.motionStrength ?? 1.0,
                   slotTuningBySlot: rigSettings?.slotTuning
@@ -7991,7 +8045,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 });
                 const startYawDeg =
                   evalStartTr.rotationDeg[1] +
-                  computeMotionChainYawCarryDeg(item, walkSpanStart, evalDuration, resolvePresetFn).carryYawDeg;
+                  computeMotionChainYawCarryDeg(item, walkSpanStart, evalDuration, resolvePresetFn).carryYawDeg +
+                  computeMotionChainSeamAlignment(item, walkSpanStart, evalDuration, resolvePresetFn).seamYawDeg;
                 const walkYawRad = entry.group.rotation.y;
                 const curYawDeg = THREE.MathUtils.radToDeg(walkYawRad);
                 const isStraightWalk = Math.abs(normalizeSignedDeg(curYawDeg - startYawDeg)) <= 4;

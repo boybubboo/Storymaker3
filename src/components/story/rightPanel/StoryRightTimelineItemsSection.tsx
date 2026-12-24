@@ -9,6 +9,7 @@ import {
   FlipHorizontal2,
   KeyRound,
   Layers,
+  Link2,
   Pin,
   Repeat,
   Sparkles,
@@ -51,6 +52,7 @@ import {
 } from '../storyLayerCurveHelpers';
 import { isLocomotionSlot } from '../storyWalkGait';
 import { isPlayheadInsideMotionSpan } from '../storyMotionSplit';
+import { describeMotionSeam } from '../storyMotionSeamAlign';
 import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
@@ -380,6 +382,7 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
           })}
         </div>
         {prevBaseSpan && (
+          <>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -399,34 +402,87 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
             >
               Touch Previous
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                const overlapDurSec = clampNum(
-                  Math.max(0.35, step.blendIn),
-                  0.2,
-                  Math.min(
-                    2.5,
-                    spanNorm * dur * 0.75,
-                    prevBaseSpan.durationNorm * dur * 0.75
-                  )
-                );
-                const overlapStart = clampNum(
-                  prevBaseSpan.startTime + prevBaseSpan.durationNorm - overlapDurSec / dur,
-                  0,
-                  1 - spanNorm
-                );
-                onUpdateMotionStep(item.id, step.id, {
-                  startTime: overlapStart,
-                  blendIn: Math.round(overlapDurSec * 20) / 20,
-                });
-              }}
-              title="Overlap onto previous clip's tail and crossfade smoothly across the overlap"
-              className={`py-1 px-1.5 rounded-lg text-[9px] font-extrabold whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
-            >
-              Crossfade Overlap
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const overlapDurSec = clampNum(
+                    Math.max(0.35, step.blendIn),
+                    0.2,
+                    Math.min(
+                      2.5,
+                      spanNorm * dur * 0.75,
+                      prevBaseSpan.durationNorm * dur * 0.75
+                    )
+                  );
+                  const overlapStart = clampNum(
+                    prevBaseSpan.startTime + prevBaseSpan.durationNorm - overlapDurSec / dur,
+                    0,
+                    1 - spanNorm
+                  );
+                  onUpdateMotionStep(item.id, step.id, {
+                    startTime: overlapStart,
+                    blendIn: Math.round(overlapDurSec * 20) / 20,
+                  });
+                }}
+                title="Overlap onto previous clip's tail and crossfade smoothly across the overlap"
+                className={`py-1 px-1.5 rounded-lg text-[9px] font-extrabold whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+              >
+                Crossfade Overlap
+              </button>
+            </div>
+            {(() => {
+              const lib = store?.currentProject?.customMotionLibrary ?? [];
+              const seamInfo = describeMotionSeam(item, step.id, dur, (presetId) =>
+                presetId ? lib.find((p) => p.id === presetId) ?? null : null
+              );
+              const isAligned = Boolean(step.alignToPrev);
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextAlign = !isAligned;
+                    const patch: Partial<StoryMotionChainStep> = { alignToPrev: nextAlign };
+                    if (nextAlign && seamInfo.hasGap) {
+                      const overlapDurSec = clampNum(
+                        Math.max(0.35, step.blendIn),
+                        0.2,
+                        Math.min(
+                          2.5,
+                          spanNorm * dur * 0.75,
+                          prevBaseSpan.durationNorm * dur * 0.75
+                        )
+                      );
+                      patch.startTime = clampNum(
+                        prevBaseSpan.startTime + prevBaseSpan.durationNorm - overlapDurSec / dur,
+                        0,
+                        1 - spanNorm
+                      );
+                      patch.blendIn = Math.round(overlapDurSec * 20) / 20;
+                    }
+                    onUpdateMotionStep(item.id, step.id, patch);
+                  }}
+                  title="Automatically match this clip's starting facing direction and ease hips height from the previous clip's end pose without modifying the original preset"
+                  className={`w-full py-1.5 px-2 rounded-lg text-[9.5px] font-extrabold flex items-center justify-between gap-1.5 transition-colors ${EMBOSSED_TAB_BASE} ${
+                    isAligned
+                      ? 'bg-[#082F49]/95 border-[#22D3EE] text-[#67E8F9]'
+                      : EMBOSSED_TAB_DARK
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Link2 size={10} className={isAligned ? 'text-[#22D3EE]' : 'text-[#9CB0A3]'} />
+                    <span>Auto-Align to Prev</span>
+                  </span>
+                  <span
+                    className={`text-[8.5px] font-mono truncate ${
+                      isAligned ? 'text-[#BAE6FD]' : 'text-slate-500 dark:text-[#9CB0A3]'
+                    }`}
+                  >
+                    {isAligned ? seamInfo.summary : 'Off'}
+                  </span>
+                </button>
+              );
+            })()}
+          </>
         )}
       </div>
       <SliderNumericPair

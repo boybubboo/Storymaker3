@@ -3418,7 +3418,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             target: motionTarget,
                           });
                         }}
-                        title={`${step.label}${badge ? ` [${badge}]` : ''}${hasCustomOverrides ? ' ★ (Personalized)' : ''} (${step.speed.toFixed(2)}x · Blend ${step.blendIn.toFixed(2)}s${
+                        title={`${step.label}${badge ? ` [${badge}]` : ''}${step.alignToPrev ? ' · Auto-Aligned to Prev' : ''}${hasCustomOverrides ? ' ★ (Personalized)' : ''} (${step.speed.toFixed(2)}x · Blend ${step.blendIn.toFixed(2)}s${
                           step.loop ? ' · Loop' : isTrimmedShorter ? ' · Trimmed' : ''
                         }) — Drag body to move or overlap · Drag corner dot for blend · ${edgeActionHint}`}
                         className={`absolute ${laneClass} rounded-lg border-2 flex items-center gap-1 px-2 cursor-grab active:cursor-grabbing overflow-hidden ${
@@ -3539,6 +3539,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                 ? 'Personalized clip: active limb pose / hand overrides applied'
                                 : 'Personalized default: saved motion preset defaults applied'
                             }
+                          />
+                        )}
+
+                        {step.alignToPrev && (
+                          <Link2
+                            size={10}
+                            className="text-[#22D3EE] drop-shadow-[0_0_4px_rgba(34,211,238,0.8)] shrink-0 pointer-events-none z-10"
                           />
                         )}
 

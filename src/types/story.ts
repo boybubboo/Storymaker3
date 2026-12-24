@@ -399,6 +399,8 @@ export interface StoryMotionChainStep {
   actionSettings?: StoryPropActionSettings;
   /** Fine-grained per-joint isolation, root-motion/hip locks, exaggeration, offsets, and live override controls */
   mixControl?: StoryMotionClipControls;
+  /** When true, automatically matches this clip's entry facing direction (yaw) and transitions hips height smoothly from the previous clip's end pose. */
+  alignToPrev?: boolean;
   /** Per-clip puppet joint pose overrides (e.g. hands on lap, tilted head, torso recline) */
   puppetPose?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
   /** Per-clip hand grip and finger curls */
