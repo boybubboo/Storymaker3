@@ -46,6 +46,37 @@ import {
   type StoryAssetPreviewTarget,
 } from './storyHelpers';
 import { isLocomotionSlot } from './storyWalkGait';
+import {
+  evaluateActionDesignerFrame,
+  type ActionPoseSculptDelta,
+  type ActionPropShapeKind,
+  type StoryActionDesignerParams,
+} from './storyActionDesigner';
+import type { CharacterPinMetrics } from './storyPinPathPlanner';
+
+export interface StoryActionPreviewConfig {
+  action: StoryActionDesignerParams;
+  metrics: CharacterPinMetrics;
+  propShape: ActionPropShapeKind;
+  propHeight: number;
+  propDepth: number;
+  propWidth: number;
+  mirror?: boolean;
+  /** Controlled mini-timeline progress (0..1) */
+  timeNorm: number;
+  /** Controlled playback state (starts false by default — no auto-play) */
+  isPlaying: boolean;
+  /** Whether playback loops (false by default — plays once to 100%) */
+  loop: boolean;
+  /** Playback speed multiplier (0.25..2.5) */
+  speed: number;
+  /** Optional live unsaved pose sculpt delta previewed at the current scrubbed frame */
+  draftSculptDelta?: ActionPoseSculptDelta | null;
+  onTimeChange?: (u: number, phase: string) => void;
+  onPlayStateChange?: (playing: boolean) => void;
+}
+
+type ViewerCameraAngle = 'front' | 'side' | 'threeQuarter';
 
 interface StoryAssetSquareViewerProps {
   asset: StoryAssetPreviewTarget | null;
@@ -60,6 +91,9 @@ interface StoryAssetSquareViewerProps {
   hideInlineControls?: boolean;
   hideHeader?: boolean;
   viewportClassName?: string;
+  showCameraAngleButtons?: boolean;
+  defaultCameraAngle?: ViewerCameraAngle;
+  actionPreview?: StoryActionPreviewConfig | null;
 }
 
 const PREVIEW_SLOTS: { slot: CustomClipSlot; label: string }[] = [
@@ -86,16 +120,21 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   hideInlineControls = false,
   hideHeader = false,
   viewportClassName = 'aspect-square',
+  showCameraAngleButtons = false,
+  defaultCameraAngle = 'threeQuarter',
+  actionPreview = null,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [playing, setPlaying] = useState(true);
   const [spin, setSpin] = useState(false);
+  const [cameraAngle, setCameraAngle] = useState<ViewerCameraAngle>(defaultCameraAngle);
   const [slot, setSlot] = useState<CustomClipSlot>(forcedSlot ?? 'idle');
   const [speed, setSpeed] = useState(forcedSpeed ?? 1);
   const [scrub, setScrub] = useState(0);
   const [audioVolume, setAudioVolume] = useState(0.85);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const applyCameraAngleRef = useRef<((angle: ViewerCameraAngle) => void) | null>(null);
 
   const effectiveSlot = forcedSlot ?? slot;
   const effectiveSpeed = forcedSpeed ?? speed;
@@ -107,6 +146,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     speed: number;
     mirror: boolean;
     walkGait: StoryWalkGaitSettings | null;
+    actionPreview: StoryActionPreviewConfig | null;
     scrub: number;
     manualScrub: boolean;
     runtime: StudioActorRuntime | null;
@@ -119,6 +159,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     speed: effectiveSpeed,
     mirror: forcedMirror,
     walkGait: forcedWalkGait,
+    actionPreview,
     scrub: 0,
     manualScrub: false,
     runtime: null,
@@ -132,6 +173,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   stageStateRef.current.speed = effectiveSpeed;
   stageStateRef.current.mirror = forcedMirror;
   stageStateRef.current.walkGait = forcedWalkGait;
+  stageStateRef.current.actionPreview = actionPreview;
 
   // Stop any previewed audio clip on asset change / unmount
   useEffect(() => {
@@ -204,6 +246,211 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     const modelGroup = new THREE.Group();
     scene.add(modelGroup);
 
+    const actionPropGroup = new THREE.Group();
+    actionPropGroup.visible = false;
+    scene.add(actionPropGroup);
+
+    const propMat = new THREE.MeshStandardMaterial({
+      color: '#3B6249',
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+    const propEdgeMat = new THREE.MeshStandardMaterial({
+      color: '#5D8C6D',
+      roughness: 0.55,
+      metalness: 0.12,
+    });
+    const pinMat = new THREE.MeshStandardMaterial({
+      color: '#F3C454',
+      emissive: '#D99B26',
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+      metalness: 0.2,
+    });
+    const footLockMat = new THREE.MeshStandardMaterial({
+      color: '#4ADE80',
+      emissive: '#16A34A',
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+      metalness: 0.15,
+    });
+    const handLockMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: '#0284C7',
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+      metalness: 0.15,
+    });
+
+    // Pre-allocated 3D contact pin rings (zero GC in render loop)
+    const limbPinGroup = new THREE.Group();
+    scene.add(limbPinGroup);
+    const makeLimbPinMarker = (mat: THREE.Material) => {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.014, 8, 24), mat);
+      ring.rotation.x = Math.PI * 0.5;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), mat);
+      g.add(ring, orb);
+      g.visible = false;
+      limbPinGroup.add(g);
+      return g;
+    };
+    const limbPinMarkers = {
+      leftFoot: makeLimbPinMarker(footLockMat),
+      rightFoot: makeLimbPinMarker(footLockMat),
+      leftHand: makeLimbPinMarker(handLockMat),
+      rightHand: makeLimbPinMarker(handLockMat),
+    };
+
+    let carryablePropMesh: THREE.Mesh | null = null;
+    const carryRestPos = new THREE.Vector3();
+
+    let lastPropSig = '';
+    const syncActionPropProxy = (cfg: StoryActionPreviewConfig | null) => {
+      if (!cfg || cfg.propShape === 'none' || cfg.propHeight <= 0.02) {
+        actionPropGroup.visible = false;
+        carryablePropMesh = null;
+        return;
+      }
+      actionPropGroup.visible = true;
+      const w = Math.max(0.18, Math.min(2.2, cfg.propWidth || 0.9));
+      const h = Math.max(0.06, Math.min(2.4, cfg.propHeight));
+      const d = Math.max(0.12, Math.min(1.6, cfg.propDepth || 0.45));
+      const actionId = cfg.action.actionId;
+      const sig = `${cfg.propShape}|${actionId}|${w.toFixed(2)}|${h.toFixed(2)}|${d.toFixed(2)}`;
+      if (sig === lastPropSig) return;
+      lastPropSig = sig;
+      carryablePropMesh = null;
+
+      // Clear previous proxy geometries (materials are shared)
+      while (actionPropGroup.children.length > 0) {
+        const ch = actionPropGroup.children[0];
+        actionPropGroup.remove(ch);
+        if ((ch as THREE.Mesh).geometry) {
+          (ch as THREE.Mesh).geometry.dispose();
+        }
+      }
+
+      const addBox = (
+        bw: number,
+        bh: number,
+        bd: number,
+        x: number,
+        y: number,
+        z: number,
+        mat: THREE.Material = propMat
+      ) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+        mesh.position.set(x, y, z);
+        actionPropGroup.add(mesh);
+      };
+
+      let pinX = 0;
+      let pinY = h;
+      let pinZ = 0;
+
+      if (cfg.propShape === 'seat') {
+        const seatZ = -0.22;
+        const topThick = Math.min(0.09, h * 0.24);
+        addBox(w, topThick, d, 0, h - topThick * 0.5, seatZ, propEdgeMat);
+        const legH = Math.max(0.04, h - topThick);
+        const legW = 0.06;
+        const ox = Math.max(0.08, w * 0.42);
+        const oz = Math.max(0.08, d * 0.4);
+        addBox(legW, legH, legW, -ox, legH * 0.5, seatZ - oz);
+        addBox(legW, legH, legW, ox, legH * 0.5, seatZ - oz);
+        addBox(legW, legH, legW, -ox, legH * 0.5, seatZ + oz);
+        addBox(legW, legH, legW, ox, legH * 0.5, seatZ + oz);
+        // Backrest for chair readability
+        const backH = Math.min(0.55, h * 1.1);
+        addBox(w, backH, 0.05, 0, h + backH * 0.5, seatZ - d * 0.46, propMat);
+        pinY = h + 0.02;
+        pinZ = seatZ + d * 0.12;
+      } else if (cfg.propShape === 'obstacleLow') {
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(h * 0.5, h * 0.5, w, 16),
+          propMat
+        );
+        cyl.rotation.z = Math.PI * 0.5;
+        cyl.scale.set(1, 1, d / Math.max(0.06, h));
+        cyl.position.set(0, h * 0.5, 0);
+        actionPropGroup.add(cyl);
+        pinY = h + 0.025;
+        pinZ = 0;
+      } else if (cfg.propShape === 'doorHandle') {
+        const doorZ = 0.28;
+        const doorH = Math.max(1.75, h + 0.65);
+        addBox(w, doorH, Math.min(0.12, d), 0, doorH * 0.5, doorZ, propMat);
+        // Handle bar at target contact height
+        addBox(0.16, 0.05, 0.12, w * 0.25, h, doorZ - 0.08, propEdgeMat);
+        pinX = w * 0.25;
+        pinY = h;
+        pinZ = doorZ - 0.12;
+      } else if (cfg.propShape === 'pickupBox') {
+        const boxZ = 0.22;
+        const crateSize = 0.24;
+        if (h > 0.3) {
+          // Pedestal / table up to propHeight - crateSize*0.5
+          const pedH = Math.max(0.08, h - crateSize * 0.5);
+          addBox(Math.max(0.55, w), pedH, Math.max(0.42, d), 0, pedH * 0.5, boxZ, propMat);
+          const crate = new THREE.Mesh(
+            new THREE.BoxGeometry(crateSize, crateSize, crateSize),
+            propEdgeMat
+          );
+          crate.position.set(0, pedH + crateSize * 0.5, boxZ - 0.04);
+          actionPropGroup.add(crate);
+          carryablePropMesh = crate;
+          carryRestPos.copy(crate.position);
+          pinY = pedH + crateSize * 0.6;
+          pinZ = boxZ - 0.04;
+        } else {
+          const itemH = Math.max(0.14, h);
+          const crate = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, itemH, 0.24),
+            propEdgeMat
+          );
+          crate.position.set(0, itemH * 0.5, boxZ);
+          actionPropGroup.add(crate);
+          carryablePropMesh = crate;
+          carryRestPos.copy(crate.position);
+          pinY = itemH + 0.02;
+          pinZ = boxZ;
+        }
+      } else if (cfg.propShape === 'pushCrate') {
+        const crateZ = 0.34;
+        addBox(w, h, d, 0, h * 0.5, crateZ, propMat);
+        addBox(w * 0.92, 0.06, d * 0.92, 0, h - 0.03, crateZ, propEdgeMat);
+        pinY = Math.min(h * 0.78, 1.05);
+        pinZ = crateZ - d * 0.5;
+      } else {
+        // barrier / wall / ledge
+        const zCenter = actionId === 'dropDown' ? -d * 0.35 : actionId === 'leanAgainst' ? -0.34 : 0;
+        addBox(w, h, d, 0, h * 0.5, zCenter, propMat);
+        addBox(w + 0.03, 0.04, d + 0.03, 0, h - 0.02, zCenter, propEdgeMat);
+        pinY = h + 0.025;
+        pinZ = zCenter;
+      }
+
+      // Glowing gold contact/apex pin marker + vertical height guide hairline
+      const pinOrb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 14), pinMat);
+      pinOrb.position.set(pinX, pinY, pinZ);
+      actionPropGroup.add(pinOrb);
+
+      const pinRing = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.012, 8, 24), pinMat);
+      pinRing.rotation.x = Math.PI * 0.5;
+      pinRing.position.set(pinX, pinY, pinZ);
+      actionPropGroup.add(pinRing);
+
+      if (pinY > 0.05) {
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.008, pinY, 8),
+          pinMat
+        );
+        stem.position.set(pinX, pinY * 0.5, pinZ);
+        actionPropGroup.add(stem);
+      }
+    };
+
     let controls: OrbitControls | null = null;
     const bindControls = (domEl: HTMLElement) => {
       controls?.dispose();
@@ -216,6 +463,24 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       controls.update();
     };
     bindControls(renderer.domElement);
+
+    applyCameraAngleRef.current = (angle: ViewerCameraAngle) => {
+      if (!controls) return;
+      const target = controls.target;
+      const currentDist = Math.max(1.85, camera.position.distanceTo(target));
+      if (angle === 'front') {
+        camera.position.set(target.x, target.y + currentDist * 0.14, target.z + currentDist);
+      } else if (angle === 'side') {
+        camera.position.set(target.x + currentDist, target.y + currentDist * 0.14, target.z + 0.06);
+      } else {
+        camera.position.set(
+          target.x + currentDist * 0.58,
+          target.y + currentDist * 0.24,
+          target.z + currentDist * 0.82
+        );
+      }
+      controls.update();
+    };
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -234,6 +499,10 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     let lastTime = performance.now();
     let lastSlotApplied: CustomClipSlot = stageStateRef.current.slot;
     let lastScrubEmit = 0;
+    let lastActionPhaseEmit = 0;
+    let actionU = stageStateRef.current.actionPreview?.timeNorm ?? 0;
+    let lastExternalActionU = actionU;
+    let wasInActionPreview = false;
     let phase = 0;
 
     const afterDraw = (cb: () => void) => {
@@ -295,9 +564,15 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
           stageStateRef.current.runtime = runtime;
           lastSlotApplied = stageStateRef.current.slot;
           const centerY = THREE.MathUtils.clamp(runtime.boundsCenter.y, 0.45, 1.45);
-          const dist = Math.max(2.1, runtime.radius * 2.7);
+          const dist = Math.max(2.25, runtime.radius * 2.85);
           controls?.target.set(0, centerY, 0);
-          camera.position.set(dist * 0.52, centerY + dist * 0.25, dist * 0.88);
+          if (defaultCameraAngle === 'side') {
+            camera.position.set(dist, centerY + dist * 0.14, 0.06);
+          } else if (defaultCameraAngle === 'front') {
+            camera.position.set(0, centerY + dist * 0.14, dist);
+          } else {
+            camera.position.set(dist * 0.52, centerY + dist * 0.25, dist * 0.88);
+          }
           controls?.update();
         }
       } else if (targetAsset.kind === 'object') {
@@ -391,33 +666,131 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
 
       try {
         const cur = stageStateRef.current;
+        syncActionPropProxy(cur.actionPreview);
         if (cur.runtime) {
-          cur.runtime.instance.group.scale.x = cur.mirror ? -1 : 1;
-          cur.runtime.instance.setWalkGaitOverride?.(
-            isLocomotionSlot(cur.slot) ? cur.walkGait : null
-          );
-          if (cur.slot !== lastSlotApplied) {
-            lastSlotApplied = cur.slot;
-            cur.runtime.instance.setAction(cur.slot, 0.14);
-          }
-          if (cur.playing) {
-            cur.runtime.instance.setTestOverride(null);
-            cur.runtime.instance.update(dt, cur.speed);
-            if (now - lastScrubEmit > 60 && cur.runtime.instance.proceduralRig) {
-              lastScrubEmit = now;
-              setScrub(cur.runtime.instance.proceduralRig.getPreviewTimeNorm());
+          const ap = cur.actionPreview;
+          if (ap) {
+            wasInActionPreview = true;
+            cur.runtime.instance.group.scale.x = 1;
+            cur.runtime.instance.setWalkGaitOverride?.(cur.walkGait);
+
+            // Sync external scrubber drags immediately
+            if (!ap.isPlaying || Math.abs(ap.timeNorm - lastExternalActionU) > 0.002) {
+              actionU = THREE.MathUtils.clamp(ap.timeNorm, 0, 1);
+              lastExternalActionU = actionU;
+            }
+
+            if (ap.isPlaying) {
+              const dur = Math.max(0.35, ap.action.durationSec);
+              actionU += (dt * Math.max(0.15, ap.speed)) / dur;
+              if (actionU >= 1) {
+                if (ap.loop) {
+                  actionU = actionU % 1;
+                } else {
+                  actionU = 1;
+                  lastExternalActionU = 1;
+                  const endFrame = evaluateActionDesignerFrame({
+                    action: ap.action,
+                    u: 1,
+                    metrics: ap.metrics,
+                    propHeightMeters: ap.propHeight,
+                    propDepthMeters: ap.propDepth,
+                    mirror: ap.mirror,
+                  });
+                  ap.onTimeChange?.(1, endFrame.phaseLabel);
+                  ap.onPlayStateChange?.(false);
+                }
+              }
+            }
+
+            const frame = evaluateActionDesignerFrame({
+              action: ap.action,
+              u: actionU,
+              metrics: ap.metrics,
+              propHeightMeters: ap.propHeight,
+              propDepthMeters: ap.propDepth,
+              mirror: ap.mirror,
+              draftSculptDelta: !ap.isPlaying ? ap.draftSculptDelta : null,
+            });
+            cur.runtime.instance.setTestOverride({
+              kind: 'poseSnapshot',
+              bones: frame.bones,
+              hipsOffsetY: frame.hipsOffsetY,
+            });
+            cur.runtime.instance.update(0, 1);
+            cur.runtime.instance.group.position.set(0, frame.rootOffsetY, frame.rootOffsetZ);
+            cur.runtime.instance.group.rotation.y = THREE.MathUtils.degToRad(frame.rootYawDeg);
+
+            // Update 3D contact lock rings for any actively pinned feet/hands
+            limbPinMarkers.leftFoot.visible = false;
+            limbPinMarkers.rightFoot.visible = false;
+            limbPinMarkers.leftHand.visible = false;
+            limbPinMarkers.rightHand.visible = false;
+            for (const pin of frame.activeLimbPins) {
+              const marker = limbPinMarkers[pin.limb];
+              if (!marker) continue;
+              marker.visible = true;
+              marker.position.set(pin.anchor[0], pin.anchor[1], pin.anchor[2]);
+              const s = 0.72 + 0.35 * pin.weight;
+              marker.scale.set(s, s, s);
+            }
+
+            // Move carryable prop along carrying hand when propCarry is active
+            if (carryablePropMesh) {
+              if (frame.propCarryPos) {
+                carryablePropMesh.position.set(
+                  frame.propCarryPos[0],
+                  frame.propCarryPos[1],
+                  frame.propCarryPos[2]
+                );
+              } else {
+                carryablePropMesh.position.copy(carryRestPos);
+              }
+            }
+
+            if (ap.isPlaying && now - lastActionPhaseEmit > 32) {
+              lastActionPhaseEmit = now;
+              lastExternalActionU = actionU;
+              ap.onTimeChange?.(actionU, frame.phaseLabel);
             }
           } else {
-            const preset = cur.runtime.instance.proceduralRig?.getDefaultPresetForSlot(cur.slot);
-            if (preset) {
-              cur.runtime.instance.setTestOverride({
-                kind: 'presetPreview',
-                preset,
-                timeNorm: cur.scrub,
-                playing: false,
-              });
+            if (wasInActionPreview) {
+              wasInActionPreview = false;
+              limbPinMarkers.leftFoot.visible = false;
+              limbPinMarkers.rightFoot.visible = false;
+              limbPinMarkers.leftHand.visible = false;
+              limbPinMarkers.rightHand.visible = false;
+              cur.runtime.instance.group.position.set(0, 0, 0);
+              cur.runtime.instance.group.rotation.y = 0;
+              cur.runtime.instance.setTestOverride(null);
             }
-            cur.runtime.instance.update(0, cur.speed);
+            cur.runtime.instance.group.scale.x = cur.mirror ? -1 : 1;
+            cur.runtime.instance.setWalkGaitOverride?.(
+              isLocomotionSlot(cur.slot) ? cur.walkGait : null
+            );
+            if (cur.slot !== lastSlotApplied) {
+              lastSlotApplied = cur.slot;
+              cur.runtime.instance.setAction(cur.slot, 0.14);
+            }
+            if (cur.playing) {
+              cur.runtime.instance.setTestOverride(null);
+              cur.runtime.instance.update(dt, cur.speed);
+              if (now - lastScrubEmit > 60 && cur.runtime.instance.proceduralRig) {
+                lastScrubEmit = now;
+                setScrub(cur.runtime.instance.proceduralRig.getPreviewTimeNorm());
+              }
+            } else {
+              const preset = cur.runtime.instance.proceduralRig?.getDefaultPresetForSlot(cur.slot);
+              if (preset) {
+                cur.runtime.instance.setTestOverride({
+                  kind: 'presetPreview',
+                  preset,
+                  timeNorm: cur.scrub,
+                  playing: false,
+                });
+              }
+              cur.runtime.instance.update(0, cur.speed);
+            }
           }
         } else if (cur.fxRuntimes.length > 0) {
           if (cur.playing) {
@@ -518,8 +891,16 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       clearTimeout(frameId);
       ro.disconnect();
       controls?.dispose();
+      applyCameraAngleRef.current = null;
       disposePreviewFx();
       disposeObject3D(modelGroup);
+      disposeObject3D(actionPropGroup);
+      disposeObject3D(limbPinGroup);
+      propMat.dispose();
+      propEdgeMat.dispose();
+      pinMat.dispose();
+      footLockMat.dispose();
+      handLockMat.dispose();
       disposeObject3D(floor);
       disposeObject3D(grid);
       envTex?.dispose();
@@ -653,7 +1034,35 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               ref={mountRef}
               className={`w-full ${viewportClassName} rounded-2xl bg-[#0A1F13] border-[3px] border-[#365B43] overflow-hidden cursor-grab active:cursor-grabbing`}
             />
-            {hideInlineControls && (
+            {showCameraAngleButtons && (
+              <div className="absolute top-2 left-2 inline-flex items-center rounded-lg bg-[#0A1F13]/85 backdrop-blur-sm border border-[#365B43] p-0.5 shadow-sm">
+                {(
+                  [
+                    { id: 'front', label: 'Front' },
+                    { id: 'side', label: 'Side' },
+                    { id: 'threeQuarter', label: '¾' },
+                  ] as const
+                ).map((cam) => (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => {
+                      setSpin(false);
+                      setCameraAngle(cam.id);
+                      applyCameraAngleRef.current?.(cam.id);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black whitespace-nowrap transition-colors ${
+                      cameraAngle === cam.id
+                        ? 'bg-[#F3C454] text-[#0E2417]'
+                        : 'text-[#DCE8DC]/85 hover:text-[#F4EFE4]'
+                    }`}
+                  >
+                    {cam.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {hideInlineControls && !actionPreview && (
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}

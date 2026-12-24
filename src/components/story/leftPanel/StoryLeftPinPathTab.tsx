@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Armchair,
+  ArrowRight,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -64,6 +65,7 @@ import {
 import { evaluateLayeredItemTransform } from '../storyLayerCurveHelpers';
 import { clampNum } from '../storyHelpers';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
+import type { StoryActionDesignerId } from '../storyActionDesigner';
 
 export interface StoryLeftPinPathTabProps {
   sceneState: StorySceneState;
@@ -82,6 +84,11 @@ export interface StoryLeftPinPathTabProps {
   measureCharacterPinMetrics?: (charId: string) => CharacterPinMetrics;
   measureItemBounds?: (itemId: string) => TargetPropBounds | null;
   getSurfaceHeightBelow?: (x: number, z: number, startY?: number, excludeId?: string) => number;
+  onOpenWalkDesigner?: (charId: string) => void;
+  onOpenActionDesigner?: (
+    charId: string,
+    opts: { actionId?: StoryActionDesignerId; targetPropId?: string | null }
+  ) => void;
 }
 
 export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
@@ -101,6 +108,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
   measureCharacterPinMetrics,
   measureItemBounds,
   getSurfaceHeightBelow,
+  onOpenWalkDesigner,
+  onOpenActionDesigner,
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const [openTip, setOpenTip] = useState<string | null>(null);
@@ -843,9 +852,46 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           </div>
         )}
 
-        <label className="block space-y-1 text-[10px] font-bold" {...hoverBind('pinLocomotionStyle')}>
-          <span className="text-slate-600 dark:text-[#9CB0A3]">Locomotion Style</span>
+        {onOpenActionDesigner && activeCharacter && (
+          <button
+            type="button"
+            onClick={() => {
+              const mappedAction: StoryActionDesignerId =
+                pinPlan.endAction === 'sit'
+                  ? 'standToSit'
+                  : pinPlan.endAction === 'pickUp'
+                  ? 'pickUp'
+                  : pinPlan.endAction === 'throw'
+                  ? 'reachOpen'
+                  : 'stopSettle';
+              onOpenActionDesigner(activeCharacter.id, {
+                actionId: mappedAction,
+                targetPropId: pinPlan.redTargetItemId ?? null,
+              });
+            }}
+            className="w-full py-1 px-2 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80 hover:border-[#F3C454] text-[10px] font-extrabold text-amber-900 dark:text-[#F3C454] flex items-center justify-between gap-1 transition-colors"
+          >
+            <span className="truncate">Tune Destination in Action Designer</span>
+            <ArrowRight size={11} className="shrink-0" />
+          </button>
+        )}
+
+        <div className="space-y-1 text-[10px] font-bold" {...hoverBind('pinLocomotionStyle')}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-600 dark:text-[#9CB0A3]">Locomotion Style</span>
+            {onOpenWalkDesigner && activeCharacter && (
+              <button
+                type="button"
+                onClick={() => onOpenWalkDesigner(activeCharacter.id)}
+                className="inline-flex items-center gap-0.5 text-[9.5px] font-black text-amber-900 dark:text-[#F3C454] hover:underline whitespace-nowrap"
+              >
+                <span>Tune in Walk Designer</span>
+                <ArrowRight size={9} />
+              </button>
+            )}
+          </div>
           <select
+            aria-label="Locomotion Style"
             value={pinPlan.locomotionStyle}
             onChange={(e) =>
               update({ locomotionStyle: e.target.value as StoryPinLocomotionStyle })
@@ -858,7 +904,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               </option>
             ))}
           </select>
-        </label>
+        </div>
 
         {/* Walk Direction & Turn Navigation */}
         <div className="grid grid-cols-2 gap-1.5">
@@ -1428,10 +1474,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   <div className="space-y-0.5">
                     <div className="flex items-center justify-between text-[10px] font-bold">
                       <span className="text-slate-600 dark:text-[#9CB0A3]">
-                        Approach &amp; Landing Margin
+                        Front Standoff Margin
                       </span>
                       <span className="font-mono text-[#4ADE80]">
-                        {(pinPlan.stepOverStrideMargin ?? 0.2).toFixed(2)}m
+                        {(pinPlan.stepOverStrideMargin ?? 0.14).toFixed(2)}m
                       </span>
                     </div>
                     <input
@@ -1439,7 +1485,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       min={0.08}
                       max={0.45}
                       step={0.02}
-                      value={pinPlan.stepOverStrideMargin ?? 0.2}
+                      value={pinPlan.stepOverStrideMargin ?? 0.14}
                       onChange={(e) => update({ stepOverStrideMargin: Number(e.target.value) })}
                       className="w-full accent-[#2BB673] cursor-pointer"
                     />
@@ -1542,15 +1588,39 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           </span>
                         </div>
                         <div className="opacity-90">{assess.summary}</div>
-                        {isWarn && assess.recommendedMode !== actionMode && (
-                          <button
-                            type="button"
-                            onClick={() => update({ obstacleActionMode: assess.recommendedMode })}
-                            className="w-full py-1 px-2 rounded bg-[#FACC15] text-[#0B1710] font-black text-[9px] hover:brightness-105"
-                          >
-                            Switch to {modeLabels[assess.recommendedMode]}
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1 pt-0.5">
+                          {isWarn && assess.recommendedMode !== actionMode && (
+                            <button
+                              type="button"
+                              onClick={() => update({ obstacleActionMode: assess.recommendedMode })}
+                              className="flex-1 py-1 px-2 rounded bg-[#FACC15] text-[#0B1710] font-black text-[9px] hover:brightness-105 whitespace-nowrap"
+                            >
+                              Use {modeLabels[assess.recommendedMode]}
+                            </button>
+                          )}
+                          {onOpenActionDesigner && activeCharacter && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetMode = isWarn ? assess.recommendedMode : actionMode;
+                                const mappedAction: StoryActionDesignerId =
+                                  targetMode === 'vaultOver'
+                                    ? 'vaultOver'
+                                    : targetMode === 'hopOver'
+                                    ? 'jumpOver'
+                                    : 'stepOver';
+                                onOpenActionDesigner(activeCharacter.id, {
+                                  actionId: mappedAction,
+                                  targetPropId: assess.propId ?? null,
+                                });
+                              }}
+                              className="flex-1 py-1 px-2 rounded bg-black/30 border border-white/20 text-[#F3C454] font-black text-[9px] inline-flex items-center justify-center gap-1 hover:bg-black/45 whitespace-nowrap"
+                            >
+                              <span>Tune in Action Designer</span>
+                              <ArrowRight size={9} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

@@ -3453,12 +3453,16 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   );
 
   const handleAddMotionToChain = useCallback(
-    (step: StoryMotionChainStep) => {
-      if (!activeCharacter) return;
+    (step: StoryMotionChainStep, targetCharId?: string) => {
+      const targetChar =
+        (targetCharId
+          ? sceneState.items.find((i) => i.id === targetCharId && i.kind === 'character')
+          : null) ?? activeCharacter;
+      if (!targetChar) return;
       const def =
         getStoryMotionPresetDefault(step.presetId) ??
         getStoryMotionPresetDefault(step.slot);
-      const existing = activeCharacter.motionChain ?? [];
+      const existing = targetChar.motionChain ?? [];
       const isOverlayMask = Boolean(step.bodyMask && step.bodyMask !== 'fullBody');
       const baseOnly = existing.filter((s) => !s.bodyMask || s.bodyMask === 'fullBody');
       const baseSpans = resolveMotionChainSpans(baseOnly);
@@ -3470,7 +3474,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         : resolveBaseClipInsertWindow(baseSpans, playhead, step.durationNorm ?? 0.25);
       const safeSceneDur = Math.max(1, sceneState.duration);
       let detectedSourceSec = step.sourceDurationSec;
-      const actorTarget = activeCharacter.actorTarget;
+      const actorTarget = targetChar.actorTarget;
       if (detectedSourceSec === undefined && actorTarget?.kind === 'customAsset') {
         const asset = store.customAssets.find((a) => a.id === actorTarget.assetId);
         const matchingCustom = asset?.customAnimations?.find(
@@ -3507,7 +3511,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         trimStartSec: step.trimStartSec ?? 0,
         autoTravel: isLoco ? (step.autoTravel ?? true) : step.autoTravel,
       };
-      handleUpdateSceneItem(activeCharacter.id, {
+      handleUpdateSceneItem(targetChar.id, {
         motionChain: [...existing, withSpan],
         puppetPose: def?.puppetPose ? { ...def.puppetPose } : undefined,
         handPoses:
@@ -3527,7 +3531,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         }
       }
     },
-    [activeCharacter, handleUpdateSceneItem, playhead, sceneState.duration, store.customAssets]
+    [activeCharacter, handleUpdateSceneItem, playhead, sceneState.duration, sceneState.items, store.customAssets]
   );
 
   const handleCommitAnimToTimeline = useCallback(
@@ -8543,6 +8547,36 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onSelectMotionPreset={(preset) =>
                 setModifyContext({ kind: 'motionPreset', preset })
               }
+              onOpenActionDesigner={(opts) =>
+                setModifyContext({
+                  kind: 'actionDesigner',
+                  actionId: opts?.actionId,
+                  characterId: opts?.characterId ?? activeCharacter?.id,
+                  targetPropId: opts?.targetPropId ?? null,
+                  returnToPinPath: opts?.returnToPinPath,
+                })
+              }
+              onOpenWalkDesignerFromPinPath={(charId) => {
+                setSelectedIds([charId]);
+                const walkPreset =
+                  STORY_MOTION_PRESETS.find((p) => p.id === 'mot_walk') ??
+                  STORY_MOTION_PRESETS[0];
+                setModifyContext({
+                  kind: 'motionPreset',
+                  preset: walkPreset,
+                  returnToPinPath: true,
+                });
+              }}
+              onOpenActionDesignerFromPinPath={(charId, opts) => {
+                setSelectedIds([charId]);
+                setModifyContext({
+                  kind: 'actionDesigner',
+                  actionId: opts.actionId,
+                  characterId: charId,
+                  targetPropId: opts.targetPropId ?? null,
+                  returnToPinPath: true,
+                });
+              }}
               onReorderMotionChain={handleReorderMotionChain}
               onRemoveMotionChainStep={handleRemoveMotionChainStep}
               onToggleMotionChainLoop={() => {
@@ -9358,6 +9392,91 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onMatchCameraToCurrentView={handleMatchCameraToCurrentView}
               onApplyMotionToCharacter={handleApplyMotionToCharacter}
               onAddMotionToChain={handleAddMotionToChain}
+              onSelectCharacterForActionDesigner={(charId) => {
+                setSelectedIds([charId]);
+              }}
+              onOpenWalkDesigner={(opts) => {
+                const walkPreset =
+                  STORY_MOTION_PRESETS.find((p) => p.id === 'mot_walk') ??
+                  STORY_MOTION_PRESETS[0];
+                setModifyContext({
+                  kind: 'motionPreset',
+                  preset: walkPreset,
+                  returnToPinPath: opts?.returnToPinPath,
+                });
+              }}
+              onOpenActionDesigner={(opts) =>
+                setModifyContext({
+                  kind: 'actionDesigner',
+                  actionId: opts?.actionId,
+                  characterId: opts?.characterId ?? activeCharacter?.id,
+                  targetPropId: opts?.targetPropId ?? null,
+                  returnToPinPath: opts?.returnToPinPath,
+                })
+              }
+              onOpenPinPath={() => {
+                setLeftTab('animate');
+                setAnimateSubTab('pinPath');
+              }}
+              onReturnToPinPath={() => {
+                setLeftTab('animate');
+                setAnimateSubTab('pinPath');
+                if (activeCharacter) {
+                  setModifyContext({ kind: 'sceneItem', itemId: activeCharacter.id });
+                } else {
+                  setModifyContext(null);
+                }
+              }}
+              onApplyActionToPinPath={(payload) => {
+                const modeMap: Record<string, 'stepOver' | 'hopOver' | 'vaultOver' | undefined> = {
+                  stepOver: 'stepOver',
+                  jumpOver: 'hopOver',
+                  vaultOver: 'vaultOver',
+                  climbOver: 'vaultOver',
+                };
+                const mappedObstacleMode = modeMap[payload.actionId];
+                const patch: Partial<import('../../types/maker').StoryPinPathPlan> = {};
+                if (mappedObstacleMode) {
+                  patch.obstacleActionMode = mappedObstacleMode;
+                  if (mappedObstacleMode === 'stepOver' && typeof payload.approachDistance === 'number') {
+                    patch.stepOverStrideMargin = Math.max(0.08, Math.min(0.45, payload.approachDistance));
+                  }
+                  if (payload.targetPropId) {
+                    const existing = sceneState.pinPathPlans?.[payload.characterId]?.stepOverItemIds ?? [];
+                    if (!existing.includes(payload.targetPropId)) {
+                      patch.stepOverItemIds = [...existing, payload.targetPropId];
+                    }
+                  }
+                } else if (payload.actionId === 'standToSit') {
+                  patch.endAction = 'sit';
+                  patch.anchorPart = 'butt';
+                  if (payload.targetPropId) patch.redTargetItemId = payload.targetPropId;
+                } else if (payload.actionId === 'pickUp' || payload.actionId === 'putDown') {
+                  patch.endAction = 'pickUp';
+                  if (payload.actionSettings.pickupHeight) {
+                    patch.pickupHeight = payload.actionSettings.pickupHeight;
+                  }
+                  if (payload.targetPropId) patch.redTargetItemId = payload.targetPropId;
+                }
+                if (Object.keys(patch).length > 0) {
+                  handleInitOrUpdatePinPlan(payload.characterId, patch);
+                }
+                setLeftTab('animate');
+                setAnimateSubTab('pinPath');
+                setModifyContext({ kind: 'sceneItem', itemId: payload.characterId });
+              }}
+              measureCharacterPinMetrics={(charId) =>
+                viewportActionsRef.current?.measureCharacterPinMetrics(charId) ?? {
+                  standingHipsY: 0.84,
+                  standingButtLocal: [0, 0.77, -0.09],
+                  sittingButtLocal: [0, 0.115, -0.025],
+                  legLengthMeters: 0.78,
+                  scaleY: 1,
+                }
+              }
+              measureItemBounds={(itemId) =>
+                viewportActionsRef.current?.measureItemBounds(itemId) ?? null
+              }
               onSelectPuppetPart={(part) => handleSelectPuppetPart(part)}
               onUpdatePuppetJoint={handleUpdatePuppetJoint}
               onResetPuppetJoint={handleResetPuppetJoint}

@@ -4031,13 +4031,14 @@ export class ProceduralRigController {
     const headTilt = THREE.MathUtils.clamp(gait.headTilt ?? 0, -1, 1);
     const wobble = THREE.MathUtils.clamp(gait.wobble ?? 0, 0, 1.5);
     const armHeight = THREE.MathUtils.clamp(gait.armHeight ?? 0, -1, 1);
-    const torsoTwist = THREE.MathUtils.clamp(gait.torsoTwist ?? 1.0, 0, 2.0);
+    const torsoTwist = THREE.MathUtils.clamp(gait.torsoTwist ?? 1.0, 0, 3.0);
     const headSway = THREE.MathUtils.clamp(gait.headSway ?? 0.3, 0, 2.0);
 
     const dShoulders = shouldersBack - 0.15;
     const dSway = sway - 0.45;
     const dSpreadDeg = feetSpreadDeg - -2;
-    const dTwist = torsoTwist - 1.0;
+    const dTwist =
+      torsoTwist <= 1.0 ? torsoTwist - 1.0 : (torsoTwist - 1.0) * 1.45;
     const dHeadSway = headSway - 0.3;
     const freq = slot === 'run' ? 7.8 : 4.8;
     const swingSin = Math.cos(effTime * freq);
@@ -4056,7 +4057,14 @@ export class ProceduralRigController {
       }
     }
 
-    // Posture slump/upright + open chest from shouldersBack
+    const hasChestBone = Boolean(this.resolvePresetBoneTarget('chest'));
+    const hipsTwistDeg = -swingSin * 7.5 * dTwist;
+    const upperTwistDeg = swingSin * 22.0 * dTwist;
+    const spineTwistDeg = hasChestBone ? upperTwistDeg * 0.56 : upperTwistDeg;
+    const chestTwistDeg = hasChestBone ? upperTwistDeg * 0.44 : 0;
+    const netChestTwistDeg = hipsTwistDeg + upperTwistDeg;
+
+    // Posture slump/upright + open chest from shouldersBack + pronounced counter-rotating torso twist
     const leanDeg = posture * 12.6;
     const chestOpenDeg = -dShoulders * 6.9;
     if (
@@ -4068,44 +4076,60 @@ export class ProceduralRigController {
     ) {
       this.applyCharSpaceAdditiveBoneAngles('spine', [
         leanDeg * 0.58 + chestOpenDeg * 0.35 + wobblePitchDeg * 0.55,
-        swingSin * 5.2 * dTwist,
+        spineTwistDeg,
         wobbleRollDeg * 0.55,
       ]);
-      this.applyCharSpaceAdditiveBoneAngles('chest', [
-        leanDeg * 0.42 + chestOpenDeg * 0.65 + wobblePitchDeg * 0.45,
-        swingSin * 4.4 * dTwist,
-        wobbleRollDeg * 0.45,
-      ]);
+      if (hasChestBone) {
+        this.applyCharSpaceAdditiveBoneAngles('chest', [
+          leanDeg * 0.42 + chestOpenDeg * 0.65 + wobblePitchDeg * 0.45,
+          chestTwistDeg,
+          wobbleRollDeg * 0.45,
+        ]);
+      }
     }
 
-    // Clavicles pulled back (optimistic/proud) or rolled forward (slumped)
-    if (Math.abs(dShoulders) > 0.01) {
+    // Clavicles pulled back (optimistic/proud) or rolled forward (slumped), plus subtle twist swing
+    const clavicleTwistDeg = swingSin * 4.5 * dTwist;
+    if (Math.abs(dShoulders) > 0.01 || Math.abs(clavicleTwistDeg) > 0.05) {
       this.applyCharSpaceAdditiveBoneAngles('leftShoulder', [
         -dShoulders * 4.0,
-        dShoulders * 9.0,
+        dShoulders * 9.0 + clavicleTwistDeg,
         -dShoulders * 2.8,
       ]);
       this.applyCharSpaceAdditiveBoneAngles('rightShoulder', [
         -dShoulders * 4.0,
-        -dShoulders * 9.0,
+        -dShoulders * 9.0 + clavicleTwistDeg,
         dShoulders * 2.8,
       ]);
     }
 
-    // Head mood tilt (positive = chin up/optimistic, negative = chin down/sad) + side-to-side head sway
+    // Head mood tilt + side-to-side head sway + forward gaze stabilization against torso twist
     const headPitchDeg = -headTilt * 13.75 + wobblePitchDeg * 0.6;
     const headRollDeg =
       -swingSin * 4.6 * dHeadSway - wobbleRollDeg * 0.55;
-    if (Math.abs(headPitchDeg) > 0.05 || Math.abs(headRollDeg) > 0.05) {
-      this.applyCharSpaceAdditiveBoneAngles('neck', [headPitchDeg * 0.35, 0, headRollDeg * 0.35]);
-      this.applyCharSpaceAdditiveBoneAngles('head', [headPitchDeg * 0.65, 0, headRollDeg * 0.65]);
+    const headStabilizeYawDeg = -netChestTwistDeg * 0.65;
+    if (
+      Math.abs(headPitchDeg) > 0.05 ||
+      Math.abs(headRollDeg) > 0.05 ||
+      Math.abs(headStabilizeYawDeg) > 0.05
+    ) {
+      this.applyCharSpaceAdditiveBoneAngles('neck', [
+        headPitchDeg * 0.35,
+        headStabilizeYawDeg * 0.42,
+        headRollDeg * 0.35,
+      ]);
+      this.applyCharSpaceAdditiveBoneAngles('head', [
+        headPitchDeg * 0.65,
+        headStabilizeYawDeg * 0.58,
+        headRollDeg * 0.65,
+      ]);
     }
 
     // Subtle sinusoidal hip & shoulder sway delta synced to walk/run cadence
     if (Math.abs(dSway) > 0.02 || Math.abs(dTwist) > 0.02 || wobble > 0.02) {
       const hipsRollDeg = swingSin * 2.4 * dSway + wobbleRollDeg * 0.45;
       const shoulderCounterDeg = -swingSin * 2.1 * dSway;
-      this.applyCharSpaceAdditiveBoneAngles('hips', [0, -swingSin * 4.2 * dTwist, hipsRollDeg]);
+      this.applyCharSpaceAdditiveBoneAngles('hips', [0, hipsTwistDeg, hipsRollDeg]);
       this.applyCharSpaceAdditiveBoneAngles('spine', [0, 0, shoulderCounterDeg * 0.5]);
       this.applyCharSpaceAdditiveBoneAngles('chest', [0, 0, shoulderCounterDeg * 0.7]);
     }
@@ -8727,7 +8751,9 @@ export class ProceduralRigController {
       const headMoodTilt = THREE.MathUtils.clamp(gaitOv?.headTilt ?? 0, -1, 1);
       const wobbleAmt = THREE.MathUtils.clamp(gaitOv?.wobble ?? 0, 0, 1.5);
       const armHeightAmt = THREE.MathUtils.clamp(gaitOv?.armHeight ?? 0, -1, 1);
-      const torsoTwistMult = THREE.MathUtils.clamp(gaitOv?.torsoTwist ?? 1.0, 0, 2.0);
+      const torsoTwistMult = THREE.MathUtils.clamp(gaitOv?.torsoTwist ?? 1.0, 0, 3.0);
+      const twistGain =
+        torsoTwistMult <= 1.0 ? torsoTwistMult : 1.0 + (torsoTwistMult - 1.0) * 1.45;
       const headSwayMult = THREE.MathUtils.clamp(gaitOv?.headSway ?? 0.3, 0, 2.0);
       const leanBiasDeg = THREE.MathUtils.lerp(walkTuning.torsoLean, runTuning.torsoLean, rb);
 
@@ -8777,27 +8803,36 @@ export class ProceduralRigController {
       }
 
       const swayRollFactor = 0.65 + swayScale * 0.95;
+      const hasChestBone = Boolean(
+        this.settings.boneMap.chest && this.allBones.has(this.settings.boneMap.chest)
+      );
       const hipsYawY =
         -swingSin *
-        THREE.MathUtils.lerp(0.065, 0.1, rb) *
-        (0.8 + swayScale * 0.35) *
-        torsoTwistMult *
+        THREE.MathUtils.lerp(0.105, 0.145, rb) *
+        (0.85 + swayScale * 0.25) *
+        twistGain *
         strength;
+      const totalUpperTwistY =
+        swingSin *
+        THREE.MathUtils.lerp(0.29, 0.39, rb) *
+        (0.85 + swayScale * 0.22) *
+        twistGain *
+        strength;
+      const spineYawY = hasChestBone ? totalUpperTwistY * 0.56 : totalUpperTwistY;
+      const chestYawY = hasChestBone ? totalUpperTwistY * 0.44 : 0;
+      const netChestYawY = hipsYawY + totalUpperTwistY;
       const hipsRollZ =
         swingSin * THREE.MathUtils.lerp(0.032, 0.042, rb) * swayRollFactor * strength +
         wobbleRoll * 0.45;
       const chestOpenPitch = -shouldersBack * 0.12;
       const shoulderSwayRoll = -swingSin * 0.042 * swayScale * strength + wobbleRoll * 0.6;
+      const shoulderTwistYaw = swingSin * 0.075 * twistGain * strength;
 
       this.applyCharSpacePose('hips', lean * 0.25, hipsYawY, hipsRollZ);
       this.applyCharSpacePose(
         'spine',
         lean * 0.48 + chestOpenPitch * 0.35 + wobblePitch * 0.45,
-        swingSin *
-          THREE.MathUtils.lerp(0.07, 0.11, rb) *
-          (0.8 + swayScale * 0.3) *
-          torsoTwistMult *
-          strength,
+        spineYawY,
         shoulderSwayRoll * 0.55
       );
       this.applyCharSpacePose(
@@ -8806,25 +8841,21 @@ export class ProceduralRigController {
           chestOpenPitch * 0.65 -
           Math.sin(phiL * 2) * 0.018 * bounceScale +
           wobblePitch * 0.35,
-        swingSin *
-          THREE.MathUtils.lerp(0.055, 0.09, rb) *
-          (0.8 + swayScale * 0.35) *
-          torsoTwistMult *
-          strength,
+        chestYawY,
         shoulderSwayRoll * 0.75
       );
-      // Pull clavicles gently back for proud/optimistic posture, or roll forward when sad/slumped
+      // Pull clavicles gently back for proud/optimistic posture, plus follow-through yaw synced to torso twist
       this.applyCharSpacePose(
         'leftShoulder',
         -shouldersBack * 0.07,
-        shouldersBack * 0.16,
+        shouldersBack * 0.16 + shoulderTwistYaw,
         -shouldersBack * 0.05 + shoulderSwayRoll * 0.45,
         false
       );
       this.applyCharSpacePose(
         'rightShoulder',
         -shouldersBack * 0.07,
-        -shouldersBack * 0.16,
+        -shouldersBack * 0.16 + shoulderTwistYaw,
         shouldersBack * 0.05 + shoulderSwayRoll * 0.45,
         true
       );
@@ -8835,16 +8866,18 @@ export class ProceduralRigController {
           wobbleRoll * 0.5) *
         headMult;
       const headJauntyBob = -Math.sin(phiL * 2) * (0.022 + Math.max(0, headMoodTilt) * 0.025) * bounceScale;
+      // Stabilize head & neck gaze forward so the ribcage/shoulders visibly twist beneath a steady head
+      const headCounterYaw = -netChestYawY * 0.68 * headMult;
       this.applyCharSpacePose(
         'neck',
         (-lean * 0.35 + headMoodPitch * 0.35) * headMult,
-        -swingSin * 0.045 * headMult,
+        headCounterYaw * 0.42,
         headSwayRoll * 0.35
       );
       this.applyCharSpacePose(
         'head',
         (-lean * 0.42 + headMoodPitch * 0.65 + headJauntyBob) * headMult,
-        -swingSin * 0.055 * headMult,
+        headCounterYaw * 0.58,
         headSwayRoll * 0.65
       );
 

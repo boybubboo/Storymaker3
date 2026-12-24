@@ -649,3 +649,77 @@ test('Quick Move mode walks straight distance, steps over prop, and executes smo
   const slowLift = resolveEffectiveTurnStepHeight({ absDeg: 180, durationSec: 3.6, autoScale: true });
   assert.ok(slowLift > fastLift + 0.3, `expected slow turn lift (${slowLift}) > fast turn lift (${fastLift})`);
 });
+
+test('Walk connected to Step Over ends right at obstacle front standoff with stride-accommodated steps and non-sliding crossing', () => {
+  const charItem = makeTestCharacter({ position: [0, 0, -2.5], rotationDeg: [0, 0, 0] });
+  const plan = createDefaultPinPathPlan({
+    charItem,
+    redTargetPos: [0, 0, 2.0],
+    redTargetYawDeg: 0,
+    redTargetItemId: null,
+    startTimeNorm: 0,
+  });
+  plan.endAction = 'stand';
+  plan.anchorPart = 'feet';
+  plan.obstacleActionMode = 'stepOver';
+  plan.stepOverItemIds = ['prop_log'];
+  // Default stepOverStrideMargin is 0.14m (close front standoff right at the log!)
+  approx(plan.stepOverStrideMargin ?? 0, 0.14, 0.001, 'default stepOverStrideMargin');
+
+  const log = {
+    min: [-1.0, 0, -0.16] as [number, number, number],
+    max: [1.0, 0.34, 0.16] as [number, number, number],
+    center: [0, 0.17, 0] as [number, number, number],
+    size: [2.0, 0.34, 0.32] as [number, number, number],
+  };
+
+  const result = synthesizePinPathAnimation({
+    item: charItem,
+    plan,
+    startPos: charItem.position,
+    startYawDeg: 0,
+    sceneDurationSec: 6,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    stepOverObstacles: [log],
+    sampleGroundY: () => 0,
+  });
+
+  assert.equal(result.computed.obstacleSpans.length, 1);
+  const span = result.computed.obstacleSpans[0];
+  // Log center is 2.5m from start; halfDepth=0.16m + frontStandoff=0.14m -> startDist = 2.20m (z = -0.30m)
+  approx(span.startDist, 2.2, 0.06, 'walk stops right at front of log');
+  assert.ok(span.approachStrideFit, 'expected approachStrideFit math on stepOver span');
+  assert.ok(span.approachStrideFit!.stepCount >= 2, 'whole number of steps computed to obstacle front');
+  assert.ok(
+    span.approachStrideFit!.adjustedStepLengthScale >= 0.8 &&
+      span.approachStrideFit!.adjustedStepLengthScale <= 1.2,
+    `adjustedStepLengthScale stays natural, got ${span.approachStrideFit!.adjustedStepLengthScale}`
+  );
+
+  // Preceding walk clip receives the stride-accommodated stepLength and speed
+  const approachWalk = result.motionChain.find((s) => s.slot === 'walk' && /To Obstacle/.test(s.label));
+  assert.ok(approachWalk, 'expected stride-accommodated approach walk clip');
+  approx(
+    approachWalk!.walkGait?.stepLength ?? 0,
+    span.approachStrideFit!.adjustedStepLengthScale,
+    0.01,
+    'approach walk applies accommodated stepLength'
+  );
+
+  // Exact transform keyframe exists right at span.startNorm positioned right at front of log (z ~ -0.30m)
+  const transformKfs = result.keyframes.filter((k) => !k.kind || k.kind === 'transform');
+  const startKf = transformKfs.find((k) => Math.abs(k.time - span.startNorm) <= 0.01);
+  assert.ok(startKf, 'expected exact transform keyframe at obstacle front standoff');
+  approx(startKf!.position[2], -0.3, 0.07, 'character arrives right in front of the log');
+
+  // Inside first 22% of the stepOver span, pelvis moves minimally (zero body-sliding during lead-foot lift)
+  const liftTime = span.startNorm + (span.endNorm - span.startNorm) * 0.22;
+  const liftKf = transformKfs.find((k) => Math.abs(k.time - liftTime) <= 0.012);
+  assert.ok(liftKf, 'expected eased interior keyframe during lead-foot lift');
+  const deltaLiftZ = liftKf!.position[2] - startKf!.position[2];
+  assert.ok(
+    deltaLiftZ >= 0 && deltaLiftZ < 0.14,
+    `pelvis should hold close to front of log during lead-foot lift, got deltaZ=${deltaLiftZ.toFixed(3)}`
+  );
+});
+

@@ -46,6 +46,7 @@ import { StoryLeftAssetsTab } from './leftPanel/StoryLeftAssetsTab';
 import { StoryLeftAnimateTab, type StoryAnimateSubTab } from './leftPanel/StoryLeftAnimateTab';
 import type { StoryFaceRegion } from './leftPanel/StoryFaceMannequinPicker';
 import type { CharacterPinMetrics, TargetPropBounds } from './storyPinPathPlanner';
+import type { StoryActionDesignerId } from './storyActionDesigner';
 import { StoryLeftLookTab } from './leftPanel/StoryLeftLookTab';
 import { StoryLeftStoryboardTab } from './leftPanel/StoryLeftStoryboardTab';
 import { useStoryToolHelp } from './StoryToolHelpContext';
@@ -87,6 +88,17 @@ interface StoryLeftPanelProps {
   onAddAssetToScene: (asset: StoryAssetPreviewTarget, position?: [number, number, number]) => void;
   onStartDragAsset: (asset: StoryAssetPreviewTarget) => void;
   onSelectMotionPreset: (preset: StoryMotionPresetDef) => void;
+  onOpenActionDesigner?: (opts?: {
+    actionId?: StoryActionDesignerId;
+    characterId?: string;
+    targetPropId?: string | null;
+    returnToPinPath?: boolean;
+  }) => void;
+  onOpenWalkDesignerFromPinPath?: (charId: string) => void;
+  onOpenActionDesignerFromPinPath?: (
+    charId: string,
+    opts: { actionId?: StoryActionDesignerId; targetPropId?: string | null }
+  ) => void;
   onReorderMotionChain: (fromIdx: number, toIdx: number) => void;
   onRemoveMotionChainStep: (stepId: string) => void;
   onToggleMotionChainLoop: () => void;
@@ -239,6 +251,9 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onAddAssetToScene,
   onStartDragAsset,
   onSelectMotionPreset,
+  onOpenActionDesigner,
+  onOpenWalkDesignerFromPinPath,
+  onOpenActionDesignerFromPinPath,
   onReorderMotionChain,
   onRemoveMotionChainStep,
   onToggleMotionChainLoop,
@@ -501,6 +516,9 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onChangeAnimateSubTab={onChangeAnimateSubTab}
             onImportFiles={handleImportFiles}
             onSelectMotionPreset={onSelectMotionPreset}
+            onOpenActionDesigner={onOpenActionDesigner}
+            onOpenWalkDesignerFromPinPath={onOpenWalkDesignerFromPinPath}
+            onOpenActionDesignerFromPinPath={onOpenActionDesignerFromPinPath}
             onReorderMotionChain={onReorderMotionChain}
             onRemoveMotionChainStep={onRemoveMotionChainStep}
             onToggleMotionChainLoop={onToggleMotionChainLoop}

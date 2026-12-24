@@ -114,7 +114,7 @@ export type StoryModifyContext =
   | { kind: 'lightShaft'; shaftId: string }
   | { kind: 'camera'; cameraId: string }
   | { kind: 'asset'; asset: StoryAssetPreviewTarget }
-  | { kind: 'motionPreset'; preset: StoryMotionPresetDef }
+  | { kind: 'motionPreset'; preset: StoryMotionPresetDef; returnToPinPath?: boolean }
   | {
       kind: 'viseme';
       visemeId: string;
@@ -133,6 +133,13 @@ export type StoryModifyContext =
   | { kind: 'animLayer'; itemId: string; layerId: string }
   | { kind: 'storyboardShot'; shotId: string }
   | { kind: 'springBoneChain'; itemId: string; chainId: string }
+  | {
+      kind: 'actionDesigner';
+      actionId?: import('./storyActionDesigner').StoryActionDesignerId;
+      characterId?: string;
+      targetPropId?: string | null;
+      returnToPinPath?: boolean;
+    }
   | { kind: 'skyAtmosphere' }
   | { kind: 'renderSettings' }
   | null;
@@ -152,8 +159,8 @@ export const STORY_MOTION_PRESETS: StoryMotionPresetDef[] = [
   { id: 'mot_sit', label: 'Seated Idle', category: 'Idles', slot: 'sit', defaultSpeed: 0.9, summary: 'Calm seated posture' },
   { id: 'mot_walk', label: 'Walk Designer', category: 'Walks', slot: 'walk', defaultSpeed: 1.0, summary: 'Design custom walks & runs' },
   { id: 'mot_walk_brisk', label: 'Brisk Walk', category: 'Walks', slot: 'walk', defaultSpeed: 1.3, summary: 'Energetic forward walk', hiddenInMotionPicker: true },
-  { id: 'mot_run', label: 'Steady Run', category: 'Runs', slot: 'run', defaultSpeed: 1.0, summary: 'Balanced athletic jog' },
-  { id: 'mot_sprint', label: 'Fast Sprint', category: 'Runs', slot: 'run', defaultSpeed: 1.45, summary: 'High-tempo sprint cycle' },
+  { id: 'mot_run', label: 'Steady Run', category: 'Runs', slot: 'run', defaultSpeed: 1.0, summary: 'Balanced athletic jog', hiddenInMotionPicker: true },
+  { id: 'mot_sprint', label: 'Fast Sprint', category: 'Runs', slot: 'run', defaultSpeed: 1.45, summary: 'High-tempo sprint cycle', hiddenInMotionPicker: true },
   { id: 'mot_jump', label: 'Cheer Jump', category: 'Reactions', slot: 'jump', defaultSpeed: 1.0, summary: 'Upward hop & landing' },
   { id: 'mot_action', label: 'Action Strike', category: 'Reactions', slot: 'attack', defaultSpeed: 1.0, summary: 'Expressive forward lunge' },
   { id: 'mot_wave', label: 'Friendly Wave', category: 'Gestures', slot: 'wave', defaultSpeed: 1.0, summary: 'Open-hand greeting wave' },

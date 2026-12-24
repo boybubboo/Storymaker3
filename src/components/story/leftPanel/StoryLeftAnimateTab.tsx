@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
   FlipHorizontal2,
+  Footprints,
   GripVertical,
   Hand,
   Mic,
@@ -57,9 +60,12 @@ import {
   type StoryModifyContext,
   type StoryMotionPresetDef,
 } from '../storyHelpers';
+import {
+  STORY_ACTION_CATEGORIES,
+  STORY_ACTION_DESIGNER_PRESETS,
+  type StoryActionDesignerId,
+} from '../storyActionDesigner';
 import { PlantedFeetIcon, VisemeMouthGlyph } from './StoryLeftShared';
-
-type MotionCategoryFilter = 'All' | 'Idles' | 'Walks' | 'Runs' | 'Reactions' | 'Gestures';
 
 export type StoryAnimateSubTab = 'mannequin' | 'motion' | 'pinPath' | 'face';
 
@@ -72,6 +78,17 @@ export interface StoryLeftAnimateTabProps {
   onChangeAnimateSubTab?: (sub: StoryAnimateSubTab) => void;
   onImportFiles: (files: FileList | null, tieToSpeech?: boolean) => Promise<void>;
   onSelectMotionPreset: (preset: StoryMotionPresetDef) => void;
+  onOpenActionDesigner?: (opts?: {
+    actionId?: StoryActionDesignerId;
+    characterId?: string;
+    targetPropId?: string | null;
+    returnToPinPath?: boolean;
+  }) => void;
+  onOpenWalkDesignerFromPinPath?: (charId: string) => void;
+  onOpenActionDesignerFromPinPath?: (
+    charId: string,
+    opts: { actionId?: StoryActionDesignerId; targetPropId?: string | null }
+  ) => void;
   onReorderMotionChain: (fromIdx: number, toIdx: number) => void;
   onRemoveMotionChainStep: (stepId: string) => void;
   onToggleMotionChainLoop: () => void;
@@ -145,6 +162,9 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onChangeAnimateSubTab,
   onImportFiles,
   onSelectMotionPreset,
+  onOpenActionDesigner,
+  onOpenWalkDesignerFromPinPath,
+  onOpenActionDesignerFromPinPath,
   onReorderMotionChain,
   onRemoveMotionChainStep,
   onToggleMotionChainLoop,
@@ -213,7 +233,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
     setLocalSubTab(sub);
     onChangeAnimateSubTab?.(sub);
   };
-  const [motionCat, setMotionCat] = useState<MotionCategoryFilter>('All');
+  const [otherMotionsOpen, setOtherMotionsOpen] = useState(false);
   const [dragChainIdx, setDragChainIdx] = useState<number | null>(null);
   const visemeTileRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const sceneCharacters = useMemo(
@@ -230,12 +250,18 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
     }
   }, [modifyContext, animateSubTab]);
 
-  const filteredMotionPresets = useMemo(() => {
-    const visible = STORY_MOTION_PRESETS.filter((p) => !p.hiddenInMotionPicker);
-    return motionCat === 'All'
-      ? visible
-      : visible.filter((p) => p.category === motionCat);
-  }, [motionCat]);
+  const walkDesignerPreset = useMemo(
+    () => STORY_MOTION_PRESETS.find((p) => p.id === 'mot_walk') ?? STORY_MOTION_PRESETS[0],
+    []
+  );
+
+  const otherMotionPresets = useMemo(
+    () =>
+      STORY_MOTION_PRESETS.filter(
+        (p) => !p.hiddenInMotionPicker && p.id !== 'mot_walk'
+      ),
+    []
+  );
 
   const activeAnimLayer: StoryAnimationLayer | null = useMemo(
     () => (activeCharacter ? getActiveTargetLayer(activeCharacter) : null),
@@ -266,24 +292,26 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* 4 Sub-Tabs at Top of ANIMATE: Mannequin, Motion, Pin & Path, Facial */}
-      <div className="grid grid-cols-4 gap-1 p-1 bg-[#D3E3D0] dark:bg-[#0F1C14] rounded-xl border border-[#365B43]">
+      {/* 3 Sub-Tabs at Top of ANIMATE: Pose, Motion, Facial */}
+      <div className="grid grid-cols-3 gap-1 p-1 bg-[#D3E3D0] dark:bg-[#0F1C14] rounded-xl border border-[#365B43]">
         {(
           [
             { id: 'mannequin', label: 'Pose', icon: User },
             { id: 'motion', label: 'Motion', icon: Play },
-            { id: 'pinPath', label: 'Pin&Path', icon: Route },
             { id: 'face', label: 'Facial', icon: Mic },
           ] as const
         ).map((sub) => {
-          const active = animateSubTab === sub.id;
+          const active =
+            sub.id === 'motion'
+              ? animateSubTab === 'motion' || animateSubTab === 'pinPath'
+              : animateSubTab === sub.id;
           const Icon = sub.icon;
           return (
             <button
               key={sub.id}
               type="button"
               onClick={() => setAnimateSubTab(sub.id)}
-              className={`py-1.5 px-1 rounded-lg text-[9.5px] sm:text-[10px] font-black uppercase inline-flex items-center justify-center gap-0.5 transition-colors ${EMBOSSED_TAB_BASE} ${
+              className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black uppercase inline-flex items-center justify-center gap-1 transition-colors ${EMBOSSED_TAB_BASE} ${
                 active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
               }`}
             >
@@ -449,46 +477,184 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
         </div>
       )}
 
-      {/* Sub-Tab 2: Motion */}
+      {/* Sub-Tab 2: Motion — 3-Pillar Macro Motion Studio */}
       {animateSubTab === 'motion' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-3">
-          <div className="flex flex-wrap gap-1">
-            {(['All', 'Idles', 'Walks', 'Runs', 'Reactions', 'Gestures'] as const).map((cat) => (
+        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+          {/* Pillar 1: Walk Designer (A to B locomotion) */}
+          {(() => {
+            const walkActive =
+              modifyContext?.kind === 'motionPreset' &&
+              modifyContext.preset.id === walkDesignerPreset.id;
+            return (
               <button
-                key={cat}
                 type="button"
-                onClick={() => setMotionCat(cat)}
-                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
-                  motionCat === cat ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+                onClick={() => onSelectMotionPreset(walkDesignerPreset)}
+                className={`w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2.5 ${
+                  walkActive
+                    ? 'bg-[#F3C454]/20 border-[#F3C454]'
+                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
                 }`}
               >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {filteredMotionPresets.map((preset) => {
-              const active =
-                modifyContext?.kind === 'motionPreset' && modifyContext.preset.id === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => onSelectMotionPreset(preset)}
-                  className={`p-2 rounded-xl border-2 text-left transition-colors ${
-                    active
-                      ? 'bg-[#F3C454]/20 border-[#F3C454]'
-                      : 'bg-[#E6F0E4]/70 dark:bg-[#15251B] border-[#365B43]/80 hover:border-[#F3C454]/70'
-                  }`}
-                >
-                  <div className="text-xs font-extrabold truncate">{preset.label}</div>
-                  <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
-                    {preset.id === 'mot_walk' ? 'Walks & Runs' : preset.category}
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                    <Footprints size={16} />
                   </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                      Walk Designer
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                      Getting from A to B · All walks, jogs &amp; runs
+                    </div>
+                  </div>
+                </div>
+                <ArrowRight
+                  size={14}
+                  className={`shrink-0 transition-transform ${
+                    walkActive
+                      ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
+                      : 'text-slate-500 dark:text-[#9CB0A3]'
+                  }`}
+                />
+              </button>
+            );
+          })()}
+
+          {/* Pillar 2: Action Designer (Before, during & after travel) */}
+          {(() => {
+            const actionActive = modifyContext?.kind === 'actionDesigner';
+            return (
+              <div
+                className={`rounded-xl border-2 overflow-hidden transition-all ${
+                  actionActive
+                    ? 'bg-[#F3C454]/15 border-[#F3C454]'
+                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenActionDesigner?.({
+                      characterId: activeCharacter?.id,
+                    })
+                  }
+                  className="w-full p-2.5 text-left flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                      <Sparkles size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                        Action Designer
+                      </div>
+                      <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                        Obstacles, sit &amp; rest, pick up &amp; turns
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight
+                    size={14}
+                    className={`shrink-0 transition-transform ${
+                      actionActive
+                        ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
+                        : 'text-slate-500 dark:text-[#9CB0A3]'
+                    }`}
+                  />
                 </button>
-              );
-            })}
+
+                {/* Quick-launch category shortcuts */}
+                <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 grid grid-cols-4 gap-1">
+                  {STORY_ACTION_CATEGORIES.map((cat) => {
+                    const firstPreset = STORY_ACTION_DESIGNER_PRESETS.find(
+                      (p) => p.category === cat.id
+                    );
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() =>
+                          onOpenActionDesigner?.({
+                            actionId: firstPreset?.id,
+                            characterId: activeCharacter?.id,
+                          })
+                        }
+                        title={cat.hint}
+                        className="py-1 px-1 rounded-lg text-[9.5px] font-black text-center whitespace-nowrap bg-[#D1E2CE]/80 dark:bg-[#0B1710] border border-[#365B43]/70 text-slate-800 dark:text-[#DCE8DC] hover:border-[#F3C454] hover:text-emerald-950 dark:hover:text-[#F3C454] transition-colors"
+                      >
+                        {cat.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Pillar 3: Pin & Path (Journey blocking & obstacle triggers) */}
+          <button
+            type="button"
+            onClick={() => setAnimateSubTab('pinPath')}
+            className="w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2.5 bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#4ADE80] shrink-0 mt-0.5">
+                <Route size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                  Pin &amp; Path
+                </div>
+                <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                  Block routes, waypoints &amp; contact pins
+                </div>
+              </div>
+            </div>
+            <ArrowRight size={14} className="shrink-0 text-slate-500 dark:text-[#9CB0A3]" />
+          </button>
+
+          {/* Compact Collapsible Other Motions (Idles, Reactions, Gestures) */}
+          <div className="rounded-xl bg-[#E6F0E4]/55 dark:bg-[#0B1710]/70 border border-[#365B43]/70 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setOtherMotionsOpen((v) => !v)}
+              aria-expanded={otherMotionsOpen}
+              className="w-full px-2.5 py-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-[#F4EFE4]"
+            >
+              <span className="inline-flex items-center gap-1">
+                {otherMotionsOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                <span>Idles, Reactions &amp; Gestures</span>
+              </span>
+              <span className="font-mono tabular-nums text-[9.5px] opacity-80">
+                {otherMotionPresets.length}
+              </span>
+            </button>
+            {otherMotionsOpen && (
+              <div className="p-2 pt-1 border-t border-[#365B43]/40 grid grid-cols-2 gap-1.5">
+                {otherMotionPresets.map((preset) => {
+                  const active =
+                    modifyContext?.kind === 'motionPreset' &&
+                    modifyContext.preset.id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onSelectMotionPreset(preset)}
+                      className={`p-1.5 rounded-lg border text-left transition-colors ${
+                        active
+                          ? 'bg-[#F3C454]/20 border-[#F3C454]'
+                          : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] border-[#365B43]/75 hover:border-[#F3C454]/70'
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold truncate">{preset.label}</div>
+                      <div className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                        {preset.category}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Motion Chaining Queue */}
@@ -596,26 +762,44 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
         </div>
       )}
 
-      {/* Sub-Tab 3: Contact Pinning & Path Blocking */}
+      {/* Motion Pillar 3 View: Pin & Path (lives inside Motion, with breadcrumb back to Motion Studio) */}
       {animateSubTab === 'pinPath' && sceneState && onInitOrUpdatePinPlan && onDeletePinPlan && onSetPinClickMode && onSnapRedToPropTop && onMatchRedFrontToCamera && onProcessPinPath && onPreviewSeatContact && (
-        <StoryLeftPinPathTab
-          sceneState={sceneState}
-          activeCharacter={activeCharacter}
-          pinPlan={activeCharacter ? sceneState.pinPathPlans?.[activeCharacter.id] ?? null : null}
-          pinClickMode={pinClickMode}
-          selectedPinTarget={selectedPinTarget}
-          onSelectPinTarget={onSelectPinTarget}
-          onInitOrUpdatePlan={onInitOrUpdatePinPlan}
-          onDeletePlan={onDeletePinPlan}
-          onSetPinClickMode={onSetPinClickMode}
-          onSnapRedToPropTop={onSnapRedToPropTop}
-          onMatchRedFrontToCamera={onMatchRedFrontToCamera}
-          onProcessPinPath={onProcessPinPath}
-          onPreviewSeatContact={onPreviewSeatContact}
-          measureCharacterPinMetrics={measureCharacterPinMetrics}
-          measureItemBounds={measureItemBounds}
-          getSurfaceHeightBelow={getSurfaceHeightBelow}
-        />
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <button
+              type="button"
+              onClick={() => setAnimateSubTab('motion')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#D1E2CE]/80 dark:bg-[#0F1C14] border border-[#365B43] text-[10px] font-black text-emerald-950 dark:text-[#F3C454] hover:border-[#F3C454] whitespace-nowrap transition-colors"
+            >
+              <ArrowLeft size={11} />
+              <span>Motion Studio</span>
+            </button>
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3] inline-flex items-center gap-1">
+              <Route size={11} className="text-emerald-700 dark:text-[#4ADE80]" />
+              <span>Pin &amp; Path</span>
+            </span>
+          </div>
+          <StoryLeftPinPathTab
+            sceneState={sceneState}
+            activeCharacter={activeCharacter}
+            pinPlan={activeCharacter ? sceneState.pinPathPlans?.[activeCharacter.id] ?? null : null}
+            pinClickMode={pinClickMode}
+            selectedPinTarget={selectedPinTarget}
+            onSelectPinTarget={onSelectPinTarget}
+            onInitOrUpdatePlan={onInitOrUpdatePinPlan}
+            onDeletePlan={onDeletePinPlan}
+            onSetPinClickMode={onSetPinClickMode}
+            onSnapRedToPropTop={onSnapRedToPropTop}
+            onMatchRedFrontToCamera={onMatchRedFrontToCamera}
+            onProcessPinPath={onProcessPinPath}
+            onPreviewSeatContact={onPreviewSeatContact}
+            measureCharacterPinMetrics={measureCharacterPinMetrics}
+            measureItemBounds={measureItemBounds}
+            getSurfaceHeightBelow={getSurfaceHeightBelow}
+            onOpenWalkDesigner={onOpenWalkDesignerFromPinPath}
+            onOpenActionDesigner={onOpenActionDesignerFromPinPath}
+          />
+        </div>
       )}
 
       {/* Sub-Tab 4: Facial */}

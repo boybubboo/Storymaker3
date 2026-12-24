@@ -674,7 +674,7 @@ export function normalizeWalkGait(
     headTilt: clampVal(raw.headTilt ?? DEFAULT_STORY_WALK_GAIT.headTilt, -1, 1),
     wobble: clampVal(raw.wobble ?? DEFAULT_STORY_WALK_GAIT.wobble ?? 0, 0, 1.5),
     armHeight: clampVal(raw.armHeight ?? DEFAULT_STORY_WALK_GAIT.armHeight ?? 0, -1, 1),
-    torsoTwist: clampVal(raw.torsoTwist ?? DEFAULT_STORY_WALK_GAIT.torsoTwist ?? 1.0, 0, 2.0),
+    torsoTwist: clampVal(raw.torsoTwist ?? DEFAULT_STORY_WALK_GAIT.torsoTwist ?? 1.0, 0, 3.0),
     headSway: clampVal(raw.headSway ?? DEFAULT_STORY_WALK_GAIT.headSway ?? 0.3, 0, 2.0),
   };
 }

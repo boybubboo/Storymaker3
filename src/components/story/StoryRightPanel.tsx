@@ -71,6 +71,10 @@ import {
   StoryRightMotionPresetSection,
   StoryRightVisemeSection,
 } from './rightPanel/StoryRightMediaAndFaceSection';
+import { StoryRightActionDesignerSection } from './rightPanel/StoryRightActionDesignerSection';
+import type { StoryActionDesignerId } from './storyActionDesigner';
+import type { CharacterPinMetrics, TargetPropBounds } from './storyPinPathPlanner';
+import type { StoryPropActionSettings } from '../../types/maker';
 import type { JawCalibrationPreviewState } from './rightPanel/StoryJawCalibrationBar';
 import { StoryRightPuppetPartSection } from './rightPanel/StoryRightPuppetPartSection';
 import { StoryRightRenderSection } from './rightPanel/StoryRightRenderSection';
@@ -140,7 +144,30 @@ interface StoryRightPanelProps {
   onSwitchToCamera: (id: string) => void;
   onMatchCameraToCurrentView: (camId: string) => void;
   onApplyMotionToCharacter: (preset: StoryMotionPresetDef, speed: number, mirror: boolean) => void;
-  onAddMotionToChain: (step: StoryMotionChainStep) => void;
+  onAddMotionToChain: (step: StoryMotionChainStep, targetCharId?: string) => void;
+  onSelectCharacterForActionDesigner?: (charId: string) => void;
+  onOpenWalkDesigner?: (opts?: { returnToPinPath?: boolean }) => void;
+  onOpenActionDesigner?: (opts?: {
+    actionId?: StoryActionDesignerId;
+    characterId?: string;
+    targetPropId?: string | null;
+    returnToPinPath?: boolean;
+  }) => void;
+  onOpenPinPath?: () => void;
+  onReturnToPinPath?: () => void;
+  onApplyActionToPinPath?: (payload: {
+    characterId: string;
+    actionId: StoryActionDesignerId;
+    targetPropId: string | null;
+    propHeightMeters: number;
+    propDepthMeters: number;
+    approachDistance: number;
+    bakedPresetId: string;
+    bakedPresetLabel: string;
+    actionSettings: StoryPropActionSettings;
+  }) => void;
+  measureCharacterPinMetrics?: (charId: string) => CharacterPinMetrics;
+  measureItemBounds?: (itemId: string) => TargetPropBounds | null;
   onSelectPuppetPart: (part: StoryPuppetPartId | null) => void;
   onUpdatePuppetJoint: (
     itemId: string,
@@ -412,6 +439,14 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onMatchCameraToCurrentView,
   onApplyMotionToCharacter,
   onAddMotionToChain,
+  onSelectCharacterForActionDesigner,
+  onOpenWalkDesigner,
+  onOpenActionDesigner,
+  onOpenPinPath,
+  onReturnToPinPath,
+  onApplyActionToPinPath,
+  measureCharacterPinMetrics,
+  measureItemBounds,
   onSelectPuppetPart,
   onUpdatePuppetJoint,
   onResetPuppetJoint,
@@ -605,28 +640,36 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
     [sceneState.items]
   );
 
-  const previewTargetForMotion = useMemo<StoryAssetPreviewTarget>(() => {
-    if (activeCharacter?.actorTarget) {
+  const buildPreviewTargetForCharacter = useMemo(
+    () => (char: StorySceneItem | null): StoryAssetPreviewTarget => {
+      if (char?.actorTarget) {
+        return {
+          kind: 'character',
+          id: `motion_preview_${char.id}`,
+          name: char.name,
+          subtitle: 'Active Character',
+          actorTarget: char.actorTarget,
+        };
+      }
       return {
         kind: 'character',
-        id: `motion_preview_${activeCharacter.id}`,
-        name: activeCharacter.name,
-        subtitle: 'Active Character',
-        actorTarget: activeCharacter.actorTarget,
+        id: 'motion_preview_mannequin',
+        name: 'Neutral Mannequin',
+        subtitle: 'Studio Preview Rig',
+        actorTarget: {
+          kind: 'standardHumanoid',
+          category: 'hero',
+          label: 'Standard Humanoid',
+        },
       };
-    }
-    return {
-      kind: 'character',
-      id: 'motion_preview_mannequin',
-      name: 'Neutral Mannequin',
-      subtitle: 'Studio Preview Rig',
-      actorTarget: {
-        kind: 'standardHumanoid',
-        category: 'hero',
-        label: 'Standard Humanoid',
-      },
-    };
-  }, [activeCharacter]);
+    },
+    []
+  );
+
+  const previewTargetForMotion = useMemo<StoryAssetPreviewTarget>(
+    () => buildPreviewTargetForCharacter(activeCharacter),
+    [buildPreviewTargetForCharacter, activeCharacter]
+  );
 
   const faceStudioActive =
     isFaceTabActive &&
@@ -679,6 +722,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
         return resolvedContext.preset.id === 'mot_walk'
           ? { name: 'Walk Designer', type: 'Walks & Runs' }
           : { name: resolvedContext.preset.label, type: 'Motion Clip' };
+      case 'actionDesigner':
+        return { name: 'Action Designer', type: 'Interactions & Obstacles' };
       case 'viseme': {
         const vDef = STORY_VISEME_CHART.find((v) => v.id === resolvedContext.visemeId);
         return { name: vDef?.label ?? 'Mouth Shape', type: 'Phoneme / Viseme' };
@@ -764,7 +809,9 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
 
       <div
         className={
-          !faceStudioActive && resolvedContext?.kind === 'motionPreset'
+          !faceStudioActive &&
+          (resolvedContext?.kind === 'motionPreset' ||
+            resolvedContext?.kind === 'actionDesigner')
             ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
             : 'flex-1 min-h-0 overflow-y-auto maker-scroll p-3 space-y-3'
         }
@@ -887,9 +934,49 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             store={store}
             preset={resolvedContext.preset}
             previewTargetForMotion={previewTargetForMotion}
+            returnToPinPath={resolvedContext.returnToPinPath}
+            onReturnToPinPath={onReturnToPinPath}
+            onOpenActionDesigner={
+              onOpenActionDesigner
+                ? () =>
+                    onOpenActionDesigner({
+                      characterId: activeCharacter?.id,
+                      returnToPinPath: resolvedContext.returnToPinPath,
+                    })
+                : undefined
+            }
+            onOpenPinPath={onOpenPinPath}
             onAddAssetToScene={onAddAssetToScene}
             onApplyMotionToCharacter={onApplyMotionToCharacter}
             onAddMotionToChain={onAddMotionToChain}
+          />
+        )}
+
+        {!faceStudioActive && resolvedContext?.kind === 'actionDesigner' && (
+          <StoryRightActionDesignerSection
+            store={store}
+            sceneState={sceneState}
+            initialActionId={resolvedContext.actionId}
+            initialCharacterId={resolvedContext.characterId ?? activeCharacter?.id}
+            initialTargetPropId={resolvedContext.targetPropId}
+            returnToPinPath={resolvedContext.returnToPinPath}
+            previewTargetForCharacter={buildPreviewTargetForCharacter}
+            onSelectCharacter={onSelectCharacterForActionDesigner}
+            onReturnToPinPath={onReturnToPinPath}
+            onOpenWalkDesigner={
+              onOpenWalkDesigner
+                ? () =>
+                    onOpenWalkDesigner({
+                      returnToPinPath: resolvedContext.returnToPinPath,
+                    })
+                : undefined
+            }
+            onOpenPinPath={onOpenPinPath}
+            onAddAssetToScene={onAddAssetToScene}
+            onAddMotionToChain={onAddMotionToChain}
+            onApplyToPinPath={onApplyActionToPinPath}
+            measureCharacterPinMetrics={measureCharacterPinMetrics}
+            measureItemBounds={measureItemBounds}
           />
         )}
 

@@ -34,6 +34,7 @@ import {
   assessObstacleClearance,
   buildStepOverFootLockFrames,
   buildTurnStepPoseFrames,
+  easeStepOverCrossingProgress,
   resolveEffectiveTurnStepHeight,
   sampleSmoothTurnYawCurve,
   type ObstacleClearanceAssessment,
@@ -376,6 +377,86 @@ export function suggestObstacleDetourWaypoint(params: {
   return null;
 }
 
+export interface WalkApproachStrideFit {
+  /** Exact arc-length distance from the start of the walk segment to the obstacle front standoff (meters) */
+  distanceToFrontMeters: number;
+  /** Natural single-footstep length before accommodation (meters) */
+  naturalStepMeters: number;
+  /** Whole number of footsteps chosen so the final step plants right at the front of the obstacle */
+  stepCount: number;
+  /** Accommodated walkGait.stepLength multiplier (naturally bounded ~0.82x..1.18x of base) */
+  adjustedStepLengthScale: number;
+  /** Accommodated clip playback speed so exact integer steps finish at the obstacle front */
+  adjustedSpeed: number;
+  /** Resulting foot-locked ground speed (m/s) */
+  adjustedMetersPerSecond: number;
+  /** Front standoff distance from the obstacle's near face to character root (meters) */
+  frontStandoffMeters: number;
+}
+
+/**
+ * Computes exact stride-length and cadence accommodation so a walk/run segment covers
+ * `distanceToFrontMeters` in an exact whole number of footsteps, arriving right at the
+ * front face of an obstacle with the stance foot planted and zero mid-stride sliding.
+ */
+export function computeWalkApproachStrideFit(params: {
+  distanceToFrontMeters: number;
+  segmentDurationSec: number;
+  slot: CustomClipSlot;
+  baseSpeed: number;
+  baseStepLengthScale: number;
+  legLengthMeters: number;
+  frontStandoffMeters: number;
+}): WalkApproachStrideFit {
+  const dist = Math.max(0.05, params.distanceToFrontMeters);
+  const segDur = Math.max(0.15, params.segmentDurationSec);
+  const isRun = params.slot === 'run';
+  const freqBase = isRun ? 7.8 : 4.8;
+  const baseScale = clampNum(params.baseStepLengthScale || 1, 0.4, 1.65);
+
+  const natural = computeFootLockedStepMetrics({
+    slot: params.slot,
+    speed: params.baseSpeed,
+    stepLengthScale: baseScale,
+    legLengthMeters: params.legLengthMeters,
+  });
+  const naturalStep = Math.max(0.16, natural.metersPerStep);
+
+  // Pick whole footstep count minimizing relative stride stretch/compression
+  const rawSteps = dist / naturalStep;
+  const floorSteps = Math.max(1, Math.floor(rawSteps));
+  const ceilSteps = Math.max(1, Math.ceil(rawSteps));
+  const floorErr = Math.abs(dist / (floorSteps * naturalStep) - 1);
+  const ceilErr = Math.abs(dist / (ceilSteps * naturalStep) - 1);
+  const stepCount = floorErr <= ceilErr ? floorSteps : ceilSteps;
+
+  const neededStepMeters = dist / stepCount;
+  const stretchRatio = clampNum(neededStepMeters / naturalStep, 0.82, 1.18);
+  const adjustedStepLengthScale = round3(clampNum(baseScale * stretchRatio, 0.42, 1.65));
+
+  // Solve exact playback speed so `stepCount` half-cycles finish precisely at `segDur`
+  const exactSpeedForSteps = (stepCount * Math.PI) / (segDur * freqBase);
+  const adjustedSpeed = round3(
+    clampNum(exactSpeedForSteps, Math.max(0.35, params.baseSpeed * 0.78), Math.min(2.4, params.baseSpeed * 1.25))
+  );
+  const finalMetrics = computeFootLockedStepMetrics({
+    slot: params.slot,
+    speed: adjustedSpeed,
+    stepLengthScale: adjustedStepLengthScale,
+    legLengthMeters: params.legLengthMeters,
+  });
+
+  return {
+    distanceToFrontMeters: round3(dist),
+    naturalStepMeters: round3(naturalStep),
+    stepCount,
+    adjustedStepLengthScale,
+    adjustedSpeed,
+    adjustedMetersPerSecond: round3(finalMetrics.metersPerSecond),
+    frontStandoffMeters: round3(params.frontStandoffMeters),
+  };
+}
+
 export interface ObstacleCrossingSpan {
   index: number;
   mode: Exclude<StoryPinObstacleActionMode, 'goAround'>;
@@ -396,6 +477,10 @@ export interface ObstacleCrossingSpan {
   topY?: number;
   /** Half crossing thickness of the obstacle along the path (meters) */
   halfDepth?: number;
+  /** Exact front standoff clearance from near face of obstacle (meters) */
+  frontStandoffMeters?: number;
+  /** Stride-accommodated approach math so the preceding walk ends seamlessly at the front of the obstacle */
+  approachStrideFit?: WalkApproachStrideFit;
   /** Normalized timeline window (0..1) relative to recommendedSceneDurationSec */
   startNorm: number;
   endNorm: number;
@@ -608,7 +693,7 @@ export function computePinPathPlanPreview(params: {
   const obstacleActionMode: StoryPinObstacleActionMode = plan.obstacleActionMode ?? 'stepOver';
   const obstacleClearance = clampNum(plan.obstacleClearance ?? 0.16, 0.05, 0.65);
   const stepOverLiftScale = clampNum(plan.stepOverLiftScale ?? 1.0, 0.6, 1.5);
-  const stepOverStrideMargin = clampNum(plan.stepOverStrideMargin ?? 0.2, 0.08, 0.45);
+  const stepOverStrideMargin = clampNum(plan.stepOverStrideMargin ?? 0.14, 0.08, 0.45);
   const effLegLen = clampNum(metrics.legLengthMeters * Math.max(0.25, metrics.scaleY), 0.28, 1.5);
 
   const autoSeatedPreset: StoryPinAutoSeatedPreset =
@@ -688,13 +773,15 @@ export function computePinPathPlanPreview(params: {
       ? 0.42
       : obstacleActionMode === 'vaultOver'
       ? 0.36
-      : clampNum(stepOverStrideMargin + 0.06, 0.16, 0.48);
+      : clampNum(stepOverStrideMargin, 0.08, 0.45);
 
   const rawObstacleSpans: Omit<ObstacleCrossingSpan, 'startNorm' | 'endNorm'>[] = [];
   if (crossingObstacles.length > 0 && sampledXZ.length >= 2 && walkLengthMeters > 0.25) {
     crossingObstacles.forEach((obs, obsIdx) => {
       let firstIdx = -1;
       let lastIdx = -1;
+      let closestIdx = -1;
+      let closestDistSq = Infinity;
       for (let i = 0; i < sampledXZ.length; i++) {
         const [px, pz] = sampledXZ[i];
         if (
@@ -705,10 +792,15 @@ export function computePinPathPlanPreview(params: {
         ) {
           if (firstIdx === -1) firstIdx = i;
           lastIdx = i;
+          const dSq = (px - obs.center[0]) ** 2 + (pz - obs.center[2]) ** 2;
+          if (dSq < closestDistSq) {
+            closestDistSq = dSq;
+            closestIdx = i;
+          }
         }
       }
       if (firstIdx !== -1 && lastIdx >= firstIdx) {
-        const midIdx = Math.floor((firstIdx + lastIdx) / 2);
+        const midIdx = closestIdx >= 0 ? closestIdx : Math.floor((firstIdx + lastIdx) / 2);
         const midGroundY = groundAt(sampledXZ[midIdx][0], sampledXZ[midIdx][1]);
         const assessment = obstacleAssessments[obsIdx];
         const propHeightMeters = assessment
@@ -718,20 +810,48 @@ export function computePinPathPlanPreview(params: {
           ? assessment.propDepthMeters
           : Math.min(obs.size[0], obs.size[2]);
 
-        const minArcHalf =
-          obstacleActionMode === 'hopOver'
-            ? 0.48
-            : obstacleActionMode === 'vaultOver'
-            ? 0.42
-            : clampNum(propDepthMeters * 0.5 + stepOverStrideMargin, 0.34, 0.85);
+        const halfDepth = Math.max(0.12, propDepthMeters * 0.5);
         const rawStart = cumDistXZ[firstIdx];
         const rawEnd = cumDistXZ[lastIdx];
-        const centerDist = (rawStart + rawEnd) * 0.5;
-        const startDist = Math.max(0.05, Math.min(rawStart, centerDist - minArcHalf));
-        const endDist = Math.min(
-          Math.max(0.1, walkLengthMeters - 0.05),
-          Math.max(rawEnd, centerDist + minArcHalf)
-        );
+
+        // Exact analytical projection of obstacle center onto the nearest spline segment (sub-mm precision)
+        let exactCenterDist = closestIdx >= 0 ? cumDistXZ[closestIdx] : (rawStart + rawEnd) * 0.5;
+        let bestSegDist = Infinity;
+        const segStart = Math.max(0, firstIdx - 1);
+        const segEnd = Math.min(sampledXZ.length - 2, lastIdx);
+        for (let i = segStart; i <= segEnd; i++) {
+          const hit = distPointToSegment2D(
+            obs.center[0],
+            obs.center[2],
+            sampledXZ[i][0],
+            sampledXZ[i][1],
+            sampledXZ[i + 1][0],
+            sampledXZ[i + 1][1]
+          );
+          if (hit.dist < bestSegDist) {
+            bestSegDist = hit.dist;
+            exactCenterDist = cumDistXZ[i] + (cumDistXZ[i + 1] - cumDistXZ[i]) * hit.t;
+          }
+        }
+        const centerDist = exactCenterDist;
+
+        let startDist: number;
+        let endDist: number;
+        if (obstacleActionMode === 'stepOver') {
+          // End the approach walk RIGHT at the front face standoff of the obstacle (`halfDepth + frontStandoff`),
+          // so step-over begins cleanly beside the near edge with zero body sliding!
+          const frontStandoff = stepOverStrideMargin;
+          const farMargin = clampNum(frontStandoff + 0.02, 0.14, 0.45);
+          startDist = Math.max(0.05, centerDist - (halfDepth + frontStandoff));
+          endDist = Math.min(Math.max(0.1, walkLengthMeters - 0.05), centerDist + (halfDepth + farMargin));
+        } else {
+          const minArcHalf = obstacleActionMode === 'hopOver' ? 0.48 : 0.42;
+          startDist = Math.max(0.05, Math.min(rawStart, centerDist - minArcHalf));
+          endDist = Math.min(
+            Math.max(0.1, walkLengthMeters - 0.05),
+            Math.max(rawEnd, centerDist + minArcHalf)
+          );
+        }
         const peakY =
           obstacleActionMode === 'hopOver'
             ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.14)
@@ -741,15 +861,16 @@ export function computePinPathPlanPreview(params: {
         rawObstacleSpans.push({
           index: obsIdx,
           mode: obstacleActionMode === 'goAround' ? 'stepOver' : obstacleActionMode,
-          startDist,
-          endDist: Math.max(startDist + 0.18, endDist),
+          startDist: round3(startDist),
+          endDist: round3(Math.max(startDist + 0.18, endDist)),
           peakY: round3(peakY),
           baseY: round3(midGroundY),
           propHeightMeters: round3(propHeightMeters),
           propDepthMeters: round3(propDepthMeters),
           centerXZ: [round3(obs.center[0]), round3(obs.center[2])],
           topY: round3(obs.max[1]),
-          halfDepth: round3(Math.max(0.16, propDepthMeters * 0.5)),
+          halfDepth: round3(halfDepth),
+          frontStandoffMeters: round3(stepOverStrideMargin),
         });
       }
     });
@@ -939,13 +1060,34 @@ export function computePinPathPlanPreview(params: {
       : walkEndNorm;
 
   const walkNormSpan = Math.max(0.01, walkEndNorm - startTimeNorm);
+  let prevSpanEndDist = 0;
+  let prevSpanEndNorm = startTimeNorm;
   const obstacleSpans: ObstacleCrossingSpan[] = rawObstacleSpans.map((span) => {
     const u0 = walkLengthMeters > 0.05 ? clampNum(span.startDist / walkLengthMeters, 0, 0.96) : 0;
     const u1 = walkLengthMeters > 0.05 ? clampNum(span.endDist / walkLengthMeters, u0 + 0.02, 1) : 0.1;
+    const startNorm = round3(startTimeNorm + walkNormSpan * u0);
+    const endNorm = round3(startTimeNorm + walkNormSpan * u1);
+    const distToFront = Math.max(0, span.startDist - prevSpanEndDist);
+    const segDurSec = Math.max(0.15, (startNorm - prevSpanEndNorm) * targetDur);
+    const approachStrideFit =
+      distToFront >= 0.25 && (locoOpt.slot === 'walk' || locoOpt.slot === 'run')
+        ? computeWalkApproachStrideFit({
+            distanceToFrontMeters: distToFront,
+            segmentDurationSec: segDurSec,
+            slot: locoOpt.slot,
+            baseSpeed: locoSpeed,
+            baseStepLengthScale: walkGait?.stepLength ?? 1.0,
+            legLengthMeters: effLegLen,
+            frontStandoffMeters: span.frontStandoffMeters ?? stepOverStrideMargin,
+          })
+        : undefined;
+    prevSpanEndDist = span.endDist;
+    prevSpanEndNorm = endNorm;
     return {
       ...span,
-      startNorm: round3(startTimeNorm + walkNormSpan * u0),
-      endNorm: round3(startTimeNorm + walkNormSpan * u1),
+      startNorm,
+      endNorm,
+      ...(approachStrideFit ? { approachStrideFit } : {}),
     };
   });
 
@@ -1084,7 +1226,7 @@ export function synthesizePinPathAnimation(params: {
     scale: [...item.scale] as [number, number, number],
   });
 
-  // Sample walk spline keyframes
+  // Sample walk spline keyframes (with exact stop-at-front-of-obstacle anchors and zero-slide step-over easing!)
   const walkSpanNorm = computed.walkEndNorm - computed.startTimeNorm;
   if (walkSpanNorm > 0.01 && pts.length >= 2) {
     // Cumulative distances along pts for arc-length parameterization (constant ground speed!)
@@ -1095,21 +1237,17 @@ export function synthesizePinPathAnimation(params: {
     }
     const totalLen = Math.max(1e-4, cumDist[cumDist.length - 1]);
 
-    const maxSamples = (plan.stepOverItemIds?.length ?? 0) > 0 ? 28 : 18;
-    const numSamples = clampNum(Math.round(computed.walkDurationSec * 3.8), 3, maxSamples);
-    for (let s = 1; s <= numSamples; s++) {
-      const u = s / numSamples;
-      const targetDist = u * totalLen;
+    const pushSampleAtDist = (normTime: number, targetDist: number, curveOverride?: 'linear' | 'smooth') => {
+      const clampedDist = clampNum(targetDist, 0, totalLen);
       let idx = 1;
-      while (idx < cumDist.length - 1 && cumDist[idx] < targetDist) idx++;
+      while (idx < cumDist.length - 1 && cumDist[idx] < clampedDist) idx++;
       const d0 = cumDist[idx - 1];
       const d1 = cumDist[idx];
-      const localAlpha = d1 > d0 + 1e-5 ? (targetDist - d0) / (d1 - d0) : 1;
+      const localAlpha = d1 > d0 + 1e-5 ? (clampedDist - d0) / (d1 - d0) : 1;
       const px = pts[idx - 1][0] + (pts[idx][0] - pts[idx - 1][0]) * localAlpha;
       const py = pts[idx - 1][1] + (pts[idx][1] - pts[idx - 1][1]) * localAlpha;
       const pz = pts[idx - 1][2] + (pts[idx][2] - pts[idx - 1][2]) * localAlpha;
 
-      // Tangent direction along spline (tight/pivot sharpen lookahead; backward flips facing 180°)
       const aheadSpan = computed.turnStyle === 'tight' ? 1 : computed.turnStyle === 'pivot' ? 0 : 1;
       const backSpan = computed.turnStyle === 'tight' ? 1 : computed.turnStyle === 'pivot' ? 1 : 2;
       const aheadIdx = Math.min(pts.length - 1, idx + aheadSpan);
@@ -1127,13 +1265,83 @@ export function synthesizePinPathAnimation(params: {
 
       generatedKfs.push({
         id: `kf_${uid()}`,
-        time: round3(computed.startTimeNorm + walkSpanNorm * u),
+        time: round3(normTime),
         kind: 'transform',
-        curvePreset: computed.turnStyle === 'tight' || computed.turnStyle === 'pivot' ? 'linear' : 'smooth',
+        curvePreset:
+          curveOverride ??
+          (computed.turnStyle === 'tight' || computed.turnStyle === 'pivot' ? 'linear' : 'smooth'),
         position: [round3(px), round3(py), round3(pz)],
         rotationDeg: [0, round1(lastYaw), 0],
         scale: [...item.scale] as [number, number, number],
       });
+    };
+
+    const stepOverSpans = computed.obstacleSpans.filter((sp) => sp.mode === 'stepOver');
+    if (stepOverSpans.length > 0) {
+      // Segmented sampling: constant-speed walk segments ending right at each obstacle front standoff,
+      // followed by non-sliding pelvis progression across each stepOver span!
+      const events: { normTime: number; dist: number; curve?: 'linear' | 'smooth' }[] = [];
+      let curDist = 0;
+      let curNorm = computed.startTimeNorm;
+
+      const addWalkSubSamples = (dStart: number, dEnd: number, tStart: number, tEnd: number) => {
+        const spanD = dEnd - dStart;
+        const spanT = tEnd - tStart;
+        if (spanT <= 0.004) return;
+        const segSec = spanT * targetDur;
+        const subCount = clampNum(Math.round(segSec * 3.5), 1, 14);
+        for (let s = 1; s <= subCount; s++) {
+          const frac = s / subCount;
+          events.push({
+            normTime: tStart + spanT * frac,
+            dist: dStart + spanD * frac,
+          });
+        }
+      };
+
+      for (const sp of stepOverSpans) {
+        if (sp.startNorm > curNorm + 0.004) {
+          addWalkSubSamples(curDist, sp.startDist, curNorm, sp.startNorm);
+        } else {
+          events.push({ normTime: sp.startNorm, dist: sp.startDist, curve: 'smooth' });
+        }
+
+        // Non-sliding step-over crossing: holds pelvis right behind the near bark while lead foot lifts,
+        // then shifts cleanly onto the planted far foot so the back foot can stay locked!
+        const crossSpanT = Math.max(0.01, sp.endNorm - sp.startNorm);
+        const crossSpanD = Math.max(0.05, sp.endDist - sp.startDist);
+        for (const phaseU of [0.22, 0.42, 0.56, 0.76, 1.0]) {
+          events.push({
+            normTime: sp.startNorm + crossSpanT * phaseU,
+            dist: sp.startDist + crossSpanD * easeStepOverCrossingProgress(phaseU),
+            curve: 'smooth',
+          });
+        }
+        curDist = sp.endDist;
+        curNorm = sp.endNorm;
+      }
+
+      if (computed.walkEndNorm > curNorm + 0.004) {
+        addWalkSubSamples(curDist, totalLen, curNorm, computed.walkEndNorm);
+      }
+
+      events.sort((a, b) => a.normTime - b.normTime);
+      for (const ev of events) {
+        if (
+          generatedKfs.length > 0 &&
+          ev.normTime - generatedKfs[generatedKfs.length - 1].time < 0.003
+        ) {
+          continue;
+        }
+        pushSampleAtDist(ev.normTime, ev.dist, ev.curve);
+      }
+    } else {
+      const maxSamples = (plan.stepOverItemIds?.length ?? 0) > 0 ? 28 : 18;
+      const numSamples = clampNum(Math.round(computed.walkDurationSec * 3.8), 3, maxSamples);
+      for (let s = 1; s <= numSamples; s++) {
+        const u = s / numSamples;
+        pushSampleAtDist(computed.startTimeNorm + walkSpanNorm * u, u * totalLen);
+      }
     }
   }
 
@@ -1282,11 +1490,20 @@ export function synthesizePinPathAnimation(params: {
     segEnd: number,
     slotOverride?: CustomClipSlot,
     labelSuffix = '(Pinned Path)',
-    speedOverride?: number
+    speedOverride?: number,
+    stepLengthScaleOverride?: number
   ) => {
     const dur = segEnd - segStart;
     if (dur < 0.03) return;
     const slot = slotOverride ?? locoOpt.slot;
+    const baseGait = slot === locoOpt.slot ? computed.walkGait : undefined;
+    const effectiveGait =
+      stepLengthScaleOverride !== undefined && (slot === 'walk' || slot === 'run')
+        ? normalizeWalkGait({
+            ...(baseGait ?? {}),
+            stepLength: stepLengthScaleOverride,
+          })
+        : baseGait;
     nextFullSteps.push({
       id: `chain_${uid()}`,
       presetId: slot === 'run' ? 'mot_run' : 'mot_walk',
@@ -1299,7 +1516,7 @@ export function synthesizePinPathAnimation(params: {
       mirror: false,
       loop: true,
       autoTravel: false,
-      walkGait: slot === locoOpt.slot ? computed.walkGait : undefined,
+      walkGait: effectiveGait,
       actionSettings: {
         stepOverHeight: computed.obstacleClearance,
         turnStyle: computed.turnStyle,
@@ -1325,7 +1542,15 @@ export function synthesizePinPathAnimation(params: {
       const sStart = clampNum(span.startNorm, cursor, travelEnd);
       const sEnd = clampNum(span.endNorm, sStart + 0.02, travelEnd);
       if (sStart - cursor >= 0.03) {
-        pushLocoStep(cursor, sStart);
+        const strideFit = span.approachStrideFit;
+        pushLocoStep(
+          cursor,
+          sStart,
+          undefined,
+          strideFit ? `(To Obstacle · ${strideFit.stepCount} steps)` : '(Pinned Path)',
+          strideFit ? strideFit.adjustedSpeed : undefined,
+          strideFit ? strideFit.adjustedStepLengthScale : undefined
+        );
       }
       const crossingDur = sEnd - sStart;
       if (crossingDur >= 0.02) {
@@ -1610,6 +1835,6 @@ export function createDefaultPinPathPlan(params: {
     turnStepHeight: 1.0,
     turnStepAutoScale: true,
     stepOverLiftScale: 1.0,
-    stepOverStrideMargin: 0.2,
+    stepOverStrideMargin: 0.14,
   };
 }

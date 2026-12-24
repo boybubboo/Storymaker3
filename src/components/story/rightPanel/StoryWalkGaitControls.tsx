@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -17,7 +17,6 @@ import {
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
   EMBOSSED_TAB_GREEN,
-  EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
 import {
   getGaitPresetsForCategory,
@@ -83,8 +82,6 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
   onChangeGait,
   onChangeSpeed,
 }) => {
-  const defaultCategory: StoryGaitCategory = slot === 'run' ? 'run' : 'walk';
-  const [category, setCategory] = useState<StoryGaitCategory>(defaultCategory);
   const [presetsOpen, setPresetsOpen] = useState(true);
   const [controllersOpen, setControllersOpen] = useState(true);
   const [strideOpen, setStrideOpen] = useState(true);
@@ -96,16 +93,14 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
   >(() => loadStoryWalkGaitPresetOverrides());
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
-  useEffect(() => {
-    setCategory(slot === 'run' ? 'run' : 'walk');
-  }, [slot]);
-
   const current = normalizeWalkGait(gait);
-  const categoryPresets = getGaitPresetsForCategory(category, presetOverrides);
+  const walkPresets = getGaitPresetsForCategory('walk', presetOverrides);
+  const runPresets = getGaitPresetsForCategory('run', presetOverrides);
   const allPresets = STORY_WALK_GAIT_PRESETS;
+  const fallbackCategory: StoryGaitCategory = slot === 'run' ? 'run' : 'walk';
   const activePresetBase =
     allPresets.find((p) => p.id === current.styleId) ??
-    categoryPresets[0] ??
+    (fallbackCategory === 'run' ? runPresets[0] : walkPresets[0]) ??
     allPresets[0];
   const activePresetId = activePresetBase.id;
   const activePresetOverride = presetOverrides[activePresetId];
@@ -133,19 +128,16 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
     );
   };
 
-  const handleSelectCategory = (nextCat: StoryGaitCategory) => {
-    setCategory(nextCat);
-    if (activePresetBase.category !== nextCat) {
-      const nextList = getGaitPresetsForCategory(nextCat, presetOverrides);
-      const firstPreset = nextList[0];
-      if (firstPreset) {
-        onChangeGait(
-          normalizeWalkGait({ ...firstPreset.gait }),
-          firstPreset.recommendedSpeed,
-          nextCat
-        );
-      }
-    }
+  const handleSelectPresetById = (presetId: StoryWalkGaitPresetId) => {
+    const picked =
+      walkPresets.find((p) => p.id === presetId) ??
+      runPresets.find((p) => p.id === presetId);
+    if (!picked) return;
+    onChangeGait(
+      normalizeWalkGait({ ...picked.gait }),
+      picked.recommendedSpeed,
+      picked.category
+    );
   };
 
   const handleSaveOverPreset = () => {
@@ -158,8 +150,8 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
     };
     setPresetOverrides(nextOverrides);
     saveStoryWalkGaitPresetOverrides(nextOverrides);
-    setSaveFeedback(`Saved over "${activePresetBase.shortLabel}" preset`);
-    setTimeout(() => setSaveFeedback(null), 2600);
+    setSaveFeedback('Saved!');
+    setTimeout(() => setSaveFeedback(null), 1800);
   };
 
   const handleResetSinglePreset = () => {
@@ -172,121 +164,118 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
       activePresetBase.recommendedSpeed,
       activePresetBase.category
     );
-    setSaveFeedback(`Reset "${activePresetBase.shortLabel}" to factory default`);
-    setTimeout(() => setSaveFeedback(null), 2400);
+    setSaveFeedback('Reset');
+    setTimeout(() => setSaveFeedback(null), 1600);
   };
 
   const effectiveSpeedDisplay = speed ?? activeEffectivePreset.recommendedSpeed;
+  const gaitDropdownGroups: Array<{
+    id: StoryGaitCategory;
+    label: string;
+    presets: typeof walkPresets;
+  }> = [
+    { id: 'walk', label: 'Walking', presets: walkPresets },
+    { id: 'run', label: 'Running', presets: runPresets },
+  ];
 
   return (
-    <div className="space-y-2">
-      {/* 1. Walk & Run Presets — Directly below the locked preview */}
+    <div className="space-y-1.5">
+      {/* 1. Walk & Run Presets — 2 Compact Category Dropdowns Directly Below Viewer */}
       <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
         <button
           type="button"
           onClick={() => setPresetsOpen((v) => !v)}
           aria-expanded={presetsOpen}
-          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#365B43]/15 transition-colors"
+          className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#365B43]/15 transition-colors"
         >
-          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-emerald-950 dark:text-[#F3C454] min-w-0">
-            {presetsOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
-            <Sparkles size={11} className="shrink-0" />
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-950 dark:text-[#F3C454] min-w-0">
+            {presetsOpen ? <ChevronDown size={11} className="shrink-0" /> : <ChevronRight size={11} className="shrink-0" />}
+            <Sparkles size={10.5} className="shrink-0" />
             <span className="truncate">Walk &amp; Run Presets</span>
           </span>
-          <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] truncate shrink-0">
-            {activePresetBase.shortLabel} · {activePresetBase.category === 'run' ? 'Run' : 'Walk'}
+          <span className="text-[10px] font-extrabold text-emerald-900 dark:text-[#DCE8DC] truncate max-w-[140px]">
+            {activePresetBase.shortLabel}
+            {activePresetOverride ? ' *' : ''}
           </span>
         </button>
 
         {presetsOpen && (
-          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
-            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#122017] border border-[#365B43]">
-              {(['walk', 'run'] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => handleSelectCategory(cat)}
-                  className={`py-1 rounded text-[10px] font-black uppercase tracking-wider transition-colors whitespace-nowrap ${
-                    category === cat
-                      ? 'bg-[#F3C454] text-[#171C18]'
-                      : 'text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454]'
-                  }`}
-                >
-                  {cat === 'walk' ? 'Walking' : 'Running'}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-1 max-h-40 overflow-y-auto maker-scroll pr-0.5">
-              {categoryPresets.map((preset) => {
-                const selected = current.styleId === preset.id;
-                const isCustom = Boolean(presetOverrides[preset.id]);
+          <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/50 space-y-1.5">
+            {/* 2 Dedicated Category Dropdowns (Walking | Running) */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {gaitDropdownGroups.map((group) => {
+                const isActiveCat = activePresetBase.category === group.id;
+                const selectVal = isActiveCat ? activePresetId : '';
                 return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    title={isCustom ? `${preset.description} (Customized)` : preset.description}
-                    onClick={() =>
-                      onChangeGait(
-                        normalizeWalkGait({ ...preset.gait }),
-                        preset.recommendedSpeed,
-                        preset.category
-                      )
-                    }
-                    className={`relative py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold text-left truncate ${EMBOSSED_TAB_BASE} ${
-                      selected ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
-                    }`}
-                  >
-                    {preset.shortLabel}
-                    {isCustom && (
-                      <span
-                        className={`ml-1 text-[9px] font-mono ${
-                          selected ? 'text-[#171C18]/80' : 'text-[#F3C454]'
-                        }`}
-                        title="Saved custom preset"
-                      >
-                        *
-                      </span>
-                    )}
-                  </button>
+                  <label key={group.id} className="block space-y-0.5 min-w-0">
+                    <span
+                      className={`block text-[9px] font-black uppercase tracking-wider truncate ${
+                        isActiveCat
+                          ? 'text-amber-800 dark:text-[#F3C454]'
+                          : 'text-slate-600 dark:text-[#8EA696]'
+                      }`}
+                    >
+                      {group.label}
+                    </span>
+                    <select
+                      aria-label={`${group.label} presets`}
+                      value={selectVal}
+                      onChange={(e) => {
+                        const nextId = e.target.value as StoryWalkGaitPresetId;
+                        if (nextId) handleSelectPresetById(nextId);
+                      }}
+                      className={`w-full px-1.5 py-1 rounded-lg text-[11px] font-bold truncate focus:outline-none transition-colors ${
+                        isActiveCat
+                          ? 'bg-[#E6F0E4] dark:bg-[#172B1F] border border-[#F3C454] text-slate-900 dark:text-[#F4EFE4]'
+                          : 'bg-[#E6F0E4]/75 dark:bg-[#122017] border border-[#365B43]/80 text-slate-700 dark:text-[#B5C9BC] hover:border-[#F3C454]/70'
+                      }`}
+                    >
+                      {!isActiveCat && <option value="">Choose {group.label}…</option>}
+                      {group.presets.map((preset) => {
+                        const isCustom = Boolean(presetOverrides[preset.id]);
+                        return (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                            {isCustom ? ' *' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
                 );
               })}
             </div>
 
-            <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
-              {activePresetBase.description}
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleSaveOverPreset}
-                className={`flex-1 py-1 px-2 rounded-lg text-[9.5px] font-bold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-[#F3C454] text-amber-800 dark:text-[#F3C454]`}
-                title={`Save your current stride, gait, posture, body motion & speed over "${activePresetBase.shortLabel}"`}
+            {/* Compact 1-Line Description + Save / Reset */}
+            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+              <span
+                className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate min-w-0"
+                title={activePresetBase.description}
               >
-                <Save size={10} />
-                <span className="truncate">
-                  Save Over &ldquo;{activePresetBase.shortLabel}&rdquo;
-                </span>
-              </button>
-              {activePresetOverride && (
+                {activePresetBase.description}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={handleResetSinglePreset}
-                  className={`py-1 px-2 rounded-lg text-[9.5px] font-bold inline-flex items-center justify-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:border-rose-400 text-slate-600 dark:text-[#9CB0A3]`}
-                  title={`Reset "${activePresetBase.shortLabel}" back to factory default`}
+                  onClick={handleSaveOverPreset}
+                  className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-amber-900 dark:text-[#F3C454] whitespace-nowrap"
+                  title={`Save your current stride, gait, posture, body motion & speed over "${activePresetBase.shortLabel}"`}
                 >
-                  <RotateCcw size={10} />
-                  <span>Default</span>
+                  <Save size={9.5} />
+                  <span>{saveFeedback ?? 'Save'}</span>
                 </button>
-              )}
-            </div>
-
-            {saveFeedback && (
-              <div className="text-[9.5px] font-bold text-emerald-900 dark:text-[#F3C454] bg-emerald-500/15 dark:bg-emerald-950/50 px-2 py-1 rounded border border-emerald-500/30 text-center">
-                {saveFeedback}
+                {activePresetOverride && (
+                  <button
+                    type="button"
+                    onClick={handleResetSinglePreset}
+                    className="p-1 rounded-md bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-rose-400 text-slate-600 dark:text-[#9CB0A3]"
+                    title={`Reset "${activePresetBase.shortLabel}" back to factory default`}
+                  >
+                    <RotateCcw size={9.5} />
+                  </button>
+                )}
               </div>
-            )}
+            </div>
           </div>
         )}
       </div>
@@ -442,7 +431,7 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
                 label="Torso Twist"
                 value={current.torsoTwist ?? 1.0}
                 min={0}
-                max={2.0}
+                max={3.0}
                 step={0.05}
                 unit="x"
                 defaultValue={activeEffectivePreset.gait.torsoTwist ?? 1.0}
