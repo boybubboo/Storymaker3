@@ -34,7 +34,6 @@ import type {
   StoryVoiceTake,
 } from '../../../types/maker';
 import {
-  autoTimeWords,
   computeEnvelope,
   decodeBase64ToUint8Array,
   extractSpokenScriptForAlignment,
@@ -45,9 +44,19 @@ import {
   TTS_STYLE_PRESETS,
   TTS_VOCAL_BURST_CHIPS,
   TTS_VOICE_OPTIONS,
+  type DialogueWord,
   type TtsSpeakerConfig,
   type TtsVoiceName,
 } from '../../../three/animation/voiceDirector';
+import {
+  alignedWordsToDialogueWords,
+  type AlignedWordInput,
+} from '../../../three/animation/coarticulation';
+import {
+  alignWordsWithAudioFeatures,
+  analyzeAudioSnapFeatures,
+  type AudioSnapFeatures,
+} from '../../../utils/audio/waveformSnapping';
 import { AudioEngine } from '../../../utils/audio/audio';
 import {
   analyzeUploadedAudio,
@@ -797,6 +806,58 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
     ttsVoice,
   ]);
 
+  const requestSpeechAlignment = useCallback(
+    async (
+      audioClipId: string | undefined,
+      spokenText: string,
+      durationSec: number,
+      spans: [number, number][],
+      audioEnv: Float32Array | null,
+      snapFeatures: AudioSnapFeatures | null
+    ): Promise<{ words: DialogueWord[]; alignedBy: 'ai' | 'local' }> => {
+      if (audioClipId) {
+        try {
+          const blobRec = await getAudioBlobRecord(audioClipId);
+          if (blobRec && blobRec.buffer.byteLength <= 11 * 1024 * 1024) {
+            const audioBase64 = arrayBufferToBase64(blobRec.buffer);
+            const resp = await fetch('/api/align-speech', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                audioBase64,
+                mimeType: blobRec.mimeType || 'audio/wav',
+                script: spokenText,
+                durationSec,
+                apiKey: aiPrefs.geminiApiKey || undefined,
+              }),
+            });
+            if (resp.ok) {
+              const data = (await resp.json().catch(() => ({}))) as {
+                words?: AlignedWordInput[];
+              };
+              const mapped = alignedWordsToDialogueWords(data.words ?? [], durationSec);
+              if (mapped.length > 0) {
+                return { words: mapped, alignedBy: 'ai' };
+              }
+            }
+          }
+        } catch {
+          // Gracefully fall back to client-side acoustic onset/valley aligner
+        }
+      }
+
+      const fallbackWords = alignWordsWithAudioFeatures(
+        spokenText,
+        spans.length > 0 ? spans : [[0, durationSec]],
+        durationSec,
+        audioEnv,
+        snapFeatures
+      );
+      return { words: fallbackWords, alignedBy: 'local' };
+    },
+    [aiPrefs.geminiApiKey]
+  );
+
   // Build words + phonemes/visemes and insert to Story Timeline at playhead
   const handleInsertTakeToTimeline = useCallback(
     async (
@@ -818,6 +879,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
         let durationSec = take.durationSec;
         let audioEnv: Float32Array | null = null;
         let spans: [number, number][] = [];
+        let snapFeatures: AudioSnapFeatures | null = null;
 
         if (take.audioClipId) {
           const res = await AudioEngine.getClipBuffer(take.audioClipId);
@@ -826,6 +888,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             const ch = res.buffer.getChannelData(0);
             audioEnv = computeEnvelope(ch, res.buffer.sampleRate);
             spans = findVoicedSpans(audioEnv);
+            snapFeatures = analyzeAudioSnapFeatures(res.buffer);
           }
         }
 
@@ -833,15 +896,21 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
         if (!durationSec || durationSec < 0.25) {
           durationSec = Math.max(0.8, estimateDialogueDurationSec(spokenText || 'hello'));
         }
-        const words =
-          insertMode === 'voiceOnly'
-            ? []
-            : autoTimeWords(
-                spokenText || take.transcript.trim(),
-                spans.length > 0 ? spans : [[0, durationSec]],
-                durationSec,
-                audioEnv
-              );
+
+        let words: DialogueWord[] = [];
+        let alignedBy: 'ai' | 'local' | undefined;
+        if (insertMode !== 'voiceOnly') {
+          const alignment = await requestSpeechAlignment(
+            take.audioClipId,
+            spokenText || take.transcript.trim(),
+            durationSec,
+            spans,
+            audioEnv,
+            snapFeatures
+          );
+          words = alignment.words;
+          alignedBy = alignment.alignedBy;
+        }
 
         const speechClip: StorySpeechTrackClip = {
           id: `speech_${uid()}`,
@@ -855,6 +924,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
           words,
           volume: 1,
           muted: false,
+          alignedBy,
         };
 
         onInsertSpeechClip(character.id, speechClip, insertMode, {
@@ -862,13 +932,14 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
           audioEnv,
         });
         const atSec = (playhead * sceneDuration).toFixed(1);
+        const alignTag = alignedBy === 'ai' ? ' (AI ms-aligned)' : alignedBy === 'local' ? ' (waveform-aligned)' : '';
         const reactSuffix = autoReactFace ? ' + auto facial reactions' : '';
         flashNotice(
           insertMode === 'voiceOnly'
             ? `Inserted voice at ${atSec}s${reactSuffix}`
             : insertMode === 'phonemesOnly'
-            ? `Inserted ${words.length} words & phonemes at ${atSec}s${reactSuffix}`
-            : `Inserted voice + ${words.length} lip-sync words at ${atSec}s${reactSuffix}`
+            ? `Inserted ${words.length} words & phonemes at ${atSec}s${alignTag}${reactSuffix}`
+            : `Inserted voice + ${words.length} lip-sync words at ${atSec}s${alignTag}${reactSuffix}`
         );
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to insert onto timeline.');
@@ -876,7 +947,15 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
         setInsertingTakeId(null);
       }
     },
-    [autoReactFace, character.id, flashNotice, onInsertSpeechClip, playhead, sceneDuration]
+    [
+      autoReactFace,
+      character.id,
+      flashNotice,
+      onInsertSpeechClip,
+      playhead,
+      requestSpeechAlignment,
+      sceneDuration,
+    ]
   );
 
   // Add a blank manual dialogue transcription slot (useful when user wants pure text→phonemes)
@@ -935,6 +1014,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
         let durationSec = Math.max(0.3, clip.durationSec);
         let audioEnv: Float32Array | null = null;
         let spans: [number, number][] = [];
+        let snapFeatures: AudioSnapFeatures | null = null;
 
         if (clip.audioClipId) {
           const res = await AudioEngine.getClipBuffer(clip.audioClipId);
@@ -942,24 +1022,31 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             durationSec = Math.max(0.3, res.buffer.duration);
             audioEnv = computeEnvelope(res.buffer.getChannelData(0), res.buffer.sampleRate);
             spans = findVoicedSpans(audioEnv);
+            snapFeatures = analyzeAudioSnapFeatures(res.buffer);
           }
         }
         const spokenText = extractSpokenScriptForAlignment(text, true);
-        const words = autoTimeWords(
+        const { words, alignedBy } = await requestSpeechAlignment(
+          clip.audioClipId,
           spokenText || text,
-          spans.length > 0 ? spans : [[0, durationSec]],
           durationSec,
-          audioEnv
+          spans,
+          audioEnv,
+          snapFeatures
         );
-        handleUpdateTimelineSpeechClip(clip.id, { words, durationSec });
-        flashNotice(`Re-aligned ${words.length} words on "${clip.name}"`);
+        handleUpdateTimelineSpeechClip(clip.id, { words, durationSec, alignedBy });
+        flashNotice(
+          alignedBy === 'ai'
+            ? `AI millisecond-aligned ${words.length} words on "${clip.name}"`
+            : `Waveform-aligned ${words.length} words on "${clip.name}"`
+        );
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to re-align speech clip.');
       } finally {
         setRealigningClipId(null);
       }
     },
-    [flashNotice, handleUpdateTimelineSpeechClip, realigningClipId]
+    [flashNotice, handleUpdateTimelineSpeechClip, realigningClipId, requestSpeechAlignment]
   );
 
   const meterSegments = 18;

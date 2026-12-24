@@ -101,6 +101,11 @@ import {
   splitSpeechPhonemeChip,
   useAudioClipWaveforms,
 } from './storySpeechEnhancements';
+import {
+  snapTimeToAudioFeature,
+  useAudioSnapFeatures,
+  type AudioSnapFeatureKind,
+} from '../../utils/audio/waveformSnapping';
 import { useStoryToolHelp } from './StoryToolHelpContext';
 import { buildCameraTimelineSpans } from './storyCameraTimeline';
 import {
@@ -486,6 +491,12 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
   }, [allSpeechClips, audioItems]);
 
   const waveformPeaksMap = useAudioClipWaveforms(allAudioClipIdsForWaveforms);
+  const snapFeaturesMap = useAudioSnapFeatures(allAudioClipIdsForWaveforms);
+  const [activeSnapGuide, setActiveSnapGuide] = useState<{
+    clipId: string;
+    localSec: number;
+    kind: AudioSnapFeatureKind;
+  } | null>(null);
 
   const characterTargetItem = useMemo(() => {
     const sel = selectedIds
@@ -2497,7 +2508,24 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   onMoveSpeechClip?.(act.charId, act.clipId, nextStart);
                 } else if (act.mode === 'speechWordEdge') {
                   const pointerNorm = clampNum((e.clientX - rect.left) / rect.width, 0, 1);
-                  const nextLocalSec = (pointerNorm - act.clipStartNorm) * durationSec;
+                  const rawLocalSec = (pointerNorm - act.clipStartNorm) * durationSec;
+                  const targetClip = allSpeechClips.find((sc) => sc.clip.id === act.clipId)?.clip;
+                  const snapFeats = targetClip?.audioClipId
+                    ? snapFeaturesMap[targetClip.audioClipId]
+                    : undefined;
+                  const snapResult = !e.shiftKey
+                    ? snapTimeToAudioFeature(rawLocalSec, snapFeats, 0.045)
+                    : { snappedSec: rawLocalSec, snapped: false, kind: null };
+                  const nextLocalSec = snapResult.snapped ? snapResult.snappedSec : rawLocalSec;
+                  if (snapResult.snapped && snapResult.kind) {
+                    setActiveSnapGuide({
+                      clipId: act.clipId,
+                      localSec: clampNum(nextLocalSec, 0, act.clipDurSec),
+                      kind: snapResult.kind,
+                    });
+                  } else {
+                    setActiveSnapGuide((prev) => (prev ? null : prev));
+                  }
                   const nextWords = resizeSpeechWordEdge(
                     act.origWords,
                     act.wordId,
@@ -2528,6 +2556,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   e.currentTarget.releasePointerCapture(e.pointerId);
                 }
                 dragActionRef.current = null;
+                setActiveSnapGuide((prev) => (prev ? null : prev));
+              }}
+              onPointerCancel={() => {
+                dragActionRef.current = null;
+                setActiveSnapGuide((prev) => (prev ? null : prev));
               }}
               className={`flex-1 ${
                 allSpeechClips.length > 0 ? 'min-h-[92px]' : 'min-h-[38px]'
@@ -2549,6 +2582,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     ? modifyContext
                     : null;
                 const realPeaks = clip.audioClipId ? waveformPeaksMap[clip.audioClipId] : undefined;
+                const snapFeats = clip.audioClipId ? snapFeaturesMap[clip.audioClipId] : undefined;
+                const displayPeaks = snapFeats?.highResPeaks ?? realPeaks;
+                const clipSnapGuide =
+                  activeSnapGuide && activeSnapGuide.clipId === clip.id ? activeSnapGuide : null;
 
                 return (
                   <div
@@ -2576,12 +2613,26 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       left: `${startNorm * 100}%`,
                       width: `${Math.max(4 / zoom, durNorm * 100)}%`,
                     }}
-                    className={`absolute top-1 bottom-1 rounded-lg bg-[#0E2419]/90 overflow-hidden flex flex-col z-10 transition-shadow ${
+                    className={`absolute top-1 bottom-1 rounded-lg bg-[#121614]/95 overflow-hidden flex flex-col z-10 transition-shadow ${
                       isSpeechSel
                         ? 'border-2 border-[#F3C454] ring-2 ring-[#F3C454]/40 shadow-[0_0_12px_rgba(243,196,84,0.3)]'
-                        : 'border border-[#2BB673]/80 shadow-sm hover:border-[#6EE7B7]'
+                        : 'border border-emerald-500/45 shadow-sm hover:border-[#34D399]'
                     }`}
                   >
+                    {/* Glowing Cyan Magnetic Snap Guide Line across Waveform & Words */}
+                    {clipSnapGuide && (
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          left: `${clampNum((clipSnapGuide.localSec / clipDurSec) * 100, 0, 100)}%`,
+                        }}
+                        className="absolute top-0 bottom-0 w-[1.5px] bg-[#22D3EE] shadow-[0_0_8px_rgba(34,211,238,0.95),0_0_16px_rgba(34,211,238,0.6)] pointer-events-none z-40"
+                      >
+                        <span className="absolute top-0.5 left-1 px-1 py-px rounded bg-[#082F49]/95 border border-[#22D3EE]/70 text-[7px] font-mono font-black uppercase tracking-wider text-[#67E8F9] whitespace-nowrap">
+                          {clipSnapGuide.kind}
+                        </span>
+                      </div>
+                    )}
                     {/* Top Lane: Draggable Voice Audio Bar + Full-Width Time-Aligned Waveform */}
                     <div
                       onPointerDown={(e) => {
@@ -2618,21 +2669,21 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                           : 'bg-[#122D1E]/95 border-[#2BB673]/45'
                       }`}
                     >
-                      {/* Real Audio Waveform spanning 0..100% aligned 1:1 with words & phonemes below */}
+                      {/* Crisp Mint-Green High-Density Audio Waveform aligned 1:1 with words & phonemes */}
                       {clip.audioClipId && (
                         <div
                           aria-hidden="true"
-                          className="absolute inset-x-0 inset-y-[2px] flex items-center gap-px pointer-events-none opacity-65 px-[1px]"
+                          className="absolute inset-x-0 inset-y-[2px] flex items-center gap-[0.5px] pointer-events-none opacity-80 px-[1px]"
                         >
-                          {(realPeaks ?? WAVEFORM_BARS.map((v) => v / 100)).map((amp, i) => {
-                            const hPct = Math.round(clampNum(amp, 0.08, 1) * 92);
-                            const isHot = amp > 0.72;
+                          {(displayPeaks ?? WAVEFORM_BARS.map((v) => v / 100)).map((amp, i) => {
+                            const hPct = Math.round(clampNum(amp, 0.08, 1) * 94);
+                            const isHot = amp > 0.78;
                             return (
                               <span
                                 key={i}
                                 style={{ height: `${hPct}%` }}
                                 className={`flex-1 min-w-[1px] rounded-full ${
-                                  isHot ? 'bg-[#F3C454]/90' : 'bg-[#2BB673]/75'
+                                  isHot ? 'bg-[#F3C454]/95' : 'bg-[#34D399]/80'
                                 }`}
                               />
                             );
@@ -2640,7 +2691,20 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         </div>
                       )}
 
-                      <div className="relative z-10 flex items-center gap-1 min-w-0 flex-1 bg-gradient-to-r from-[#0B1B12]/80 via-[#0B1B12]/45 to-transparent pr-2 py-0.5 rounded">
+                      {/* Subtle Acoustic Valley Tick Marks when clip is selected */}
+                      {isSpeechSel && snapFeats && snapFeats.valleysSec.length > 0 && (
+                        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1.5 pointer-events-none z-[5]">
+                          {snapFeats.valleysSec.slice(0, 48).map((vSec, vi) => (
+                            <span
+                              key={vi}
+                              style={{ left: `${clampNum((vSec / clipDurSec) * 100, 0, 100)}%` }}
+                              className="absolute bottom-0 w-px h-1.5 bg-[#22D3EE]/55"
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="relative z-10 flex items-center gap-1 min-w-0 flex-1 bg-gradient-to-r from-[#121614]/88 via-[#121614]/50 to-transparent pr-2 py-0.5 rounded">
                         <Mic size={10} className="text-[#F3C454] shrink-0" />
                         <span className="text-[9.5px] font-black text-[#FDE68A] truncate drop-shadow-sm">
                           {charName}
@@ -2648,6 +2712,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         <span className="text-[9px] font-bold text-[#DCE8DC]/85 truncate">
                           · {clip.name}
                         </span>
+                        {clip.alignedBy === 'ai' && (
+                          <span className="ml-0.5 px-1 py-px rounded bg-emerald-500/20 border border-emerald-400/40 text-[7px] font-mono font-black tracking-wider text-[#34D399] shrink-0">
+                            AI
+                          </span>
+                        )}
                       </div>
 
                       <div className="relative z-10 flex items-center gap-0.5 shrink-0 bg-[#0B1B12]/75 rounded px-0.5 py-0.5">
@@ -2682,8 +2751,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       </div>
                     </div>
 
-                    {/* Bottom Lane: Faint Dialogue Words (with Draggable Edges) + Solid Clickable Phoneme Chips (with Draggable Dividers) */}
-                    <div className="relative flex-1 min-h-[46px] bg-[#0A1811]/95 overflow-hidden">
+                    {/* Bottom Lane: Dialogue Words (emerald-framed with Magnetic Draggable Edges) + Phoneme Chips */}
+                    <div className="relative flex-1 min-h-[46px] bg-[#121614]/95 overflow-hidden">
                       {clip.words.length === 0 ? (
                         <div className="h-full px-2 flex items-center text-[9px] text-[#9CB0A3] italic truncate">
                           Voice audio only (transcribe &amp; insert phonemes for lip-sync)
@@ -2709,7 +2778,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                 left: `${wStartPct}%`,
                                 width: `${wWidthPct}%`,
                               }}
-                              className="group/word absolute top-0 bottom-0 border-r border-white/[0.08] flex flex-col px-[2px] py-0.5 overflow-hidden"
+                              className="group/word absolute top-0 bottom-0 border-r border-emerald-500/30 flex flex-col px-[2px] py-0.5 overflow-hidden hover:bg-emerald-500/[0.04] transition-colors"
                             >
                               {/* Left Draggable Word Edge Handle */}
                               {onUpdateSpeechClipWords && (
@@ -2732,15 +2801,15 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                       origWords: clip.words,
                                     };
                                   }}
-                                  title={`Drag left edge to re-time "${word.text}" (${word.start.toFixed(2)}s)`}
-                                  className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize z-20 bg-transparent group-hover/word:bg-[#F3C454]/25 hover:!bg-[#F3C454] transition-colors"
+                                  title={`Drag left edge to re-time "${word.text}" (${word.start.toFixed(2)}s) · Snaps to audio valleys (Shift to bypass)`}
+                                  className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize z-20 bg-transparent group-hover/word:bg-[#22D3EE]/20 hover:!bg-[#22D3EE] transition-colors"
                                 />
                               )}
 
-                              {/* Faint / Lighter Dialogue Word */}
+                              {/* Crisp Dialogue Word Label */}
                               <div
-                                title={`${word.text} (${word.start.toFixed(2)}s–${word.end.toFixed(2)}s) — Drag edges to align with waveform`}
-                                className="text-[9px] font-medium text-white/55 leading-tight truncate px-1 select-none"
+                                title={`${word.text} (${word.start.toFixed(2)}s–${word.end.toFixed(2)}s) — Drag edges to snap to waveform (hold Shift for free drag)`}
+                                className="text-[9px] font-medium font-mono text-white/70 leading-tight truncate px-1 select-none"
                               >
                                 {word.text}
                               </div>
@@ -2946,8 +3015,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                       origWords: clip.words,
                                     };
                                   }}
-                                  title={`Drag right edge to re-time "${word.text}" (${word.end.toFixed(2)}s)`}
-                                  className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize z-20 bg-transparent group-hover/word:bg-[#F3C454]/25 hover:!bg-[#F3C454] transition-colors"
+                                  title={`Drag right edge to re-time "${word.text}" (${word.end.toFixed(2)}s) · Snaps to audio valleys (Shift to bypass)`}
+                                  className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize z-20 bg-transparent group-hover/word:bg-[#22D3EE]/20 hover:!bg-[#22D3EE] transition-colors"
                                 />
                               )}
                             </div>

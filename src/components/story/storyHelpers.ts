@@ -46,6 +46,7 @@ import {
   type MouthShape,
   type Phoneme,
 } from '../../three/animation/voiceDirector';
+import { applyAnticipatoryCoarticulation } from '../../three/animation/coarticulation';
 import type { StoryFxCatalogItem } from '../../data/storyFxCatalog';
 
 export type StoryAssetPreviewTarget =
@@ -1836,20 +1837,13 @@ export function evaluateSpeechClipsAtSec(
     const sampleLocalSec = sceneTimeSec - clipStartSec - offsetSec;
     if (sampleLocalSec < -0.06 || sampleLocalSec > clipDurSec + 0.16) continue;
 
-    const res = resolveMouthAt(clip.words, sampleLocalSec, library);
-    let mouth = res.shape;
-
-    // Gentle 3-tap co-articulation smoothing so rapid phoneme changes flow organically.
-    if (smoothness > 0.02 && res.speaking) {
-      const dt = 0.026 + smoothness * 0.036;
-      const sideWeight = clampNum(smoothness * 0.24, 0, 0.24);
-      const prevRes = resolveMouthAt(clip.words, sampleLocalSec - dt, library);
-      const nextRes = resolveMouthAt(clip.words, sampleLocalSec + dt, library);
-      const blendedNeighbors = blendMouthShapes(prevRes.shape, nextRes.shape, 0.5);
-      mouth = blendMouthShapes(mouth, blendedNeighbors, sideWeight * 2);
-    }
-
-    mouth = applyCharacterLipSyncProfile(mouth, lipSyncProfile);
+    // 2-pass predictive coarticulation: anticipates upcoming dominant vowels 40-78ms early
+    // while preserving crisp lip closure for plosives (M/B/P) and labiodentals (F/V).
+    const res =
+      smoothness > 0.02
+        ? applyAnticipatoryCoarticulation(clip.words, sampleLocalSec, library, smoothness)
+        : resolveMouthAt(clip.words, sampleLocalSec, library);
+    let mouth = applyCharacterLipSyncProfile(res.shape, lipSyncProfile);
 
     const mouthOpenEnergy = clampNum(
       (mouth.openAh ?? 0) * 0.65 + (mouth.wideEe ?? 0) * 0.25 + (mouth.roundOo ?? 0) * 0.3,

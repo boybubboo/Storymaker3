@@ -45,6 +45,8 @@ export interface StorySpeechTrackClip {
   muted?: boolean;
   /** Per-clip lip-sync timing lead/lag in milliseconds (-200..+200). Negative opens mouth earlier (anticipation). */
   lipSyncOffsetMs?: number;
+  /** Whether word & phoneme timestamps came from server AI alignment or local waveform fallback. */
+  alignedBy?: 'ai' | 'local';
 }
 
 /** Per-character anatomical jaw limits (raw rig values) that remap the normalized [-1..0..+1] jaw spectrum. */

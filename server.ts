@@ -1301,6 +1301,252 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.post('/api/align-speech', async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as {
+      audioBase64?: unknown;
+      mimeType?: unknown;
+      script?: unknown;
+      language?: unknown;
+      durationSec?: unknown;
+      apiKey?: unknown;
+    };
+
+    const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+    const audioBase64 = rawBase64.includes(',') ? rawBase64.split(',').pop()!.trim() : rawBase64;
+    if (!audioBase64) {
+      res.status(400).json({ error: 'Audio data is required for speech alignment.' });
+      return;
+    }
+    if (audioBase64.length > 16 * 1024 * 1024) {
+      res.status(413).json({
+        error: 'Audio clip is too large for millisecond alignment. Trim it to a shorter line first.',
+      });
+      return;
+    }
+
+    const audioAi = getAudioAi(body.apiKey);
+    if (!audioAi) {
+      res.status(422).json({
+        error:
+          'GEMINI_API_KEY is not configured on the server. Using local waveform alignment instead.',
+      });
+      return;
+    }
+
+    const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+    const allowedAlignMimes = new Set([
+      'audio/wav',
+      'audio/wave',
+      'audio/x-wav',
+      'audio/mp3',
+      'audio/mpeg',
+      'audio/webm',
+      'audio/ogg',
+      'audio/mp4',
+      'audio/m4a',
+      'audio/x-m4a',
+      'audio/flac',
+      'audio/aac',
+    ]);
+    const baseMime = rawMime.split(';')[0].trim();
+    const mimeType = allowedAlignMimes.has(baseMime)
+      ? baseMime === 'audio/wave' || baseMime === 'audio/x-wav'
+        ? 'audio/wav'
+        : baseMime === 'audio/mpeg'
+        ? 'audio/mp3'
+        : baseMime === 'audio/x-m4a' || baseMime === 'audio/m4a'
+        ? 'audio/mp4'
+        : baseMime
+      : 'audio/wav';
+
+    const script =
+      typeof body.script === 'string' ? body.script.trim().slice(0, 4000) : '';
+    const languageHint =
+      typeof body.language === 'string' &&
+      /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(body.language.trim())
+        ? body.language.trim()
+        : '';
+    const durationSec =
+      typeof body.durationSec === 'number' && Number.isFinite(body.durationSec) && body.durationSec > 0.05
+        ? Math.min(600, body.durationSec)
+        : 0;
+    const maxMs = durationSec > 0 ? Math.round(durationSec * 1000) : 600000;
+
+    const alignmentSchema = {
+      type: 'object',
+      properties: {
+        words: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              word: { type: 'string' },
+              startMs: { type: 'number' },
+              endMs: { type: 'number' },
+              phonemes: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    symbol: { type: 'string' },
+                    startMs: { type: 'number' },
+                    endMs: { type: 'number' },
+                  },
+                  required: ['symbol', 'startMs', 'endMs'],
+                },
+              },
+            },
+            required: ['word', 'startMs', 'endMs', 'phonemes'],
+          },
+        },
+      },
+      required: ['words'],
+    };
+
+    const promptLines = [
+      'Perform precise forced millisecond-level forced alignment on this spoken audio.',
+      durationSec > 0 ? `Total audio duration is ${Math.round(durationSec * 1000)} ms.` : '',
+      languageHint ? `Primary spoken language: ${languageHint}.` : '',
+      script
+        ? `Expected spoken transcript (align these exact words in order): "${script}"`
+        : 'Transcribe every spoken word and align its exact boundaries.',
+      'Return JSON matching the schema with an array of "words", each containing:',
+      '- "word": the spoken word string',
+      '- "startMs": acoustic onset time in integer milliseconds (>= 0)',
+      '- "endMs": acoustic offset time in integer milliseconds (> startMs)',
+      '- "phonemes": ordered sequence of phonetic tokens inside the word using canonical viseme IDs (rest, mbp, ai, e, ee, o, oh, pur, u, wq, fv, lth, sh, r, cdg) or standard ARPAbet symbols, each with startMs and endMs in milliseconds within the word span.',
+      'Keep all timestamps strictly monotonically ordered and physically accurate to the audio waveform.',
+    ].filter(Boolean);
+    const promptText = promptLines.join('\n');
+
+    interface SanitizedPhoneme {
+      symbol: string;
+      startMs: number;
+      endMs: number;
+    }
+    interface SanitizedWord {
+      word: string;
+      startMs: number;
+      endMs: number;
+      phonemes: SanitizedPhoneme[];
+    }
+
+    const sanitizeWords = (rawObj: unknown): SanitizedWord[] => {
+      const candidate =
+        rawObj && typeof rawObj === 'object' && Array.isArray((rawObj as { words?: unknown }).words)
+          ? ((rawObj as { words: unknown[] }).words)
+          : [];
+      const out: SanitizedWord[] = [];
+      let cursorMs = 0;
+
+      for (const entry of candidate.slice(0, 600)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const wRec = entry as {
+          word?: unknown;
+          startMs?: unknown;
+          endMs?: unknown;
+          phonemes?: unknown;
+        };
+        const word = typeof wRec.word === 'string' ? wRec.word.trim().slice(0, 80) : '';
+        if (!word) continue;
+
+        let startMs =
+          typeof wRec.startMs === 'number' && Number.isFinite(wRec.startMs)
+            ? Math.round(wRec.startMs)
+            : cursorMs;
+        let endMs =
+          typeof wRec.endMs === 'number' && Number.isFinite(wRec.endMs)
+            ? Math.round(wRec.endMs)
+            : startMs + 220;
+
+        startMs = Math.max(cursorMs, Math.min(maxMs - 20, Math.max(0, startMs)));
+        endMs = Math.max(startMs + 30, Math.min(maxMs, endMs));
+
+        const rawPhones = Array.isArray(wRec.phonemes) ? wRec.phonemes : [];
+        const phonemes: SanitizedPhoneme[] = [];
+        let pCursor = startMs;
+        for (const pEntry of rawPhones.slice(0, 24)) {
+          if (!pEntry || typeof pEntry !== 'object') continue;
+          const pRec = pEntry as { symbol?: unknown; startMs?: unknown; endMs?: unknown };
+          const symbol = typeof pRec.symbol === 'string' ? pRec.symbol.trim().slice(0, 12) : '';
+          if (!symbol) continue;
+          let pStart =
+            typeof pRec.startMs === 'number' && Number.isFinite(pRec.startMs)
+              ? Math.round(pRec.startMs)
+              : pCursor;
+          let pEnd =
+            typeof pRec.endMs === 'number' && Number.isFinite(pRec.endMs)
+              ? Math.round(pRec.endMs)
+              : pStart + 45;
+          pStart = Math.max(pCursor, Math.min(endMs - 10, Math.max(startMs, pStart)));
+          pEnd = Math.max(pStart + 10, Math.min(endMs, pEnd));
+          phonemes.push({ symbol, startMs: pStart, endMs: pEnd });
+          pCursor = pEnd;
+        }
+
+        out.push({ word, startMs, endMs, phonemes });
+        cursorMs = endMs;
+      }
+
+      return out;
+    };
+
+    const tryAlignWithModel = async (model: string): Promise<SanitizedWord[]> => {
+      const interaction = await audioAi.interactions.create({
+        model,
+        input: [
+          {
+            type: 'audio',
+            data: audioBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text: promptText,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: alignmentSchema,
+        },
+        store: false,
+      });
+      const parsed = parseOrRepairJsonObject(interaction.output_text ?? '').parsed;
+      return sanitizeWords(parsed);
+    };
+
+    let lastErr: unknown = null;
+    for (const model of ['gemini-3.5-transcribe', 'gemini-helium'] as const) {
+      try {
+        const words = await tryAlignWithModel(model);
+        if (words.length > 0) {
+          res.json({ words, model, alignedBy: 'ai' });
+          return;
+        }
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    const statusRaw =
+      lastErr &&
+      typeof lastErr === 'object' &&
+      'status' in lastErr &&
+      typeof (lastErr as { status?: unknown }).status === 'number'
+        ? (lastErr as { status: number }).status
+        : 422;
+    const safeStatus =
+      statusRaw === 502 || statusRaw === 503 || statusRaw === 504 || statusRaw < 400 || statusRaw > 599
+        ? 500
+        : statusRaw;
+    const msg =
+      lastErr instanceof Error
+        ? lastErr.message
+        : 'Could not extract millisecond alignment from this audio.';
+    res.status(safeStatus).json({ error: msg });
+  });
+
 
   const driveInboxDir = path.resolve(__dirname, 'public/assets/aistudio/drive-inbox');
   const DRIVE_FILE_ID_RE = /^[a-zA-Z0-9_-]{8,128}$/;
