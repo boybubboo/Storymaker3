@@ -43,6 +43,12 @@ import type {
   MotionImportCalibration,
 } from '../../types/motion';
 import { saveBlobToDesktop } from '../../utils/storage/makerArchive';
+import { PreloadReviewModal } from '../common/PreloadReviewModal';
+import {
+  cleanSuggestedClipName,
+  guessMotionCategoryForCandidate,
+  type PreloadCandidateItem,
+} from '../../utils/importPreloadReview';
 import {
   InlineMotionRigPreview,
   type SeamMetric,
@@ -430,6 +436,21 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
     [project, store]
   );
 
+  type SlotClipPreloadPayload = {
+    source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
+    clipIndex: number;
+    fileName: string;
+    detectedSource: 'mixamo' | 'actorcore' | 'custom';
+    entry: CoreMotionManifestEntry;
+  };
+  const [pendingSlotPreload, setPendingSlotPreload] = useState<{
+    slotId: string;
+    title: string;
+    subtitle: string;
+    items: PreloadCandidateItem<SlotClipPreloadPayload>[];
+  } | null>(null);
+  const [committingSlotPreload, setCommittingSlotPreload] = useState(false);
+
   const importSingleFileForSlot = useCallback(
     async (file: File, slotId: string) => {
       const entry = CORE_MOTION_BY_ID[slotId];
@@ -441,55 +462,55 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
         if (!source.clips || source.clips.length === 0) {
           throw new Error(`No animation clips found inside "${file.name}".`);
         }
-        const rawClip = source.clips[0];
         const fallbackName = cleanBaseName(file.name) || entry.label;
-        const clipName = rawClip.name && !/^mixamo\.com$/i.test(rawClip.name)
-          ? rawClip.name.replace(/[_-]+/g, ' ').trim()
-          : fallbackName;
-        const slot = entry.nativeFallbackSlot ?? suggestSlotForMotionClip(clipName);
-        const converted = convertClipToMotionPreset({
-          source,
-          clipIndex: 0,
-          name: clipName,
-          slot,
-          loop: entry.isLoop,
-          upperBodyFriendly:
-            entry.maskCompatibility === 'upper_only' ||
-            entry.maskCompatibility === 'additive_head_arms',
-          universalLibrary: true,
-        });
-        const detectedSource = detectSourceKind(file.name, rawClip.name || clipName);
-        const sourceDefaultCal = sourceCalibrations[detectedSource];
-        const calibratedPreset: CustomMotionPreset = sourceDefaultCal
-          ? {
-              ...converted.preset,
-              calibration: mergeMotionCalibrations(converted.preset.calibration, sourceDefaultCal),
-            }
-          : converted.preset;
-        const presetToSave = classifyMotionPresetDeterministically(calibratedPreset);
-        const durationSec = Number(
-          (presetToSave.duration > 0 ? presetToSave.duration : entry.durationSec).toFixed(2)
+        const candidates: PreloadCandidateItem<SlotClipPreloadPayload>[] = source.clips.map(
+          (rawClip, idx) => {
+            const rawName =
+              rawClip.name && !/^mixamo\.com$/i.test(rawClip.name)
+                ? rawClip.name.replace(/[_-]+/g, ' ').trim()
+                : source.clips.length > 1
+                ? `${fallbackName} ${idx + 1}`
+                : fallbackName;
+            const suggestedName = cleanSuggestedClipName(rawName);
+            const suggestedSlot =
+              idx === 0
+                ? entry.nativeFallbackSlot ?? suggestSlotForMotionClip(suggestedName)
+                : suggestSlotForMotionClip(suggestedName);
+            const detected = detectSourceKind(file.name, rawClip.name || suggestedName);
+            const detectedSource: 'mixamo' | 'actorcore' | 'custom' =
+              detected === 'mixamo' || detected === 'actorcore' ? detected : 'custom';
+            return {
+              id: `slotclip_${slotId}_${idx}`,
+              kind: 'motion',
+              selected: idx === 0,
+              name: suggestedName,
+              originalName: rawClip.name || file.name,
+              detail:
+                idx === 0
+                  ? `Binds to "${entry.label}" · ${formatSourceLabel(detectedSource)}`
+                  : `Extra clip from file · ${formatSourceLabel(detectedSource)}`,
+              slot: suggestedSlot,
+              motionCategory: guessMotionCategoryForCandidate(suggestedSlot, suggestedName),
+              loop: idx === 0 ? entry.isLoop : suggestedSlot === 'walk' || suggestedSlot === 'run' || suggestedSlot === 'idle',
+              durationSec: rawClip.duration,
+              payload: {
+                source,
+                clipIndex: idx,
+                fileName: file.name,
+                detectedSource,
+                entry,
+              },
+            };
+          }
         );
-        store.importMotionPresetsBulk([presetToSave], [], { scope: 'none' });
-        updateBindings(`bind ${entry.label}`, (prev) => ({
-          ...prev,
-          [slotId]: {
-            sourceKind: detectedSource,
-            presetId: presetToSave.id,
-            sourceLabel: clipName,
-            durationSec,
-            isLoop: entry.isLoop,
-            rootMode: entry.rootMode,
-            trimFrames: { ...entry.trimFrames },
-            updatedAt: new Date().toISOString(),
-          },
-        }));
-        setExpandedSlotId(slotId);
-        setNotice({
-          kind: 'ok',
-          text: `Loaded "${clipName}" (${formatSourceLabel(detectedSource)}) into ${entry.label}${
-            sourceDefaultCal ? ` · ${formatSourceLabel(detectedSource)} calibration auto-applied` : ''
-          }.`,
+        setPendingSlotPreload({
+          slotId,
+          title: `Review Motion for "${entry.label}"`,
+          subtitle:
+            source.clips.length > 1
+              ? `Found ${source.clips.length} clips inside "${file.name}". Tick which ones to import and rename as needed.`
+              : `Confirm name, slot, and loop settings before binding "${file.name}" to "${entry.label}".`,
+          items: candidates,
         });
       } catch (err) {
         setNotice({
@@ -500,7 +521,105 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
         setBusyKey(null);
       }
     },
-    [project, sourceCalibrations, store, updateBindings]
+    [project]
+  );
+
+  const commitSlotPreload = useCallback(
+    async (selectedItems: PreloadCandidateItem<SlotClipPreloadPayload>[]) => {
+      if (!pendingSlotPreload || !project || selectedItems.length === 0) {
+        setPendingSlotPreload(null);
+        return;
+      }
+      setCommittingSlotPreload(true);
+      try {
+        const { slotId } = pendingSlotPreload;
+        const entry = CORE_MOTION_BY_ID[slotId];
+        if (!entry) return;
+        const presetsToSave: CustomMotionPreset[] = [];
+        let primaryPreset: CustomMotionPreset | null = null;
+        let primarySourceKind: 'mixamo' | 'actorcore' | 'custom' = 'custom';
+        let primaryClipName = entry.label;
+        let primaryLoop = entry.isLoop;
+
+        for (let i = 0; i < selectedItems.length; i++) {
+          const item = selectedItems[i];
+          const { source, clipIndex, detectedSource } = item.payload;
+          const slot = item.slot ?? entry.nativeFallbackSlot ?? suggestSlotForMotionClip(item.name);
+          const loopVal = item.loop ?? entry.isLoop;
+          const converted = convertClipToMotionPreset({
+            source,
+            clipIndex,
+            name: item.name,
+            slot,
+            loop: loopVal,
+            upperBodyFriendly:
+              entry.maskCompatibility === 'upper_only' ||
+              entry.maskCompatibility === 'additive_head_arms',
+            universalLibrary: true,
+          });
+          const sourceDefaultCal = sourceCalibrations[detectedSource];
+          const calibratedPreset: CustomMotionPreset = sourceDefaultCal
+            ? {
+                ...converted.preset,
+                category: item.motionCategory ?? converted.preset.category,
+                calibration: mergeMotionCalibrations(converted.preset.calibration, sourceDefaultCal),
+              }
+            : {
+                ...converted.preset,
+                category: item.motionCategory ?? converted.preset.category,
+              };
+          const classified = classifyMotionPresetDeterministically(calibratedPreset);
+          presetsToSave.push(classified);
+          if (i === 0) {
+            primaryPreset = classified;
+            primarySourceKind = detectedSource;
+            primaryClipName = item.name;
+            primaryLoop = loopVal;
+          }
+        }
+
+        store.importMotionPresetsBulk(presetsToSave, [], { scope: 'none' });
+        if (primaryPreset) {
+          const durationSec = Number(
+            (primaryPreset.duration > 0 ? primaryPreset.duration : entry.durationSec).toFixed(2)
+          );
+          updateBindings(`bind ${entry.label}`, (prev) => ({
+            ...prev,
+            [slotId]: {
+              sourceKind: primarySourceKind,
+              presetId: primaryPreset!.id,
+              sourceLabel: primaryClipName,
+              durationSec,
+              isLoop: primaryLoop,
+              rootMode: entry.rootMode,
+              trimFrames: { ...entry.trimFrames },
+              updatedAt: new Date().toISOString(),
+            },
+          }));
+          setExpandedSlotId(slotId);
+          const sourceDefaultCal = sourceCalibrations[primarySourceKind];
+          setNotice({
+            kind: 'ok',
+            text: `Loaded "${primaryClipName}" (${formatSourceLabel(primarySourceKind)}) into ${entry.label}${
+              presetsToSave.length > 1 ? ` (+${presetsToSave.length - 1} extra)` : ''
+            }${
+              sourceDefaultCal
+                ? ` · ${formatSourceLabel(primarySourceKind)} calibration auto-applied`
+                : ''
+            }.`,
+          });
+        }
+        setPendingSlotPreload(null);
+      } catch (err) {
+        setNotice({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Could not save selected motion.',
+        });
+      } finally {
+        setCommittingSlotPreload(false);
+      }
+    },
+    [pendingSlotPreload, project, sourceCalibrations, store, updateBindings]
   );
 
   const openSmartSortForFiles = useCallback(
@@ -2366,6 +2485,19 @@ export const CoreMotionChartLoader: React.FC<CoreMotionChartLoaderProps> = ({
             setSortProgress(null);
           }}
           progress={sortProgress}
+        />
+      )}
+
+      {pendingSlotPreload && (
+        <PreloadReviewModal
+          open
+          title={pendingSlotPreload.title}
+          subtitle={pendingSlotPreload.subtitle}
+          items={pendingSlotPreload.items}
+          busy={committingSlotPreload}
+          confirmLabel="Bind & Import"
+          onCancel={() => setPendingSlotPreload(null)}
+          onConfirm={commitSlotPreload}
         />
       )}
     </div>

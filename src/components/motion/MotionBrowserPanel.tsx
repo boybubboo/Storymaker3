@@ -42,6 +42,11 @@ import {
   parseMotionPackJson,
   serializeMotionPack,
 } from '../../three/animation/mixamoMotionImporter';
+import { PreloadReviewModal } from '../common/PreloadReviewModal';
+import {
+  guessMotionCategoryForCandidate,
+  type PreloadCandidateItem,
+} from '../../utils/importPreloadReview';
 import {
   getCachedMotionThumbnailSprite,
   requestMotionThumbnailSprite,
@@ -871,22 +876,68 @@ export const MotionBrowserPanel: React.FC<MotionBrowserPanelProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const [pendingPackPreload, setPendingPackPreload] = useState<{
+    packName: string;
+    sequences: MotionSequencePreset[];
+    items: PreloadCandidateItem<CustomMotionPreset>[];
+  } | null>(null);
+
   const handleImportPackFile = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setPackError(null);
     try {
       const text = await files[0].text();
       const pack = parseMotionPackJson(text);
-      onImportMotionPack(
-        pack.presets,
-        pack.sequences,
-        `Imported "${pack.packName}" (${pack.presets.length} motions${
-          pack.sequences.length > 0 ? `, ${pack.sequences.length} chains` : ''
-        })`
-      );
+      if (pack.presets.length > 0) {
+        setPendingPackPreload({
+          packName: pack.packName,
+          sequences: pack.sequences,
+          items: pack.presets.map((p, idx) => ({
+            id: `mbpack_${idx}_${p.id}`,
+            kind: 'motion',
+            selected: true,
+            name: p.name,
+            originalName: p.name,
+            detail: pack.packName,
+            slot: p.slot,
+            motionCategory: p.category ?? guessMotionCategoryForCandidate(p.slot, p.name),
+            loop: p.loop,
+            durationSec: p.duration,
+            payload: p,
+          })),
+        });
+      } else {
+        onImportMotionPack(
+          pack.presets,
+          pack.sequences,
+          `Imported "${pack.packName}" (${pack.sequences.length} chains)`
+        );
+      }
     } catch (err) {
       setPackError(err instanceof Error ? err.message : 'Failed to load Motion Pack JSON.');
     }
+  };
+
+  const handleConfirmPackPreload = (
+    selectedItems: PreloadCandidateItem<CustomMotionPreset>[]
+  ) => {
+    if (!pendingPackPreload) return;
+    const presets: CustomMotionPreset[] = selectedItems.map((item) => ({
+      ...item.payload,
+      name: item.name,
+      slot: item.slot ?? item.payload.slot,
+      category: item.motionCategory ?? item.payload.category,
+      loop: item.loop ?? item.payload.loop,
+    }));
+    const { packName, sequences } = pendingPackPreload;
+    setPendingPackPreload(null);
+    onImportMotionPack(
+      presets,
+      sequences,
+      `Imported "${packName}" (${presets.length} motions${
+        sequences.length > 0 ? `, ${sequences.length} chains` : ''
+      })`
+    );
   };
 
   const filteredSavedSequences = useMemo(() => {
@@ -1601,6 +1652,18 @@ export const MotionBrowserPanel: React.FC<MotionBrowserPanelProps> = ({
           )}
         </div>
       </div>
+
+      {pendingPackPreload && (
+        <PreloadReviewModal
+          open
+          title={`Review Motion Pack: ${pendingPackPreload.packName}`}
+          subtitle="Untick unwanted motions, rename them, or adjust slots and categories before importing."
+          items={pendingPackPreload.items}
+          confirmLabel="Import Pack"
+          onCancel={() => setPendingPackPreload(null)}
+          onConfirm={handleConfirmPackPreload}
+        />
+      )}
     </div>
   );
 };

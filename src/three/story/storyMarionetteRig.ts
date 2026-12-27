@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { RigBoneRole } from '../../types/maker';
 import type {
+  StoryBodyMapZoneId,
+  StoryContactAnchorId,
   StoryHandPose,
   StoryLimbPinId,
   StoryLimbPinState,
@@ -9,6 +11,16 @@ import type {
   StorySceneKeyframe,
 } from '../../types/story';
 import { EMPTY_PUPPET_JOINT_POSE, STORY_PUPPET_PARTS } from '../../components/story/storyHelpers';
+import {
+  CONTACT_ANCHOR_BY_ID,
+  getOppositeContactAnchorId,
+  resolveContactAnchorWorld,
+  SMART_SNAP_GROUP_COLORS,
+} from './storySmartSnap';
+import {
+  ALL_BODY_MAP_ANCHOR_IDS,
+  getBodyMapZoneForAnchor,
+} from './storyBodyMap';
 
 /**
  * Animatica Marionette-style 3D Puppet Control Rig:
@@ -189,6 +201,44 @@ export interface MarionetteDotVisual {
   visible: boolean;
 }
 
+export const FACIAL_PIN_ANCHOR_IDS: readonly StoryContactAnchorId[] = [
+  'crown',
+  'backOfHead',
+  'leftEye',
+  'rightEye',
+  'leftEar',
+  'rightEar',
+  'leftCheek',
+  'rightCheek',
+  'nose',
+  'mouth',
+  'chin',
+];
+
+export interface FacialPinDotVisual {
+  anchorId: StoryContactAnchorId;
+  group: THREE.Group;
+  dotMesh: THREE.Mesh;
+  dotMat: THREE.MeshBasicMaterial;
+  ringMesh: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  worldPos: THREE.Vector3;
+  worldNormal: THREE.Vector3;
+  visible: boolean;
+}
+
+export interface FacialPinGhostPalmVisual {
+  group: THREE.Group;
+  fillMesh: THREE.Mesh;
+  fillMat: THREE.MeshBasicMaterial;
+  outlineLoop: THREE.LineLoop;
+  outlineMat: THREE.LineBasicMaterial;
+  centerDot: THREE.Mesh;
+  centerDotMat: THREE.MeshBasicMaterial;
+  clearanceStem: THREE.Line;
+  clearanceStemMat: THREE.LineBasicMaterial;
+}
+
 export interface MarionetteOverlayRig {
   root: THREE.Group;
   dots: Map<StoryPuppetPartId, MarionetteDotVisual>;
@@ -210,6 +260,9 @@ export interface MarionetteOverlayRig {
   snapTetherLine: THREE.Line;
   snapTetherPosAttr: THREE.BufferAttribute;
   snapTetherMat: THREE.LineBasicMaterial;
+  facialPinsGroup: THREE.Group;
+  facialPins: Map<StoryContactAnchorId, FacialPinDotVisual>;
+  facialPinGhostPalm: FacialPinGhostPalmVisual;
   dispose: () => void;
 }
 
@@ -417,6 +470,146 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
   snapTetherLine.visible = false;
   root.add(snapTetherLine);
 
+  // Adjustable Character Body Map / Facial Magnetic Pins overlay (visible in Adjust Pins / Body Map mode)
+  const facialPinsGroup = new THREE.Group();
+  facialPinsGroup.name = 'FacialMagneticPinsGroup';
+  facialPinsGroup.userData._isMarionetteOverlay = true;
+  facialPinsGroup.visible = false;
+  root.add(facialPinsGroup);
+
+  const facialPins = new Map<StoryContactAnchorId, FacialPinDotVisual>();
+  for (const anchorId of ALL_BODY_MAP_ANCHOR_IDS) {
+    const def = CONTACT_ANCHOR_BY_ID[anchorId];
+    const baseHex = def ? SMART_SNAP_GROUP_COLORS[def.group] : '#FB923C';
+    const pinGrp = new THREE.Group();
+    pinGrp.name = `FacialPin_${anchorId}`;
+    pinGrp.userData._isMarionetteOverlay = true;
+    pinGrp.visible = false;
+
+    const dotMat = new THREE.MeshBasicMaterial({
+      color: baseHex,
+      transparent: true,
+      opacity: 0.96,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const dotMesh = new THREE.Mesh(sphereGeo, dotMat);
+    dotMesh.renderOrder = 1011;
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#431407',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(outerRingGeo, ringMat);
+    ringMesh.renderOrder = 1010;
+
+    pinGrp.add(ringMesh, dotMesh);
+    facialPinsGroup.add(pinGrp);
+
+    facialPins.set(anchorId, {
+      anchorId,
+      group: pinGrp,
+      dotMesh,
+      dotMat,
+      ringMesh,
+      ringMat,
+      worldPos: new THREE.Vector3(),
+      worldNormal: new THREE.Vector3(0, 0, 1),
+      visible: false,
+    });
+  }
+
+  // Procedural translucent Ghost Palm silhouette for Adjust Pins contact preview
+  const ghostPalmGroup = new THREE.Group();
+  ghostPalmGroup.name = 'FacialPinGhostPalm';
+  ghostPalmGroup.visible = false;
+
+  const ghostShape = new THREE.Shape();
+  ghostShape.moveTo(-0.026, -0.064);
+  ghostShape.lineTo(0.026, -0.064);
+  ghostShape.quadraticCurveTo(0.042, -0.036, 0.04, 0.016);
+  ghostShape.lineTo(0.04, 0.062);
+  ghostShape.quadraticCurveTo(0.032, 0.07, 0.023, 0.062);
+  ghostShape.lineTo(0.02, 0.084);
+  ghostShape.quadraticCurveTo(0.011, 0.092, 0.004, 0.084);
+  ghostShape.lineTo(0.001, 0.092);
+  ghostShape.quadraticCurveTo(-0.009, 0.1, -0.016, 0.091);
+  ghostShape.lineTo(-0.019, 0.08);
+  ghostShape.quadraticCurveTo(-0.029, 0.086, -0.034, 0.074);
+  ghostShape.lineTo(-0.035, 0.026);
+  ghostShape.quadraticCurveTo(-0.054, 0.028, -0.07, 0.015);
+  ghostShape.quadraticCurveTo(-0.078, 0.005, -0.064, -0.006);
+  ghostShape.quadraticCurveTo(-0.048, -0.018, -0.036, -0.032);
+  ghostShape.quadraticCurveTo(-0.032, -0.052, -0.026, -0.064);
+
+  const ghostFillGeo = new THREE.ShapeGeometry(ghostShape, 6);
+  const ghostFillMat = new THREE.MeshBasicMaterial({
+    color: '#5EC8F2',
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ghostFillMesh = new THREE.Mesh(ghostFillGeo, ghostFillMat);
+  ghostFillMesh.renderOrder = 1009;
+
+  const ghostOutlinePoints = ghostShape.getPoints(4);
+  const ghostOutlineGeo = new THREE.BufferGeometry().setFromPoints(ghostOutlinePoints);
+  const ghostOutlineMat = new THREE.LineBasicMaterial({
+    color: '#7DD3FC',
+    transparent: true,
+    opacity: 0.85,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ghostOutlineLoop = new THREE.LineLoop(ghostOutlineGeo, ghostOutlineMat);
+  ghostOutlineLoop.renderOrder = 1012;
+
+  const ghostCenterGeo = new THREE.SphereGeometry(0.0065, 10, 8);
+  const ghostCenterMat = new THREE.MeshBasicMaterial({
+    color: '#FFE082',
+    transparent: true,
+    opacity: 0.92,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ghostCenterDot = new THREE.Mesh(ghostCenterGeo, ghostCenterMat);
+  ghostCenterDot.renderOrder = 1013;
+
+  const ghostStemGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, -1),
+  ]);
+  const ghostStemMat = new THREE.LineBasicMaterial({
+    color: '#FFE082',
+    transparent: true,
+    opacity: 0.88,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ghostClearanceStem = new THREE.Line(ghostStemGeo, ghostStemMat);
+  ghostClearanceStem.renderOrder = 1012;
+
+  ghostPalmGroup.add(ghostFillMesh, ghostOutlineLoop, ghostCenterDot, ghostClearanceStem);
+  facialPinsGroup.add(ghostPalmGroup);
+
+  const facialPinGhostPalm: FacialPinGhostPalmVisual = {
+    group: ghostPalmGroup,
+    fillMesh: ghostFillMesh,
+    fillMat: ghostFillMat,
+    outlineLoop: ghostOutlineLoop,
+    outlineMat: ghostOutlineMat,
+    centerDot: ghostCenterDot,
+    centerDotMat: ghostCenterMat,
+    clearanceStem: ghostClearanceStem,
+    clearanceStemMat: ghostStemMat,
+  };
+
   const dispose = () => {
     sphereGeo.dispose();
     hitGeo.dispose();
@@ -437,10 +630,22 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
     snapCenterDotMat.dispose();
     snapTetherGeo.dispose();
     snapTetherMat.dispose();
+    ghostFillGeo.dispose();
+    ghostFillMat.dispose();
+    ghostOutlineGeo.dispose();
+    ghostOutlineMat.dispose();
+    ghostCenterGeo.dispose();
+    ghostCenterMat.dispose();
+    ghostStemGeo.dispose();
+    ghostStemMat.dispose();
     dots.forEach((d) => {
       d.dotMat.dispose();
       d.outerRingMat.dispose();
       d.pinRingMat.dispose();
+    });
+    facialPins.forEach((p) => {
+      p.dotMat.dispose();
+      p.ringMat.dispose();
     });
   };
 
@@ -465,6 +670,9 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
     snapTetherLine,
     snapTetherPosAttr,
     snapTetherMat,
+    facialPinsGroup,
+    facialPins,
+    facialPinGhostPalm,
     dispose,
   };
 }
@@ -481,6 +689,11 @@ const _trailP0 = new THREE.Vector3();
 const _trailP1 = new THREE.Vector3();
 const _trailEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _trailQuat = new THREE.Quaternion();
+const _ghostBasisX = new THREE.Vector3();
+const _ghostBasisY = new THREE.Vector3();
+const _ghostBasisZ = new THREE.Vector3();
+const _ghostRefUp = new THREE.Vector3();
+const _ghostMat4 = new THREE.Matrix4();
 
 /**
  * Syncs all 13 Marionette joint dots, camera-facing rings, pinned halos, and hover-highlighted
@@ -532,8 +745,11 @@ export function syncMarionetteOverlayRig(options: {
     dot.outerRing.quaternion.copy(_camQuat);
     dot.pinRing.quaternion.copy(_camQuat);
 
-    const dist = Math.max(0.6, camera.position.distanceTo(dot.worldPos));
-    const camScale = THREE.MathUtils.clamp(dist * 0.24, 0.55, 2.2);
+    const orthoCam = camera as THREE.OrthographicCamera;
+    const dist = orthoCam.isOrthographicCamera
+      ? Math.max(0.5, ((orthoCam.top - orthoCam.bottom) / Math.max(0.05, orthoCam.zoom)) * 1.15)
+      : Math.max(0.6, camera.position.distanceTo(dot.worldPos));
+    const camScale = THREE.MathUtils.clamp(dist * 0.24, 0.45, 2.2);
 
     const isDragging = draggingPart === dot.def.partId;
     const isHovered = hoveredPart === dot.def.partId;
@@ -662,6 +878,237 @@ export function pickClosestMarionetteDotScreenSpace(
   });
 
   return bestPart;
+}
+
+/**
+ * Syncs adjustable Character Body Map / Facial magnetic pin dots in 3D (zero GC).
+ * Filters visible pins to `visibleZone` (default `'headFace'`) so the 3D viewport stays clean.
+ */
+export function syncFacialPinOverlay(options: {
+  rig: MarionetteOverlayRig;
+  visible: boolean;
+  camera: THREE.Camera;
+  resolveBoneWorldPos: (role: RigBoneRole, out: THREE.Vector3) => boolean;
+  resolvePalmWorldPos?: (side: 'left' | 'right', out: THREE.Vector3) => boolean;
+  charForwardWorld: THREE.Vector3;
+  charRightWorld: THREE.Vector3;
+  charUpWorld: THREE.Vector3;
+  charScale: number;
+  anchorOffsets?: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
+  anchorNormals?: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
+  bridgedAnchorIds?: ReadonlySet<StoryContactAnchorId>;
+  selectedAnchor: StoryContactAnchorId | null;
+  hoveredAnchor: StoryContactAnchorId | null;
+  draggingAnchor: StoryContactAnchorId | null;
+  mirrorPaired?: boolean;
+  showGhostPalmPreview?: boolean;
+  visibleZone?: StoryBodyMapZoneId | 'all';
+}): void {
+  const {
+    rig,
+    visible,
+    camera,
+    resolveBoneWorldPos,
+    resolvePalmWorldPos,
+    charForwardWorld,
+    charRightWorld,
+    charUpWorld,
+    charScale,
+    anchorOffsets,
+    anchorNormals,
+    bridgedAnchorIds,
+    selectedAnchor,
+    hoveredAnchor,
+    draggingAnchor,
+    mirrorPaired = true,
+    showGhostPalmPreview = true,
+    visibleZone = 'headFace',
+  } = options;
+
+  rig.facialPinsGroup.visible = visible;
+  if (!visible) {
+    rig.facialPinGhostPalm.group.visible = false;
+    return;
+  }
+
+  camera.getWorldQuaternion(_camQuat);
+  const focusAnchor = draggingAnchor ?? hoveredAnchor ?? selectedAnchor;
+  const mirroredFocus =
+    mirrorPaired && focusAnchor ? getOppositeContactAnchorId(focusAnchor) : null;
+
+  rig.facialPins.forEach((pin) => {
+    const inZone =
+      visibleZone === 'all' ||
+      getBodyMapZoneForAnchor(pin.anchorId) === visibleZone ||
+      pin.anchorId === selectedAnchor ||
+      pin.anchorId === draggingAnchor;
+    if (!inZone) {
+      pin.visible = false;
+      pin.group.visible = false;
+      return;
+    }
+
+    const ok = resolveContactAnchorWorld(
+      pin.anchorId,
+      resolveBoneWorldPos,
+      charForwardWorld,
+      charRightWorld,
+      charUpWorld,
+      charScale,
+      pin.worldPos,
+      pin.worldNormal,
+      resolvePalmWorldPos,
+      anchorOffsets,
+      anchorNormals
+    );
+    pin.visible = ok;
+    pin.group.visible = ok;
+    if (!ok) return;
+
+    pin.group.position.copy(pin.worldPos);
+    pin.ringMesh.quaternion.copy(_camQuat);
+
+    const orthoPinCam = camera as THREE.OrthographicCamera;
+    const dist = orthoPinCam.isOrthographicCamera
+      ? Math.max(0.45, ((orthoPinCam.top - orthoPinCam.bottom) / Math.max(0.05, orthoPinCam.zoom)) * 1.15)
+      : Math.max(0.45, camera.position.distanceTo(pin.worldPos));
+    const camScale = THREE.MathUtils.clamp(dist * 0.2, 0.42, 2.0);
+    const isDragging = draggingAnchor === pin.anchorId;
+    const isHovered = hoveredAnchor === pin.anchorId;
+    const isSelected = selectedAnchor === pin.anchorId;
+    const isMirroredTwin =
+      Boolean(mirroredFocus && mirroredFocus !== focusAnchor && pin.anchorId === mirroredFocus);
+    const isBridged = Boolean(bridgedAnchorIds?.has(pin.anchorId));
+    const hasCustom = Boolean(anchorOffsets?.[pin.anchorId]);
+
+    const boost = isDragging ? 1.42 : isHovered || isSelected ? 1.24 : isMirroredTwin ? 1.12 : 0.92;
+    pin.group.scale.setScalar(0.014 * camScale * boost);
+
+    // Warm Red / Yellow / Orange pin palette (clearly distinct from blue/green bone dots)
+    if (isDragging) {
+      pin.dotMat.color.set('#FDE047');
+      pin.dotMat.opacity = 1.0;
+      pin.ringMat.color.set('#FFFFFF');
+      pin.ringMat.opacity = 0.98;
+    } else if (isSelected || isHovered) {
+      pin.dotMat.color.set('#FACC15');
+      pin.dotMat.opacity = 0.98;
+      pin.ringMat.color.set('#FFFFFF');
+      pin.ringMat.opacity = 0.94;
+    } else if (isMirroredTwin) {
+      pin.dotMat.color.set('#FB923C');
+      pin.dotMat.opacity = 0.96;
+      pin.ringMat.color.set('#FEF08A');
+      pin.ringMat.opacity = 0.9;
+    } else if (hasCustom) {
+      pin.dotMat.color.set('#EF4444');
+      pin.dotMat.opacity = 0.95;
+      pin.ringMat.color.set('#7F1D1D');
+      pin.ringMat.opacity = 0.88;
+    } else if (isBridged) {
+      pin.dotMat.color.set('#F97316');
+      pin.dotMat.opacity = 0.93;
+      pin.ringMat.color.set('#7C2D12');
+      pin.ringMat.opacity = 0.86;
+    } else {
+      pin.dotMat.color.set('#FB923C');
+      pin.dotMat.opacity = draggingAnchor ? 0.44 : 0.84;
+      pin.ringMat.color.set('#431407');
+      pin.ringMat.opacity = draggingAnchor ? 0.34 : 0.75;
+    }
+  });
+
+  // Sync temporary Ghost Palm Contact Preview at the exact palm-kiss distance from the focused facial pin
+  const ghost = rig.facialPinGhostPalm;
+  const focusPin = focusAnchor ? rig.facialPins.get(focusAnchor) : null;
+  if (!showGhostPalmPreview || !focusPin || !focusPin.visible) {
+    ghost.group.visible = false;
+    return;
+  }
+
+  const focusDef = CONTACT_ANCHOR_BY_ID[focusPin.anchorId];
+  const clearanceMeters = focusDef?.clearanceMeters ?? 0.034;
+  const s = Math.max(0.25, charScale || 1);
+
+  _ghostBasisZ.copy(focusPin.worldNormal);
+  if (_ghostBasisZ.lengthSq() < 1e-5) {
+    _ghostBasisZ.copy(charForwardWorld).normalize();
+  } else {
+    _ghostBasisZ.normalize();
+  }
+
+  // Place palm center at pinPos + normal * clearanceMeters * s so user sees exact surface-kiss distance
+  ghost.group.position
+    .copy(focusPin.worldPos)
+    .addScaledVector(_ghostBasisZ, clearanceMeters * s);
+
+  if (Math.abs(_ghostBasisZ.dot(charUpWorld)) > 0.9) {
+    _ghostRefUp.copy(charForwardWorld).negate();
+  } else {
+    _ghostRefUp.copy(charUpWorld);
+  }
+  _ghostBasisY
+    .copy(_ghostRefUp)
+    .addScaledVector(_ghostBasisZ, -_ghostRefUp.dot(_ghostBasisZ));
+  if (_ghostBasisY.lengthSq() < 1e-5) {
+    _ghostBasisY.copy(charRightWorld);
+  } else {
+    _ghostBasisY.normalize();
+  }
+  _ghostBasisX.crossVectors(_ghostBasisY, _ghostBasisZ).normalize();
+  _ghostBasisY.crossVectors(_ghostBasisZ, _ghostBasisX).normalize();
+
+  _ghostMat4.makeBasis(_ghostBasisX, _ghostBasisY, _ghostBasisZ);
+  ghost.group.quaternion.setFromRotationMatrix(_ghostMat4);
+
+  const handedSign = focusDef?.side === 'left' ? -1 : 1;
+  ghost.group.scale.set(handedSign * s, s, s);
+  ghost.clearanceStem.scale.set(1, 1, clearanceMeters);
+
+  const isDragActive = Boolean(draggingAnchor);
+  ghost.fillMat.color.set(isDragActive ? '#FFE082' : '#5EC8F2');
+  ghost.fillMat.opacity = isDragActive ? 0.28 : 0.19;
+  ghost.outlineMat.color.set(isDragActive ? '#FFE082' : '#7DD3FC');
+  ghost.outlineMat.opacity = isDragActive ? 0.95 : 0.8;
+  ghost.group.visible = true;
+}
+
+/**
+ * Picks the exact visible Facial Magnetic Pin closest to the pointer in 2D screen pixels.
+ */
+export function pickClosestFacialPinScreenSpace(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  camera: THREE.Camera,
+  rig: MarionetteOverlayRig,
+  maxRadiusPx = 22
+): StoryContactAnchorId | null {
+  if (!rig.root.visible || !rig.facialPinsGroup.visible || rect.width <= 1 || rect.height <= 1) {
+    return null;
+  }
+  const maxDistSq = maxRadiusPx * maxRadiusPx;
+  let bestAnchor: StoryContactAnchorId | null = null;
+  let bestScore = Infinity;
+
+  rig.facialPins.forEach((pin) => {
+    if (!pin.visible || !pin.group.visible) return;
+    _pickProj.copy(pin.worldPos).project(camera);
+    if (_pickProj.z < -1 || _pickProj.z > 1) return;
+    const sx = rect.left + (_pickProj.x * 0.5 + 0.5) * rect.width;
+    const sy = rect.top + (-_pickProj.y * 0.5 + 0.5) * rect.height;
+    const dx = sx - clientX;
+    const dy = sy - clientY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > maxDistSq) return;
+    const score = distSq + _pickProj.z * 2.5;
+    if (score < bestScore) {
+      bestScore = score;
+      bestAnchor = pin.anchorId;
+    }
+  });
+
+  return bestAnchor;
 }
 
 const _snapZAxis = new THREE.Vector3(0, 0, 1);

@@ -482,3 +482,90 @@ test('overlapping and reordered motionChain clips crossfade chronologically up t
   assert.ok(walkedZ > 2.0, `Expected forward walk travel even when walk clip sits second in array, got ${walkedZ}`);
 });
 
+test('collectImportedLocomotionPresets discovers unique imported walk/run clips while filtering builtin/native clips', async () => {
+  const { collectImportedLocomotionPresets, computeWalkGaitCycleFrequencyRadPerSec } = await import('./storyWalkGait');
+  const importedWalk = {
+    id: 'imp_walk_swagger',
+    name: 'ActorCore Swagger Walk',
+    slot: 'walk' as const,
+    duration: 1.25,
+    loop: true,
+    easing: 'linear' as const,
+    keyframes: [{ id: 'kf0', time: 0, bones: {} }],
+    updatedAt: '2026-12-27T10:00:00Z',
+    sourceType: 'mixamo' as const,
+    sourceFormat: 'fbx' as const,
+  };
+  const importedRun = {
+    id: 'imp_run_dash',
+    name: 'Hero Sprint',
+    slot: 'run' as const,
+    duration: 0.72,
+    loop: true,
+    easing: 'linear' as const,
+    keyframes: [{ id: 'kf0', time: 0, bones: {} }],
+    updatedAt: '2026-12-27T10:05:00Z',
+    sourceType: 'custom' as const,
+    sourceFormat: 'glb' as const,
+  };
+  const builtinWalk = {
+    id: 'native_walk',
+    name: 'Native Walk',
+    slot: 'walk' as const,
+    duration: 1.0,
+    loop: true,
+    easing: 'linear' as const,
+    keyframes: [{ id: 'kf0', time: 0, bones: {} }],
+    updatedAt: '2026-12-27T09:00:00Z',
+    sourceType: 'builtin' as const,
+    sourceFormat: 'builtin' as const,
+  };
+  const waveClip = {
+    id: 'imp_wave',
+    name: 'Wave',
+    slot: 'wave' as const,
+    duration: 1.4,
+    loop: true,
+    easing: 'linear' as const,
+    keyframes: [{ id: 'kf0', time: 0, bones: {} }],
+    updatedAt: '2026-12-27T10:01:00Z',
+    sourceType: 'mixamo' as const,
+    sourceFormat: 'fbx' as const,
+  };
+
+  const result = collectImportedLocomotionPresets({
+    activeCharacterAssetId: 'hero_1',
+    customAssets: [
+      {
+        id: 'hero_1',
+        name: 'Hero',
+        category: 'character',
+        fileName: 'hero.glb',
+        byteSize: 1024,
+        createdAt: '2026-12-27T00:00:00Z',
+        hasSkeleton: true,
+        clipMap: {},
+        groundOffset: 0,
+        defaultScale: 1,
+        animSpeed: 1,
+        animationClips: [],
+        customAnimations: [importedWalk, builtinWalk, waveClip],
+      },
+    ],
+    customMotionLibrary: [importedWalk, importedRun],
+  });
+
+  assert.equal(result.length, 2);
+  assert.deepEqual(
+    result.map((r) => r.id),
+    ['imp_run_dash', 'imp_walk_swagger']
+  );
+
+  // Verify phase-locked cycle frequency aligns 0..duration exactly to 0..2*PI
+  const freq = computeWalkGaitCycleFrequencyRadPerSec('walk', importedWalk.duration);
+  assert.ok(Math.abs(freq * importedWalk.duration - Math.PI * 2) < 1e-6);
+  assert.equal(computeWalkGaitCycleFrequencyRadPerSec('walk', null), 4.8);
+  assert.equal(computeWalkGaitCycleFrequencyRadPerSec('run', null), 7.8);
+});
+
+

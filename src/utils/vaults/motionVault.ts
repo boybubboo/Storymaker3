@@ -244,28 +244,48 @@ export function syncMotionVaultFromProject(proj: GameProject): void {
   });
 }
 
-export function removePresetFromMotionVault(presetId: string): void {
-  void loadMotionVault().then((vault) => {
-    const cleanSlots = (m: Partial<Record<CustomClipSlot, string>>) => {
-      const copy = { ...m };
-      (Object.keys(copy) as CustomClipSlot[]).forEach((k) => {
-        if (copy[k] === presetId) delete copy[k];
-      });
-      return copy;
-    };
-    const cleanCtx = (vault.contextualObjectMotions ?? []).map((c) =>
-      c.presetId === presetId ? { ...c, presetId: undefined } : c
-    );
-    saveMotionVault({
-      ...vault,
-      presets: vault.presets.filter((p) => p.id !== presetId),
-      heroMotionSlots: cleanSlots(vault.heroMotionSlots),
-      npcMotionSlots: cleanSlots(vault.npcMotionSlots),
-      buddyMotionSlots: cleanSlots(vault.buddyMotionSlots),
-      baddieMotionSlots: cleanSlots(vault.baddieMotionSlots),
-      contextualObjectMotions: cleanCtx,
+function stripPresetIdsFromVault(
+  vault: StoredMotionVault,
+  idSet: Set<string>
+): StoredMotionVault {
+  const cleanSlots = (m: Partial<Record<CustomClipSlot, string>>) => {
+    const copy = { ...m };
+    (Object.keys(copy) as CustomClipSlot[]).forEach((k) => {
+      const v = copy[k];
+      if (v && idSet.has(v)) delete copy[k];
     });
+    return copy;
+  };
+  const cleanCtx = (vault.contextualObjectMotions ?? []).map((c) =>
+    c.presetId && idSet.has(c.presetId) ? { ...c, presetId: undefined } : c
+  );
+  return {
+    ...vault,
+    presets: vault.presets.filter((p) => !idSet.has(p.id)),
+    heroMotionSlots: cleanSlots(vault.heroMotionSlots),
+    npcMotionSlots: cleanSlots(vault.npcMotionSlots),
+    buddyMotionSlots: cleanSlots(vault.buddyMotionSlots),
+    baddieMotionSlots: cleanSlots(vault.baddieMotionSlots),
+    contextualObjectMotions: cleanCtx,
+  };
+}
+
+export function removePresetsFromMotionVault(presetIds: string[]): void {
+  const cleanedIds = presetIds.filter(Boolean);
+  if (cleanedIds.length === 0) return;
+  const idSet = new Set(cleanedIds);
+  // Immediately clean synchronous cache & localStorage so UI refreshes see the deletion right away
+  const immediateNext = stripPresetIdsFromVault(loadMotionVaultSync(), idSet);
+  saveMotionVault(immediateNext);
+  // Also ensure the IndexedDB record is cleaned in case IDB held presets beyond localStorage cap
+  void loadMotionVault().then((vault) => {
+    const idbCleaned = stripPresetIdsFromVault(vault, idSet);
+    saveMotionVault(idbCleaned);
   });
+}
+
+export function removePresetFromMotionVault(presetId: string): void {
+  removePresetsFromMotionVault([presetId]);
 }
 
 export function upsertContextualBindingInVault(binding: ContextualObjectMotionBinding): void {

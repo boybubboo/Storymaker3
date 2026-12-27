@@ -140,6 +140,8 @@ export type StoryTransformTool = 'select' | 'move' | 'rotate' | 'scale';
 
 export type StoryViewAngle = 'F' | 'B' | 'T' | 'L' | 'R' | 'H';
 
+export type StoryOrthoViewLockMode = 'off' | 'front' | 'left' | 'right' | 'top';
+
 export type StoryLeftTab = 'scene' | 'assets' | 'animate' | 'layers' | 'look' | 'storyboard';
 
 export type StoryFps = 24 | 30 | 60;
@@ -827,28 +829,99 @@ export type StoryPoseIntentId = 'neutral' | 'walk' | 'action' | 'seated' | 'soci
 
 export type StoryRagdollMode = 'off' | 'settle' | 'ragdoll';
 
-export type StoryContactAnchorId =
-  | 'leftPalm'
+export type StoryBodyMapZoneId =
+  | 'headFace'
+  | 'torsoFront'
+  | 'torsoBack'
+  | 'armsHands'
+  | 'legsFeet';
+
+export type StoryBodyMapConnectSourceId =
   | 'rightPalm'
+  | 'leftPalm'
+  | 'bothPalms'
+  | 'rightBackOfHand'
+  | 'leftBackOfHand'
+  | 'rightFingertips'
+  | 'leftFingertips'
+  | 'rightFootSole'
+  | 'leftFootSole'
+  | 'rightToeTip'
+  | 'leftToeTip';
+
+export type StoryContactAnchorId =
+  // Head & Face (19)
+  | 'crown'
+  | 'backOfHead'
+  | 'forehead'
+  | 'leftTemple'
+  | 'rightTemple'
+  | 'leftEar'
+  | 'rightEar'
+  | 'leftEye'
+  | 'rightEye'
+  | 'noseBridge'
+  | 'nose'
+  | 'leftNostril'
+  | 'rightNostril'
   | 'leftCheek'
   | 'rightCheek'
   | 'mouth'
-  | 'nose'
   | 'chin'
-  | 'leftEye'
-  | 'rightEye'
-  | 'leftEar'
-  | 'rightEar'
-  | 'crown'
-  | 'backOfHead'
+  | 'frontNeck'
+  | 'backNeck'
+  // Front Torso & Sides (10)
   | 'leftShoulder'
   | 'rightShoulder'
+  | 'leftUnderarm'
+  | 'rightUnderarm'
   | 'chest'
+  | 'leftChest'
+  | 'rightChest'
   | 'belly'
+  | 'leftHip'
+  | 'rightHip'
+  // Back & Seat (7)
+  | 'leftShoulderBlade'
+  | 'rightShoulderBlade'
   | 'back'
+  | 'lowerBack'
   | 'butt'
+  | 'leftButtock'
+  | 'rightButtock'
+  // Arms & Hands (12)
+  | 'leftElbow'
+  | 'rightElbow'
+  | 'leftForearm'
+  | 'rightForearm'
+  | 'leftWrist'
+  | 'rightWrist'
+  | 'leftPalm'
+  | 'rightPalm'
+  | 'leftBackOfHand'
+  | 'rightBackOfHand'
+  | 'leftFingertips'
+  | 'rightFingertips'
+  // Legs & Feet (18)
+  | 'leftOuterThigh'
+  | 'rightOuterThigh'
+  | 'leftInnerThigh'
+  | 'rightInnerThigh'
+  | 'leftKnee'
+  | 'rightKnee'
+  | 'leftShin'
+  | 'rightShin'
+  | 'leftAnkle'
+  | 'rightAnkle'
+  | 'leftFootTop'
+  | 'rightFootTop'
+  | 'leftHeel'
+  | 'rightHeel'
   | 'leftFootSole'
   | 'rightFootSole'
+  | 'leftToeTip'
+  | 'rightToeTip'
+  // Scene Props
   | 'propSurface';
 
 export type StoryPostureStage = 'stand' | 'squat' | 'sit' | 'lie' | 'roll';
@@ -913,6 +986,11 @@ export interface StorySmartSnapSettings {
   showTargetGuide?: boolean;
   /** User-saved manual contact joins keyed by `${anchorId}:${limbId}` */
   customJoins?: Record<string, StoryCustomSmartSnapJoin>;
+  /**
+   * Per-character magnetic pin position offsets relative to each anchor's default location,
+   * stored in character basis [right(+X), up(+Y), forward(+Z)] normalized by character scale.
+   */
+  anchorOffsets?: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
 }
 
 export interface StoryPoseAssistSettings {

@@ -36,10 +36,10 @@ import {
   EMBOSSED_TAB_GREEN,
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
-import {
-  StoryAssetSquareViewer,
-  type StoryActionPreviewConfig,
-} from '../StoryAssetSquareViewer';
+import type {
+  StoryDesignerCameraAngle,
+  StoryDesignerPreviewConfig,
+} from '../storyDesignerPreview';
 import {
   ACTION_SCULPT_KEYS,
   STORY_ACTION_CATEGORIES,
@@ -68,7 +68,8 @@ import {
   type CharacterPinMetrics,
   type TargetPropBounds,
 } from '../storyPinPathPlanner';
-import { SliderNumericPair } from './StoryRightShared';
+import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
+import { DesignerMainStageBar, SliderNumericPair } from './StoryRightShared';
 
 const KEY_SNAP_EPS = 0.02;
 
@@ -131,6 +132,14 @@ interface StoryRightActionDesignerSectionProps {
   }) => void;
   measureCharacterPinMetrics?: (characterId: string) => CharacterPinMetrics;
   measureItemBounds?: (itemId: string) => TargetPropBounds | null;
+  designerSlowMo?: number;
+  onChangeDesignerSlowMo?: (slowMo: number) => void;
+  designerSoloStage?: boolean;
+  onToggleDesignerSoloStage?: () => void;
+  designerStageActive?: boolean;
+  onSetDesignerStageActive?: (active: boolean) => void;
+  onFocusDesignerAngle?: (charId: string, angle: StoryDesignerCameraAngle) => void;
+  onChangeDesignerPreview?: (next: StoryDesignerPreviewConfig | null) => void;
 }
 
 export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerSectionProps> = ({
@@ -147,6 +156,14 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   onApplyToPinPath,
   measureCharacterPinMetrics,
   measureItemBounds,
+  designerSlowMo = 1,
+  onChangeDesignerSlowMo,
+  designerSoloStage = false,
+  onToggleDesignerSoloStage,
+  designerStageActive,
+  onSetDesignerStageActive,
+  onFocusDesignerAngle,
+  onChangeDesignerPreview,
 }) => {
   const characters = useMemo(
     () => sceneState.items.filter((i) => i.kind === 'character'),
@@ -201,6 +218,19 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   // Manual Mini Timeline & Keyframe Sculpting state (paused at 0% & loop OFF by default)
   const [timeNorm, setTimeNorm] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [localStageActive, setLocalStageActive] = useState<boolean>(true);
+  const stageActive = designerStageActive ?? localStageActive;
+  const setStageActive = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(stageActive) : next;
+      if (onSetDesignerStageActive) {
+        onSetDesignerStageActive(resolved);
+      } else {
+        setLocalStageActive(resolved);
+      }
+    },
+    [onSetDesignerStageActive, stageActive]
+  );
   const [loop, setLoop] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [autoKey, setAutoKey] = useState<boolean>(false);
@@ -477,12 +507,14 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
   const handleScrubTo = useCallback((nextU: number) => {
     const clamped = Math.max(0, Math.min(1, nextU));
+    setStageActive(true);
     setIsPlaying(false);
     setDraftDelta(null);
     setTimeNorm(clamped);
   }, []);
 
   const handleTogglePlay = useCallback(() => {
+    setStageActive(true);
     setDraftDelta(null);
     setIsPlaying((playing) => {
       if (!playing && timeNorm >= 0.995) {
@@ -668,45 +700,69 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     setIsPlaying(playing);
   }, []);
 
-  const actionPreview = useMemo<StoryActionPreviewConfig>(
-    () => ({
+  const previewTarget = useMemo(
+    () => previewTargetForCharacter(activeCharacter),
+    [previewTargetForCharacter, activeCharacter]
+  );
+
+  useEffect(() => {
+    if (!onChangeDesignerPreview) return;
+    if (!activeCharacter || !stageActive) {
+      onChangeDesignerPreview(null);
+      return;
+    }
+    onChangeDesignerPreview({
+      kind: 'action',
+      active: true,
+      characterId: activeCharacter.id,
+      label: activePresetDef.label,
       action: params,
       metrics: charMetrics,
       propShape: activePresetDef.propShape,
       propHeight: activePresetDef.propShape === 'none' ? 0 : propHeight,
       propDepth,
       propWidth,
+      targetPropId: selectedPropItem?.id ?? null,
       mirror,
       timeNorm,
-      isPlaying,
+      playing: isPlaying,
       loop,
       speed: playbackSpeed,
+      slowMo: designerSlowMo,
+      soloStage: designerSoloStage,
       draftSculptDelta: draftDelta,
       onTimeChange: handleViewerTimeChange,
       onPlayStateChange: handleViewerPlayStateChange,
-    }),
-    [
-      params,
-      charMetrics,
-      activePresetDef.propShape,
-      propHeight,
-      propDepth,
-      propWidth,
-      mirror,
-      timeNorm,
-      isPlaying,
-      loop,
-      playbackSpeed,
-      draftDelta,
-      handleViewerTimeChange,
-      handleViewerPlayStateChange,
-    ]
-  );
+    });
+  }, [
+    onChangeDesignerPreview,
+    activeCharacter,
+    stageActive,
+    activePresetDef.label,
+    activePresetDef.propShape,
+    params,
+    charMetrics,
+    propHeight,
+    propDepth,
+    propWidth,
+    selectedPropItem?.id,
+    mirror,
+    timeNorm,
+    isPlaying,
+    loop,
+    playbackSpeed,
+    designerSlowMo,
+    designerSoloStage,
+    draftDelta,
+    handleViewerTimeChange,
+    handleViewerPlayStateChange,
+  ]);
 
-  const previewTarget = useMemo(
-    () => previewTargetForCharacter(activeCharacter),
-    [previewTargetForCharacter, activeCharacter]
-  );
+  useEffect(() => {
+    return () => {
+      onChangeDesignerPreview?.(null);
+    };
+  }, [onChangeDesignerPreview]);
 
   // Flush any unsaved draft pose into params before baking or saving over preset
   const resolveFinalParams = (): StoryActionDesignerParams => {
@@ -794,21 +850,24 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
   return (
     <div className="h-full min-h-0 flex flex-col">
-      {/* Locked Top 3D Viewing Screen + Ultra-Slim 2-Row Mini Timeline Dock */}
-      <div className="shrink-0 p-2 pb-1.5 border-b-2 border-[#365B43]/80 bg-[#C8DEC4]/45 dark:bg-[#0B1710]/85 space-y-1">
-        <StoryAssetSquareViewer
-          asset={previewTarget}
-          project={store.currentProject}
-          currentLevel={store.currentLevel}
-          customAssets={store.customAssets}
-          onAddAssetToScene={onAddAssetToScene}
-          hideInlineControls
-          hideHeader
-          showCameraAngleButtons
-          showSlowMoControls
-          defaultCameraAngle="side"
-          actionPreview={actionPreview}
-          viewportClassName="h-[176px] xl:h-[194px]"
+      {/* Main-Stage Live Preview Control Bar + Ultra-Slim 2-Row Mini Timeline Dock */}
+      <div className="shrink-0 p-2 pb-1.5 border-b-2 border-[#365B43]/80 bg-[#C8DEC4]/45 dark:bg-[#0B1710]/85 space-y-1.5">
+        <DesignerMainStageBar
+          title={`Action · ${activePresetDef.label}`}
+          characterName={activeCharacter?.name}
+          stageActive={stageActive}
+          onToggleStageActive={() => setStageActive((v) => !v)}
+          slowMo={designerSlowMo}
+          onChangeSlowMo={onChangeDesignerSlowMo}
+          soloStage={designerSoloStage}
+          onToggleSoloStage={onToggleDesignerSoloStage}
+          onFocusAngle={
+            activeCharacter && onFocusDesignerAngle
+              ? (ang) => onFocusDesignerAngle(activeCharacter.id, ang)
+              : undefined
+          }
+          emptyActionLabel="Add Character"
+          onEmptyAction={() => onAddAssetToScene(previewTarget)}
         />
 
         {/* Compact 2-Row Mini Timeline + Subtle Key & Pin Controls */}
@@ -1018,82 +1077,23 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
             </span>
           </div>
 
-          {/* Row 2: Scrubbable Mini Timeline Bar + Slim Keyframe Diamond Track */}
-          <div className="space-y-0.5">
-            <div className="relative h-3.5 flex items-center">
-              <div className="w-full h-1.5 rounded-full bg-[#B7CEB4] dark:bg-[#1A2E21] overflow-hidden relative">
-                <span
-                  aria-hidden="true"
-                  style={{ left: `${params.phaseEntryEnd * 100}%` }}
-                  className="absolute top-0 bottom-0 w-[1px] bg-slate-500/40 dark:bg-[#9CB0A3]/35"
-                />
-                <span
-                  aria-hidden="true"
-                  style={{ left: `${params.phasePeakEnd * 100}%` }}
-                  className="absolute top-0 bottom-0 w-[1px] bg-slate-500/40 dark:bg-[#9CB0A3]/35"
-                />
-                <div
-                  style={{ width: `${timeNorm * 100}%` }}
-                  className="h-full bg-[#2E7D4F] dark:bg-[#4ADE80]"
-                />
-              </div>
-
-              {hasUnsavedDraft && (
-                <span
-                  aria-hidden="true"
-                  style={{ left: `calc(${timeNorm * 100}% - 3.5px)` }}
-                  className="pointer-events-none absolute -top-0.5 w-1.5 h-1.5 rounded-full bg-[#F3C454]"
-                />
-              )}
-
-              <input
-                type="range"
-                aria-label="Action mini timeline scrubber"
-                min={0}
-                max={1}
-                step={0.005}
-                value={timeNorm}
-                onChange={(e) => handleScrubTo(parseFloat(e.target.value))}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10"
-              />
-              <span
-                aria-hidden="true"
-                style={{ left: `calc(${timeNorm * 100}% - 4.5px)` }}
-                className={`pointer-events-none absolute w-2 h-3 rounded-sm border shadow-sm ${
-                  hasUnsavedDraft
-                    ? 'bg-[#F3C454] border-[#0E2417]'
-                    : 'bg-[#F4EFE4] dark:bg-white border-[#1C3B29]'
-                }`}
-              />
-            </div>
-
-            {customKeys.length > 0 && (
-              <div className="relative h-3 flex items-center">
-                <div className="w-full h-[1px] bg-[#365B43]/30" />
-                <span
-                  aria-hidden="true"
-                  style={{ left: `${timeNorm * 100}%` }}
-                  className="pointer-events-none absolute top-0 bottom-0 w-[1px] bg-[#2E7D4F]/60 dark:bg-[#4ADE80]/50"
-                />
-                {customKeys.map((ck) => {
-                  const isSelected = activeKeyAtPlayhead?.id === ck.id;
-                  return (
-                    <button
-                      key={ck.id}
-                      type="button"
-                      onClick={() => handleScrubTo(ck.time)}
-                      title={`Keyframe at ${Math.round(ck.time * 100)}% (${(ck.time * params.durationSec).toFixed(2)}s)`}
-                      style={{ left: `calc(${ck.time * 100}% - 4.5px)` }}
-                      className={`absolute w-2 h-2 rotate-45 transition-transform hover:scale-125 ${
-                        isSelected
-                          ? 'bg-[#F3C454] ring-1 ring-[#F3C454]/60 border border-[#0E2417] z-10 scale-110'
-                          : 'bg-[#E5A92D] border border-[#0E2417]/80 opacity-90'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            )}
+          {/* Row 2: Fat Scrubbable Mini Timeline Bar + Keyframe Diamond Track */}
+          <div className="space-y-1">
+            <DesignerMiniTimelineScrubber
+              value={timeNorm}
+              onChange={handleScrubTo}
+              ariaLabel="Action mini timeline scrubber"
+              hasUnsavedDraft={hasUnsavedDraft}
+              phaseMarkers={[params.phaseEntryEnd, params.phasePeakEnd]}
+              keyframes={customKeys.map((ck) => ({
+                id: ck.id,
+                timeNorm: ck.time,
+                selected: activeKeyAtPlayhead?.id === ck.id,
+                title: `Keyframe at ${Math.round(ck.time * 100)}% (${(ck.time * params.durationSec).toFixed(2)}s)`,
+              }))}
+              onSelectKeyframe={(kf) => handleScrubTo(kf.timeNorm)}
+              keyframeLayout="below"
+            />
 
             {(limbPins.length > 0 || params.propCarry) && (
               <div className="space-y-0.5">

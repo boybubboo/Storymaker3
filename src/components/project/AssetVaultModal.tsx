@@ -58,6 +58,20 @@ import {
   type CharacterRigSetupPreset,
   type CharacterRigSetupSections,
 } from '../../utils/storage/characterRigPreset';
+import {
+  convertClipToMotionPreset,
+  parseMotionAssetFile,
+  suggestSlotForMotionClip,
+} from '../../three/animation/mixamoMotionImporter';
+import { classifyMotionPresetDeterministically } from './motionAiClassifier';
+import { PreloadReviewModal } from '../common/PreloadReviewModal';
+import {
+  cleanSuggestedClipName,
+  guessAssetCategoryFromFileName,
+  guessMotionCategoryForCandidate,
+  stripAssetFileExtension,
+  type PreloadCandidateItem,
+} from '../../utils/importPreloadReview';
 
 const CATEGORIES: { id: AssetCategory; label: string; hint: string }[] = [
   { id: 'character', label: 'Character / Rig', hint: 'Hero, NPC, Baddie' },
@@ -302,28 +316,155 @@ export const AssetVaultModal: React.FC<{
     };
   }, [store.customAssets, store.updateCustomAssetMeta]);
 
+  type VaultPreloadPayload =
+    | { kind: 'zip'; file: File }
+    | { kind: 'glb'; file: File }
+    | {
+        kind: 'embeddedClip';
+        source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
+        clipIndex: number;
+        fileName: string;
+      };
+  const [pendingVaultPreload, setPendingVaultPreload] = useState<
+    PreloadCandidateItem<VaultPreloadPayload>[] | null
+  >(null);
+
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setUploadErr(null);
     setUploading(true);
     try {
-      let lastAsset: CustomAssetMeta | null = null;
-      let lastCharacterAsset: CustomAssetMeta | null = null;
+      const candidates: PreloadCandidateItem<VaultPreloadPayload>[] = [];
       for (const file of Array.from(files)) {
         const isZip = /\.zip$/i.test(file.name);
         if (!isZip && !/\.(glb|gltf)$/i.test(file.name)) {
           throw new Error(`"${file.name}" is not a .glb, .gltf, or .character.zip file.`);
         }
-        const meta = isZip
-          ? await store.importSavedCharacterZip(file)
-          : await store.uploadCustomGlb(file, uploadCat);
-        lastAsset = meta;
-        if (meta.category === 'character') {
-          lastCharacterAsset = meta;
+        if (isZip) {
+          candidates.push({
+            id: `vzip_${candidates.length}`,
+            kind: 'character',
+            selected: true,
+            name: stripAssetFileExtension(file.name) || 'Character',
+            originalName: file.name,
+            detail: 'Saved character package (.zip)',
+            byteSize: file.size,
+            payload: { kind: 'zip', file },
+          });
+        } else {
+          const suggestedCat = guessAssetCategoryFromFileName(file.name, uploadCat);
+          candidates.push({
+            id: `vglb_${candidates.length}`,
+            kind: 'asset3d',
+            selected: true,
+            name: stripAssetFileExtension(file.name) || '3D Model',
+            originalName: file.name,
+            detail: '3D Model',
+            assetCategory: suggestedCat,
+            byteSize: file.size,
+            payload: { kind: 'glb', file },
+          });
+          try {
+            const parsed = await parseMotionAssetFile(file);
+            if (parsed.clips.length > 0) {
+              parsed.clips.forEach((rawClip, ci) => {
+                const base =
+                  rawClip.name && !/^mixamo\.com$/i.test(rawClip.name.trim())
+                    ? rawClip.name
+                    : `${stripAssetFileExtension(file.name)} Clip ${ci + 1}`;
+                const suggested = cleanSuggestedClipName(base);
+                const slot = suggestSlotForMotionClip(suggested);
+                candidates.push({
+                  id: `vclip_${candidates.length}_${ci}`,
+                  kind: 'motion',
+                  selected: false,
+                  name: suggested,
+                  originalName: rawClip.name || file.name,
+                  detail: `Embedded clip inside ${file.name}`,
+                  slot,
+                  motionCategory: guessMotionCategoryForCandidate(slot, suggested),
+                  loop: slot === 'walk' || slot === 'run' || slot === 'idle',
+                  durationSec: rawClip.duration,
+                  payload: {
+                    kind: 'embeddedClip',
+                    source: parsed,
+                    clipIndex: ci,
+                    fileName: file.name,
+                  },
+                });
+              });
+            }
+          } catch {
+            // Static GLB without extractable animation clips
+          }
         }
       }
+      if (candidates.length > 0) {
+        setPendingVaultPreload(candidates);
+      }
+    } catch (err) {
+      setUploadErr(err instanceof Error ? err.message : 'Could not load that 3D model.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleConfirmVaultPreload = async (
+    selectedItems: PreloadCandidateItem<VaultPreloadPayload>[]
+  ) => {
+    if (selectedItems.length === 0) {
+      setPendingVaultPreload(null);
+      return;
+    }
+    setUploadErr(null);
+    setUploading(true);
+    try {
+      let lastAsset: CustomAssetMeta | null = null;
+      let lastCharacterAsset: CustomAssetMeta | null = null;
+      const importedPresets = [];
+      for (const item of selectedItems) {
+        const p = item.payload;
+        if (p.kind === 'zip') {
+          const meta = await store.importSavedCharacterZip(p.file, {
+            nameOverride: item.name,
+          });
+          lastAsset = meta;
+          if (meta.category === 'character') lastCharacterAsset = meta;
+        } else if (p.kind === 'glb') {
+          const cat = item.assetCategory ?? uploadCat;
+          const meta = await store.uploadCustomGlb(p.file, cat, {
+            nameOverride: item.name,
+            categoryOverride: cat,
+          });
+          lastAsset = meta;
+          if (meta.category === 'character') lastCharacterAsset = meta;
+        } else if (p.kind === 'embeddedClip') {
+          const slot = item.slot ?? suggestSlotForMotionClip(item.name);
+          const result = convertClipToMotionPreset({
+            source: p.source,
+            clipIndex: p.clipIndex,
+            name: item.name,
+            slot,
+            loop: item.loop,
+            universalLibrary: true,
+            autoCategorize: true,
+          });
+          importedPresets.push(
+            classifyMotionPresetDeterministically({
+              ...result.preset,
+              name: item.name,
+              slot,
+              category: item.motionCategory ?? result.preset.category,
+              ...(item.loop !== undefined ? { loop: item.loop } : {}),
+            })
+          );
+        }
+      }
+      if (importedPresets.length > 0) {
+        store.importMotionPresetsBulk(importedPresets, [], { scope: 'none' });
+      }
+      setPendingVaultPreload(null);
       if (lastCharacterAsset) {
-        // Immediate import routing: character GLBs and .character.zip packages jump directly into Motion Maker -> Rig Setup
         onClose();
         store.openMotionStudio(lastCharacterAsset.id, 'rig');
         return;
@@ -1181,6 +1322,19 @@ export const AssetVaultModal: React.FC<{
           }}
           onFlashToast={flashAssigned}
           onClose={() => setRigTransferMode(null)}
+        />
+      )}
+
+      {pendingVaultPreload && (
+        <PreloadReviewModal
+          open
+          title="Review 3D Assets Before Upload"
+          subtitle="Untick anything you want to skip, rename assets, and verify categories before adding them to your 3D Asset Vault."
+          items={pendingVaultPreload}
+          busy={uploading}
+          confirmLabel="Add to Vault"
+          onCancel={() => setPendingVaultPreload(null)}
+          onConfirm={handleConfirmVaultPreload}
         />
       )}
     </div>

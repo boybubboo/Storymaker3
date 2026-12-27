@@ -4,6 +4,7 @@ import {
   CloudSun,
   Film,
   Layers,
+  Menu,
   Mountain,
   Paintbrush,
   PenTool,
@@ -37,6 +38,7 @@ import { ExportProjectZipModal } from './ExportProjectZipModal';
 import { LoadSaveHubModal, type LoadSaveHubCategory } from './LoadSaveHubModal';
 import { SaveCharacterModal } from './SaveCharacterModal';
 import { IdeasModal } from './IdeasModal';
+import { CloudSyncControl } from './CloudSyncControl';
 import { QuickSaveControl } from './QuickSaveControl';
 import { ThemeToggle } from '../ui/MakerUI';
 import { MonsterBuilderModal } from '../character/MonsterBuilderModal';
@@ -56,6 +58,7 @@ import {
   useHasEmbeddedAiPanel,
 } from '../../ai/studioBridge';
 import { useHintsEnabled } from '../../utils/storage/editorPrefs';
+import { useIsPhoneViewport } from '../../hooks/useIsPhoneViewport';
 import {
   onEditorProfilerRender,
   useEditorResourceMonitor,
@@ -88,6 +91,8 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
   const { currentProject, currentLevel } = store;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [mobileShellMenuOpen, setMobileShellMenuOpen] = useState(false);
+  const isPhone = useIsPhoneViewport();
   const [createMenuPos, setCreateMenuPos] = useState<{ top: number; right: number }>({
     top: 52,
     right: 16,
@@ -238,6 +243,196 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
     <div className="h-dvh min-h-0 flex flex-col bg-[#B7D0B2] dark:bg-[#0A160E] text-slate-900 dark:text-[#F4EFE4] overflow-hidden transition-colors">
       {/* Studio Header: Brand + Bold-Bordered Stage Tabs + Actions */}
       <Profiler id="EditorShell.Header" onRender={onEditorProfilerRender}>
+        {isPhone ? (
+          <header className="shrink-0 bg-[#AFC9AA] dark:bg-[#0A160E] border-b-2 border-[#365B43] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 z-30">
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => store.closeProject()}
+                title="Maker — Saved Projects"
+                aria-label="Maker — Saved Projects"
+                className="h-9 px-2.5 rounded-lg border-2 border-[#365B43] bg-[#F1F7EF] dark:bg-[#17291E] text-slate-900 dark:text-[#F3C454] font-black text-[11px] tracking-widest uppercase shrink-0"
+              >
+                MAKER
+              </button>
+
+              <nav
+                aria-label="Editor Stages"
+                className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileShellMenuOpen(false);
+                    store.setSelectedTab('story');
+                  }}
+                  className={`h-9 px-2.5 rounded-lg inline-flex items-center justify-center text-[10.5px] uppercase tracking-wider font-black ${SLIM_TAB_BASE} ${
+                    store.selectedTab === 'story'
+                      ? EMBOSSED_TAB_YELLOW
+                      : 'bg-[#F3C454]/20 border-[#F3C454] text-[#8B5E00] dark:text-[#F3C454]'
+                  }`}
+                >
+                  STORY
+                </button>
+                {PRIMARY_STAGE_TABS.map((tab) => {
+                  const active = store.selectedTab === tab.id;
+                  const shortLabel = tab.id === 'character' ? 'Char' : tab.title;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setMobileShellMenuOpen(false);
+                        store.setSelectedTab(tab.id);
+                      }}
+                      className={`h-9 px-2 rounded-lg inline-flex items-center justify-center text-[10.5px] uppercase tracking-wider ${SLIM_TAB_BASE} ${
+                        active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <button
+                type="button"
+                aria-expanded={mobileShellMenuOpen}
+                aria-label={mobileShellMenuOpen ? 'Close menu' : 'Open menu'}
+                onClick={() => {
+                  setMobileShellMenuOpen((v) => !v);
+                  setCreateMenuOpen(false);
+                  setSettingsMenuOpen(false);
+                }}
+                className={`h-9 px-2.5 rounded-lg inline-flex items-center justify-center gap-1 text-[10.5px] font-black uppercase tracking-wider shrink-0 ${SLIM_TAB_BASE} ${
+                  mobileShellMenuOpen ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
+                }`}
+              >
+                {mobileShellMenuOpen ? <X size={14} strokeWidth={2.5} /> : <Menu size={14} strokeWidth={2.5} />}
+                <span>Menu</span>
+              </button>
+            </div>
+
+            {mobileShellMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMobileShellMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  role="menu"
+                  aria-label="Studio Menu"
+                  className="fixed z-50 top-[calc(max(0.25rem,env(safe-area-inset-top))+2.9rem)] right-[max(0.5rem,env(safe-area-inset-right))] w-60 rounded-2xl border-[3px] border-[#365B43] bg-[#E6F0E4] dark:bg-[#13241A] shadow-[0_8px_0_rgba(10,20,14,0.45)] p-2.5 space-y-2"
+                >
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!store.canUndo}
+                      onClick={() => store.undo()}
+                      className={`h-9 px-2.5 rounded-xl text-[11px] font-black uppercase disabled:opacity-35 ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                    >
+                      Undo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!store.canRedo}
+                      onClick={() => store.redo()}
+                      className={`h-9 px-2.5 rounded-xl text-[11px] font-black uppercase disabled:opacity-35 ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                    >
+                      Redo
+                    </button>
+                  </div>
+
+                  <div className="border-t border-[#365B43]/60 pt-2 grid grid-cols-2 gap-1.5">
+                    <button
+                      ref={createButtonRef}
+                      type="button"
+                      onClick={() => {
+                        setMobileShellMenuOpen(false);
+                        setCreateMenuPos(computeMenuPos(createButtonRef.current, 272));
+                        setCreateMenuOpen(true);
+                        setSettingsMenuOpen(false);
+                      }}
+                      className={`col-span-2 h-9 px-3 rounded-xl inline-flex items-center justify-center text-[11px] font-black uppercase tracking-wider ${SLIM_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                    >
+                      Makers
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileShellMenuOpen(false);
+                        triggerSyncToStory(false);
+                      }}
+                      className={`h-9 px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] font-black uppercase tracking-wider ${SLIM_TAB_BASE} ${
+                        store.storySyncAvailability.isActiveInStory
+                          ? EMBOSSED_TAB_GREEN
+                          : EMBOSSED_TAB_DARK
+                      }`}
+                    >
+                      <RefreshCw size={12} strokeWidth={2.5} className={syncSpinning ? 'animate-spin' : ''} />
+                      <span>Sync</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileShellMenuOpen(false);
+                        toggleContextualAiPanel();
+                      }}
+                      className={`h-9 px-2.5 rounded-xl inline-flex items-center justify-center text-[11px] uppercase tracking-wider ${SLIM_TAB_BASE} ${
+                        aiPanelState.isOpen ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                      }`}
+                    >
+                      AI
+                    </button>
+                  </div>
+
+                  <div className="border-t border-[#365B43]/60 pt-2 flex flex-col gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        ref={settingsButtonRef}
+                        type="button"
+                        onClick={() => {
+                          setMobileShellMenuOpen(false);
+                          setSettingsMenuPos(computeMenuPos(settingsButtonRef.current, 288));
+                          setSettingsMenuOpen(true);
+                          setCreateMenuOpen(false);
+                        }}
+                        className={`h-9 px-2.5 rounded-xl inline-flex items-center justify-center text-[11px] uppercase tracking-wider ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      >
+                        Settings
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaultCat: LoadSaveHubCategory =
+                            store.selectedTab === 'story'
+                              ? 'animation'
+                              : store.selectedTab === 'world'
+                              ? 'world'
+                              : store.selectedTab === 'character'
+                              ? 'character'
+                              : 'project';
+                          setMobileShellMenuOpen(false);
+                          setLoadSaveHubCategory(defaultCat);
+                          setSettingsMenuOpen(false);
+                          setCreateMenuOpen(false);
+                        }}
+                        className={`h-9 px-2 rounded-xl inline-flex items-center justify-center text-[11px] uppercase tracking-wider ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      >
+                        Load/Save
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      <CloudSyncControl variant="editor" />
+                      <QuickSaveControl store={store} />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </header>
+        ) : (
         <header className="shrink-0 bg-[#AFC9AA] dark:bg-[#0A160E] border-b-2 border-[#365B43] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30 overflow-hidden">
           {/* Left: Word-only MAKER Logo */}
           <div className="flex items-center gap-1.5 shrink-0 min-w-0">
@@ -394,6 +589,8 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 Settings
               </button>
 
+              <CloudSyncControl variant="editor" />
+
               <QuickSaveControl store={store} />
 
               <button
@@ -421,6 +618,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
             </div>
           </div>
         </header>
+        )}
       </Profiler>
 
       {/* Non-Blocking Story Sync Status Banner */}

@@ -6,8 +6,10 @@ import {
   blendHandPose,
   blendJointEulerDeg,
   buildPosturePosePatch,
+  buildUpdatedAnchorOffsetsMap,
   captureCustomSmartSnapJoin,
   clampPuppetSkeletonAboveFloor,
+  clearCustomJoinsForAnchor,
   computeAdaptiveArmPoleChar,
   computeAdaptiveLegPoleChar,
   computeSmartSnapCounterbalancePatch,
@@ -16,10 +18,12 @@ import {
   evaluatePostureContinuum,
   evaluateSmartSnapDrag,
   getCustomJoinKey,
+  isFacialContactAnchorId,
   isPuppetPoseSeatedOrReclined,
   lookupCustomJoinWithMirrorFallback,
   mergePuppetPosePatches,
   mirrorCustomSmartSnapJoin,
+  normalizeSmartSnapSettings,
   resolveContactAnchorWorld,
   resolveCustomJoinWorldTarget,
   resolveCustomJoinWristWorldTarget,
@@ -1124,6 +1128,134 @@ test('lookupCustomJoinWithMirrorFallback prefers exact join and mirrors opposite
   assert.equal(bothLeftHit.mirrored, false);
   assert.deepEqual(bothLeftHit.join.offsetCharLocal, [0.09, 0.02, 0.05]);
 });
+
+test('custom facial anchorOffsets shift nose forward for a muzzle and mirror raised ears symmetrically', () => {
+  assert.equal(isFacialContactAnchorId('nose'), true);
+  assert.equal(isFacialContactAnchorId('leftEar'), true);
+  assert.equal(isFacialContactAnchorId('chest'), false);
+
+  // Build mirrored raised ears for a horse character: leftEar shifted +0.04 X and +0.22 Y
+  let offsets = buildUpdatedAnchorOffsetsMap(undefined, 'leftEar', [0.04, 0.22, -0.03], true);
+  // Push nose forward +0.26 along Z muzzle and drop -0.05 Y
+  offsets = buildUpdatedAnchorOffsetsMap(offsets, 'nose', [0, -0.05, 0.26], true);
+
+  assert.ok(offsets);
+  assert.deepEqual(offsets.leftEar, [0.04, 0.22, -0.03]);
+  assert.deepEqual(offsets.rightEar, [-0.04, 0.22, -0.03]);
+  assert.deepEqual(offsets.nose, [0, -0.05, 0.26]);
+
+  const normalizedSnap = normalizeSmartSnapSettings({
+    enabled: true,
+    targetAnchor: 'nose',
+    strength: 1,
+    autoCounterbalance: true,
+    anchorOffsets: offsets,
+  });
+  assert.deepEqual(normalizedSnap.anchorOffsets?.rightEar, [-0.04, 0.22, -0.03]);
+
+  const resolve = makeSkeletonResolver();
+  const baseNose = new THREE.Vector3();
+  const customNose = new THREE.Vector3();
+  const norm = new THREE.Vector3();
+
+  resolveContactAnchorWorld('nose', resolve, FWD, RIGHT, UP, 2, baseNose, norm);
+  resolveContactAnchorWorld(
+    'nose',
+    resolve,
+    FWD,
+    RIGHT,
+    UP,
+    2,
+    customNose,
+    norm,
+    undefined,
+    normalizedSnap.anchorOffsets
+  );
+
+  // Scaled by charScale = 2: +0.52m forward Z and -0.10m Y
+  assert.ok(Math.abs(customNose.z - baseNose.z - 0.52) < 1e-4);
+  assert.ok(Math.abs(customNose.y - baseNose.y - -0.1) < 1e-4);
+
+  // Evaluate Smart Snap magnet near the extended horse muzzle at charScale = 1
+  const customNoseS1 = new THREE.Vector3();
+  resolveContactAnchorWorld(
+    'nose',
+    resolve,
+    FWD,
+    RIGHT,
+    UP,
+    1,
+    customNoseS1,
+    norm,
+    undefined,
+    normalizedSnap.anchorOffsets
+  );
+  const dragNearMuzzle = evaluateSmartSnapDrag({
+    draggedPart: 'rightHand',
+    rawTargetWorld: customNoseS1.clone().add(new THREE.Vector3(0.01, 0.01, 0.02)),
+    settings: normalizedSnap,
+    resolveBoneWorldPos: resolve,
+    charForwardWorld: FWD,
+    charRightWorld: RIGHT,
+    charUpWorld: UP,
+    charScale: 1,
+    propColliders: [],
+    clamped: true,
+  });
+  assert.equal(dragNearMuzzle.activeAnchorId, 'nose');
+  assert.equal(dragNearMuzzle.magnetActive, true);
+  assert.ok(
+    dragNearMuzzle.snappedWorldPos.z > baseNose.z * 0.5,
+    'magnet should lock onto repositioned forward muzzle nose rather than default head sphere'
+  );
+
+  // Clearing a paired anchor cleanly clears both sides when mirrorPaired is true
+  const clearedEars = buildUpdatedAnchorOffsetsMap(offsets, 'leftEar', [0, 0, 0], true);
+  assert.ok(clearedEars);
+  assert.equal(clearedEars.leftEar, undefined);
+  assert.equal(clearedEars.rightEar, undefined);
+  assert.deepEqual(clearedEars.nose, [0, -0.05, 0.26]);
+});
+
+test('clearCustomJoinsForAnchor clears stale saved joins on edited pin and its mirrored pair without touching other anchors', () => {
+  const sampleJoin = (anchorId: 'mouth' | 'leftEar' | 'rightEar' | 'chin', limbId: 'leftHand' | 'rightHand') => ({
+    anchorId,
+    limbId,
+    offsetCharLocal: [0, -0.25, 0.1] as [number, number, number],
+    poleAncestorLocal: [0, -0.8, 0.2] as [number, number, number],
+    wristPose: { rxDeg: 10, ryDeg: 0, rzDeg: 0 },
+    savedAt: 1000,
+  });
+
+  const joins = {
+    'mouth:rightHand': sampleJoin('mouth', 'rightHand'),
+    'mouth:leftHand': sampleJoin('mouth', 'leftHand'),
+    'leftEar:leftHand': sampleJoin('leftEar', 'leftHand'),
+    'rightEar:rightHand': sampleJoin('rightEar', 'rightHand'),
+    'chin:rightHand': sampleJoin('chin', 'rightHand'),
+  };
+
+  // Adjusting midline Mouth clears both leftHand and rightHand joins on Mouth while leaving ears/chin untouched
+  const afterMouth = clearCustomJoinsForAnchor(joins, 'mouth', true);
+  assert.ok(afterMouth);
+  assert.equal(afterMouth['mouth:rightHand'], undefined);
+  assert.equal(afterMouth['mouth:leftHand'], undefined);
+  assert.ok(afterMouth['leftEar:leftHand']);
+  assert.ok(afterMouth['chin:rightHand']);
+
+  // Adjusting leftEar with mirrorPaired clears both leftEar and rightEar joins
+  const afterEarsMirrored = clearCustomJoinsForAnchor(afterMouth, 'leftEar', true);
+  assert.ok(afterEarsMirrored);
+  assert.equal(afterEarsMirrored['leftEar:leftHand'], undefined);
+  assert.equal(afterEarsMirrored['rightEar:rightHand'], undefined);
+  assert.ok(afterEarsMirrored['chin:rightHand']);
+
+  // Adjusting chin leaves no remaining custom joins -> returns undefined
+  const afterAll = clearCustomJoinsForAnchor(afterEarsMirrored, 'chin', false);
+  assert.equal(afterAll, undefined);
+});
+
+
 
 
 

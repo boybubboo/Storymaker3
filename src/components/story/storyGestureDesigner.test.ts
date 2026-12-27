@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import type { CustomMotionPreset } from '../../types/maker';
 import {
   STORY_GESTURE_CATEGORIES,
+  STORY_GESTURE_CURVE_PRESETS,
   STORY_GESTURE_PRESETS,
   bakeGestureDesignerToCustomPreset,
+  buildGestureCurvePreviewPoints,
+  createCurveFeelFromPreset,
   createCustomGesturePreset,
   createDefaultGestureParams,
   evaluateGestureDesignerFrame,
+  evaluateGestureEnvelope,
   evaluateGestureSculptDelta,
   getEffectiveGestureDurationSec,
   getGesturePresetById,
@@ -16,40 +20,65 @@ import {
   type StoryGestureId,
 } from './storyGestureDesigner';
 
-test('Gesture Designer includes all 30 categorized presets across 4 categories', () => {
+test('Gesture Designer includes all 49 categorized presets across 4 categories', () => {
   assert.equal(STORY_GESTURE_CATEGORIES.length, 4);
-  assert.equal(STORY_GESTURE_PRESETS.length, 30);
+  assert.equal(STORY_GESTURE_PRESETS.length, 49);
 
   const ids = new Set(STORY_GESTURE_PRESETS.map((p) => p.id));
   assert.equal(ids.size, STORY_GESTURE_PRESETS.length, 'Preset IDs must be unique');
 
   const requiredIds: StoryGestureId[] = [
+    // Original 30
     'arguing',
     'victoryFist',
     'clapping',
     'defeatFist',
     'threateningFist',
+    'armsCrossed',
+    'handOnHeart',
     'fearCoverEyes',
     'disgustCoverMouth',
     'yawnCoverMouth',
+    'waftSmell',
+    'laughCoverMouth',
+    'bellyFull',
+    'facepalm',
+    'stopPalm',
+    'thumbsUp',
+    'thumbsDown',
+    'pointAt',
+    'twoFingerPoint',
+    'raiseHandHigh',
+    'waveHelp',
+    'shooAway',
+    'beckonCome',
+    'salute',
     'scratchHead',
     'strokeChin',
     'discoveryFinger',
     'chinOnPressedHands',
-    'waftSmell',
-    'laughCoverMouth',
-    'stopPalm',
-    'bellyFull',
-    'thumbsUp',
-    'thumbsDown',
-    'pointAt',
-    'shrugIDK',
-    'armsCrossed',
     'ponderSupportElbow',
-    'raiseHandHigh',
-    'waveHelp',
-    'shooAway',
-    'twoFingerPoint',
+    'shrugIDK',
+    // Newly added 19 presets
+    'fearCoverEyesClosed',
+    'shhhQuiet',
+    'pinchNoseStink',
+    'handsOnCheeks',
+    'coverEars',
+    'blowKiss',
+    'cupEar',
+    'hungryBellyRub',
+    'fistsOnHips',
+    'dustOffShoulders',
+    'heartClutch',
+    'fingerWag',
+    'fistPoundPalm',
+    'airQuotes',
+    'chefsKiss',
+    'thatsEnough',
+    'calmDown',
+    'taDaPresent',
+    'timeOutT',
   ];
 
   for (const id of requiredIds) {
@@ -542,4 +571,461 @@ test('Mixamo import handles duplicate FBXLoader sub-bones, pipe/bracket tracks, 
   });
   assert.ok(staticRes.warning && /did not rotate the arms/i.test(staticRes.warning), `Expected static arm warning, got ${staticRes.warning}`);
 });
+
+test('Motion curve presets and realism sliders drive anticipation dip, overshoot, wrist lag, and humanize L/R', () => {
+  assert.equal(STORY_GESTURE_CURVE_PRESETS.length, 5);
+
+  const snappy = createCurveFeelFromPreset('snappy', {
+    anticipation: 0.85,
+    snapOvershoot: 0.9,
+    followThrough: 0.8,
+    holdRatio: 0.5,
+    humanize: true,
+    headLead: true,
+  });
+
+  // Sample across 0..1 and check anticipation dip (<0), overshoot (>1), wrist lag, and L/R humanize delta
+  let minArm = Infinity;
+  let maxArm = -Infinity;
+  let maxWristLagDiff = 0;
+  let maxLRDiff = 0;
+  let maxHeadLeadDiff = 0;
+
+  for (let i = 0; i <= 100; i++) {
+    const u = i / 100;
+    const ev = evaluateGestureEnvelope(u, snappy, true);
+    minArm = Math.min(minArm, ev.armWeight);
+    maxArm = Math.max(maxArm, ev.armWeight);
+    maxWristLagDiff = Math.max(maxWristLagDiff, Math.abs(ev.armWeight - ev.wristWeight));
+    maxLRDiff = Math.max(maxLRDiff, Math.abs(ev.leftArmWeight - ev.rightArmWeight));
+    maxHeadLeadDiff = Math.max(maxHeadLeadDiff, Math.abs(ev.headWeight - ev.armWeight));
+  }
+
+  assert.ok(minArm < -0.05, `Expected anticipation dip < -0.05, got ${minArm.toFixed(3)}`);
+  assert.ok(maxArm > 1.04, `Expected overshoot > 1.04, got ${maxArm.toFixed(3)}`);
+  assert.ok(maxWristLagDiff > 0.1, `Expected wrist follow-through lag diff > 0.1, got ${maxWristLagDiff.toFixed(3)}`);
+  assert.ok(maxLRDiff > 0.05, `Expected humanized L/R arm phase diff > 0.05, got ${maxLRDiff.toFixed(3)}`);
+  assert.ok(maxHeadLeadDiff > 0.08, `Expected head-lead advance diff > 0.08, got ${maxHeadLeadDiff.toFixed(3)}`);
+
+  // Nervous preset should produce non-zero tremor during hold
+  const nervous = createCurveFeelFromPreset('nervous');
+  let maxNervousTremor = 0;
+  for (let u = 0.35; u <= 0.65; u += 0.03) {
+    maxNervousTremor = Math.max(
+      maxNervousTremor,
+      Math.abs(evaluateGestureEnvelope(u, nervous, false).tremor)
+    );
+  }
+  assert.ok(maxNervousTremor > 0.2, `Nervous curve should produce hold tremor, got ${maxNervousTremor}`);
+
+  // SVG curve preview builds valid polyline points
+  const svg = buildGestureCurvePreviewPoints(snappy, 180, 42, 24);
+  assert.ok(svg.armPoints.split(' ').length === 25);
+  assert.ok(svg.wristPoints.split(' ').length === 25);
+});
+
+test('Calibrated magnetic pin-IK tracks raised ears and protruding muzzle accurately in preview and bake', async () => {
+  const { buildHeroModel } = await import('../../three/proceduralModels');
+  const {
+    inspectModelSkeleton,
+    createDefaultRigSettings,
+    ProceduralRigController,
+  } = await import('../../three/animation/proceduralRigAnimator');
+  const { captureGestureRigPinSnapshot } = await import('../../three/story/storyGesturePinSolver');
+  const THREE = await import('three');
+
+  const hero = buildHeroModel('Adventurer', {
+    tunic: '#2D9CDB',
+    cloak: '#27AE60',
+    hair: '#4A3121',
+    skin: '#F3C7A4',
+  });
+  hero.group.updateMatrixWorld(true);
+  const rigSettings = {
+    ...createDefaultRigSettings(inspectModelSkeleton(hero.group), false),
+    armRelaxAngle: 0,
+  };
+  const rig = new ProceduralRigController(hero.group, hero.group, rigSettings);
+
+  const { resolveHandPalmCenterWorld } = await import('../../three/story/storySmartSnap');
+
+  // Baseline human pin snapshot (with lowered ear inside HeroModel's chibi arm reach) vs stylized horse-like snapshot (raised ears + forward snout/mouth)
+  const snapHuman = captureGestureRigPinSnapshot({
+    rig,
+    group: hero.group,
+    characterKey: 'human_test',
+    anchorOffsets: {
+      leftEar: [0, -0.14, 0],
+      rightEar: [0, -0.14, 0],
+    },
+  });
+  assert.ok(snapHuman, 'Expected valid human pin snapshot');
+
+  const snapHorse = captureGestureRigPinSnapshot({
+    rig,
+    group: hero.group,
+    characterKey: 'horse_test',
+    anchorOffsets: {
+      leftEar: [0, 0.08, 0],
+      rightEar: [0, 0.08, 0],
+      mouth: [0, -0.02, 0.24],
+      nose: [0, 0.02, 0.26],
+    },
+  });
+  assert.ok(snapHorse, 'Expected valid horse pin snapshot');
+  assert.ok(
+    snapHorse.muzzleProtrusionZ >= 0.2,
+    `Expected muzzle protrusion Z >= 0.2m, got ${snapHorse.muzzleProtrusionZ}`
+  );
+
+  // 1) Cover Ears on horse should lift hands significantly higher than on human!
+  const earParams = createDefaultGestureParams('coverEars');
+  const fHumanEars = evaluateGestureDesignerFrame({
+    params: earParams,
+    u: 0.5,
+    pinSnapshot: snapHuman,
+  });
+  const fHorseEars = evaluateGestureDesignerFrame({
+    params: earParams,
+    u: 0.5,
+    pinSnapshot: snapHorse,
+  });
+  assert.equal(fHumanEars.usedPinSolver, true);
+  assert.equal(fHorseEars.usedPinSolver, true);
+
+  const measureRightHandPos = (bones: Record<string, [number, number, number]>) => {
+    rig.applyPoseSnapshot(bones, 0, undefined, 0, false, 'idle', 2);
+    hero.group.updateMatrixWorld(true);
+    const out = new THREE.Vector3();
+    resolveHandPalmCenterWorld(
+      rig.getRoleBoneNode('rightHand')!,
+      rig.getRoleBoneNode('rightLowerArm')!,
+      out
+    );
+    return out;
+  };
+
+  const humanEarHand = measureRightHandPos(fHumanEars.bones);
+  const horseEarHand = measureRightHandPos(fHorseEars.bones);
+  assert.ok(
+    (snapHorse.pins.rightEar?.posChar[1] ?? 0) > (snapHuman.pins.rightEar?.posChar[1] ?? 0) + 0.18,
+    'Horse rightEar pin should be raised above human ear pin'
+  );
+  assert.ok(
+    horseEarHand.y > humanEarHand.y + 0.08,
+    `Expected horse coverEars palm higher than human (${horseEarHand.y.toFixed(3)} vs ${humanEarHand.y.toFixed(3)})`
+  );
+
+  // 2) Shhh! (mouth pin) on horse should reach further forward (+Z) onto the protruding muzzle!
+  const shhhParams = createDefaultGestureParams('shhhQuiet');
+  const fHumanShhh = evaluateGestureDesignerFrame({
+    params: shhhParams,
+    u: 0.5,
+    pinSnapshot: snapHuman,
+  });
+  const fHorseShhh = evaluateGestureDesignerFrame({
+    params: shhhParams,
+    u: 0.5,
+    pinSnapshot: snapHorse,
+  });
+  const humanMouthHand = measureRightHandPos(fHumanShhh.bones);
+  const horseMouthHand = measureRightHandPos(fHorseShhh.bones);
+  assert.ok(
+    (snapHorse.pins.mouth?.posChar[2] ?? 0) > (snapHuman.pins.mouth?.posChar[2] ?? 0) + 0.2,
+    'Horse mouth pin should protrude forward (+Z) ahead of human mouth pin'
+  );
+  assert.ok(
+    horseMouthHand.z > humanMouthHand.z + 0.06,
+    `Expected horse shhhQuiet hand further forward (+Z) than human (${horseMouthHand.z.toFixed(3)} vs ${humanMouthHand.z.toFixed(3)})`
+  );
+
+  // 3) Cover Eyes Tight preset should keep fingers pressed tightly together (negative splay)
+  const closedEyes = createDefaultGestureParams('fearCoverEyesClosed');
+  const peekEyes = createDefaultGestureParams('fearCoverEyes');
+  assert.ok(
+    (closedEyes.handPoses?.right?.splay ?? 0) < -0.15,
+    'Cover Eyes Tight should press fingers together'
+  );
+  assert.ok(
+    (peekEyes.handPoses?.right?.splay ?? 0) > 0.15,
+    'Cover Eyes Peek Through should splay fingers apart'
+  );
+
+  // 4) Baking with pinSnapshot embeds the exact horse-pin angles into timeline keyframes
+  const bakedHorse = bakeGestureDesignerToCustomPreset({
+    id: 'horse_shhh_baked',
+    name: 'Horse Shhh',
+    params: shhhParams,
+    loop: false,
+    mirror: false,
+    bodyMask: 'upperBody',
+    pinSnapshot: snapHorse,
+  });
+  const midKf = bakedHorse.keyframes.find((k) => Math.abs(k.time - 0.5) < 0.002);
+  assert.ok(midKf, 'Expected midpoint keyframe in baked horse gesture');
+  assert.ok(
+    Math.abs((midKf.bones.rightUpperArm?.[0] ?? 0) - (fHorseShhh.bones.rightUpperArm?.[0] ?? 0)) < 0.5,
+    'Baked keyframe should match live pin-IK evaluation'
+  );
+});
+
+test('Live 3D Pin Contact Overlay data tracks head rotation, muzzle-clearance arc flare, and mirroring', async () => {
+  const { buildHeroModel } = await import('../../three/proceduralModels');
+  const {
+    inspectModelSkeleton,
+    createDefaultRigSettings,
+    ProceduralRigController,
+  } = await import('../../three/animation/proceduralRigAnimator');
+  const {
+    GESTURE_PIN_ARC_SAMPLES,
+    captureGestureRigPinSnapshot,
+    computeGesturePinOverlayData,
+  } = await import('../../three/story/storyGesturePinSolver');
+
+  const hero = buildHeroModel('Adventurer', {
+    tunic: '#2D9CDB',
+    cloak: '#27AE60',
+    hair: '#4A3121',
+    skin: '#F3C7A4',
+  });
+  hero.group.updateMatrixWorld(true);
+  const rigSettings = {
+    ...createDefaultRigSettings(inspectModelSkeleton(hero.group), false),
+    armRelaxAngle: 0,
+  };
+  const rig = new ProceduralRigController(hero.group, hero.group, rigSettings);
+
+  const snapHuman = captureGestureRigPinSnapshot({
+    rig,
+    group: hero.group,
+    characterKey: 'overlay_human',
+  });
+  const snapHorse = captureGestureRigPinSnapshot({
+    rig,
+    group: hero.group,
+    characterKey: 'overlay_horse',
+    anchorOffsets: {
+      mouth: [0, -0.02, 0.24],
+      nose: [0, 0.02, 0.26],
+    },
+  });
+  assert.ok(snapHuman && snapHorse);
+
+  const shhhSpec = getGesturePresetById('shhhQuiet').pinTargets?.right;
+  assert.ok(shhhSpec, 'Expected shhhQuiet to define right pinTarget');
+
+  const humanArc = new Float32Array(GESTURE_PIN_ARC_SAMPLES * 3);
+  const horseArc = new Float32Array(GESTURE_PIN_ARC_SAMPLES * 3);
+  const mirrorArc = new Float32Array(GESTURE_PIN_ARC_SAMPLES * 3);
+
+  const resHuman = computeGesturePinOverlayData({
+    snapshot: snapHuman,
+    side: 'right',
+    spec: shhhSpec,
+    contactWeight: 0.5,
+    u: 0.25,
+    amp: 1,
+    mirror: false,
+    bodyBones: { head: [0, 0, 0] },
+    outArcPositions: humanArc,
+  });
+  const resHorse = computeGesturePinOverlayData({
+    snapshot: snapHorse,
+    side: 'right',
+    spec: shhhSpec,
+    contactWeight: 0.5,
+    u: 0.25,
+    amp: 1,
+    mirror: false,
+    bodyBones: { head: [0, 0, 0] },
+    outArcPositions: horseArc,
+  });
+  assert.ok(resHuman && resHorse);
+
+  for (let i = 0; i < GESTURE_PIN_ARC_SAMPLES * 3; i++) {
+    assert.ok(Number.isFinite(humanArc[i]), `humanArc[${i}] must be finite`);
+    assert.ok(Number.isFinite(horseArc[i]), `horseArc[${i}] must be finite`);
+  }
+
+  assert.equal(resHuman.hasMuzzleClearance, false, 'Human rig should not trigger protruding muzzle clearance flag');
+  assert.equal(resHorse.hasMuzzleClearance, true, 'Horse snout offset should activate muzzle clearance arc flag');
+
+  const midIdx = Math.floor(GESTURE_PIN_ARC_SAMPLES / 2) * 3;
+  assert.ok(
+    horseArc[midIdx + 2] > humanArc[midIdx + 2] + 0.15,
+    `Expected horse mid-arc Z (${horseArc[midIdx + 2].toFixed(3)}) to flare further forward than human (${humanArc[midIdx + 2].toFixed(3)})`
+  );
+
+  // Turning head right (-35 deg yaw) should shift the mouth pin laterally along X
+  const resHeadTurn = computeGesturePinOverlayData({
+    snapshot: snapHorse,
+    side: 'right',
+    spec: shhhSpec,
+    contactWeight: 1,
+    u: 0.5,
+    amp: 1,
+    mirror: false,
+    bodyBones: { head: [0, -35, 0] },
+  });
+  assert.ok(resHeadTurn);
+  assert.ok(
+    Math.abs(resHeadTurn.pinPosChar[0] - resHorse.pinPosChar[0]) > 0.05,
+    'Overlay pin position must track live head yaw rotation'
+  );
+
+  // Mirroring should invert X cleanly on pin, contact, normal, travel bead, and arc
+  const resMirrored = computeGesturePinOverlayData({
+    snapshot: snapHorse,
+    side: 'right',
+    spec: shhhSpec,
+    contactWeight: 0.5,
+    u: 0.25,
+    amp: 1,
+    mirror: true,
+    bodyBones: { head: [0, 0, 0] },
+    outArcPositions: mirrorArc,
+  });
+  assert.ok(resMirrored);
+  assert.ok(Math.abs(resMirrored.contactPosChar[0] + resHorse.contactPosChar[0]) < 1e-4);
+  assert.ok(Math.abs(resMirrored.travelBeadChar[0] + resHorse.travelBeadChar[0]) < 1e-4);
+  assert.ok(Math.abs(mirrorArc[midIdx] + horseArc[midIdx]) < 1e-4);
+});
+
+test('T-pose GLB rig with clavicles and horse face pin offsets lands face contact gestures within 1.5cm of live moving pins', async () => {
+  const THREE = await import('three');
+  const {
+    inspectModelSkeleton,
+    createDefaultRigSettings,
+    ProceduralRigController,
+  } = await import('../../three/animation/proceduralRigAnimator');
+  const {
+    captureGestureRigPinSnapshot,
+    computeGesturePinOverlayData,
+  } = await import('../../three/story/storyGesturePinSolver');
+  const { resolveHandPalmCenterWorld } = await import('../../three/story/storySmartSnap');
+  const { resolveGestureCurveFeel } = await import('./storyGestureDesigner');
+
+  const root = new THREE.Group();
+  const hips = new THREE.Bone(); hips.name = 'mixamorigHips'; hips.position.set(0, 0.95, 0); root.add(hips);
+  const spine = new THREE.Bone(); spine.name = 'mixamorigSpine'; spine.position.set(0, 0.14, 0); hips.add(spine);
+  const chest = new THREE.Bone(); chest.name = 'mixamorigSpine2'; chest.position.set(0, 0.22, 0); spine.add(chest);
+  const neck = new THREE.Bone(); neck.name = 'mixamorigNeck'; neck.position.set(0, 0.18, 0); chest.add(neck);
+  const head = new THREE.Bone(); head.name = 'mixamorigHead'; head.position.set(0, 0.10, 0); neck.add(head);
+  const headTop = new THREE.Bone(); headTop.name = 'mixamorigHeadTop_End'; headTop.position.set(0, 0.22, 0); head.add(headTop);
+  const lSh = new THREE.Bone(); lSh.name = 'mixamorigLeftShoulder'; lSh.position.set(0.06, 0.14, 0); chest.add(lSh);
+  const lArm = new THREE.Bone(); lArm.name = 'mixamorigLeftArm'; lArm.position.set(0.11, 0, 0); lSh.add(lArm);
+  const lFore = new THREE.Bone(); lFore.name = 'mixamorigLeftForeArm'; lFore.position.set(0.28, 0, 0); lArm.add(lFore);
+  const lHand = new THREE.Bone(); lHand.name = 'mixamorigLeftHand'; lHand.position.set(0.25, 0, 0); lFore.add(lHand);
+  const lMid = new THREE.Bone(); lMid.name = 'mixamorigLeftHandMiddle1'; lMid.position.set(0.08, 0, 0); lHand.add(lMid);
+  const rSh = new THREE.Bone(); rSh.name = 'mixamorigRightShoulder'; rSh.position.set(-0.06, 0.14, 0); chest.add(rSh);
+  const rArm = new THREE.Bone(); rArm.name = 'mixamorigRightArm'; rArm.position.set(-0.11, 0, 0); rSh.add(rArm);
+  const rFore = new THREE.Bone(); rFore.name = 'mixamorigRightForeArm'; rFore.position.set(-0.28, 0, 0); rArm.add(rFore);
+  const rHand = new THREE.Bone(); rHand.name = 'mixamorigRightHand'; rHand.position.set(-0.25, 0, 0); rFore.add(rHand);
+  const rMid = new THREE.Bone(); rMid.name = 'mixamorigRightHandMiddle1'; rMid.position.set(-0.08, 0, 0); rHand.add(rMid);
+  root.updateMatrixWorld(true);
+
+  const rig = new ProceduralRigController(
+    root,
+    root,
+    createDefaultRigSettings(inspectModelSkeleton(root), false)
+  );
+  const horseOffsets = {
+    leftEar: [0, 0.16, 0] as [number, number, number],
+    rightEar: [0, 0.16, 0] as [number, number, number],
+    mouth: [0, -0.02, 0.14] as [number, number, number],
+    nose: [0, 0.02, 0.16] as [number, number, number],
+  };
+  const snap = captureGestureRigPinSnapshot({
+    rig,
+    group: root,
+    characterKey: 'horse_tpose_exact',
+    anchorOffsets: horseOffsets,
+  });
+  assert.ok(snap, 'Expected valid T-pose pin snapshot');
+
+  // Attach rigid markers on head bone at calibrated rest pins to verify true 3D mesh pin tracking
+  rig.applyPoseSnapshot({}, 0, undefined, 0, false, 'idle', 2);
+  root.updateMatrixWorld(true);
+  const headMarkers: Record<string, InstanceType<typeof THREE.Object3D>> = {};
+  for (const [id, pin] of Object.entries(snap.pins)) {
+    if (!pin || (pin.group !== 'face' && pin.group !== 'head')) continue;
+    const m = new THREE.Object3D();
+    m.position.copy(head.worldToLocal(new THREE.Vector3(...pin.posChar)));
+    head.add(m);
+    headMarkers[id] = m;
+  }
+
+  const faceGestures: StoryGestureId[] = [
+    'fearCoverEyes',
+    'fearCoverEyesClosed',
+    'handsOnCheeks',
+    'coverEars',
+    'disgustCoverMouth',
+    'yawnCoverMouth',
+    'laughCoverMouth',
+    'shhhQuiet',
+    'facepalm',
+    'salute',
+    'blowKiss',
+    'chefsKiss',
+    'scratchHead',
+    'strokeChin',
+    'chinOnPressedHands',
+    'ponderSupportElbow',
+    'cupEar',
+  ];
+
+  for (const gid of faceGestures) {
+    const preset = getGesturePresetById(gid);
+    const params = createDefaultGestureParams(gid);
+    const u = gid === 'blowKiss' || gid === 'chefsKiss' ? 0.34 : 0.5;
+    const frame = evaluateGestureDesignerFrame({ params, u, pinSnapshot: snap });
+    const feel = resolveGestureCurveFeel(params, preset);
+    const env = evaluateGestureEnvelope(u, feel, Boolean(preset.hasTwoHands));
+    rig.applyPoseSnapshot(frame.bones, frame.hipsOffsetY, undefined, 0, false, 'idle', 2);
+    root.updateMatrixWorld(true);
+
+    for (const side of ['right', 'left'] as const) {
+      const spec = preset.pinTargets?.[side];
+      if (!spec) continue;
+      const handNode = rig.getRoleBoneNode(side === 'left' ? 'leftHand' : 'rightHand')!;
+      const lowerNode = rig.getRoleBoneNode(side === 'left' ? 'leftLowerArm' : 'rightLowerArm')!;
+      const palmW = new THREE.Vector3();
+      assert.ok(resolveHandPalmCenterWorld(handNode, lowerNode, palmW) > 0);
+
+      const ov = computeGesturePinOverlayData({
+        snapshot: snap,
+        side,
+        spec,
+        contactWeight: side === 'left' ? env.leftContactWeight : env.rightContactWeight,
+        u,
+        amp: 1,
+        mirror: false,
+        bodyBones: frame.bones,
+        hipsOffsetY: frame.hipsOffsetY,
+      });
+      assert.ok(ov);
+
+      const liveMarker = headMarkers[spec.anchorId];
+      if (liveMarker) {
+        const meshPinW = liveMarker.getWorldPosition(new THREE.Vector3());
+        const trackErr = new THREE.Vector3(...ov.pinPosChar).distanceTo(meshPinW);
+        assert.ok(
+          trackErr < 0.002,
+          `${gid}/${side} pinTrackErr=${(trackErr * 100).toFixed(2)}cm must be < 0.2cm`
+        );
+      }
+
+      const contactTarget = new THREE.Vector3(...ov.contactPosChar);
+      const palmErr = palmW.distanceTo(contactTarget);
+      assert.ok(
+        palmErr < 0.015,
+        `${gid}/${side} (${spec.anchorId}) palm-to-pin error=${(palmErr * 100).toFixed(2)}cm must be < 1.5cm`
+      );
+    }
+  }
+});
+
+
+
 

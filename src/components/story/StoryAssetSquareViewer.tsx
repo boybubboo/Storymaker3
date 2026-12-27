@@ -2,7 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ChevronLeft, ChevronRight, Music, Pause, Play, Plus, RotateCw, Volume2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
+  Music,
+  Pause,
+  Play,
+  Plus,
+  RotateCw,
+  Volume2,
+} from 'lucide-react';
 import {
   createMakerRenderer,
   detectSoftwareGl,
@@ -54,12 +64,28 @@ import {
   type ActionPropShapeKind,
   type StoryActionDesignerParams,
 } from './storyActionDesigner';
+import type { StoryContactAnchorId } from '../../types/story';
+import { sampleMotionPresetToPose } from '../../three/animation/proceduralRigAnimator';
 import {
+  composeGestureFrameOverWalkBase,
   evaluateGestureDesignerFrame,
+  evaluateGestureEnvelope,
+  getGesturePresetById,
+  resolveGestureBodyZones,
+  resolveGestureCurveFeel,
   resolveGestureTrimRange,
+  type GestureBodyZones,
   type GesturePoseSculptDelta,
   type StoryGestureDesignerParams,
+  type StoryGesturePresetDef,
 } from './storyGestureDesigner';
+import {
+  GESTURE_PIN_ARC_SAMPLES,
+  buildAnchorOffsetsSignature,
+  captureGestureRigPinSnapshot,
+  computeGesturePinOverlayData,
+  type GestureRigPinSnapshot,
+} from '../../three/story/storyGesturePinSolver';
 import type { CharacterPinMetrics } from './storyPinPathPlanner';
 
 export interface StoryActionPreviewConfig {
@@ -97,12 +123,21 @@ export interface StoryCustomAnimPreviewConfig {
 
 export interface StoryGesturePreviewConfig {
   gesture: StoryGestureDesignerParams;
+  customPresets?: StoryGesturePresetDef[];
   mirror?: boolean;
+  bodyZones?: GestureBodyZones;
+  previewBaseMode?: 'stand' | 'walk';
   timeNorm: number;
   isPlaying: boolean;
   loop: boolean;
   speed: number;
   draftSculptDelta?: GesturePoseSculptDelta | null;
+  characterKey?: string;
+  anchorOffsets?: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
+  anchorNormals?: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
+  showPinOverlay?: boolean;
+  onTogglePinOverlay?: () => void;
+  onPinSnapshotReady?: (snapshot: GestureRigPinSnapshot | null) => void;
   onTimeChange?: (u: number, phase: string) => void;
   onPlayStateChange?: (playing: boolean) => void;
 }
@@ -197,6 +232,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     actionPreview: StoryActionPreviewConfig | null;
     customAnimPreview: StoryCustomAnimPreviewConfig | null;
     gesturePreview: StoryGesturePreviewConfig | null;
+    linkedCustomAsset: CustomAssetMeta | null;
     scrub: number;
     manualScrub: boolean;
     runtime: StudioActorRuntime | null;
@@ -213,12 +249,27 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     actionPreview,
     customAnimPreview,
     gesturePreview,
+    linkedCustomAsset: null,
     scrub: 0,
     manualScrub: false,
     runtime: null,
     objectRoot: null,
     fxRuntimes: [],
   });
+
+  const resolvedLinkedAssetId =
+    asset?.kind === 'character'
+      ? asset.actorTarget.kind === 'customAsset'
+        ? asset.actorTarget.assetId
+        : asset.actorTarget.kind === 'builtInHero'
+        ? project?.heroCustomAssetId
+        : undefined
+      : asset?.kind === 'object'
+      ? asset.customAssetId
+      : undefined;
+  const resolvedLinkedCustomAsset = resolvedLinkedAssetId
+    ? customAssets.find((a) => a.id === resolvedLinkedAssetId) ?? null
+    : null;
 
   stageStateRef.current.playing = playing;
   stageStateRef.current.spin = spin;
@@ -230,6 +281,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   stageStateRef.current.actionPreview = actionPreview;
   stageStateRef.current.customAnimPreview = customAnimPreview;
   stageStateRef.current.gesturePreview = gesturePreview;
+  stageStateRef.current.linkedCustomAsset = resolvedLinkedCustomAsset;
 
   // Stop any previewed audio clip on asset change / unmount
   useEffect(() => {
@@ -384,6 +436,142 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       leftFoot: makeAutoFootRing(),
       rightFoot: makeAutoFootRing(),
     };
+
+    // Pre-allocated Gesture Designer 3D Pin Contact & Muzzle-Clearance Arc Overlay (zero GC)
+    const gesturePinOverlayGroup = new THREE.Group();
+    gesturePinOverlayGroup.visible = false;
+    scene.add(gesturePinOverlayGroup);
+
+    const gesturePinDotMat = new THREE.MeshBasicMaterial({
+      color: '#4ADE80',
+      transparent: true,
+      opacity: 0.95,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const gestureContactRingMat = new THREE.MeshBasicMaterial({
+      color: '#34D399',
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const gestureNormLineMat = new THREE.LineBasicMaterial({
+      color: '#6EE7B7',
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const gestureArcStdMat = new THREE.LineBasicMaterial({
+      color: '#34D399',
+      transparent: true,
+      opacity: 0.78,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const gestureArcMuzzleMat = new THREE.LineBasicMaterial({
+      color: '#F3C454',
+      transparent: true,
+      opacity: 0.96,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const gestureTravelBeadMat = new THREE.MeshBasicMaterial({
+      color: '#F3C454',
+      transparent: true,
+      opacity: 0.98,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const gestureContextPinMat = new THREE.MeshBasicMaterial({
+      color: '#86EFAC',
+      transparent: true,
+      opacity: 0.42,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    const makeGestureSideOverlay = () => {
+      const root = new THREE.Group();
+      root.visible = false;
+
+      const pinDot = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), gesturePinDotMat);
+      pinDot.renderOrder = 25;
+
+      const contactRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.026, 0.042, 28),
+        gestureContactRingMat
+      );
+      contactRing.renderOrder = 25;
+
+      const normArr = new Float32Array(6);
+      const normGeo = new THREE.BufferGeometry();
+      const normAttr = new THREE.BufferAttribute(normArr, 3);
+      normGeo.setAttribute('position', normAttr);
+      const normLine = new THREE.Line(normGeo, gestureNormLineMat);
+      normLine.frustumCulled = false;
+      normLine.renderOrder = 24;
+
+      const arcArr = new Float32Array(GESTURE_PIN_ARC_SAMPLES * 3);
+      const arcGeo = new THREE.BufferGeometry();
+      const arcAttr = new THREE.BufferAttribute(arcArr, 3);
+      arcGeo.setAttribute('position', arcAttr);
+      const arcLine = new THREE.Line(arcGeo, gestureArcStdMat);
+      arcLine.frustumCulled = false;
+      arcLine.renderOrder = 24;
+
+      const travelBead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.016, 10, 10),
+        gestureTravelBeadMat
+      );
+      travelBead.renderOrder = 26;
+
+      root.add(pinDot, contactRing, normLine, arcLine, travelBead);
+      gesturePinOverlayGroup.add(root);
+
+      return { root, pinDot, contactRing, normArr, normAttr, arcArr, arcAttr, arcLine, travelBead };
+    };
+
+    const gesturePinSides = {
+      left: makeGestureSideOverlay(),
+      right: makeGestureSideOverlay(),
+    };
+
+    const CONTEXT_FACE_PIN_IDS: readonly StoryContactAnchorId[] = [
+      'crown',
+      'leftEar',
+      'rightEar',
+      'leftEye',
+      'rightEye',
+      'nose',
+      'leftCheek',
+      'rightCheek',
+      'mouth',
+      'chin',
+    ];
+    const contextPinDotGeo = new THREE.SphereGeometry(0.009, 8, 8);
+    const contextPinDots = CONTEXT_FACE_PIN_IDS.map(() => {
+      const m = new THREE.Mesh(contextPinDotGeo, gestureContextPinMat);
+      m.visible = false;
+      m.renderOrder = 22;
+      gesturePinOverlayGroup.add(m);
+      return m;
+    });
+
+    // Reusable scratch vectors/quaternions for gesture pin overlay updates
+    const _ovZAxis = new THREE.Vector3(0, 0, 1);
+    const _ovPinPos = new THREE.Vector3();
+    const _ovContactPos = new THREE.Vector3();
+    const _ovNorm = new THREE.Vector3();
+    const _ovBeadPos = new THREE.Vector3();
+    const _ovCtxPos = new THREE.Vector3();
+    const _ovPivot = new THREE.Vector3();
+    const _ovQHead = new THREE.Quaternion();
+    const _ovQChest = new THREE.Quaternion();
+    const _ovQSpine = new THREE.Quaternion();
+    const _ovEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 
     let carryablePropMesh: THREE.Mesh | null = null;
     const carryRestPos = new THREE.Vector3();
@@ -753,6 +941,10 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
 
     void loadCurrentAsset();
 
+    let cachedGesturePinSig = '';
+    let cachedGesturePinRig: unknown = null;
+    let cachedGesturePinSnapshot: GestureRigPinSnapshot | null = null;
+
     const tick = () => {
       if (!active) return;
       const now = performance.now();
@@ -960,6 +1152,33 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
             cur.runtime.instance.group.position.set(0, 0, 0);
             cur.runtime.instance.group.rotation.y = 0;
 
+            const rig = cur.runtime.instance.proceduralRig;
+            if (rig) {
+              const linkedAsset = cur.linkedCustomAsset;
+              const assetBodyMap = linkedAsset?.rigSettings?.bodyMap;
+              const faceRig = linkedAsset?.rigSettings?.proceduralFaceRig;
+              const bodyMapStamp = `${linkedAsset?.id ?? 'none'}:${assetBodyMap?.updatedAt ?? 0}:${faceRig?.enabled ? 'fr1' : 'fr0'}:${faceRig?.eyeL?.position?.join(',') ?? ''}:${faceRig?.landmarks?.nostrilL?.position?.join(',') ?? ''}:${faceRig?.landmarks?.upperLipMid?.position?.join(',') ?? ''}`;
+              const pinSig = `${buildAnchorOffsetsSignature(
+                gp.characterKey ?? 'preview',
+                gp.anchorOffsets,
+                gp.anchorNormals
+              )}|bm:${bodyMapStamp}`;
+              if (rig !== cachedGesturePinRig || pinSig !== cachedGesturePinSig) {
+                cachedGesturePinRig = rig;
+                cachedGesturePinSig = pinSig;
+                cachedGesturePinSnapshot = captureGestureRigPinSnapshot({
+                  rig,
+                  group: cur.runtime.instance.group,
+                  characterKey: gp.characterKey ?? 'preview',
+                  anchorOffsets: gp.anchorOffsets,
+                  anchorNormals: gp.anchorNormals,
+                  assetBodyMap,
+                  faceRig,
+                });
+                gp.onPinSnapshotReady?.(cachedGesturePinSnapshot);
+              }
+            }
+
             const { start: trimStart, end: trimEnd, span: trimSpan } =
               resolveGestureTrimRange(gp.gesture);
 
@@ -968,6 +1187,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               lastExternalGestureU = gestureU;
             }
 
+            const activeZones = resolveGestureBodyZones(gp.gesture, gp.bodyZones);
             if (gp.isPlaying) {
               if (gestureU < trimStart - 0.001 || gestureU > trimEnd + 0.001) {
                 gestureU = trimStart;
@@ -984,6 +1204,8 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                     params: gp.gesture,
                     u: trimEnd,
                     mirror: gp.mirror,
+                    pinSnapshot: cachedGesturePinSnapshot,
+                    bodyZones: activeZones,
                   });
                   gp.onTimeChange?.(trimEnd, endFrame.phaseLabel);
                   gp.onPlayStateChange?.(false);
@@ -996,22 +1218,202 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               u: gestureU,
               mirror: gp.mirror,
               draftSculptDelta: !gp.isPlaying ? gp.draftSculptDelta : null,
+              pinSnapshot: cachedGesturePinSnapshot,
+              bodyZones: activeZones,
             });
             const uploaded = gp.gesture.uploadedMotion;
+            let previewBones = frame.bones;
+            let previewHipsOffsetY = frame.hipsOffsetY;
+            let previewHandPoses = frame.handPoses;
+            const walkBasePreset =
+              gp.previewBaseMode === 'walk'
+                ? rig?.getDefaultPresetForSlot('walk') ?? null
+                : null;
+            if (walkBasePreset) {
+              const walkDur = Math.max(0.4, walkBasePreset.duration || 1.05);
+              const gestureDur = Math.max(0.4, gp.gesture.durationSec);
+              const walkU = ((gestureU * gestureDur) / walkDur) % 1;
+              const walkPose = sampleMotionPresetToPose(walkBasePreset, walkU);
+              const composed = composeGestureFrameOverWalkBase({
+                gestureFrame: frame,
+                walkBones: walkPose.bones,
+                walkHipsOffsetY: walkPose.hipsOffsetY,
+                walkHandPoses: walkPose.handPoses,
+                zones: activeZones,
+              });
+              previewBones = composed.bones;
+              previewHipsOffsetY = composed.hipsOffsetY;
+              previewHandPoses = composed.handPoses;
+            }
             cur.runtime.instance.setTestOverride({
               kind: 'poseSnapshot',
-              bones: frame.bones,
-              hipsOffsetY: frame.hipsOffsetY,
+              bones: previewBones,
+              hipsOffsetY: previewHipsOffsetY,
               hipsHeightRef: uploaded?.hipsHeightRef,
               canonicalArmRestDeg: uploaded
                 ? uploaded.canonicalArmRestDeg ?? 0
                 : 0,
               isMixamoSource: Boolean(uploaded),
               armFrameVersion: uploaded ? uploaded.armFrameVersion ?? 2 : 2,
-              handPoses: frame.handPoses,
+              handPoses: previewHandPoses,
             });
-            cur.runtime.instance.proceduralRig?.setHandTestOverride(frame.handPoses);
+            cur.runtime.instance.proceduralRig?.setHandTestOverride(previewHandPoses);
             cur.runtime.instance.update(0, 1);
+
+            // Live 3D Pin Contact & Muzzle-Clearance Arc Overlay (zero allocations)
+            const showOverlay =
+              Boolean(gp.showPinOverlay) &&
+              Boolean(cachedGesturePinSnapshot) &&
+              gp.gesture.useCharacterPins !== false &&
+              !uploaded;
+            if (showOverlay && cachedGesturePinSnapshot) {
+              const presetDef = getGesturePresetById(gp.gesture.gestureId, gp.customPresets);
+              const pinTargets = presetDef.pinTargets;
+              if (pinTargets && (pinTargets.left || pinTargets.right)) {
+                cur.runtime.instance.group.updateMatrixWorld(true);
+                const charMatWorld = cur.runtime.instance.group.matrixWorld;
+                const feel = resolveGestureCurveFeel(gp.gesture, presetDef);
+                const env = evaluateGestureEnvelope(gestureU, feel, Boolean(presetDef.hasTwoHands));
+                const amp = Math.max(0.4, Math.min(1.6, gp.gesture.intensity ?? 1));
+                const mirrorFlag = Boolean(gp.mirror);
+
+                gesturePinOverlayGroup.visible = true;
+
+                const updateSideOverlay = (
+                  sideKey: 'left' | 'right',
+                  spec: NonNullable<typeof pinTargets.left> | undefined,
+                  contactW: number
+                ) => {
+                  const visuals = gesturePinSides[sideKey];
+                  if (!spec) {
+                    visuals.root.visible = false;
+                    return;
+                  }
+                  const data = computeGesturePinOverlayData({
+                    snapshot: cachedGesturePinSnapshot!,
+                    side: sideKey,
+                    spec,
+                    contactWeight: contactW,
+                    u: gestureU,
+                    amp,
+                    mirror: mirrorFlag,
+                    bodyBones: frame.bones,
+                    hipsOffsetY: frame.hipsOffsetY,
+                    outArcPositions: visuals.arcArr,
+                  });
+                  if (!data) {
+                    visuals.root.visible = false;
+                    return;
+                  }
+                  visuals.root.visible = true;
+
+                  _ovPinPos
+                    .set(data.pinPosChar[0], data.pinPosChar[1], data.pinPosChar[2])
+                    .applyMatrix4(charMatWorld);
+                  _ovContactPos
+                    .set(data.contactPosChar[0], data.contactPosChar[1], data.contactPosChar[2])
+                    .applyMatrix4(charMatWorld);
+                  _ovNorm
+                    .set(data.pinNormChar[0], data.pinNormChar[1], data.pinNormChar[2])
+                    .transformDirection(charMatWorld)
+                    .normalize();
+                  _ovBeadPos
+                    .set(data.travelBeadChar[0], data.travelBeadChar[1], data.travelBeadChar[2])
+                    .applyMatrix4(charMatWorld);
+
+                  visuals.pinDot.position.copy(_ovPinPos);
+                  visuals.contactRing.position.copy(_ovContactPos);
+                  visuals.contactRing.quaternion.setFromUnitVectors(_ovZAxis, _ovNorm);
+                  const ringPulse = 0.92 + contactW * 0.16;
+                  visuals.contactRing.scale.setScalar(ringPulse);
+
+                  visuals.normArr[0] = _ovPinPos.x;
+                  visuals.normArr[1] = _ovPinPos.y;
+                  visuals.normArr[2] = _ovPinPos.z;
+                  visuals.normArr[3] = _ovContactPos.x;
+                  visuals.normArr[4] = _ovContactPos.y;
+                  visuals.normArr[5] = _ovContactPos.z;
+                  visuals.normAttr.needsUpdate = true;
+
+                  // Transform 16 arc points in-place from character-local to world space
+                  for (let i = 0; i < GESTURE_PIN_ARC_SAMPLES; i++) {
+                    const idx = i * 3;
+                    _ovCtxPos
+                      .set(visuals.arcArr[idx], visuals.arcArr[idx + 1], visuals.arcArr[idx + 2])
+                      .applyMatrix4(charMatWorld);
+                    visuals.arcArr[idx] = _ovCtxPos.x;
+                    visuals.arcArr[idx + 1] = _ovCtxPos.y;
+                    visuals.arcArr[idx + 2] = _ovCtxPos.z;
+                  }
+                  visuals.arcAttr.needsUpdate = true;
+                  visuals.arcLine.material = data.hasMuzzleClearance
+                    ? gestureArcMuzzleMat
+                    : gestureArcStdMat;
+                  visuals.travelBead.position.copy(_ovBeadPos);
+                  visuals.travelBead.visible = contactW > 0.02 && contactW < 0.99;
+                };
+
+                updateSideOverlay('left', pinTargets.left, env.leftContactWeight);
+                updateSideOverlay('right', pinTargets.right, env.rightContactWeight);
+
+                // Subtle reference dots for calibrated facial pins following live head/chest/spine
+                const setRotQuat = (
+                  angles: [number, number, number] | undefined,
+                  out: THREE.Quaternion
+                ) => {
+                  if (!angles) return out.identity();
+                  _ovEuler.set(
+                    THREE.MathUtils.degToRad(angles[0] || 0),
+                    THREE.MathUtils.degToRad(angles[1] || 0),
+                    THREE.MathUtils.degToRad(angles[2] || 0),
+                    'XYZ'
+                  );
+                  return out.setFromEuler(_ovEuler);
+                };
+                setRotQuat(frame.bones.head, _ovQHead);
+                setRotQuat(frame.bones.chest, _ovQChest);
+                setRotQuat(frame.bones.spine, _ovQSpine);
+
+                for (let i = 0; i < CONTEXT_FACE_PIN_IDS.length; i++) {
+                  const anchorId = CONTEXT_FACE_PIN_IDS[i];
+                  const dotMesh = contextPinDots[i];
+                  const pinSnap = cachedGesturePinSnapshot.pins[anchorId];
+                  const isActiveTarget =
+                    pinTargets.left?.anchorId === anchorId ||
+                    pinTargets.right?.anchorId === anchorId;
+                  if (!pinSnap || isActiveTarget) {
+                    dotMesh.visible = false;
+                    continue;
+                  }
+                  _ovCtxPos.set(pinSnap.posChar[0], pinSnap.posChar[1], pinSnap.posChar[2]);
+                  if (cachedGesturePinSnapshot.pivots.head) {
+                    const p = cachedGesturePinSnapshot.pivots.head;
+                    _ovPivot.set(p[0], p[1], p[2]);
+                    _ovCtxPos.sub(_ovPivot).applyQuaternion(_ovQHead).add(_ovPivot);
+                  }
+                  if (cachedGesturePinSnapshot.pivots.chest) {
+                    const p = cachedGesturePinSnapshot.pivots.chest;
+                    _ovPivot.set(p[0], p[1], p[2]);
+                    _ovCtxPos.sub(_ovPivot).applyQuaternion(_ovQChest).add(_ovPivot);
+                  }
+                  if (cachedGesturePinSnapshot.pivots.spine) {
+                    const p = cachedGesturePinSnapshot.pivots.spine;
+                    _ovPivot.set(p[0], p[1], p[2]);
+                    _ovCtxPos.sub(_ovPivot).applyQuaternion(_ovQSpine).add(_ovPivot);
+                  }
+                  if (Math.abs(frame.hipsOffsetY) > 0.0005) {
+                    _ovCtxPos.y += frame.hipsOffsetY;
+                  }
+                  _ovCtxPos.applyMatrix4(charMatWorld);
+                  dotMesh.position.copy(_ovCtxPos);
+                  dotMesh.visible = true;
+                }
+              } else {
+                gesturePinOverlayGroup.visible = false;
+              }
+            } else {
+              gesturePinOverlayGroup.visible = false;
+            }
 
             if (gp.isPlaying && now - lastGestureEmit > 32) {
               lastGestureEmit = now;
@@ -1023,6 +1425,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               wasInActionPreview = false;
               wasInCustomAnimPreview = false;
               wasInGesturePreview = false;
+              gesturePinOverlayGroup.visible = false;
               limbPinMarkers.leftFoot.visible = false;
               limbPinMarkers.rightFoot.visible = false;
               limbPinMarkers.leftHand.visible = false;
@@ -1171,6 +1574,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       disposeObject3D(modelGroup);
       disposeObject3D(actionPropGroup);
       disposeObject3D(limbPinGroup);
+      disposeObject3D(gesturePinOverlayGroup);
       propMat.dispose();
       propEdgeMat.dispose();
       pinMat.dispose();
@@ -1178,6 +1582,13 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       handLockMat.dispose();
       autoFootStanceMat.dispose();
       autoFootTakeoffMat.dispose();
+      gesturePinDotMat.dispose();
+      gestureContactRingMat.dispose();
+      gestureNormLineMat.dispose();
+      gestureArcStdMat.dispose();
+      gestureArcMuzzleMat.dispose();
+      gestureTravelBeadMat.dispose();
+      gestureContextPinMat.dispose();
       disposeObject3D(floor);
       disposeObject3D(grid);
       envTex?.dispose();
@@ -1373,6 +1784,26 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                   );
                 })}
               </div>
+            )}
+            {gesturePreview && gesturePreview.onTogglePinOverlay && !gesturePreview.gesture.uploadedMotion && (
+              <button
+                type="button"
+                onClick={gesturePreview.onTogglePinOverlay}
+                aria-pressed={Boolean(gesturePreview.showPinOverlay)}
+                title={
+                  gesturePreview.showPinOverlay
+                    ? 'Hide live face/body pin contact & muzzle-clearance arc overlay'
+                    : 'Show live face/body pin contact & muzzle-clearance arc overlay'
+                }
+                className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-lg border text-[9.5px] font-black inline-flex items-center gap-1 shadow-sm transition-colors ${
+                  gesturePreview.showPinOverlay
+                    ? 'bg-[#0E2B1B]/92 border-[#4ADE80] text-[#6EE7B7]'
+                    : 'bg-[#0A1F13]/88 border-[#365B43] text-[#DCE8DC]/80 hover:text-[#F4EFE4]'
+                }`}
+              >
+                <Crosshair size={10} />
+                <span>Pins</span>
+              </button>
             )}
             {bottomOverlay}
             {hideInlineControls && !actionPreview && !customAnimPreview && !gesturePreview && !showSlowMoControls && (

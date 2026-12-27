@@ -1,18 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, FlipHorizontal2, Magnet, Play, RotateCcw } from 'lucide-react';
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  Crosshair,
+  FlipHorizontal2,
+  Hand,
+  Link2,
+  Magnet,
+  Play,
+  RotateCcw,
+  Scan,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import type {
+  StoryBodyMapConnectSourceId,
+  StoryBodyMapZoneId,
   StoryContactAnchorId,
   StoryLimbPinId,
+  StoryOrthoViewLockMode,
   StorySceneItem,
   StorySmartSnapSettings,
 } from '../../../types/story';
 import {
+  buildUpdatedAnchorOffsetsMap,
+  clearCustomJoinsForAnchor,
   CONTACT_ANCHOR_BY_ID,
   CONTACT_ANCHOR_DEFS,
   getCustomJoinKey,
   getOppositeContactAnchorId,
   getOppositeLimbPinId,
+  isFacialContactAnchorId,
   isPuppetPoseSeatedOrReclined,
+  normalizeAnchorOffsetVec,
   normalizeSmartSnapSettings,
   POSTURE_PRESET_DEFS,
   SMART_SNAP_GROUP_COLORS,
@@ -22,18 +43,64 @@ import {
   getContactBeatsForAnchor,
   type StoryContactBeatId,
 } from '../../../three/story/storyContactBeats';
+import {
+  BODY_MAP_CONNECT_SOURCE_BY_ID,
+  BODY_MAP_CONNECT_SOURCES,
+  BODY_MAP_ZONE_BY_ID,
+  BODY_MAP_ZONES,
+  getBodyMapZoneForAnchor,
+} from '../../../three/story/storyBodyMap';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
+
+export interface CharacterBodyMapUIContext {
+  effectiveOffsets: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
+  effectiveNormals: Partial<Record<StoryContactAnchorId, [number, number, number]>>;
+  bridgedIds: ReadonlySet<StoryContactAnchorId>;
+  assetSavedIds: ReadonlySet<StoryContactAnchorId>;
+  hasLinkedAsset: boolean;
+  assetName: string | null;
+  hasFaceRig: boolean;
+}
+
+const EMPTY_ANCHOR_SET: ReadonlySet<StoryContactAnchorId> = new Set();
 
 export interface StorySmartSnapCardProps {
   character: StorySceneItem;
   onUpdateSceneItem: (id: string, patch: Partial<StorySceneItem>) => void;
   marionetteMode?: boolean;
   onSetMarionetteMode?: (next: boolean) => void;
+  pinAdjustActive?: boolean;
+  onSetPinAdjustActive?: (next: boolean) => void;
+  pinMirrorPaired?: boolean;
+  onSetPinMirrorPaired?: (next: boolean) => void;
+  pinPalmPreview?: boolean;
+  onSetPinPalmPreview?: (next: boolean) => void;
+  pinZone?: StoryBodyMapZoneId | 'all';
+  onSetPinZone?: (zone: StoryBodyMapZoneId | 'all') => void;
+  pinSurfaceConform?: boolean;
+  onSetPinSurfaceConform?: (next: boolean) => void;
+  orthoLockMode?: StoryOrthoViewLockMode;
+  onChangeOrthoLockMode?: (mode: StoryOrthoViewLockMode) => void;
+  bodyMapContext?: CharacterBodyMapUIContext;
+  onUpdateAnchorOffset?: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    offset: [number, number, number] | null,
+    mirrorPaired?: boolean,
+    normal?: [number, number, number] | null
+  ) => void;
+  onResetFacialAnchorOffsets?: (charId: string) => void;
+  onResetBodyMapZone?: (charId: string, zoneId: StoryBodyMapZoneId | null) => void;
+  onSnapBodyMapPinToMesh?: (charId: string, anchorId: StoryContactAnchorId) => boolean;
+  onSnapBodyMapZoneToMesh?: (charId: string, zoneId: StoryBodyMapZoneId) => number;
   onInsertContactBeat?: (charId: string, beatId: StoryContactBeatId, autoPreview?: boolean) => void;
   onJoinSmartSnapAnchor?: (
     charId: string,
     anchorId: StoryContactAnchorId,
-    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+    opts?: {
+      contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+    }
   ) => boolean;
   onSaveCustomSmartSnapJoin?: (
     charId: string,
@@ -86,6 +153,24 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
   onUpdateSceneItem,
   marionetteMode = false,
   onSetMarionetteMode,
+  pinAdjustActive = false,
+  onSetPinAdjustActive,
+  pinMirrorPaired = true,
+  onSetPinMirrorPaired,
+  pinPalmPreview = true,
+  onSetPinPalmPreview,
+  pinZone = 'headFace',
+  onSetPinZone,
+  pinSurfaceConform = true,
+  onSetPinSurfaceConform,
+  orthoLockMode = 'off',
+  onChangeOrthoLockMode,
+  bodyMapContext,
+  onUpdateAnchorOffset,
+  onResetFacialAnchorOffsets,
+  onResetBodyMapZone,
+  onSnapBodyMapPinToMesh,
+  onSnapBodyMapZoneToMesh,
   onInsertContactBeat,
   onJoinSmartSnapAnchor,
   onSaveCustomSmartSnapJoin,
@@ -94,7 +179,16 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
   standaloneTab = false,
 }) => {
   const snap = normalizeSmartSnapSettings(character.poseAssist?.smartSnap);
-  const [chartTab, setChartTab] = useState<'face' | 'body'>('face');
+  const effectiveOffsets = bodyMapContext?.effectiveOffsets ?? snap.anchorOffsets ?? {};
+  const bridgedIds = bodyMapContext?.bridgedIds ?? EMPTY_ANCHOR_SET;
+  const assetSavedIds = bodyMapContext?.assetSavedIds ?? EMPTY_ANCHOR_SET;
+  const [chartTab, setChartTab] = useState<'face' | 'body' | 'bodyMap'>('face');
+  const [faceChartView, setFaceChartView] = useState<'front' | 'side'>('front');
+  const [activeBodyZone, setActiveBodyZone] = useState<StoryBodyMapZoneId>(
+    pinZone === 'all' ? 'headFace' : pinZone
+  );
+  const [connectSourceId, setConnectSourceId] = useState<StoryBodyMapConnectSourceId>('rightPalm');
+  const [snapFeedback, setSnapFeedback] = useState<string | null>(null);
   const [autoPreviewBeat, setAutoPreviewBeat] = useState(true);
   const [justAddedBeat, setJustAddedBeat] = useState<string | null>(null);
   const [joinLimb, setJoinLimb] = useState<JoinLimbChoice>('rightHand');
@@ -103,22 +197,41 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
   const flashTimerRef = useRef<number | null>(null);
   const joinTimerRef = useRef<number | null>(null);
   const customTimerRef = useRef<number | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
       if (joinTimerRef.current !== null) window.clearTimeout(joinTimerRef.current);
       if (customTimerRef.current !== null) window.clearTimeout(customTimerRef.current);
+      if (snapTimerRef.current !== null) window.clearTimeout(snapTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (pinZone !== 'all' && pinZone !== activeBodyZone) {
+      setActiveBodyZone(pinZone);
+    }
+  }, [pinZone, activeBodyZone]);
 
   useEffect(() => {
     if (snap.targetAnchor && snap.targetAnchor !== 'auto') {
       setJoinLimb(defaultJoinLimbForAnchor(snap.targetAnchor));
       setJoinFeedback(null);
       setCustomFeedback(null);
+      const zoneForTarget = getBodyMapZoneForAnchor(snap.targetAnchor);
+      if (chartTab === 'bodyMap' && zoneForTarget && zoneForTarget !== activeBodyZone) {
+        setActiveBodyZone(zoneForTarget);
+        onSetPinZone?.(zoneForTarget);
+      }
     }
-  }, [snap.targetAnchor]);
+  }, [snap.targetAnchor, chartTab, activeBodyZone, onSetPinZone]);
+
+  const flashSnapMsg = (msg: string) => {
+    setSnapFeedback(msg);
+    if (snapTimerRef.current !== null) window.clearTimeout(snapTimerRef.current);
+    snapTimerRef.current = window.setTimeout(() => setSnapFeedback(null), 1900);
+  };
 
   const activeLayerPose = getActiveTargetLayer(character).puppetPose ?? character.puppetPose;
   const contextualBeats = getContactBeatsForAnchor(snap.targetAnchor);
@@ -227,6 +340,9 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
   const handleToggleEnabled = () => {
     const nextEnabled = !snap.enabled;
+    if (!nextEnabled) {
+      onSetPinAdjustActive?.(false);
+    }
     patchSnap(
       {
         enabled: nextEnabled,
@@ -314,18 +430,24 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
             <div className="inline-flex rounded-lg p-0.5 bg-[#C3D7C0]/70 dark:bg-[#13241A] border border-[#365B43]">
               <button
                 type="button"
-                onClick={() => setChartTab('face')}
+                onClick={() => {
+                  setChartTab('face');
+                  onSetPinZone?.('headFace');
+                }}
                 className={`px-2 py-0.5 rounded-md text-[9.5px] font-black transition-colors ${
                   chartTab === 'face'
                     ? 'bg-[#F3C454] text-[#171C18]'
                     : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Face &amp; Head
+                Face
               </button>
               <button
                 type="button"
-                onClick={() => setChartTab('body')}
+                onClick={() => {
+                  setChartTab('body');
+                  onSetPinAdjustActive?.(false);
+                }}
                 className={`px-2 py-0.5 rounded-md text-[9.5px] font-black transition-colors ${
                   chartTab === 'body'
                     ? 'bg-[#5EC8F2] text-[#0D1A12]'
@@ -334,133 +456,430 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               >
                 Body
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChartTab('bodyMap');
+                  onSetPinZone?.(activeBodyZone);
+                  onSetPinAdjustActive?.(true);
+                  if (!marionetteMode) onSetMarionetteMode?.(true);
+                  const zoneDef = BODY_MAP_ZONE_BY_ID[activeBodyZone];
+                  if (
+                    zoneDef &&
+                    (!snap.targetAnchor ||
+                      snap.targetAnchor === 'auto' ||
+                      !zoneDef.anchorIds.includes(snap.targetAnchor))
+                  ) {
+                    patchSnap({ targetAnchor: zoneDef.anchorIds[0] }, !marionetteMode);
+                  }
+                }}
+                title="Calibrate permanent 66-pin Character Body Map across Face, Torso, Back, Arms & Legs"
+                className={`px-2 py-0.5 rounded-md text-[9.5px] font-black transition-colors ${
+                  chartTab === 'bodyMap'
+                    ? 'bg-[#F97316] text-[#171C18]'
+                    : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Body Map
+              </button>
             </div>
           </div>
 
           {/* Isolated Target Chart */}
           <div className="relative rounded-lg bg-[#E6F0E4]/70 dark:bg-[#09130D] border border-[#365B43]/80 p-1.5">
             {chartTab === 'face' ? (
-              <svg
-                viewBox="0 0 100 100"
-                className="w-full h-[156px] select-none"
-                role="group"
-                aria-label="Face and head snap target selector"
-              >
-                {/* Clean stylized head & neck silhouette */}
-                <ellipse
-                  cx="50"
-                  cy="49"
-                  rx="29"
-                  ry="34"
-                  fill="rgba(54, 91, 67, 0.24)"
-                  stroke="rgba(156, 199, 170, 0.45)"
-                  strokeWidth="1.2"
-                />
-                <ellipse
-                  cx="20"
-                  cy="46"
-                  rx="4.2"
-                  ry="8"
-                  fill="rgba(54, 91, 67, 0.22)"
-                  stroke="rgba(156, 199, 170, 0.35)"
-                  strokeWidth="1"
-                />
-                <ellipse
-                  cx="80"
-                  cy="46"
-                  rx="4.2"
-                  ry="8"
-                  fill="rgba(54, 91, 67, 0.22)"
-                  stroke="rgba(156, 199, 170, 0.35)"
-                  strokeWidth="1"
-                />
-                <path
-                  d="M40 80 L40 94 M60 80 L60 94"
-                  stroke="rgba(156, 199, 170, 0.35)"
-                  strokeWidth="1.2"
-                />
-                {/* Subtle facial orientation guides */}
-                <line
-                  x1="50"
-                  y1="18"
-                  x2="50"
-                  y2="82"
-                  stroke="rgba(156, 199, 170, 0.14)"
-                  strokeDasharray="2 2"
-                  strokeWidth="0.8"
-                />
-                <path
-                  d="M43 64 Q50 67 57 64"
-                  fill="none"
-                  stroke="rgba(156, 199, 170, 0.32)"
-                  strokeWidth="1"
-                />
-                <text
-                  x="84"
-                  y="14"
-                  textAnchor="middle"
-                  fontSize="4.6"
-                  fill="rgba(156, 199, 170, 0.72)"
-                  fontWeight="700"
+              <div className="relative">
+                {/* Subtle Front / Side Profile toggle for Face & Depth inspection */}
+                <div
+                  className="absolute top-0.5 right-0.5 z-10 inline-flex rounded p-0.5 bg-[#D1E2CE]/90 dark:bg-[#102016]/95 border border-[#365B43]/80"
+                  role="group"
+                  aria-label="Face chart angle"
                 >
-                  BACK
-                </text>
+                  <button
+                    type="button"
+                    onClick={() => setFaceChartView('front')}
+                    aria-pressed={faceChartView === 'front'}
+                    className={`px-1.5 py-0.5 rounded-[3px] text-[8.5px] font-black leading-none whitespace-nowrap shrink-0 transition-colors ${
+                      faceChartView === 'front'
+                        ? 'bg-[#F3C454] text-[#171C18]'
+                        : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Front
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFaceChartView('side')}
+                    aria-pressed={faceChartView === 'side'}
+                    title="Inspect vertical Height and forward Depth (e.g. muzzle/nose and tall ears) from the side"
+                    className={`px-1.5 py-0.5 rounded-[3px] text-[8.5px] font-black leading-none whitespace-nowrap shrink-0 transition-colors ${
+                      faceChartView === 'side'
+                        ? 'bg-[#5EC8F2] text-[#09130D]'
+                        : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Side
+                  </button>
+                </div>
 
-                {FACE_ANCHORS.map((def) => {
-                  const cx = def.chartX ?? 50;
-                  const cy = def.chartY ?? 50;
-                  const selected = snap.targetAnchor === def.id;
-                  const hasSaved = hasAnySavedJoinForAnchor(def.id);
-                  const col = SMART_SNAP_GROUP_COLORS[def.group];
-                  return (
-                    <g
-                      key={def.id}
-                      onClick={() => handlePickAnchor(def.id)}
-                      className="cursor-pointer"
-                      role="button"
-                      aria-label={`Stick to ${def.label}`}
-                      aria-pressed={selected}
+                {faceChartView === 'front' ? (
+                  <svg
+                    viewBox="0 0 100 100"
+                    className="w-full h-[156px] select-none"
+                    role="group"
+                    aria-label="Face and head front snap target selector"
+                  >
+                    {/* Clean stylized front head & neck silhouette */}
+                    <ellipse
+                      cx="50"
+                      cy="49"
+                      rx="29"
+                      ry="34"
+                      fill="rgba(54, 91, 67, 0.24)"
+                      stroke="rgba(156, 199, 170, 0.45)"
+                      strokeWidth="1.2"
+                    />
+                    <ellipse
+                      cx="20"
+                      cy="46"
+                      rx="4.2"
+                      ry="8"
+                      fill="rgba(54, 91, 67, 0.22)"
+                      stroke="rgba(156, 199, 170, 0.35)"
+                      strokeWidth="1"
+                    />
+                    <ellipse
+                      cx="80"
+                      cy="46"
+                      rx="4.2"
+                      ry="8"
+                      fill="rgba(54, 91, 67, 0.22)"
+                      stroke="rgba(156, 199, 170, 0.35)"
+                      strokeWidth="1"
+                    />
+                    <path
+                      d="M40 80 L40 94 M60 80 L60 94"
+                      stroke="rgba(156, 199, 170, 0.35)"
+                      strokeWidth="1.2"
+                    />
+                    {/* Subtle facial orientation guides */}
+                    <line
+                      x1="50"
+                      y1="18"
+                      x2="50"
+                      y2="82"
+                      stroke="rgba(156, 199, 170, 0.14)"
+                      strokeDasharray="2 2"
+                      strokeWidth="0.8"
+                    />
+                    <path
+                      d="M43 64 Q50 67 57 64"
+                      fill="none"
+                      stroke="rgba(156, 199, 170, 0.32)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x="14"
+                      y="14"
+                      textAnchor="middle"
+                      fontSize="4.5"
+                      fill="rgba(156, 199, 170, 0.68)"
+                      fontWeight="700"
                     >
-                      <title>
-                        {hasSaved ? `${def.label} (custom join saved)` : def.label}
-                      </title>
-                      <circle cx={cx} cy={cy} r={8.2} fill="transparent" />
-                      {hasSaved && (
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={selected ? 7.6 : 5.3}
-                          fill="none"
-                          stroke="#34D399"
-                          strokeWidth="1.15"
-                          opacity={0.92}
-                        />
-                      )}
-                      {selected && (
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={6.2}
-                          fill="none"
-                          stroke="#FFFFFF"
-                          strokeWidth="1.2"
-                          opacity={0.95}
-                        />
-                      )}
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={selected ? 4.2 : 3.2}
-                        fill={col}
-                        stroke="#09130D"
-                        strokeWidth="1"
-                        opacity={selected ? 1 : 0.78}
-                      />
-                    </g>
-                  );
-                })}
-              </svg>
-            ) : (
+                      FRONT
+                    </text>
+
+                    {FACE_ANCHORS.map((def) => {
+                      const baseCx = def.chartX ?? 50;
+                      const baseCy = def.chartY ?? 50;
+                      const off = effectiveOffsets[def.id];
+                      const dx = off ? off[0] * 42 : 0;
+                      const dy = off ? -off[1] * 42 : 0;
+                      const cx = Math.max(6, Math.min(94, baseCx + dx));
+                      const cy = Math.max(6, Math.min(94, baseCy + dy));
+                      const moved = Math.hypot(cx - baseCx, cy - baseCy) > 0.6;
+                      const selected = snap.targetAnchor === def.id;
+                      const hasSaved = hasAnySavedJoinForAnchor(def.id);
+                      const hasPinOffset = Boolean(off);
+                      const isBridged = bridgedIds.has(def.id);
+                      const col = SMART_SNAP_GROUP_COLORS[def.group];
+                      return (
+                        <g
+                          key={def.id}
+                          onClick={() => handlePickAnchor(def.id)}
+                          className="cursor-pointer"
+                          role="button"
+                          aria-label={`Stick to ${def.label}`}
+                          aria-pressed={selected}
+                        >
+                          <title>
+                            {hasSaved || hasPinOffset
+                              ? `${def.label} (${[
+                                  hasPinOffset ? 'pin repositioned' : null,
+                                  hasSaved ? 'custom join saved' : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ')})`
+                              : def.label}
+                          </title>
+                          {moved && (
+                            <>
+                              <line
+                                x1={baseCx}
+                                y1={baseCy}
+                                x2={cx}
+                                y2={cy}
+                                stroke="rgba(249, 115, 22, 0.72)"
+                                strokeDasharray="1.5 1.2"
+                                strokeWidth="0.9"
+                              />
+                              <circle
+                                cx={baseCx}
+                                cy={baseCy}
+                                r={1.3}
+                                fill="rgba(251, 146, 60, 0.55)"
+                              />
+                            </>
+                          )}
+                          <circle cx={cx} cy={cy} r={8.2} fill="transparent" />
+                          {(hasSaved || hasPinOffset) && (
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={selected ? 7.6 : 5.3}
+                              fill="none"
+                              stroke={isBridged && !hasSaved ? '#F97316' : '#EF4444'}
+                              strokeWidth="1.15"
+                              strokeDasharray={hasPinOffset && !hasSaved ? '2 1.2' : undefined}
+                              opacity={0.92}
+                            />
+                          )}
+                          {selected && (
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={6.2}
+                              fill="none"
+                              stroke="#FFFFFF"
+                              strokeWidth="1.2"
+                              opacity={0.95}
+                            />
+                          )}
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={selected ? 4.2 : 3.2}
+                            fill={col}
+                            stroke="#09130D"
+                            strokeWidth="1"
+                            opacity={selected ? 1 : 0.78}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                ) : (
+                  <svg
+                    viewBox="0 0 100 100"
+                    className="w-full h-[156px] select-none"
+                    role="group"
+                    aria-label="Face and head side profile snap target selector"
+                  >
+                    {/* Clean stylized side-profile silhouette facing right (+Out Depth) */}
+                    <path
+                      d="M35 80 C24 72, 19 57, 20 43 C21 24, 34 15, 49 15 C63 15, 70 24, 71 36 L72 44 L78 51 L72 55 L73 62 L70 67 L71 72 C68 78, 60 80, 52 79 L48 79 L48 94 M35 80 L35 94"
+                      fill="rgba(54, 91, 67, 0.24)"
+                      stroke="rgba(156, 199, 170, 0.45)"
+                      strokeWidth="1.2"
+                      strokeLinejoin="round"
+                    />
+                    {/* Subtle ear & mouth profile ticks */}
+                    <ellipse
+                      cx="38"
+                      cy="46"
+                      rx="4.2"
+                      ry="7.8"
+                      fill="rgba(54, 91, 67, 0.2)"
+                      stroke="rgba(156, 199, 170, 0.35)"
+                      strokeWidth="1"
+                    />
+                    <path
+                      d="M66 64 L72 64"
+                      stroke="rgba(156, 199, 170, 0.35)"
+                      strokeWidth="1"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1="48"
+                      y1="15"
+                      x2="48"
+                      y2="82"
+                      stroke="rgba(156, 199, 170, 0.14)"
+                      strokeDasharray="2 2"
+                      strokeWidth="0.8"
+                    />
+                    <line
+                      x1="14"
+                      y1="50"
+                      x2="90"
+                      y2="50"
+                      stroke="rgba(156, 199, 170, 0.12)"
+                      strokeDasharray="2 2"
+                      strokeWidth="0.8"
+                    />
+                    <text
+                      x="12"
+                      y="14"
+                      textAnchor="start"
+                      fontSize="4.3"
+                      fill="rgba(156, 199, 170, 0.65)"
+                      fontWeight="700"
+                    >
+                      BACK
+                    </text>
+                    <text
+                      x="89"
+                      y="93"
+                      textAnchor="end"
+                      fontSize="4.3"
+                      fill="rgba(94, 200, 242, 0.8)"
+                      fontWeight="700"
+                    >
+                      OUT (+Z) →
+                    </text>
+
+                    {(
+                      [
+                        { id: 'crown' as StoryContactAnchorId, x: 48, y: 15 },
+                        { id: 'backOfHead' as StoryContactAnchorId, x: 20, y: 34 },
+                        {
+                          id: (snap.targetAnchor === 'leftEar' ||
+                          (snap.anchorOffsets?.leftEar && !snap.anchorOffsets?.rightEar)
+                            ? 'leftEar'
+                            : 'rightEar') as StoryContactAnchorId,
+                          x: 38,
+                          y: 46,
+                        },
+                        {
+                          id: (snap.targetAnchor === 'leftEye' ||
+                          (snap.anchorOffsets?.leftEye && !snap.anchorOffsets?.rightEye)
+                            ? 'leftEye'
+                            : 'rightEye') as StoryContactAnchorId,
+                          x: 66,
+                          y: 39,
+                        },
+                        {
+                          id: (snap.targetAnchor === 'leftCheek' ||
+                          (snap.anchorOffsets?.leftCheek && !snap.anchorOffsets?.rightCheek)
+                            ? 'leftCheek'
+                            : 'rightCheek') as StoryContactAnchorId,
+                          x: 56,
+                          y: 56,
+                        },
+                        { id: 'nose' as StoryContactAnchorId, x: 78, y: 50 },
+                        { id: 'mouth' as StoryContactAnchorId, x: 73, y: 64 },
+                        { id: 'chin' as StoryContactAnchorId, x: 67, y: 78 },
+                      ] as const
+                    ).map((slot) => {
+                      const def = CONTACT_ANCHOR_BY_ID[slot.id];
+                      if (!def) return null;
+                      const off = effectiveOffsets[slot.id];
+                      const dx = off ? off[2] * 44 : 0; // Depth (+Z forward -> +X in right-facing profile)
+                      const dy = off ? -off[1] * 44 : 0; // Height (+Y up -> -Y in SVG)
+                      const cx = Math.max(6, Math.min(94, slot.x + dx));
+                      const cy = Math.max(6, Math.min(94, slot.y + dy));
+                      const moved = Math.hypot(cx - slot.x, cy - slot.y) > 0.6;
+                      const oppId = getOppositeContactAnchorId(slot.id);
+                      const selected =
+                        snap.targetAnchor === slot.id ||
+                        (oppId !== slot.id && snap.targetAnchor === oppId);
+                      const hasSaved =
+                        hasAnySavedJoinForAnchor(slot.id) ||
+                        (oppId !== slot.id && hasAnySavedJoinForAnchor(oppId));
+                      const hasPinOffset = Boolean(
+                        off || (oppId !== slot.id && effectiveOffsets[oppId])
+                      );
+                      const isBridged =
+                        bridgedIds.has(slot.id) || (oppId !== slot.id && bridgedIds.has(oppId));
+                      const col = SMART_SNAP_GROUP_COLORS[def.group];
+                      return (
+                        <g
+                          key={slot.id}
+                          onClick={() => handlePickAnchor(slot.id)}
+                          className="cursor-pointer"
+                          role="button"
+                          aria-label={`Stick to ${def.label} (side profile)`}
+                          aria-pressed={selected}
+                        >
+                          <title>
+                            {hasSaved || hasPinOffset
+                              ? `${def.label} (${[
+                                  hasPinOffset ? 'pin repositioned' : null,
+                                  hasSaved ? 'custom join saved' : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ')})`
+                              : def.label}
+                          </title>
+                          {moved && (
+                            <>
+                              <line
+                                x1={slot.x}
+                                y1={slot.y}
+                                x2={cx}
+                                y2={cy}
+                                stroke="rgba(249, 115, 22, 0.72)"
+                                strokeDasharray="1.5 1.2"
+                                strokeWidth="0.9"
+                              />
+                              <circle
+                                cx={slot.x}
+                                cy={slot.y}
+                                r={1.3}
+                                fill="rgba(251, 146, 60, 0.55)"
+                              />
+                            </>
+                          )}
+                          <circle cx={cx} cy={cy} r={8.2} fill="transparent" />
+                          {(hasSaved || hasPinOffset) && (
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={selected ? 7.6 : 5.3}
+                              fill="none"
+                              stroke={isBridged && !hasSaved ? '#F97316' : '#EF4444'}
+                              strokeWidth="1.15"
+                              strokeDasharray={hasPinOffset && !hasSaved ? '2 1.2' : undefined}
+                              opacity={0.92}
+                            />
+                          )}
+                          {selected && (
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={6.2}
+                              fill="none"
+                              stroke="#FFFFFF"
+                              strokeWidth="1.2"
+                              opacity={0.95}
+                            />
+                          )}
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={selected ? 4.2 : 3.2}
+                            fill={col}
+                            stroke="#09130D"
+                            strokeWidth="1"
+                            opacity={selected ? 1 : 0.78}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                )}
+              </div>
+            ) : chartTab === 'body' ? (
               <svg
                 viewBox="0 0 100 100"
                 className="w-full h-[156px] select-none"
@@ -516,6 +935,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   const cy = def.chartY ?? 50;
                   const selected = snap.targetAnchor === def.id;
                   const hasSaved = hasAnySavedJoinForAnchor(def.id);
+                  const hasPinOffset = Boolean(effectiveOffsets[def.id]);
                   const col = SMART_SNAP_GROUP_COLORS[def.group];
                   return (
                     <g
@@ -527,17 +947,25 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       aria-pressed={selected}
                     >
                       <title>
-                        {hasSaved ? `${def.label} (custom join saved)` : def.label}
+                        {hasSaved || hasPinOffset
+                          ? `${def.label} (${[
+                              hasPinOffset ? 'pin calibrated' : null,
+                              hasSaved ? 'custom join saved' : null,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')})`
+                          : def.label}
                       </title>
                       <circle cx={cx} cy={cy} r={8.2} fill="transparent" />
-                      {hasSaved && (
+                      {(hasSaved || hasPinOffset) && (
                         <circle
                           cx={cx}
                           cy={cy}
                           r={selected ? 7.6 : 5.3}
                           fill="none"
-                          stroke="#34D399"
+                          stroke="#EF4444"
                           strokeWidth="1.15"
+                          strokeDasharray={hasPinOffset && !hasSaved ? '2 1.2' : undefined}
                           opacity={0.92}
                         />
                       )}
@@ -565,32 +993,599 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   );
                 })}
               </svg>
+            ) : (
+              /* Categorized 66-Pin Character Body Map Zone Explorer */
+              <div className="space-y-1.5">
+                {/* Persistence + Face Rig Auto-Bridge status bar */}
+                <div className="flex items-center justify-between gap-1.5 px-0.5 text-[9px]">
+                  <span className="font-extrabold text-orange-900 dark:text-[#FDBA74] truncate">
+                    {bodyMapContext?.hasLinkedAsset
+                      ? `Saved to ${bodyMapContext.assetName ?? 'Character'}`
+                      : 'Scene Body Map'}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {bridgedIds.size > 0 && (
+                      <span
+                        title="Facial landmarks from Face Setup are automatically synced into this Body Map with zero duplicate work"
+                        className="px-1.5 py-0.5 rounded bg-[#F97316]/15 border border-[#F97316]/50 text-orange-900 dark:text-[#FDBA74] font-extrabold text-[8.5px] inline-flex items-center gap-1"
+                      >
+                        <Sparkles size={8.5} />
+                        <span>Face Rig ({bridgedIds.size})</span>
+                      </span>
+                    )}
+                    {onSetPinAdjustActive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !pinAdjustActive;
+                          if (next && !marionetteMode) onSetMarionetteMode?.(true);
+                          onSetPinZone?.(activeBodyZone);
+                          onSetPinAdjustActive(next);
+                        }}
+                        aria-pressed={pinAdjustActive}
+                        className={`px-1.5 py-0.5 rounded border text-[8.5px] font-extrabold transition-colors ${
+                          pinAdjustActive
+                            ? 'bg-[#F97316]/20 text-orange-950 dark:text-[#FDE047] border-[#F97316]/80'
+                            : 'bg-transparent text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                        }`}
+                      >
+                        {pinAdjustActive ? '3D Pins On' : 'Show 3D Pins'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* 5 Anatomical Zone Tabs */}
+                <div className="grid grid-cols-5 gap-1">
+                  {BODY_MAP_ZONES.map((z) => {
+                    const isActive = activeBodyZone === z.id;
+                    const calibratedCount = z.anchorIds.filter((id) =>
+                      Boolean(effectiveOffsets[id])
+                    ).length;
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveBodyZone(z.id);
+                          onSetPinZone?.(z.id);
+                          if (!pinAdjustActive) onSetPinAdjustActive?.(true);
+                          if (
+                            !snap.targetAnchor ||
+                            snap.targetAnchor === 'auto' ||
+                            !z.anchorIds.includes(snap.targetAnchor)
+                          ) {
+                            patchSnap({ targetAnchor: z.anchorIds[0] });
+                          }
+                        }}
+                        title={z.label}
+                        aria-pressed={isActive}
+                        className={`py-1 px-1 rounded-md border text-[9px] font-black transition-colors flex flex-col items-center justify-center leading-tight ${
+                          isActive
+                            ? 'bg-[#F97316] text-[#171C18] border-[#171C18]/30'
+                            : 'bg-[#D1E2CE]/80 dark:bg-[#13241A] text-slate-700 dark:text-[#B9CEBF] border-[#365B43]/80 hover:border-[#F97316]'
+                        }`}
+                      >
+                        <span className="truncate w-full text-center">{z.shortLabel}</span>
+                        <span
+                          className={`text-[8px] font-mono tabular-nums ${
+                            isActive ? 'text-[#09130D]/80' : 'text-slate-500 dark:text-[#7D9686]'
+                          }`}
+                        >
+                          {calibratedCount}/{z.anchorIds.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Categorized Pin Buttons for Active Zone */}
+                <div className="max-h-[146px] overflow-y-auto pr-0.5 grid grid-cols-2 gap-1">
+                  {(BODY_MAP_ZONE_BY_ID[activeBodyZone]?.anchorIds ?? []).map((anchorId) => {
+                    const def = CONTACT_ANCHOR_BY_ID[anchorId];
+                    if (!def) return null;
+                    const selected = snap.targetAnchor === anchorId;
+                    const isBridged = bridgedIds.has(anchorId);
+                    const isCustomSaved =
+                      assetSavedIds.has(anchorId) || Boolean(snap.anchorOffsets?.[anchorId]);
+                    const hasOffset = Boolean(effectiveOffsets[anchorId]);
+                    return (
+                      <button
+                        key={anchorId}
+                        type="button"
+                        onClick={() => {
+                          patchSnap({ targetAnchor: anchorId });
+                          onSetPinZone?.(activeBodyZone);
+                          if (!pinAdjustActive) onSetPinAdjustActive?.(true);
+                        }}
+                        aria-pressed={selected}
+                        title={
+                          isBridged
+                            ? `${def.label} (auto-synced from Face Setup)`
+                            : isCustomSaved
+                            ? `${def.label} (calibrated & saved)`
+                            : def.label
+                        }
+                        className={`px-1.5 py-1 rounded-md border text-[9.5px] font-extrabold text-left inline-flex items-center justify-between gap-1 transition-colors ${
+                          selected
+                            ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/40'
+                            : 'bg-[#D6E6D3]/85 dark:bg-[#122218] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/75 hover:border-[#F97316]'
+                        }`}
+                      >
+                        <span className="truncate">{def.shortLabel}</span>
+                        {hasOffset && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              selected
+                                ? 'bg-[#171C18]'
+                                : isBridged && !isCustomSaved
+                                ? 'bg-[#F97316]'
+                                : 'bg-[#EF4444]'
+                            }`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
 
-            {/* Quiet active target readout inside the corner */}
-            <div className="mt-1 px-1 flex items-center justify-between gap-2 text-[9.5px]">
+            {/* Quiet active target readout & Facial Pin adjust toggle inside the corner */}
+            <div className="mt-1 px-1 flex items-center justify-between gap-1.5 text-[9.5px]">
               <span className="font-bold text-slate-700 dark:text-[#DCE8DC] inline-flex items-center gap-1.5 truncate">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: activeColor }}
                 />
-                <span>{activeLabel}</span>
+                <span className="truncate">{activeLabel}</span>
               </span>
-              {snap.targetAnchor && (
-                <button
-                  type="button"
-                  onClick={() => patchSnap({ targetAnchor: null })}
-                  className="inline-flex items-center gap-0.5 font-bold text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454] shrink-0"
-                >
-                  <RotateCcw size={9} />
-                  <span>Clear</span>
-                </button>
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {chartTab === 'face' && onSetPinAdjustActive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !pinAdjustActive;
+                      if (
+                        next &&
+                        (!snap.targetAnchor ||
+                          snap.targetAnchor === 'auto' ||
+                          !isFacialContactAnchorId(snap.targetAnchor))
+                      ) {
+                        patchSnap({ targetAnchor: 'nose' }, !marionetteMode);
+                      } else if (next && !marionetteMode) {
+                        onSetMarionetteMode?.(true);
+                      }
+                      onSetPinAdjustActive(next);
+                    }}
+                    aria-pressed={pinAdjustActive}
+                    title="Reposition facial magnetic pins in 3D or by sliders (for animal ears, muzzles, or stylized heads)"
+                    className={`px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold inline-flex items-center gap-1 transition-colors ${
+                      pinAdjustActive
+                        ? 'bg-[#F97316]/20 text-orange-950 dark:text-[#FDE047] border-[#F97316]/80'
+                        : 'bg-transparent text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70 hover:border-[#F3C454] hover:text-[#F3C454]'
+                    }`}
+                  >
+                    <SlidersHorizontal size={9} />
+                    <span>{pinAdjustActive ? 'Done Pins' : 'Adjust Pins'}</span>
+                  </button>
+                )}
+                {snap.targetAnchor && (
+                  <button
+                    type="button"
+                    onClick={() => patchSnap({ targetAnchor: null })}
+                    className="inline-flex items-center gap-0.5 font-bold text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454] shrink-0"
+                  >
+                    <RotateCcw size={9} />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
+          {/* Contextual Magnetic Pin Repositioning Drawer — visible in Face Adjust Pins mode OR Body Map tab */}
+          {((chartTab === 'face' && pinAdjustActive) || chartTab === 'bodyMap') && (() => {
+            const isBodyMapMode = chartTab === 'bodyMap';
+            const zoneAnchors = isBodyMapMode
+              ? BODY_MAP_ZONE_BY_ID[activeBodyZone]?.anchorIds ?? []
+              : FACE_ANCHORS.map((d) => d.id);
+            const customCountInZone = zoneAnchors.filter((id) =>
+              Boolean(effectiveOffsets[id])
+            ).length;
+            const editableAnchor =
+              activeDef &&
+              activeDef.id !== 'propSurface' &&
+              (isBodyMapMode || isFacialContactAnchorId(activeDef.id))
+                ? activeDef
+                : null;
+            const currentOff: [number, number, number] = editableAnchor
+              ? effectiveOffsets[editableAnchor.id] ?? [0, 0, 0]
+              : [0, 0, 0];
+            const isBridgedPin = Boolean(editableAnchor && bridgedIds.has(editableAnchor.id));
+            const isSavedPin = Boolean(
+              editableAnchor &&
+                (assetSavedIds.has(editableAnchor.id) || snap.anchorOffsets?.[editableAnchor.id])
+            );
+            const oppId = editableAnchor ? getOppositeContactAnchorId(editableAnchor.id) : null;
+            const hasPair = Boolean(oppId && editableAnchor && oppId !== editableAnchor.id);
+            const hasAnyOffsetOnPin =
+              Math.abs(currentOff[0]) > 1e-4 ||
+              Math.abs(currentOff[1]) > 1e-4 ||
+              Math.abs(currentOff[2]) > 1e-4;
+
+            const commitOffset = (nextVec: [number, number, number] | null) => {
+              if (!editableAnchor) return;
+              const clean = nextVec ? normalizeAnchorOffsetVec(nextVec) : null;
+              if (onUpdateAnchorOffset) {
+                onUpdateAnchorOffset(character.id, editableAnchor.id, clean, pinMirrorPaired);
+              } else {
+                patchSnap({
+                  anchorOffsets: buildUpdatedAnchorOffsetsMap(
+                    snap.anchorOffsets,
+                    editableAnchor.id,
+                    clean,
+                    pinMirrorPaired
+                  ),
+                  customJoins: clearCustomJoinsForAnchor(
+                    snap.customJoins,
+                    editableAnchor.id,
+                    pinMirrorPaired
+                  ),
+                });
+              }
+            };
+
+            const axisRows: Array<{
+              idx: 0 | 1 | 2;
+              label: string;
+              hint: string;
+            }> = [
+              { idx: 0, label: 'Side (L / R)', hint: 'Shift left (+L) or right (-R) across body' },
+              { idx: 1, label: 'Height (Up)', hint: 'Raise (+) or lower (-) vertically' },
+              { idx: 2, label: 'Depth (Out)', hint: 'Push forward (+Z) or pull back (-Z)' },
+            ];
+
+            return (
+              <div className="rounded-lg bg-[#C9DEC6]/80 dark:bg-[#0D1C13] border border-[#F97316]/55 p-2 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <div className="text-[9.5px] font-black uppercase tracking-wider text-orange-900 dark:text-[#FACC15] truncate">
+                      {editableAnchor ? `${editableAnchor.label} Pin` : 'Pick a pin'}
+                    </div>
+                    {editableAnchor && (
+                      <div className="text-[8.5px] font-semibold text-slate-600 dark:text-[#86A896] truncate">
+                        {isBridgedPin && !isSavedPin
+                          ? 'Auto-synced from Face Setup'
+                          : hasPair && pinMirrorPaired && oppId
+                          ? `Mirrored with ${CONTACT_ANCHOR_BY_ID[oppId]?.shortLabel}`
+                          : isSavedPin
+                          ? 'Calibrated & saved'
+                          : 'Bone default spot'}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                    {onSetPinSurfaceConform && (
+                      <button
+                        type="button"
+                        onClick={() => onSetPinSurfaceConform(!pinSurfaceConform)}
+                        aria-pressed={pinSurfaceConform}
+                        title="Mesh Glue: dragged pins automatically slide across the 3D skin surface and align with outward normals (hold Shift to adjust depth manually)"
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                          pinSurfaceConform
+                            ? 'bg-[#F97316]/25 text-orange-950 dark:text-[#FDE047] border-[#F97316]/80'
+                            : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                        }`}
+                      >
+                        <Magnet size={9} />
+                        <span>Glue</span>
+                      </button>
+                    )}
+                    {onSetPinPalmPreview && (
+                      <button
+                        type="button"
+                        onClick={() => onSetPinPalmPreview(!pinPalmPreview)}
+                        aria-pressed={pinPalmPreview}
+                        title="Show 3D translucent ghost palm at exact contact distance on the selected pin"
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                          pinPalmPreview
+                            ? 'bg-[#F3C454]/25 text-amber-950 dark:text-[#FDE68A] border-[#F3C454]/80'
+                            : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                        }`}
+                      >
+                        <Hand size={9} />
+                        <span>Palm</span>
+                      </button>
+                    )}
+                    {editableAnchor && hasPair && onSetPinMirrorPaired && (
+                      <button
+                        type="button"
+                        onClick={() => onSetPinMirrorPaired(!pinMirrorPaired)}
+                        aria-pressed={pinMirrorPaired}
+                        title="Keep left and right pins symmetric as you move them"
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                          pinMirrorPaired
+                            ? 'bg-[#FB923C]/20 text-orange-950 dark:text-[#FED7AA] border-[#FB923C]/75'
+                            : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                        }`}
+                      >
+                        <FlipHorizontal2 size={9} />
+                        <span>Mirror</span>
+                      </button>
+                    )}
+                    {editableAnchor && hasAnyOffsetOnPin && (
+                      <button
+                        type="button"
+                        onClick={() => commitOffset(null)}
+                        title={`Reset ${editableAnchor.label} pin to default spot`}
+                        className="px-1.5 py-0.5 rounded text-[9px] font-extrabold border bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        Reset
+                      </button>
+                    )}
+                    {customCountInZone > 0 &&
+                      (isBodyMapMode ? onResetBodyMapZone : onResetFacialAnchorOffsets) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isBodyMapMode && onResetBodyMapZone) {
+                              onResetBodyMapZone(character.id, activeBodyZone);
+                              flashSnapMsg('Zone reset');
+                            } else {
+                              onResetFacialAnchorOffsets?.(character.id);
+                            }
+                          }}
+                          title={
+                            isBodyMapMode
+                              ? `Reset calibrated pins in ${BODY_MAP_ZONE_BY_ID[activeBodyZone]?.label}`
+                              : 'Reset all custom facial pin positions for this character'
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] font-extrabold border bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          Reset {isBodyMapMode ? 'Zone' : 'All'} ({customCountInZone})
+                        </button>
+                      )}
+                  </div>
+                </div>
+
+                {/* Orthographic Profile Lock Switcher — exact flat Front/Side/Top views while panning & zooming */}
+                {onChangeOrthoLockMode && (
+                  <div className="flex items-center justify-between gap-1.5 rounded-md bg-[#E6F0E4]/70 dark:bg-[#102016] border border-[#365B43]/80 p-1">
+                    <span className="text-[8.5px] font-black uppercase tracking-wider text-orange-900 dark:text-[#FDBA74] inline-flex items-center gap-1 pl-0.5 shrink-0">
+                      <Scan size={9} />
+                      <span>Profile</span>
+                    </span>
+                    <div
+                      className="grid grid-cols-5 gap-0.5 flex-1 max-w-[205px]"
+                      role="group"
+                      aria-label="Orthographic profile camera lock"
+                    >
+                      {(
+                        [
+                          { id: 'off', label: '3D', title: 'Free 3D perspective camera' },
+                          { id: 'front', label: 'Front', title: 'Lock Front orthographic profile (Pan & Zoom stay active)' },
+                          { id: 'left', label: 'Left', title: 'Lock Left side orthographic profile (Pan & Zoom stay active)' },
+                          { id: 'right', label: 'Right', title: 'Lock Right side orthographic profile (Pan & Zoom stay active)' },
+                          { id: 'top', label: 'Top', title: 'Lock Top orthographic profile (Pan & Zoom stay active)' },
+                        ] as const
+                      ).map((opt) => {
+                        const activeOpt = orthoLockMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            title={opt.title}
+                            aria-pressed={activeOpt}
+                            onClick={() => onChangeOrthoLockMode(opt.id)}
+                            className={`py-0.5 px-1 rounded text-[8.5px] font-black leading-tight transition-colors ${
+                              activeOpt
+                                ? opt.id === 'off'
+                                  ? 'bg-[#365B43] text-white'
+                                  : 'bg-[#F97316] text-[#171C18]'
+                                : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 1-Click 3D Mesh Raycast Skin Snapping Controls */}
+                {(onSnapBodyMapPinToMesh || onSnapBodyMapZoneToMesh) && editableAnchor && (
+                  <div className="flex items-center gap-1">
+                    {onSnapBodyMapPinToMesh && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = onSnapBodyMapPinToMesh(character.id, editableAnchor.id);
+                          flashSnapMsg(ok ? 'Snapped to skin' : 'No mesh hit');
+                        }}
+                        title="Raycast this pin straight onto the character's 3D skin mesh and capture its outward surface normal"
+                        className="flex-1 py-1 px-1.5 rounded-md border border-[#F97316]/75 bg-[#F97316]/15 hover:bg-[#F97316]/25 text-orange-950 dark:text-[#FDBA74] text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Crosshair size={10} className="shrink-0" />
+                        <span className="truncate">Snap to Skin</span>
+                      </button>
+                    )}
+                    {onSnapBodyMapZoneToMesh && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetZone = isBodyMapMode ? activeBodyZone : 'headFace';
+                          const count = onSnapBodyMapZoneToMesh(character.id, targetZone);
+                          flashSnapMsg(count > 0 ? `Snapped ${count} pins` : 'No mesh hit');
+                        }}
+                        title="Automatically raycast every pin in this zone onto the character's 3D skin surface"
+                        className="flex-1 py-1 px-1.5 rounded-md border border-[#365B43] bg-[#E6F0E4]/80 dark:bg-[#15251B] hover:border-[#F97316] text-slate-700 dark:text-[#DCE8DC] text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Sparkles size={10} className="shrink-0 text-[#F97316]" />
+                        <span className="truncate">
+                          {snapFeedback ??
+                            `Snap ${
+                              isBodyMapMode
+                                ? BODY_MAP_ZONE_BY_ID[activeBodyZone]?.shortLabel ?? 'Zone'
+                                : 'Face'
+                            }`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {editableAnchor ? (
+                  <div className="space-y-1.5">
+                    {axisRows.map((row) => {
+                      const val = currentOff[row.idx];
+                      return (
+                        <div key={row.idx} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[9.5px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (Math.abs(val) > 1e-4) {
+                                  const next: [number, number, number] = [
+                                    currentOff[0],
+                                    currentOff[1],
+                                    currentOff[2],
+                                  ];
+                                  next[row.idx] = 0;
+                                  commitOffset(next);
+                                }
+                              }}
+                              title={`${row.hint} (click label to zero)`}
+                              className="font-bold text-slate-700 dark:text-[#CFE0D4] hover:text-[#F3C454] text-left"
+                            >
+                              {row.label}
+                            </button>
+                            <span className="font-mono tabular-nums text-[9.5px] text-slate-700 dark:text-[#DCE8DC]">
+                              {val >= 0 ? `+${val.toFixed(2)}` : val.toFixed(2)}m
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-0.95}
+                            max={0.95}
+                            step={0.005}
+                            value={val}
+                            onChange={(e) => {
+                              const next: [number, number, number] = [
+                                currentOff[0],
+                                currentOff[1],
+                                currentOff[2],
+                              ];
+                              next[row.idx] = Number(e.target.value);
+                              commitOffset(next);
+                            }}
+                            className="w-full h-1.5 cursor-pointer accent-[#F97316]"
+                          />
+                        </div>
+                      );
+                    })}
+                    <div className="text-[9px] font-semibold text-slate-500 dark:text-[#7D9686] leading-snug pt-0.5">
+                      Drag pins on skin to hug mesh · Hold Shift or turn Glue off for Out/Back depth.
+                    </div>
+                    {hasAnySavedJoinForAnchor(editableAnchor.id) && (
+                      <div className="mt-1 pt-1 border-t border-[#365B43]/50 flex items-center justify-between gap-2 text-[9px]">
+                        <span className="font-semibold text-orange-900 dark:text-[#FDBA74] truncate">
+                          Saved join overrides this pin
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            patchSnap({
+                              customJoins: clearCustomJoinsForAnchor(
+                                snap.customJoins,
+                                editableAnchor.id,
+                                pinMirrorPaired
+                              ),
+                            });
+                            flashCustom('Pin active');
+                          }}
+                          className="px-1.5 py-0.5 rounded border border-[#F97316]/70 bg-[#F97316]/15 text-orange-950 dark:text-[#FDBA74] font-extrabold shrink-0 hover:bg-[#F97316]/25 transition-colors"
+                        >
+                          Use Pin
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-[9.5px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
+                    Click any pin above or drag a pin directly in 3D to calibrate it.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Connect Part A -> Part B Pose Builder (visible in Body Map tab) */}
+          {chartTab === 'bodyMap' && onJoinSmartSnapAnchor && activeDef && activeDef.id !== 'propSurface' && (() => {
+            const sourceDef =
+              BODY_MAP_CONNECT_SOURCE_BY_ID[connectSourceId] ?? BODY_MAP_CONNECT_SOURCES[0];
+            return (
+              <div className="rounded-lg bg-[#C9DEC6]/80 dark:bg-[#102016] border border-[#365B43] p-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-700 dark:text-[#DCE8DC] inline-flex items-center gap-1">
+                    <Link2 size={10} className="text-[#F3C454]" />
+                    <span>Connect Part A → Part B</span>
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={connectSourceId}
+                    onChange={(e) =>
+                      setConnectSourceId(e.target.value as StoryBodyMapConnectSourceId)
+                    }
+                    aria-label="Part A source limb and contact surface"
+                    className="flex-1 min-w-0 px-1.5 py-1 rounded-md bg-[#E6F0E4] dark:bg-[#09130D] border border-[#365B43] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE8DC] focus:outline-none focus:border-[#F3C454]"
+                  >
+                    {BODY_MAP_CONNECT_SOURCES.map((src) => (
+                      <option key={src.id} value={src.id}>
+                        {src.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ArrowRight size={11} className="text-slate-500 dark:text-[#9CB0A3] shrink-0" />
+                  <span
+                    className="px-1.5 py-1 rounded-md bg-[#E6F0E4]/75 dark:bg-[#15251B] border border-[#365B43]/80 text-[10px] font-black text-slate-800 dark:text-[#F3C454] truncate max-w-[105px]"
+                    title={activeDef.label}
+                  >
+                    {activeDef.shortLabel}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ok = onJoinSmartSnapAnchor(
+                      character.id,
+                      activeDef.id,
+                      sourceDef.limbChoice,
+                      { contactSurface: sourceDef.contactSurface }
+                    );
+                    setJoinFeedback(ok ? 'ok' : 'miss');
+                    if (joinTimerRef.current !== null) window.clearTimeout(joinTimerRef.current);
+                    joinTimerRef.current = window.setTimeout(() => setJoinFeedback(null), 1500);
+                  }}
+                  className="w-full py-1.5 px-2 rounded-md bg-[#F3C454] hover:bg-[#F7D174] text-[#171C18] border border-[#171C18]/30 text-[10.5px] font-black inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Magnet size={11} className="shrink-0" />
+                  <span className="truncate">
+                    {joinFeedback === 'ok'
+                      ? `Connected ${sourceDef.shortLabel} → ${activeDef.shortLabel}`
+                      : joinFeedback === 'miss'
+                      ? 'Out of reach'
+                      : `Connect ${sourceDef.shortLabel} → ${activeDef.shortLabel}`}
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
+
           {/* One-click Auto-Position / Join + Save & Mirror Manual Join */}
-          {onJoinSmartSnapAnchor && activeDef && (() => {
+          {chartTab !== 'bodyMap' && onJoinSmartSnapAnchor && activeDef && (() => {
             const isCustomActive =
               activeDef.id !== 'propSurface' &&
               Boolean(
@@ -720,13 +1715,19 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       <button
                         type="button"
                         onClick={handleResetCustomJoin}
-                        title="Remove saved manual join and return to default Smart Snap"
-                        className="p-1 rounded-md border bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-500 dark:text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] shrink-0 transition-colors"
-                        aria-label="Reset custom join"
+                        title={`Clear saved hand pose and snap directly to the ${activeDef.label} pin`}
+                        className="px-1.5 py-1 rounded-md border bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] text-[9.5px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
+                        aria-label="Use pin instead of saved join"
                       >
-                        <RotateCcw size={10} />
+                        <RotateCcw size={9.5} />
+                        <span>Use Pin</span>
                       </button>
                     )}
+                  </div>
+                )}
+                {isCustomActive && (
+                  <div className="px-0.5 text-[9px] font-semibold text-emerald-900 dark:text-[#6EE7B7] leading-snug">
+                    Saved hand pose active (overrides {activeDef.shortLabel} pin). Click Use Pin to follow the pin dot.
                   </div>
                 )}
               </div>

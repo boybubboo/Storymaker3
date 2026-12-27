@@ -50,7 +50,12 @@ import {
   getNormalizedItemLayers,
   LAYER_MASK_OPTIONS,
 } from '../storyLayerCurveHelpers';
-import { isLocomotionSlot } from '../storyWalkGait';
+import {
+  collectImportedLocomotionPresets,
+  DEFAULT_STORY_WALK_GAIT,
+  isLocomotionSlot,
+  normalizeWalkGait,
+} from '../storyWalkGait';
 import { isPlayheadInsideMotionSpan } from '../storyMotionSplit';
 import { describeMotionSeam } from '../storyMotionSeamAlign';
 import {
@@ -555,28 +560,112 @@ export const StoryRightMotionClipSection: React.FC<StoryRightMotionClipSectionPr
         <Pin size={11} />
         <span>Hold Pose Across Span: {step.holdPose ? 'On' : 'Off'}</span>
       </button>
-      {isLocomotionSlot(step.slot) && (
-        <StoryWalkGaitControls
-          slot={step.slot}
-          autoTravel={step.autoTravel !== false}
-          isBackward={Boolean(step.reverse)}
-          gait={step.walkGait}
-          speed={step.speed}
-          onChangeAutoTravel={(autoTravel) =>
-            onUpdateMotionStep(item.id, step.id, { autoTravel })
-          }
-          onChangeSpeed={(speed) =>
-            onUpdateMotionStep(item.id, step.id, { speed })
-          }
-          onChangeGait={(walkGait, recommendedSpeed, cat) =>
-            onUpdateMotionStep(item.id, step.id, {
-              walkGait,
-              ...(recommendedSpeed !== undefined ? { speed: recommendedSpeed } : {}),
-              ...(cat ? { slot: cat === 'run' ? 'run' : 'walk' } : {}),
+      {isLocomotionSlot(step.slot) && (() => {
+        const activeActorTarget = item.actorTarget;
+        const activeAssetId =
+          activeActorTarget?.kind === 'customAsset'
+            ? activeActorTarget.assetId
+            : item.customAssetId ?? null;
+        const timelineImportedPresets = store
+          ? collectImportedLocomotionPresets({
+              activeCharacterAssetId: activeAssetId,
+              customAssets: store.customAssets,
+              customMotionLibrary: store.currentProject?.customMotionLibrary,
             })
-          }
-        />
-      )}
+          : [];
+        const activeTimelineCustomId =
+          step.presetId && timelineImportedPresets.some((p) => p.id === step.presetId)
+            ? step.presetId
+            : null;
+        return (
+          <StoryWalkGaitControls
+            slot={step.slot}
+            autoTravel={step.autoTravel !== false}
+            isBackward={Boolean(step.reverse)}
+            gait={step.walkGait}
+            speed={step.speed}
+            importedPresets={timelineImportedPresets}
+            activeCustomPresetId={activeTimelineCustomId}
+            onSelectCustomPreset={(picked) => {
+              if (!picked) {
+                onUpdateMotionStep(item.id, step.id, {
+                  presetId: step.slot === 'run' ? 'mot_run' : 'mot_walk',
+                  label: step.slot === 'run' ? 'Run' : 'Walk',
+                });
+                return;
+              }
+              onUpdateMotionStep(item.id, step.id, {
+                presetId: picked.id,
+                slot: picked.slot,
+                label: picked.name,
+                speed: picked.calibration?.speed ?? step.speed,
+                walkGait: normalizeWalkGait({
+                  ...DEFAULT_STORY_WALK_GAIT,
+                  styleId: picked.slot === 'run' ? 'runNormal' : 'casual',
+                  ...(picked.calibration?.walkGait ?? {}),
+                }),
+              });
+            }}
+            onDeleteCustomPresets={
+              store
+                ? async (presetIds) => {
+                    if (step.presetId && presetIds.includes(step.presetId)) {
+                      onUpdateMotionStep(item.id, step.id, {
+                        presetId: step.slot === 'run' ? 'mot_run' : 'mot_walk',
+                        label: step.slot === 'run' ? 'Run' : 'Walk',
+                      });
+                    }
+                    await store.deleteUniversalMotionPresetsBulk(presetIds);
+                  }
+                : undefined
+            }
+            targetRig={
+              store && activeAssetId
+                ? store.customAssets.find((a) => a.id === activeAssetId)?.rigSettings ?? null
+                : null
+            }
+            onImportCustomPresets={
+              store
+                ? async (newPresets) => {
+                    const targetMeta = activeAssetId
+                      ? store.customAssets.find((a) => a.id === activeAssetId)
+                      : undefined;
+                    const actorTarget =
+                      activeActorTarget ??
+                      (targetMeta
+                        ? {
+                            kind: 'customAsset' as const,
+                            category: 'hero' as const,
+                            assetId: targetMeta.id,
+                            label: targetMeta.name,
+                          }
+                        : {
+                            kind: 'standardHumanoid' as const,
+                            category: 'hero' as const,
+                            label: 'Standard Humanoid',
+                          });
+                    for (const p of newPresets) {
+                      await store.saveUniversalMotionPreset(p, actorTarget, targetMeta);
+                    }
+                  }
+                : undefined
+            }
+            onChangeAutoTravel={(autoTravel) =>
+              onUpdateMotionStep(item.id, step.id, { autoTravel })
+            }
+            onChangeSpeed={(speed) =>
+              onUpdateMotionStep(item.id, step.id, { speed })
+            }
+            onChangeGait={(walkGait, recommendedSpeed, cat) =>
+              onUpdateMotionStep(item.id, step.id, {
+                walkGait,
+                ...(recommendedSpeed !== undefined ? { speed: recommendedSpeed } : {}),
+                ...(cat ? { slot: cat === 'run' ? 'run' : 'walk' } : {}),
+              })
+            }
+          />
+        );
+      })()}
       <StoryActionSettingsCard
         slot={step.slot}
         presetId={step.presetId}

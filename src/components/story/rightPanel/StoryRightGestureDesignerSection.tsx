@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
   Copy,
+  Crosshair,
   FlipHorizontal2,
   Hand,
   KeyRound,
@@ -19,6 +21,7 @@ import {
   Scissors,
   SkipBack,
   Sliders,
+  Smile,
   Sparkles,
   Trash2,
   Upload,
@@ -38,18 +41,27 @@ import {
   convertClipToMotionPreset,
   parseMotionAssetFile,
 } from '../../../three/animation/mixamoMotionImporter';
+import { PreloadReviewModal } from '../../common/PreloadReviewModal';
+import {
+  cleanSuggestedClipName,
+  type PreloadCandidateItem,
+} from '../../../utils/importPreloadReview';
+import { CONTACT_ANCHOR_BY_ID } from '../../../three/story/storySmartSnap';
 import {
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
   EMBOSSED_TAB_GREEN,
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
-import {
-  StoryAssetSquareViewer,
-  type StoryGesturePreviewConfig,
-} from '../StoryAssetSquareViewer';
+import type {
+  StoryDesignerCameraAngle,
+  StoryDesignerPreviewConfig,
+} from '../storyDesignerPreview';
+import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
+import { BodyZoneFilterControl } from './BodyZoneFilterControl';
 import {
   DEFAULT_HAND_POSE,
+  STORY_EXPRESSION_PRESETS,
   STORY_HAND_GESTURE_PRESETS,
   type StoryAssetPreviewTarget,
 } from '../storyHelpers';
@@ -57,19 +69,30 @@ import {
   GESTURE_SCULPT_KEYS,
   MIN_GESTURE_TRIM_SPAN,
   STORY_GESTURE_CATEGORIES,
+  STORY_GESTURE_CURVE_PRESETS,
   STORY_GESTURE_PRESETS,
   bakeGestureDesignerToCustomPreset,
+  bodyZonesFromMask,
+  buildGestureCurvePreviewPoints,
   createCustomGesturePreset,
   createDefaultGestureParams,
   evaluateGestureSculptDelta,
   getEffectiveGestureDurationSec,
+  getGestureCurvePresetDef,
   getGesturePresetById,
   isBuiltInGestureId,
   isGestureSculptNonZero,
+  maskFromBodyZones,
+  resolveGestureBodyZones,
+  resolveGestureCurveFeel,
   resolveGestureTrimRange,
+  type GestureBodyZones,
   type GestureDesignerKeyframe,
+  type GesturePalmMode,
   type GesturePoseSculptDelta,
+  type GestureRigPinSnapshot,
   type StoryGestureCategory,
+  type StoryGestureCurvePresetId,
   type StoryGestureDesignerParams,
   type StoryGestureId,
   type StoryGesturePresetDef,
@@ -83,7 +106,7 @@ import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
 } from './StoryHandGripControllerCard';
-import { SliderNumericPair } from './StoryRightShared';
+import { DesignerMainStageBar, SliderNumericPair } from './StoryRightShared';
 
 const KEY_SNAP_EPS = 0.02;
 
@@ -341,6 +364,14 @@ const WRIST_SCULPT_KEYS: Array<keyof GesturePoseSculptDelta> = [
   'leftHandRz',
 ];
 
+const PALM_MODE_LABELS: Record<GesturePalmMode, string> = {
+  palmToPin: 'Palm-to-Pin',
+  palmInward: 'Palm Inward',
+  palmOutward: 'Palm Outward',
+  palmUp: 'Palm Up',
+  palmDown: 'Palm Down',
+};
+
 interface StoryRightGestureDesignerSectionProps {
   store: MakerStore;
   sceneState: StorySceneState;
@@ -348,8 +379,17 @@ interface StoryRightGestureDesignerSectionProps {
   initialCharacterId?: string;
   previewTargetForCharacter: (char: StorySceneItem | null) => StoryAssetPreviewTarget;
   onSelectCharacter?: (characterId: string) => void;
+  onSelectCharacterExpression?: (charId: string, expressionId: string) => void;
   onAddAssetToScene: (asset: StoryAssetPreviewTarget) => void;
   onAddMotionToChain: (step: StoryMotionChainStep, targetCharId?: string) => void;
+  designerSlowMo?: number;
+  onChangeDesignerSlowMo?: (slowMo: number) => void;
+  designerSoloStage?: boolean;
+  onToggleDesignerSoloStage?: () => void;
+  designerStageActive?: boolean;
+  onSetDesignerStageActive?: (active: boolean) => void;
+  onFocusDesignerAngle?: (charId: string, angle: StoryDesignerCameraAngle) => void;
+  onChangeDesignerPreview?: (next: StoryDesignerPreviewConfig | null) => void;
 }
 
 const MASK_OPTIONS: ReadonlyArray<{ id: StoryAnimLayerMask; label: string }> = [
@@ -367,8 +407,17 @@ export const StoryRightGestureDesignerSection: React.FC<
   initialCharacterId,
   previewTargetForCharacter,
   onSelectCharacter,
+  onSelectCharacterExpression,
   onAddAssetToScene,
   onAddMotionToChain,
+  designerSlowMo = 1,
+  onChangeDesignerSlowMo,
+  designerSoloStage = false,
+  onToggleDesignerSoloStage,
+  designerStageActive,
+  onSetDesignerStageActive,
+  onFocusDesignerAngle,
+  onChangeDesignerPreview,
 }) => {
   const characters = useMemo(
     () => sceneState.items.filter((i) => i.kind === 'character'),
@@ -440,6 +489,19 @@ export const StoryRightGestureDesignerSection: React.FC<
     () => resolveGestureTrimRange(params).start
   );
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [localStageActive, setLocalStageActive] = useState<boolean>(true);
+  const stageActive = designerStageActive ?? localStageActive;
+  const setStageActive = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(stageActive) : next;
+      if (onSetDesignerStageActive) {
+        onSetDesignerStageActive(resolved);
+      } else {
+        setLocalStageActive(resolved);
+      }
+    },
+    [onSetDesignerStageActive, stageActive]
+  );
   const [loop, setLoop] = useState<boolean>(
     () => params.defaultLoop ?? activePresetDef.defaultLoop
   );
@@ -447,16 +509,29 @@ export const StoryRightGestureDesignerSection: React.FC<
   const [bodyMask, setBodyMask] = useState<StoryAnimLayerMask>(
     () => params.defaultBodyMask ?? activePresetDef.defaultBodyMask ?? 'upperBody'
   );
+  const [bodyZones, setBodyZones] = useState<GestureBodyZones>(() =>
+    resolveGestureBodyZones(params, null)
+  );
+  const [previewBaseMode, setPreviewBaseMode] = useState<'stand' | 'walk'>('stand');
   const [autoKey, setAutoKey] = useState<boolean>(false);
   const [draftDelta, setDraftDelta] = useState<GesturePoseSculptDelta | null>(null);
 
-  // Collapsible sections — Hand Shape & Rotation collapsed by default as requested
+  // Collapsible sections — Motion Curves open by default; Hand Shape & Rotation collapsed
+  const [curvesOpen, setCurvesOpen] = useState<boolean>(true);
   const [handShapeOpen, setHandShapeOpen] = useState<boolean>(false);
   const [handSide, setHandSide] = useState<'left' | 'right' | 'both'>('right');
   const [rotationOpen, setRotationOpen] = useState<boolean>(false);
   const [rotationRegion, setRotationRegion] = useState<
     'rightArm' | 'leftArm' | 'bothArms' | 'upperBody'
   >('rightArm');
+  const [pinSnapshot, setPinSnapshot] = useState<GestureRigPinSnapshot | null>(null);
+  const [showPinOverlay, setShowPinOverlay] = useState<boolean>(true);
+  const handlePinSnapshotReady = useCallback((snap: GestureRigPinSnapshot | null) => {
+    setPinSnapshot((prev) => (prev?.signature === snap?.signature ? prev : snap));
+  }, []);
+  const handleTogglePinOverlay = useCallback(() => {
+    setShowPinOverlay((v) => !v);
+  }, []);
 
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [addedNotice, setAddedNotice] = useState<string | null>(null);
@@ -514,7 +589,9 @@ export const StoryRightGestureDesignerSection: React.FC<
         setParams(nextParams);
         setLoop(nextParams.defaultLoop ?? def.defaultLoop);
         setMirror(nextParams.defaultMirror ?? false);
-        setBodyMask(nextParams.defaultBodyMask ?? def.defaultBodyMask);
+        const nextMask = nextParams.defaultBodyMask ?? def.defaultBodyMask;
+        setBodyMask(nextMask);
+        setBodyZones(nextParams.bodyZones ?? bodyZonesFromMask(nextMask));
         setTimeNorm(resolveGestureTrimRange(nextParams).start);
       }
     });
@@ -538,7 +615,9 @@ export const StoryRightGestureDesignerSection: React.FC<
     setParams(nextParams);
     setLoop(nextParams.defaultLoop ?? def.defaultLoop);
     setMirror(nextParams.defaultMirror ?? false);
-    setBodyMask(nextParams.defaultBodyMask ?? def.defaultBodyMask);
+    const nextMask = nextParams.defaultBodyMask ?? def.defaultBodyMask;
+    setBodyMask(nextMask);
+    setBodyZones(nextParams.bodyZones ?? bodyZonesFromMask(nextMask));
     setTimeNorm(resolveGestureTrimRange(nextParams).start);
     setDraftDelta(null);
     setUploadError(null);
@@ -570,7 +649,9 @@ export const StoryRightGestureDesignerSection: React.FC<
     setParams(nextParams);
     setLoop(nextParams.defaultLoop ?? def.defaultLoop);
     setMirror(nextParams.defaultMirror ?? false);
-    setBodyMask(nextParams.defaultBodyMask ?? def.defaultBodyMask);
+    const nextMask = nextParams.defaultBodyMask ?? def.defaultBodyMask;
+    setBodyMask(nextMask);
+    setBodyZones(nextParams.bodyZones ?? bodyZonesFromMask(nextMask));
     setTimeNorm(resolveGestureTrimRange(nextParams).start);
     setDraftDelta(null);
     setUploadError(null);
@@ -885,33 +966,87 @@ export const StoryRightGestureDesignerSection: React.FC<
     return { preset: converted.preset, warning };
   };
 
+  type GesturePreloadPayload = {
+    mode: 'replaceActive' | 'newGesture';
+    source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
+    clipIndex: number;
+    fileName: string;
+  };
+  const [pendingGesturePreload, setPendingGesturePreload] = useState<{
+    title: string;
+    subtitle: string;
+    items: PreloadCandidateItem<GesturePreloadPayload>[];
+  } | null>(null);
+  const [committingGesturePreload, setCommittingGesturePreload] = useState(false);
+
+  const convertParsedClipForGesture = (
+    source: Awaited<ReturnType<typeof parseMotionAssetFile>>,
+    clipIndex: number,
+    clipLabel: string,
+    targetLoop: boolean,
+    targetMask: StoryAnimLayerMask
+  ): { preset: CustomMotionPreset; warning: string | null } => {
+    const converted = convertClipToMotionPreset({
+      source,
+      clipIndex,
+      name: clipLabel,
+      slot: 'talk',
+      category: 'social',
+      autoCategorize: false,
+      targetKeyframes: 28,
+      loop: targetLoop,
+      fitArmRestPose: true,
+      universalLibrary: true,
+      clampComfortBounds: true,
+      upperBodyFriendly: targetMask !== 'fullBody',
+    });
+    const warning = converted.warning ?? getArmMotionWarning(converted.preset);
+    return { preset: converted.preset, warning };
+  };
+
   const handleUploadMixamoForActiveGesture = async (file: File | null) => {
     if (!file) return;
     setIsUploadingMotion(true);
     setUploadError(null);
     try {
-      const { preset, warning } = await importMixamoFileToPreset(
-        file,
-        activePresetDef.label,
-        loop,
-        bodyMask
+      const parsed = await parseMotionAssetFile(file);
+      if (parsed.clips.length === 0) {
+        throw new Error(`No animation clips found inside "${file.name}".`);
+      }
+      const bestIdx = selectBestMovingClipIndex(parsed);
+      const candidates: PreloadCandidateItem<GesturePreloadPayload>[] = parsed.clips.map(
+        (rawClip, ci) => {
+          const suggested =
+            ci === bestIdx
+              ? activePresetDef.label
+              : cleanSuggestedClipName(
+                  rawClip.name && !/^mixamo\.com$/i.test(rawClip.name.trim())
+                    ? rawClip.name
+                    : `${file.name} Clip ${ci + 1}`
+                );
+          return {
+            id: `gest_rep_${ci}`,
+            kind: 'gesture',
+            selected: ci === bestIdx,
+            name: suggested,
+            originalName: rawClip.name || file.name,
+            detail: ci === bestIdx ? `Replaces "${activePresetDef.label}"` : file.name,
+            durationSec: rawClip.duration,
+            payload: {
+              mode: 'replaceActive',
+              source: parsed,
+              clipIndex: ci,
+              fileName: file.name,
+            },
+          };
+        }
       );
-      if (warning) setUploadError(warning);
-      const naturalDur = Math.max(0.4, Math.min(12, Math.round(preset.duration * 20) / 20));
-      setParams((prev) => ({
-        ...prev,
-        uploadedMotion: preset,
-        uploadedFileName: file.name,
-        durationSec: naturalDur,
-        intensity: 1,
-        handPosesEdited: false,
-        customKeys: [],
-        trimStart: 0,
-        trimEnd: 1,
-      }));
-      setDraftDelta(null);
-      setTimeNorm(0);
-      setIsPlaying(true);
+      setPendingGesturePreload({
+        title: `Review Gesture Clip for "${activePresetDef.label}"`,
+        subtitle:
+          'Confirm the clip to apply to this gesture and rename it if desired before loading.',
+        items: candidates,
+      });
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Could not import that motion file.'
@@ -950,6 +1085,7 @@ export const StoryRightGestureDesignerSection: React.FC<
       defaultLoop: loop,
       defaultMirror: mirror,
       defaultBodyMask: bodyMask,
+      bodyZones: { ...bodyZones },
       handPoses: paramsToSave.handPoses
         ? {
             left: paramsToSave.handPoses.left ? { ...paramsToSave.handPoses.left } : undefined,
@@ -989,6 +1125,7 @@ export const StoryRightGestureDesignerSection: React.FC<
     setLoop(activePresetDef.defaultLoop);
     setMirror(false);
     setBodyMask(activePresetDef.defaultBodyMask);
+    setBodyZones(bodyZonesFromMask(activePresetDef.defaultBodyMask));
     setTimeNorm(0);
     setIsPlaying(true);
   };
@@ -998,21 +1135,45 @@ export const StoryRightGestureDesignerSection: React.FC<
     setIsUploadingNewGesture(true);
     setUploadError(null);
     try {
-      const cleanName = file.name
-        .replace(/\.(fbx|glb|gltf)$/i, '')
-        .replace(/[_-]+/g, ' ')
-        .trim();
-      const { preset, warning } = await importMixamoFileToPreset(
-        file,
-        newGestureName.trim() || cleanName || 'Custom Gesture',
-        false,
-        'upperBody'
-      );
-      if (warning) setUploadError(warning);
-      setNewGestureUpload({ preset, fileName: file.name });
-      if (!newGestureName.trim() && cleanName) {
-        setNewGestureName(cleanName);
+      const parsed = await parseMotionAssetFile(file);
+      if (parsed.clips.length === 0) {
+        throw new Error(`No animation clips found inside "${file.name}".`);
       }
+      const bestIdx = selectBestMovingClipIndex(parsed);
+      const fileFallback = cleanSuggestedClipName(file.name);
+      const candidates: PreloadCandidateItem<GesturePreloadPayload>[] = parsed.clips.map(
+        (rawClip, ci) => {
+          const baseName =
+            rawClip.name && !/^mixamo\.com$/i.test(rawClip.name.trim())
+              ? cleanSuggestedClipName(rawClip.name)
+              : parsed.clips.length > 1
+              ? `${fileFallback} ${ci + 1}`
+              : newGestureName.trim() || fileFallback;
+          return {
+            id: `gest_new_${ci}`,
+            kind: 'gesture',
+            selected: parsed.clips.length === 1 || ci === bestIdx,
+            name: baseName,
+            originalName: rawClip.name || file.name,
+            detail: file.name,
+            durationSec: rawClip.duration,
+            payload: {
+              mode: 'newGesture',
+              source: parsed,
+              clipIndex: ci,
+              fileName: file.name,
+            },
+          };
+        }
+      );
+      setPendingGesturePreload({
+        title: 'Review New Gesture Clip(s)',
+        subtitle:
+          parsed.clips.length > 1
+            ? 'Tick one or multiple clips to create gestures, and rename each before loading.'
+            : 'Rename or confirm this gesture clip before loading it into Gesture Designer.',
+        items: candidates,
+      });
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Could not import that motion file.'
@@ -1020,6 +1181,105 @@ export const StoryRightGestureDesignerSection: React.FC<
     } finally {
       setIsUploadingNewGesture(false);
       if (newGestureFileInputRef.current) newGestureFileInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmGesturePreload = async (
+    selectedItems: PreloadCandidateItem<GesturePreloadPayload>[]
+  ) => {
+    if (selectedItems.length === 0) {
+      setPendingGesturePreload(null);
+      return;
+    }
+    setCommittingGesturePreload(true);
+    try {
+      const first = selectedItems[0];
+      if (first.payload.mode === 'replaceActive') {
+        const { preset, warning } = convertParsedClipForGesture(
+          first.payload.source,
+          first.payload.clipIndex,
+          first.name,
+          loop,
+          bodyMask
+        );
+        if (warning) setUploadError(warning);
+        const naturalDur = Math.max(0.4, Math.min(12, Math.round(preset.duration * 20) / 20));
+        setParams((prev) => ({
+          ...prev,
+          uploadedMotion: preset,
+          uploadedFileName: first.payload.fileName,
+          durationSec: naturalDur,
+          intensity: 1,
+          handPosesEdited: false,
+          customKeys: [],
+          trimStart: 0,
+          trimEnd: 1,
+        }));
+        setDraftDelta(null);
+        setTimeNorm(0);
+        setIsPlaying(true);
+      } else if (selectedItems.length === 1) {
+        const { preset, warning } = convertParsedClipForGesture(
+          first.payload.source,
+          first.payload.clipIndex,
+          first.name,
+          false,
+          'upperBody'
+        );
+        if (warning) setUploadError(warning);
+        setNewGestureUpload({ preset, fileName: first.payload.fileName });
+        setNewGestureName(first.name);
+      } else {
+        // Batch-create multiple custom gestures directly
+        const createdList = selectedItems.map((item) => {
+          const { preset, warning } = convertParsedClipForGesture(
+            item.payload.source,
+            item.payload.clipIndex,
+            item.name,
+            false,
+            'upperBody'
+          );
+          if (warning) setUploadError(warning);
+          return createCustomGesturePreset({
+            label: item.name,
+            category: newGestureCategory,
+            uploadedMotion: preset,
+            uploadedFileName: item.payload.fileName,
+            loop: false,
+            bodyMask: 'upperBody',
+          });
+        });
+        const nextCustomPresets = [...customPresets, ...createdList];
+        setCustomPresets(nextCustomPresets);
+        saveStoryGestureVault({
+          overrides: savedOverrides,
+          customPresets: nextCustomPresets,
+          updatedAt: new Date().toISOString(),
+        });
+        const lastCreated = createdList[createdList.length - 1];
+        if (lastCreated) {
+          const freshParams = createDefaultGestureParams(lastCreated.id, nextCustomPresets);
+          setActiveCategory(lastCreated.category);
+          setActiveGestureId(lastCreated.id);
+          setParams(freshParams);
+          setLoop(lastCreated.defaultLoop);
+          setMirror(false);
+          setBodyMask(lastCreated.defaultBodyMask);
+          setBodyZones(bodyZonesFromMask(lastCreated.defaultBodyMask));
+          setTimeNorm(0);
+          setDraftDelta(null);
+          setIsPlaying(true);
+        }
+        setNewGestureOpen(false);
+        setNewGestureUpload(null);
+      }
+      setPendingGesturePreload(null);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Could not load selected gesture clip.'
+      );
+    } finally {
+      setCommittingGesturePreload(false);
     }
   };
 
@@ -1048,6 +1308,7 @@ export const StoryRightGestureDesignerSection: React.FC<
     setLoop(created.defaultLoop);
     setMirror(false);
     setBodyMask(created.defaultBodyMask);
+    setBodyZones(bodyZonesFromMask(created.defaultBodyMask));
     setTimeNorm(0);
     setDraftDelta(null);
     setIsPlaying(true);
@@ -1082,7 +1343,9 @@ export const StoryRightGestureDesignerSection: React.FC<
     setParams(nextParams);
     setLoop(nextParams.defaultLoop ?? fallback.defaultLoop);
     setMirror(nextParams.defaultMirror ?? false);
-    setBodyMask(nextParams.defaultBodyMask ?? fallback.defaultBodyMask);
+    const nextMask = nextParams.defaultBodyMask ?? fallback.defaultBodyMask;
+    setBodyMask(nextMask);
+    setBodyZones(nextParams.bodyZones ?? bodyZonesFromMask(nextMask));
     setTimeNorm(resolveGestureTrimRange(nextParams).start);
     setDraftDelta(null);
     setConfirmDeleteGesture(false);
@@ -1109,7 +1372,9 @@ export const StoryRightGestureDesignerSection: React.FC<
       loop,
       mirror,
       bodyMask,
+      bodyZones,
       customPresets,
+      pinSnapshot,
     });
     store.updateProject(`save gesture "${baked.name}"`, (proj) => ({
       ...proj,
@@ -1143,24 +1408,116 @@ export const StoryRightGestureDesignerSection: React.FC<
       },
     };
     onAddMotionToChain(step, activeCharacter?.id);
+    if (
+      finalParams.includeExpression &&
+      activePresetDef.suggestedExpressionId &&
+      activeCharacter?.id
+    ) {
+      onSelectCharacterExpression?.(
+        activeCharacter.id,
+        activePresetDef.suggestedExpressionId
+      );
+    }
     setAddedNotice(`Added ${activePresetDef.label}`);
     window.setTimeout(() => setAddedNotice(null), 1800);
   };
 
-  const gesturePreviewConfig = useMemo<StoryGesturePreviewConfig>(
-    () => ({
+  const activeAnchorOffsets = activeCharacter?.poseAssist?.smartSnap?.anchorOffsets;
+
+  useEffect(() => {
+    if (!onChangeDesignerPreview) return;
+    if (!activeCharacter || !stageActive) {
+      onChangeDesignerPreview(null);
+      return;
+    }
+    onChangeDesignerPreview({
+      kind: 'gesture',
+      active: true,
+      characterId: activeCharacter.id,
+      label: activePresetDef.label,
       gesture: params,
+      customPresets,
       mirror,
+      bodyZones,
+      previewBaseMode,
       timeNorm,
-      isPlaying,
+      playing: isPlaying,
       loop,
       speed: 1,
+      slowMo: designerSlowMo,
+      soloStage: designerSoloStage,
       draftSculptDelta: draftDelta,
+      anchorOffsets: activeAnchorOffsets,
+      showPinOverlay,
+      onTogglePinOverlay: handleTogglePinOverlay,
+      onPinSnapshotReady: handlePinSnapshotReady,
       onTimeChange: (u) => setTimeNorm(u),
       onPlayStateChange: (playing) => setIsPlaying(playing),
-    }),
-    [params, mirror, timeNorm, isPlaying, loop, draftDelta]
+    });
+  }, [
+    onChangeDesignerPreview,
+    activeCharacter,
+    stageActive,
+    activePresetDef.label,
+    params,
+    customPresets,
+    mirror,
+    bodyZones,
+    previewBaseMode,
+    timeNorm,
+    isPlaying,
+    loop,
+    designerSlowMo,
+    designerSoloStage,
+    draftDelta,
+    activeAnchorOffsets,
+    showPinOverlay,
+    handleTogglePinOverlay,
+    handlePinSnapshotReady,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onChangeDesignerPreview?.(null);
+    };
+  }, [onChangeDesignerPreview]);
+
+  const activeCurveFeel = useMemo(
+    () => resolveGestureCurveFeel(params, activePresetDef),
+    [params, activePresetDef]
   );
+  const curveSvgPreview = useMemo(
+    () => buildGestureCurvePreviewPoints(activeCurveFeel, 180, 42, 36),
+    [activeCurveFeel]
+  );
+  const activePinNames = useMemo(() => {
+    const pt = activePresetDef.pinTargets;
+    if (!pt) return [] as string[];
+    const ids = [pt.left?.anchorId, pt.right?.anchorId].filter(
+      (id): id is NonNullable<typeof id> => Boolean(id)
+    );
+    const unique = Array.from(new Set(ids));
+    return unique.map((id) => CONTACT_ANCHOR_BY_ID[id]?.shortLabel ?? id);
+  }, [activePresetDef.pinTargets]);
+  const suggestedExpressionLabel = useMemo(() => {
+    if (!activePresetDef.suggestedExpressionId) return null;
+    return (
+      STORY_EXPRESSION_PRESETS.find((e) => e.id === activePresetDef.suggestedExpressionId)?.label ??
+      activePresetDef.suggestedExpressionId
+    );
+  }, [activePresetDef.suggestedExpressionId]);
+
+  const handleSelectCurvePreset = (presetId: StoryGestureCurvePresetId) => {
+    const cDef = getGestureCurvePresetDef(presetId);
+    setParams((prev) => ({
+      ...prev,
+      curvePreset: cDef.id,
+      anticipation: cDef.anticipation,
+      snapOvershoot: cDef.snapOvershoot,
+      followThrough: cDef.followThrough,
+      holdRatio: cDef.holdRatio,
+    }));
+  };
 
   const lHandVal = normalizeStoryHandGripValue(
     params.handPoses?.left ?? activePresetDef.defaultHands.left
@@ -1197,18 +1554,6 @@ export const StoryRightGestureDesignerSection: React.FC<
   );
   const currentTimeSec = timeNorm * params.durationSec;
 
-  const scrubTrackRef = useRef<HTMLDivElement | null>(null);
-  const trimDragRef = useRef<'in' | 'out' | null>(null);
-
-  const pointerEventToNorm = useCallback((clientX: number): number => {
-    const el = scrubTrackRef.current;
-    if (!el) return 0;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 1) return 0;
-    const raw = (clientX - rect.left) / rect.width;
-    return Math.round(Math.max(0, Math.min(1, raw)) * 200) / 200;
-  }, []);
-
   const updateTrimEdge = useCallback(
     (edge: 'in' | 'out', nextNorm: number) => {
       setIsPlaying(false);
@@ -1243,6 +1588,7 @@ export const StoryRightGestureDesignerSection: React.FC<
   };
 
   const stepFrame = (dir: -1 | 1) => {
+    setStageActive(true);
     setIsPlaying(false);
     setDraftDelta(null);
     const step = 1 / Math.max(15, Math.round(params.durationSec * 30));
@@ -1251,21 +1597,43 @@ export const StoryRightGestureDesignerSection: React.FC<
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      {/* Pinned Top Viewfinder + Slim 2-Row Mini-Timeline */}
+      {/* Main-Stage Live Preview Control Bar + Slim 2-Row Mini-Timeline */}
       <div className="shrink-0 px-3 pt-2.5 pb-2 border-b border-[#365B43]/70 bg-[#C8DEC4]/60 dark:bg-[#0D1A12]/90 space-y-1.5">
-        <StoryAssetSquareViewer
-          asset={previewTarget}
-          project={store.currentProject}
-          currentLevel={store.currentLevel}
-          customAssets={store.customAssets}
-          onAddAssetToScene={onAddAssetToScene}
-          hideInlineControls
-          hideHeader
-          viewportClassName="aspect-[4/3] max-h-[205px]"
-          showCameraAngleButtons
-          showSlowMoControls
-          defaultCameraAngle="front"
-          gesturePreview={gesturePreviewConfig}
+        <DesignerMainStageBar
+          title={`Gesture · ${activePresetDef.label}`}
+          characterName={activeCharacter?.name}
+          stageActive={stageActive}
+          onToggleStageActive={() => setStageActive((v) => !v)}
+          slowMo={designerSlowMo}
+          onChangeSlowMo={onChangeDesignerSlowMo}
+          soloStage={designerSoloStage}
+          onToggleSoloStage={onToggleDesignerSoloStage}
+          onFocusAngle={
+            activeCharacter && onFocusDesignerAngle
+              ? (ang) => onFocusDesignerAngle(activeCharacter.id, ang)
+              : undefined
+          }
+          extraControls={
+            <button
+              type="button"
+              onClick={handleTogglePinOverlay}
+              title={
+                showPinOverlay
+                  ? 'Hide 3D surface contact pins & muzzle clearance arcs'
+                  : 'Show 3D surface contact pins & muzzle clearance arcs'
+              }
+              className={`px-2 py-0.5 rounded-md text-[9.5px] font-black border transition-colors inline-flex items-center gap-1 ${
+                showPinOverlay
+                  ? 'bg-[#EF4444]/20 text-[#FCA5A5] border-[#EF4444]/75'
+                  : 'bg-[#E6F0E4]/80 dark:bg-[#132319] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+              }`}
+            >
+              <Crosshair size={10} />
+              <span>Pins</span>
+            </button>
+          }
+          emptyActionLabel="Add Character"
+          onEmptyAction={() => onAddAssetToScene(previewTarget)}
         />
 
         {/* Slim 2-Row Mini-Timeline */}
@@ -1278,6 +1646,7 @@ export const StoryRightGestureDesignerSection: React.FC<
             <button
               type="button"
               onClick={() => {
+                setStageActive(true);
                 if (
                   !isPlaying &&
                   (timeNorm >= trimRange.end - 0.008 || timeNorm < trimRange.start - 0.008)
@@ -1426,163 +1795,43 @@ export const StoryRightGestureDesignerSection: React.FC<
             </span>
           </div>
 
-          {/* Scrub bar + keyframe diamonds + contextual In/Out trim handles */}
-          <div ref={scrubTrackRef} className="relative h-4 flex items-center select-none">
-            <div className="relative w-full h-1.5 rounded-full bg-[#B7CEB4] dark:bg-[#1A2E21] overflow-hidden">
-              {hasUploadedMotion ? (
-                <>
-                  {/* Active trimmed window */}
-                  <div
-                    style={{
-                      left: `${trimRange.start * 100}%`,
-                      width: `${trimRange.span * 100}%`,
-                    }}
-                    className="absolute inset-y-0 bg-[#2E7D4F]/35 dark:bg-[#4ADE80]/25"
-                  />
-                  {/* Live playback fill within trim window */}
-                  <div
-                    style={{
-                      left: `${trimRange.start * 100}%`,
-                      width: `${Math.max(
-                        0,
-                        Math.min(trimRange.end, timeNorm) - trimRange.start
-                      ) * 100}%`,
-                    }}
-                    className="absolute inset-y-0 bg-[#2E7D4F] dark:bg-[#4ADE80]"
-                  />
-                  {/* Muted cropped-out regions */}
-                  {trimRange.start > 0.002 && (
-                    <div
-                      style={{ width: `${trimRange.start * 100}%` }}
-                      className="absolute inset-y-0 left-0 bg-slate-900/45 dark:bg-black/55"
-                    />
-                  )}
-                  {trimRange.end < 0.998 && (
-                    <div
-                      style={{ width: `${(1 - trimRange.end) * 100}%` }}
-                      className="absolute inset-y-0 right-0 bg-slate-900/45 dark:bg-black/55"
-                    />
-                  )}
-                </>
-              ) : (
-                <div
-                  style={{ width: `${timeNorm * 100}%` }}
-                  className="h-full bg-[#2E7D4F] dark:bg-[#4ADE80]"
-                />
-              )}
-            </div>
-
-            {/* Golden trim bracket frame when an uploaded Mixamo clip is active */}
-            {hasUploadedMotion && (
-              <div
-                aria-hidden="true"
-                style={{
-                  left: `${trimRange.start * 100}%`,
-                  width: `${trimRange.span * 100}%`,
-                }}
-                className="pointer-events-none absolute h-2.5 border-y border-[#F3C454]/75 rounded-sm z-10"
-              />
-            )}
-
-            {(params.customKeys ?? []).map((kf) => (
-              <button
-                key={kf.id}
-                type="button"
-                onClick={() => {
-                  setIsPlaying(false);
-                  setDraftDelta(null);
-                  setTimeNorm(kf.time);
-                }}
-                style={{ left: `calc(${kf.time * 100}% - 4px)` }}
-                title={`Jump to sculpt key (${Math.round(kf.time * 100)}%)`}
-                className="absolute w-2 h-2 rotate-45 bg-[#F3C454] border border-[#0E2417] z-20"
-              />
-            ))}
-
-            <input
-              type="range"
-              aria-label="Gesture preview scrubber"
-              min={0}
-              max={1}
-              step={0.005}
-              value={timeNorm}
-              onChange={(e) => {
-                setIsPlaying(false);
-                setDraftDelta(null);
-                setTimeNorm(Number(e.target.value));
-              }}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10"
-            />
-
-            {/* Playhead indicator */}
-            <span
-              aria-hidden="true"
-              style={{ left: `calc(${timeNorm * 100}% - 3px)` }}
-              className="pointer-events-none absolute w-1.5 h-3.5 rounded-sm bg-[#F4EFE4] dark:bg-white border border-[#1C3B29] shadow-sm z-20"
-            />
-
-            {/* Contextual Draggable In / Out Trim Handles (uploaded clips only) */}
-            {hasUploadedMotion && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Trim In handle"
-                  title={`Drag to crop In (${(trimRange.start * params.durationSec).toFixed(2)}s)`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    trimDragRef.current = 'in';
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  }}
-                  onPointerMove={(e) => {
-                    if (trimDragRef.current !== 'in') return;
-                    e.stopPropagation();
-                    updateTrimEdge('in', pointerEventToNorm(e.clientX));
-                  }}
-                  onPointerUp={(e) => {
-                    if (trimDragRef.current === 'in') {
-                      trimDragRef.current = null;
-                      e.currentTarget.releasePointerCapture(e.pointerId);
-                    }
-                  }}
-                  onPointerCancel={() => {
-                    trimDragRef.current = null;
-                  }}
-                  style={{ left: `calc(${trimRange.start * 100}% - 5px)` }}
-                  className="absolute top-0 bottom-0 my-auto w-2.5 h-4 rounded-l bg-[#F3C454] hover:bg-[#FFD873] border border-[#0E2417] shadow cursor-ew-resize z-30 flex items-center justify-center touch-none"
-                >
-                  <span className="w-0.5 h-2 bg-[#0E2417]/70 rounded-full" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Trim Out handle"
-                  title={`Drag to crop Out (${(trimRange.end * params.durationSec).toFixed(2)}s)`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    trimDragRef.current = 'out';
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  }}
-                  onPointerMove={(e) => {
-                    if (trimDragRef.current !== 'out') return;
-                    e.stopPropagation();
-                    updateTrimEdge('out', pointerEventToNorm(e.clientX));
-                  }}
-                  onPointerUp={(e) => {
-                    if (trimDragRef.current === 'out') {
-                      trimDragRef.current = null;
-                      e.currentTarget.releasePointerCapture(e.pointerId);
-                    }
-                  }}
-                  onPointerCancel={() => {
-                    trimDragRef.current = null;
-                  }}
-                  style={{ left: `calc(${trimRange.end * 100}% - 5px)` }}
-                  className="absolute top-0 bottom-0 my-auto w-2.5 h-4 rounded-r bg-[#F3C454] hover:bg-[#FFD873] border border-[#0E2417] shadow cursor-ew-resize z-30 flex items-center justify-center touch-none"
-                >
-                  <span className="w-0.5 h-2 bg-[#0E2417]/70 rounded-full" />
-                </button>
-              </>
-            )}
-          </div>
+          {/* Fat Scrub Bar + Keyframe Diamonds + Contextual In/Out Trim Handles */}
+          <DesignerMiniTimelineScrubber
+            value={timeNorm}
+            onChange={(next) => {
+              setStageActive(true);
+              setIsPlaying(false);
+              setDraftDelta(null);
+              setTimeNorm(next);
+            }}
+            ariaLabel="Gesture preview scrubber"
+            hasUnsavedDraft={Boolean(draftDelta)}
+            trimStart={hasUploadedMotion ? trimRange.start : 0}
+            trimEnd={hasUploadedMotion ? trimRange.end : 1}
+            showTrimHandles={hasUploadedMotion}
+            showTrimFrame={hasUploadedMotion}
+            trimStartTitle={`Drag to crop In (${(trimRange.start * params.durationSec).toFixed(2)}s)`}
+            trimEndTitle={`Drag to crop Out (${(trimRange.end * params.durationSec).toFixed(2)}s)`}
+            onTrimStartChange={
+              hasUploadedMotion ? (nextNorm) => updateTrimEdge('in', nextNorm) : undefined
+            }
+            onTrimEndChange={
+              hasUploadedMotion ? (nextNorm) => updateTrimEdge('out', nextNorm) : undefined
+            }
+            keyframes={(params.customKeys ?? []).map((kf) => ({
+              id: kf.id,
+              timeNorm: kf.time,
+              selected: keyAtPlayhead?.id === kf.id,
+              title: `Jump to sculpt key (${Math.round(kf.time * 100)}%)`,
+            }))}
+            onSelectKeyframe={(kf) => {
+              setStageActive(true);
+              setIsPlaying(false);
+              setDraftDelta(null);
+              setTimeNorm(kf.timeNorm);
+            }}
+            keyframeLayout="inline"
+          />
 
           {/* Contextual 1-Row Trim Strip (only visible when an uploaded Mixamo clip is active) */}
           {hasUploadedMotion && (
@@ -1956,6 +2205,40 @@ export const StoryRightGestureDesignerSection: React.FC<
             {activePresetDef.summary}
           </p>
 
+          {!hasUploadedMotion && (activePinNames.length > 0 || activePresetDef.palmMode) && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-bold">
+              {activePinNames.length > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                    params.useCharacterPins !== false
+                      ? 'bg-emerald-900/20 dark:bg-emerald-500/15 border-emerald-600/50 text-emerald-900 dark:text-[#6EE7B7]'
+                      : 'bg-slate-500/10 border-slate-500/30 text-slate-600 dark:text-[#9CB0A3]'
+                  }`}
+                  title="Tracks this character's calibrated magnetic pins"
+                >
+                  <Crosshair size={9.5} />
+                  <span>
+                    {params.useCharacterPins !== false ? 'Pin: ' : 'Pin Off: '}
+                    {activePinNames.join(' + ')}
+                  </span>
+                </span>
+              )}
+              {activePresetDef.palmMode && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#C3D7C0]/70 dark:bg-[#13241A] border border-[#365B43]/80 text-slate-800 dark:text-[#DCE8DC]">
+                  {PALM_MODE_LABELS[activePresetDef.palmMode]}
+                </span>
+              )}
+              {pinSnapshot && pinSnapshot.muzzleProtrusionZ > 0.03 && activePinNames.length > 0 && params.useCharacterPins !== false && (
+                <span
+                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/45 text-amber-900 dark:text-[#F3C454]"
+                  title="Auto wrist-plane clearance active for protruding snout/muzzle"
+                >
+                  Muzzle Clear
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Compact Tuning: Energy, Duration, Mirror, Layer Mask */}
           <div className="pt-1.5 border-t border-[#365B43]/45 space-y-2">
             <SliderNumericPair
@@ -1977,44 +2260,340 @@ export const StoryRightGestureDesignerSection: React.FC<
               onChange={(durationSec) => setParams((prev) => ({ ...prev, durationSec }))}
             />
 
-            <div className="flex items-center gap-1.5">
-              <div className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
-                {MASK_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setBodyMask(opt.id)}
-                    title={
-                      opt.id === 'upperBody'
-                        ? 'Layer gesture over walking, sitting, or standing legs'
-                        : opt.id === 'armsOnly'
-                        ? 'Affect arms & hands only, keeping head & spine free'
-                        : 'Apply as a full-body clip'
-                    }
-                    className={`py-1 px-1 rounded-md text-[9.5px] font-extrabold whitespace-nowrap transition-colors ${
-                      bodyMask === opt.id
-                        ? 'bg-[#2BB673] text-[#07140C]'
-                        : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+            {/* Live Body-Zone Filter + Stand/Walk Base Preview */}
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#CBE0D2]">
+                  Body Filter
+                </span>
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
+                  <span className="text-[9px] font-bold text-slate-600 dark:text-[#8DA796] px-1">
+                    Base
+                  </span>
+                  {(['stand', 'walk'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setPreviewBaseMode(mode)}
+                      title={
+                        mode === 'walk'
+                          ? 'Preview this gesture layered live on top of a walking cycle'
+                          : 'Preview this gesture while standing'
+                      }
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold capitalize transition-colors ${
+                        previewBaseMode === mode
+                          ? 'bg-[#F3C454] text-[#0E2417]'
+                          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setMirror((m) => !m)}
-                title="Flip gesture left ↔ right"
-                className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
-                  mirror ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
-                }`}
-              >
-                <FlipHorizontal2 size={10.5} />
-                <span>L↔R</span>
-              </button>
+
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
+                  {MASK_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setBodyMask(opt.id);
+                        setBodyZones(bodyZonesFromMask(opt.id));
+                      }}
+                      title={
+                        opt.id === 'upperBody'
+                          ? 'Include head, torso, and both arms (legs pass through)'
+                          : opt.id === 'armsOnly'
+                          ? 'Include arms & hands only (head, torso, and legs stay free)'
+                          : 'Include the full body'
+                      }
+                      className={`py-1 px-1 rounded-md text-[9.5px] font-extrabold whitespace-nowrap transition-colors ${
+                        bodyMask === opt.id &&
+                        JSON.stringify(bodyZones) === JSON.stringify(bodyZonesFromMask(opt.id))
+                          ? 'bg-[#2BB673] text-[#07140C]'
+                          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMirror((m) => !m)}
+                  title="Flip gesture left ↔ right"
+                  className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                    mirror ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                  }`}
+                >
+                  <FlipHorizontal2 size={10.5} />
+                  <span>L↔R</span>
+                </button>
+              </div>
+
+              <BodyZoneFilterControl
+                bodyZones={bodyZones}
+                previewBaseMode={previewBaseMode}
+                onToggleZone={(zoneId) => {
+                  setBodyZones((prev) => {
+                    const next: GestureBodyZones = { ...prev, [zoneId]: !prev[zoneId] };
+                    setBodyMask(maskFromBodyZones(next));
+                    return next;
+                  });
+                }}
+              />
+              {!bodyZones.head &&
+                !bodyZones.torso &&
+                !bodyZones.leftArm &&
+                !bodyZones.rightArm &&
+                !bodyZones.legs && (
+                  <p className="text-[9.5px] font-bold text-amber-700 dark:text-[#F3C454]">
+                    All zones muted — turn on at least one body part to see this gesture.
+                  </p>
+                )}
             </div>
           </div>
         </div>
+
+        {/* 1b) MOTION CURVES & REALISM Card */}
+        {!hasUploadedMotion && (
+          <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setCurvesOpen((v) => !v)}
+              className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+                <Activity size={12} />
+                <span>Motion Curves &amp; Feel</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                <span>{getGestureCurvePresetDef(activeCurveFeel.curvePreset).shortLabel}</span>
+                <ChevronDown
+                  size={13}
+                  className={`transition-transform ${curvesOpen ? 'rotate-180' : ''}`}
+                />
+              </span>
+            </button>
+
+            {curvesOpen && (
+              <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
+                {/* 5 One-Click Curve Preset Buttons */}
+                <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
+                  {STORY_GESTURE_CURVE_PRESETS.map((cp) => {
+                    const active = activeCurveFeel.curvePreset === cp.id;
+                    return (
+                      <button
+                        key={cp.id}
+                        type="button"
+                        onClick={() => handleSelectCurvePreset(cp.id)}
+                        title={cp.description}
+                        className={`py-1 px-0.5 rounded-md text-[9px] font-black whitespace-nowrap transition-colors ${
+                          active
+                            ? 'bg-[#F3C454] text-[#0E2417]'
+                            : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
+                        }`}
+                      >
+                        {cp.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Inline Mini Motion Curve Visualizer (Arm + Wrist Follow-Through) */}
+                <div className="rounded-lg bg-[#C3D7C0]/55 dark:bg-[#0B1710] border border-[#365B43]/65 px-2 py-1">
+                  <svg
+                    viewBox="0 0 180 42"
+                    className="w-full h-[40px] block overflow-visible"
+                    aria-label="Motion curve preview"
+                  >
+                    <line
+                      x1="4"
+                      y1={curveSvgPreview.baselineY}
+                      x2="176"
+                      y2={curveSvgPreview.baselineY}
+                      stroke="currentColor"
+                      strokeOpacity="0.22"
+                      strokeDasharray="2 2"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1="4"
+                      y1={curveSvgPreview.peakY}
+                      x2="176"
+                      y2={curveSvgPreview.peakY}
+                      stroke="currentColor"
+                      strokeOpacity="0.18"
+                      strokeDasharray="2 2"
+                      strokeWidth="1"
+                    />
+                    <polyline
+                      fill="none"
+                      stroke="#4ADE80"
+                      strokeOpacity="0.65"
+                      strokeWidth="1.35"
+                      strokeDasharray="3 2"
+                      points={curveSvgPreview.wristPoints}
+                    />
+                    <polyline
+                      fill="none"
+                      stroke="#F3C454"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={curveSvgPreview.armPoints}
+                    />
+                    <line
+                      x1={4 + timeNorm * 172}
+                      y1="3"
+                      x2={4 + timeNorm * 172}
+                      y2="39"
+                      stroke="#FFFFFF"
+                      strokeOpacity="0.55"
+                      strokeWidth="1"
+                    />
+                  </svg>
+                  <div className="flex items-center justify-between text-[8.5px] font-bold text-slate-600 dark:text-[#8CA394] mt-0.5">
+                    <span>
+                      <span className="text-amber-700 dark:text-[#F3C454]">━</span> Arm Curve
+                    </span>
+                    <span>
+                      <span className="text-emerald-700 dark:text-[#4ADE80]">╌</span> Wrist Lag
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3 Simple Realism Sliders + Hold Time */}
+                <div className="space-y-1.5">
+                  <SliderNumericPair
+                    label="Anticipation"
+                    value={Math.round(activeCurveFeel.anticipation * 100)}
+                    min={0}
+                    max={100}
+                    step={5}
+                    unit="%"
+                    onChange={(v) =>
+                      setParams((prev) => ({ ...prev, anticipation: v / 100 }))
+                    }
+                  />
+                  <SliderNumericPair
+                    label="Snap / Bounce"
+                    value={Math.round(activeCurveFeel.snapOvershoot * 100)}
+                    min={0}
+                    max={100}
+                    step={5}
+                    unit="%"
+                    onChange={(v) =>
+                      setParams((prev) => ({ ...prev, snapOvershoot: v / 100 }))
+                    }
+                  />
+                  <SliderNumericPair
+                    label="Follow-Through"
+                    value={Math.round(activeCurveFeel.followThrough * 100)}
+                    min={0}
+                    max={100}
+                    step={5}
+                    unit="%"
+                    onChange={(v) =>
+                      setParams((prev) => ({ ...prev, followThrough: v / 100 }))
+                    }
+                  />
+                  <SliderNumericPair
+                    label="Hold Time"
+                    value={Math.round(activeCurveFeel.holdRatio * 100)}
+                    min={15}
+                    max={85}
+                    step={5}
+                    unit="%"
+                    onChange={(v) =>
+                      setParams((prev) => ({ ...prev, holdRatio: v / 100 }))
+                    }
+                  />
+                </div>
+
+                {/* Compact Expressive Toggles */}
+                <div className="pt-1.5 border-t border-[#365B43]/45 grid grid-cols-2 gap-1.5">
+                  {activePinNames.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setParams((prev) => ({
+                          ...prev,
+                          useCharacterPins: prev.useCharacterPins === false ? true : false,
+                        }))
+                      }
+                      title="Snap face & body gestures directly to this character's calibrated magnetic pins"
+                      className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
+                        params.useCharacterPins !== false
+                          ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#6EE7B7]'
+                          : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
+                      }`}
+                    >
+                      <Crosshair size={10} />
+                      <span>Use Face Pins</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setParams((prev) => ({
+                        ...prev,
+                        headLead: prev.headLead === false ? true : false,
+                      }))
+                    }
+                    title="Head leads hand arrival slightly for natural acting (turn off if using Live Face Cam)"
+                    className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
+                      activeCurveFeel.headLead
+                        ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#6EE7B7]'
+                        : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
+                    }`}
+                  >
+                    <span>Head Lead</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setParams((prev) => ({
+                        ...prev,
+                        humanize: prev.humanize === false ? true : false,
+                      }))
+                    }
+                    title="Add subtle 2-3 frame L/R phase offset on two-handed gestures so they feel natural"
+                    className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
+                      activeCurveFeel.humanize
+                        ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#6EE7B7]'
+                        : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
+                    }`}
+                  >
+                    <span>Humanize L/R</span>
+                  </button>
+                  {suggestedExpressionLabel && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setParams((prev) => ({
+                          ...prev,
+                          includeExpression: !prev.includeExpression,
+                        }))
+                      }
+                      title={`Also apply "${suggestedExpressionLabel}" expression when committing this gesture to the timeline`}
+                      className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
+                        params.includeExpression
+                          ? 'bg-[#F3C454]/25 border-[#F3C454] text-amber-950 dark:text-[#F3C454]'
+                          : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
+                      }`}
+                    >
+                      <Smile size={10} />
+                      <span className="truncate">Face: {suggestedExpressionLabel}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 2) Collapsed HAND SHAPE Card */}
         <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
@@ -2505,6 +3084,20 @@ export const StoryRightGestureDesignerSection: React.FC<
           <span>{addedNotice ?? 'Commit to Timeline'}</span>
         </button>
       </div>
+
+      {pendingGesturePreload && (
+        <PreloadReviewModal
+          open
+          title={pendingGesturePreload.title}
+          subtitle={pendingGesturePreload.subtitle}
+          items={pendingGesturePreload.items}
+          busy={committingGesturePreload}
+          showMotionControls={false}
+          confirmLabel="Use Selected"
+          onCancel={() => setPendingGesturePreload(null)}
+          onConfirm={handleConfirmGesturePreload}
+        />
+      )}
     </div>
   );
 };

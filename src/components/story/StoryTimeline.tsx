@@ -209,6 +209,7 @@ interface StoryTimelineProps {
     phonemeId: string,
     centerTimeNorm: number
   ) => void;
+  isPhoneViewport?: boolean;
 }
 
 const WAVEFORM_BARS = [
@@ -275,6 +276,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
   onMoveBeat,
   onSmoothRecordedPath,
   onUpdateLayerKeyframes,
+  isPhoneViewport = false,
 }) => {
   const { showTips, hoverBind } = useStoryToolHelp();
   const [bottomTab, setBottomTab] = useState<'timeline' | 'curves'>('timeline');
@@ -1343,38 +1345,56 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
   return (
     <section
       aria-label="Story Timeline Dock"
-      style={{ height: heightPx }}
-      className={`shrink-0 w-full flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`}
+      style={isPhoneViewport ? undefined : { height: heightPx }}
+      className={
+        isPhoneViewport
+          ? `w-full h-full min-h-0 flex flex-col overflow-hidden bg-[#E5EFE3] dark:bg-[#0B1710]`
+          : `shrink-0 w-full flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+      }
     >
       {/* Top Drag-Resize Handle */}
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Drag to resize timeline height"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          resizeDragRef.current = { startY: e.clientY, startH: heightPx };
-        }}
-        onPointerMove={(e) => {
-          const st = resizeDragRef.current;
-          if (!st || e.buttons !== 1) return;
-          setHeightPx(clampNum(st.startH + (st.startY - e.clientY), 156, 440));
-        }}
-        onPointerUp={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-          resizeDragRef.current = null;
-        }}
-        className="shrink-0 h-2.5 bg-[#9AB695] dark:bg-[#0D1A12] border-b border-[#365B43] flex items-center justify-center cursor-ns-resize hover:bg-[#F3C454]/25 transition-colors touch-none"
-      >
-        <GripHorizontal size={12} className="text-[#365B43] dark:text-[#6EE7B7]/60" />
-      </div>
+      {!isPhoneViewport && (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Drag to resize timeline height"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            resizeDragRef.current = { startY: e.clientY, startH: heightPx };
+          }}
+          onPointerMove={(e) => {
+            const st = resizeDragRef.current;
+            if (!st || e.buttons !== 1) return;
+            setHeightPx(clampNum(st.startH + (st.startY - e.clientY), 156, 440));
+          }}
+          onPointerUp={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            resizeDragRef.current = null;
+          }}
+          className="shrink-0 h-2.5 bg-[#9AB695] dark:bg-[#0D1A12] border-b border-[#365B43] flex items-center justify-center cursor-ns-resize hover:bg-[#F3C454]/25 transition-colors touch-none"
+        >
+          <GripHorizontal size={12} className="text-[#365B43] dark:text-[#6EE7B7]/60" />
+        </div>
+      )}
 
       {/* Top Transport & Controls Bar */}
-      <div className="shrink-0 px-2.5 py-1.5 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex flex-wrap items-center justify-between gap-1.5">
+      <div
+        className={
+          isPhoneViewport
+            ? 'shrink-0 px-2 py-1.5 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+            : 'shrink-0 px-2.5 py-1.5 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex flex-wrap items-center justify-between gap-1.5'
+        }
+      >
         {/* Left: TIMELINE | CURVES Switcher + Transport + Step Frames + Record */}
-        <div className="flex flex-wrap items-center gap-1">
+        <div
+          className={
+            isPhoneViewport
+              ? 'flex flex-nowrap items-center gap-1 shrink-0'
+              : 'flex flex-wrap items-center gap-1'
+          }
+        >
           <div className="inline-flex items-center rounded-lg bg-[#0B1710] border border-[#365B43] p-0.5 mr-0.5">
             <button
               type="button"

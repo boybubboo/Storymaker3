@@ -54,6 +54,12 @@ import {
   parseMotionAssetFile,
   suggestSlotForMotionClip,
 } from '../../../three/animation/mixamoMotionImporter';
+import { PreloadReviewModal } from '../../common/PreloadReviewModal';
+import {
+  cleanSuggestedClipName,
+  guessMotionCategoryForCandidate,
+  type PreloadCandidateItem,
+} from '../../../utils/importPreloadReview';
 import {
   getCachedMotionThumbnailSprite,
   requestMotionThumbnailSprite,
@@ -739,10 +745,95 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
   const isPosesView =
     (assetTab === 'animation' || assetTab === 'all') && animCategoryFilter === 'poses';
 
+  type PendingAnimClipPayload = {
+    source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
+    clipIndex: number;
+    fileName: string;
+  };
+  const [pendingAnimPreload, setPendingAnimPreload] = useState<
+    PreloadCandidateItem<PendingAnimClipPayload>[] | null
+  >(null);
+  const [committingAnimPreload, setCommittingAnimPreload] = useState(false);
+
   const handleImportAnimationFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setIsImportingAnim(true);
-    setAnimImportStatus('Parsing animation file...');
+    setAnimImportStatus('Scanning animation files...');
+    try {
+      const candidates: PreloadCandidateItem<PendingAnimClipPayload>[] = [];
+      let lastWarning: string | undefined;
+
+      for (const file of Array.from(files)) {
+        const lower = file.name.toLowerCase();
+        if (!/\.(fbx|glb|gltf)$/i.test(lower)) {
+          lastWarning = 'Use .fbx, .glb, or .gltf animation files.';
+          continue;
+        }
+        const parsed = await parseMotionAssetFile(file);
+        if (parsed.clips.length === 0) {
+          lastWarning = `${file.name} has no animation clips inside.`;
+          continue;
+        }
+        for (let ci = 0; ci < parsed.clips.length; ci++) {
+          const rawClip = parsed.clips[ci];
+          const rawClipName = rawClip.name || '';
+          const fileTitle = file.name
+            .replace(/\.(fbx|glb|gltf)$/i, '')
+            .replace(/[_-]+/g, ' ')
+            .trim();
+          const baseName =
+            !rawClipName ||
+            /^mixamo\.com$/i.test(rawClipName.trim()) ||
+            /^take\s*\d+/i.test(rawClipName)
+              ? parsed.clips.length > 1
+                ? `${fileTitle} ${ci + 1}`
+                : fileTitle
+              : rawClipName;
+          const cleanName = cleanSuggestedClipName(baseName);
+          const slot = suggestSlotForMotionClip(cleanName);
+          candidates.push({
+            id: `anim_pre_${candidates.length}_${ci}`,
+            kind: 'motion',
+            selected: true,
+            name: cleanName,
+            originalName: rawClipName || file.name,
+            detail: file.name,
+            slot,
+            motionCategory: guessMotionCategoryForCandidate(slot, cleanName),
+            loop: slot === 'walk' || slot === 'run' || slot === 'idle' || slot === 'swim',
+            durationSec: rawClip.duration,
+            payload: {
+              source: parsed,
+              clipIndex: ci,
+              fileName: file.name,
+            },
+          });
+        }
+      }
+
+      if (candidates.length > 0) {
+        setPendingAnimPreload(candidates);
+        setAnimImportStatus(null);
+      } else {
+        setAnimImportStatus(lastWarning ?? 'No animation clips found.');
+      }
+    } catch (err) {
+      setAnimImportStatus(err instanceof Error ? err.message : 'Animation import failed.');
+    } finally {
+      setIsImportingAnim(false);
+      if (animImportInputRef.current) animImportInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmAnimPreload = async (
+    selectedItems: PreloadCandidateItem<PendingAnimClipPayload>[]
+  ) => {
+    if (selectedItems.length === 0) {
+      setPendingAnimPreload(null);
+      return;
+    }
+    setCommittingAnimPreload(true);
+    setAnimImportStatus('Importing selected animations...');
     try {
       const activeTarget = activeCharacter?.actorTarget;
       const targetMeta =
@@ -761,61 +852,47 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
       let lastAsset: StoryAssetPreviewTarget | null = null;
       let lastWarning: string | undefined;
 
-      for (const file of Array.from(files)) {
-        const lower = file.name.toLowerCase();
-        if (!/\.(fbx|glb|gltf)$/i.test(lower)) {
-          lastWarning = 'Use .fbx, .glb, or .gltf animation files.';
-          continue;
-        }
-        const parsed = await parseMotionAssetFile(file);
-        if (parsed.clips.length === 0) {
-          lastWarning = `${file.name} has no animation clips inside.`;
-          continue;
-        }
-        for (let ci = 0; ci < parsed.clips.length; ci++) {
-          const rawClipName = parsed.clips[ci].name || '';
-          const fileTitle = file.name
-            .replace(/\.(fbx|glb|gltf)$/i, '')
-            .replace(/[_-]+/g, ' ')
-            .trim();
-          const cleanName =
-            !rawClipName || /^mixamo\.com$/i.test(rawClipName.trim()) || /^take\s*\d+/i.test(rawClipName)
-              ? parsed.clips.length > 1
-                ? `${fileTitle} ${ci + 1}`
-                : fileTitle
-              : rawClipName;
-          const slot = suggestSlotForMotionClip(cleanName);
-          const result = convertClipToMotionPreset({
-            source: parsed,
-            clipIndex: ci,
-            name: cleanName,
-            slot,
-            universalLibrary: true,
-            autoCategorize: true,
-            fitArmRestPose: true,
-            clampComfortBounds: true,
-            lockForwardFacing: false,
-            targetRig: targetMeta?.rigSettings ?? null,
-            targetHipsHeightRef: targetMeta?.rigSettings ? undefined : 0.92,
-          });
-          if (result.warning) lastWarning = result.warning;
-          const classifiedPreset = classifyMotionPresetDeterministically(result.preset);
-          await store.saveUniversalMotionPreset(classifiedPreset, actorTarget, targetMeta);
-          const badge = resolveAnimationFormatBadge(classifiedPreset);
-          lastAsset = {
-            kind: 'animation',
-            id: `anim_${classifiedPreset.id}`,
-            name: classifiedPreset.name,
-            subtitle: `${classifiedPreset.duration.toFixed(1)}s · ${classifiedPreset.slot}`,
-            preset: classifiedPreset,
-            formatBadge: badge,
-            sourceAssetId: targetMeta?.id,
-            imported: true,
-          };
-          importedCount++;
-        }
+      for (const item of selectedItems) {
+        const slot = item.slot ?? suggestSlotForMotionClip(item.name);
+        const result = convertClipToMotionPreset({
+          source: item.payload.source,
+          clipIndex: item.payload.clipIndex,
+          name: item.name,
+          slot,
+          loop: item.loop,
+          universalLibrary: true,
+          autoCategorize: true,
+          fitArmRestPose: true,
+          clampComfortBounds: true,
+          lockForwardFacing: false,
+          targetRig: targetMeta?.rigSettings ?? null,
+          targetHipsHeightRef: targetMeta?.rigSettings ? undefined : 0.92,
+        });
+        if (result.warning) lastWarning = result.warning;
+        const presetWithUserMeta: CustomMotionPreset = {
+          ...result.preset,
+          name: item.name,
+          slot,
+          category: item.motionCategory ?? result.preset.category,
+          ...(item.loop !== undefined ? { loop: item.loop } : {}),
+        };
+        const classifiedPreset = classifyMotionPresetDeterministically(presetWithUserMeta);
+        await store.saveUniversalMotionPreset(classifiedPreset, actorTarget, targetMeta);
+        const badge = resolveAnimationFormatBadge(classifiedPreset);
+        lastAsset = {
+          kind: 'animation',
+          id: `anim_${classifiedPreset.id}`,
+          name: classifiedPreset.name,
+          subtitle: `${classifiedPreset.duration.toFixed(1)}s · ${classifiedPreset.slot}`,
+          preset: classifiedPreset,
+          formatBadge: badge,
+          sourceAssetId: targetMeta?.id,
+          imported: true,
+        };
+        importedCount++;
       }
 
+      setPendingAnimPreload(null);
       if (importedCount > 0 && lastAsset) {
         onChangeAssetTab('animation');
         onSelectAsset(lastAsset);
@@ -824,14 +901,11 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
             lastWarning ? ` · ${lastWarning}` : ' — ready to preview & calibrate on right!'
           }`
         );
-      } else {
-        setAnimImportStatus(lastWarning ?? 'No animation clips found.');
       }
     } catch (err) {
       setAnimImportStatus(err instanceof Error ? err.message : 'Animation import failed.');
     } finally {
-      setIsImportingAnim(false);
-      if (animImportInputRef.current) animImportInputRef.current.value = '';
+      setCommittingAnimPreload(false);
     }
   };
 
@@ -1738,6 +1812,19 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
             );
           })}
         </div>
+      )}
+
+      {pendingAnimPreload && (
+        <PreloadReviewModal
+          open
+          title="Review Animations Before Import"
+          subtitle="Untick any clips you don't want, rename them, or adjust their slot and loop settings before adding to your library."
+          items={pendingAnimPreload}
+          busy={committingAnimPreload}
+          confirmLabel="Import Selected"
+          onCancel={() => setPendingAnimPreload(null)}
+          onConfirm={handleConfirmAnimPreload}
+        />
       )}
     </div>
   );

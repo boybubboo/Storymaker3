@@ -1,5 +1,9 @@
 import { useEffect } from 'react';
 import { AppPasswordGate } from './components/project/AppPasswordGate';
+import {
+  CloudSyncErrorBoundary,
+  CloudSyncProvider,
+} from './components/project/CloudSyncProvider';
 import { EditorShell } from './components/project/EditorShell';
 import { ProjectBrowser } from './components/project/ProjectBrowser';
 import { useMakerStore } from './store/useMakerStore';
@@ -14,14 +18,19 @@ export default function App() {
   }, []);
 
   return (
-    <AppPasswordGate>
-      <HudSvgFilters />
-      {store.currentProject ? (
-        <EditorShell store={store} />
-      ) : (
-        <ProjectBrowser store={store} />
-      )}
-    </AppPasswordGate>
+    <CloudSyncErrorBoundary>
+      <CloudSyncProvider store={store}>
+        <AppPasswordGate>
+          <HudSvgFilters />
+          {store.currentProject ? (
+            <EditorShell store={store} />
+          ) : (
+            <ProjectBrowser store={store} />
+          )}
+        </AppPasswordGate>
+      </CloudSyncProvider>
+    </CloudSyncErrorBoundary>
   );
 }
+
 

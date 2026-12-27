@@ -3832,7 +3832,9 @@ export class ProceduralRigController {
         this.applyAdditiveWalkGait(
           effWalkGait,
           effCal?.reverse ? sampleNorm * dur : effTime,
-          slot
+          slot,
+          dur,
+          effCal?.groundOffsetY ?? 0
         );
       }
     } else {
@@ -4032,7 +4034,9 @@ export class ProceduralRigController {
   public applyAdditiveWalkGait(
     gait: StoryWalkGaitSettings | null | undefined,
     effTime: number,
-    slot: CustomClipSlot
+    slot: CustomClipSlot,
+    cycleDurationSec?: number | null,
+    groundOffsetY = 0
   ) {
     if (!gait) return;
 
@@ -4055,7 +4059,12 @@ export class ProceduralRigController {
     const dTwist =
       torsoTwist <= 1.0 ? torsoTwist - 1.0 : (torsoTwist - 1.0) * 1.45;
     const dHeadSway = headSway - 0.3;
-    const freq = slot === 'run' ? 7.8 : 4.8;
+    const freq =
+      typeof cycleDurationSec === 'number' && Number.isFinite(cycleDurationSec) && cycleDurationSec > 0.15
+        ? (Math.PI * 2) / cycleDurationSec
+        : slot === 'run'
+        ? 7.8
+        : 4.8;
     const swingSin = Math.cos(effTime * freq);
     // Low-frequency uneven stagger wave for drunk/stumble/silly wobble
     const wobbleRollDeg = wobble * (Math.sin(effTime * freq * 0.48) * 6.8 + Math.sin(effTime * freq * 0.23) * 3.4);
@@ -4064,8 +4073,9 @@ export class ProceduralRigController {
     const hipsCap = this.resolvePresetBoneTarget('hips');
     if (hipsCap) {
       if (Math.abs(bob - 1.0) > 0.01) {
-        const dy = hipsCap.node.position.y - hipsCap.restPos.y;
-        hipsCap.node.position.y = hipsCap.restPos.y + dy * bob;
+        const gOff = THREE.MathUtils.clamp(groundOffsetY || 0, -1.5, 1.5);
+        const dy = hipsCap.node.position.y - gOff - hipsCap.restPos.y;
+        hipsCap.node.position.y = hipsCap.restPos.y + dy * bob + gOff;
       }
       if (wobble > 0.02) {
         hipsCap.node.position.x += Math.sin(effTime * freq * 0.48) * 0.045 * wobble;
@@ -4216,7 +4226,13 @@ export class ProceduralRigController {
     }
     if ((preset.slot === 'walk' || preset.slot === 'run') && effCal?.walkGait) {
       const dur = Math.max(0.15, preset.duration || 1.2);
-      this.applyAdditiveWalkGait(effCal.walkGait, sampleNorm * dur, preset.slot);
+      this.applyAdditiveWalkGait(
+        effCal.walkGait,
+        sampleNorm * dur,
+        preset.slot,
+        dur,
+        effCal?.groundOffsetY ?? 0
+      );
     }
     if (mirrorOverride ?? effCal?.mirror) {
       this.mirrorPoseAcrossX();
@@ -7626,7 +7642,13 @@ export class ProceduralRigController {
         (targetStep.slot === 'walk' || targetStep.slot === 'run') &&
         this.activeWalkGaitOverride
       ) {
-        this.applyAdditiveWalkGait(this.activeWalkGaitOverride, tSec, targetStep.slot);
+        this.applyAdditiveWalkGait(
+          this.activeWalkGaitOverride,
+          tSec,
+          targetStep.slot,
+          dur,
+          customPreset.calibration?.groundOffsetY ?? 0
+        );
       }
       if (targetStep.slot === 'drink') this.drinkPropVisible = true;
     } else {
@@ -8014,7 +8036,13 @@ export class ProceduralRigController {
           (slot === 'walk' || slot === 'run') &&
           this.activeWalkGaitOverride
         ) {
-          this.applyAdditiveWalkGait(this.activeWalkGaitOverride, this.slotElapsed, slot);
+          this.applyAdditiveWalkGait(
+            this.activeWalkGaitOverride,
+            this.slotElapsed,
+            slot,
+            dur,
+            customPreset.calibration?.groundOffsetY ?? 0
+          );
         }
         this.applyActivePoseTransition(clampedDt);
         const smoothLambda = isCombatAttackSlot

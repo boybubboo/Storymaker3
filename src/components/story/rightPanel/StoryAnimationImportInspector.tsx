@@ -59,6 +59,7 @@ import {
   normalizeStoryHandGripValue,
   StoryHandGripControllerCard,
 } from './StoryHandGripControllerCard';
+import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
 import { SliderNumericPair } from './StoryRightShared';
 import { StoryWalkGaitControls } from './StoryWalkGaitControls';
 
@@ -442,10 +443,6 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     })
   );
 
-  // Visual trim handle dragging state on the mini timeline bar
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const [draggingTrim, setDraggingTrim] = useState<'start' | 'end' | null>(null);
-
   // Keep local state in sync when user clicks a different animation asset
   const [lastPresetId, setLastPresetId] = useState(preset.id);
   if (preset.id !== lastPresetId) {
@@ -614,47 +611,37 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
     [cal, comparingOriginal, isStageSynced, pushStagePreview, buildPreviewCal]
   );
 
-  // Handle dragging visual Trim In / Trim Out brackets directly on the mini timeline bar
-  useEffect(() => {
-    if (!draggingTrim) return;
-    const onMove = (e: PointerEvent) => {
-      const el = trackRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+  const handleTrimStartChange = useCallback(
+    (ratio: number) => {
       const snapped = Math.round(ratio * 100) / 100;
-      if (draggingTrim === 'start') {
-        const nextStart = Math.min(trimEnd - 0.05, snapped);
-        const clampedStart = nextStart <= 0.005 ? undefined : nextStart;
-        setCal((prev) => {
-          const next = { ...prev, trimStartNorm: clampedStart };
-          if (isStageSynced) pushStagePreview(buildPreviewCal(next), { playing: false, timeNorm: nextStart });
-          return next;
-        });
-        setViewerPlaying(false);
-        setMiniPlayhead(nextStart);
-      } else {
-        const nextEnd = Math.max(trimStart + 0.05, snapped);
-        const clampedEnd = nextEnd >= 0.995 ? undefined : nextEnd;
-        setCal((prev) => {
-          const next = { ...prev, trimEndNorm: clampedEnd };
-          if (isStageSynced) pushStagePreview(buildPreviewCal(next), { playing: false, timeNorm: nextEnd });
-          return next;
-        });
-        setViewerPlaying(false);
-        setMiniPlayhead(nextEnd);
-      }
-    };
-    const onUp = () => setDraggingTrim(null);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, [draggingTrim, trimStart, trimEnd, isStageSynced, pushStagePreview, buildPreviewCal]);
+      const nextStart = Math.min(trimEnd - 0.05, snapped);
+      const clampedStart = nextStart <= 0.005 ? undefined : nextStart;
+      setCal((prev) => {
+        const next = { ...prev, trimStartNorm: clampedStart };
+        if (isStageSynced) pushStagePreview(buildPreviewCal(next), { playing: false, timeNorm: nextStart });
+        return next;
+      });
+      setViewerPlaying(false);
+      setMiniPlayhead(nextStart);
+    },
+    [trimEnd, isStageSynced, pushStagePreview, buildPreviewCal]
+  );
+
+  const handleTrimEndChange = useCallback(
+    (ratio: number) => {
+      const snapped = Math.round(ratio * 100) / 100;
+      const nextEnd = Math.max(trimStart + 0.05, snapped);
+      const clampedEnd = nextEnd >= 0.995 ? undefined : nextEnd;
+      setCal((prev) => {
+        const next = { ...prev, trimEndNorm: clampedEnd };
+        if (isStageSynced) pushStagePreview(buildPreviewCal(next), { playing: false, timeNorm: nextEnd });
+        return next;
+      });
+      setViewerPlaying(false);
+      setMiniPlayhead(nextEnd);
+    },
+    [trimStart, isStageSynced, pushStagePreview, buildPreviewCal]
+  );
 
   const sortedMiniKeys = useMemo(
     () => [...(cal.miniKeys ?? [])].sort((a, b) => a.timeNorm - b.timeNorm),
@@ -1497,121 +1484,29 @@ export const StoryAnimationImportInspector: React.FC<StoryAnimationImportInspect
             </span>
           </div>
 
-          {/* Row 2: Scrubbable Bar with Visual Trim In/Out Brackets + Keyframe Diamonds */}
-          <div className="space-y-0.5">
-            <div ref={trackRef} className="relative h-4 flex items-center select-none">
-              {/* Base Track */}
-              <div className="w-full h-1.5 rounded-full bg-[#B7CEB4] dark:bg-[#1A2E21] overflow-hidden relative">
-                {/* Dimmed trimmed-out left region */}
-                {trimStart > 0.005 && (
-                  <div
-                    style={{ left: 0, width: `${trimStart * 100}%` }}
-                    className="absolute top-0 bottom-0 bg-slate-900/45 dark:bg-black/60"
-                  />
-                )}
-                {/* Active range fill up to playhead */}
-                <div
-                  style={{
-                    left: `${trimStart * 100}%`,
-                    width: `${Math.max(0, Math.min(trimEnd, miniPlayhead) - trimStart) * 100}%`,
-                  }}
-                  className="absolute top-0 bottom-0 bg-[#2E7D4F] dark:bg-[#4ADE80]"
-                />
-                {/* Dimmed trimmed-out right region */}
-                {trimEnd < 0.995 && (
-                  <div
-                    style={{ left: `${trimEnd * 100}%`, right: 0 }}
-                    className="absolute top-0 bottom-0 bg-slate-900/45 dark:bg-black/60"
-                  />
-                )}
-              </div>
-
-              {/* Scrubber Range Input */}
-              <input
-                type="range"
-                aria-label="Animation mini timeline scrubber"
-                min={0}
-                max={1}
-                step={0.005}
-                value={miniPlayhead}
-                onChange={(e) => scrubTo(parseFloat(e.target.value))}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10"
-              />
-
-              {/* Visual Trim In Handle */}
-              <button
-                type="button"
-                aria-label="Drag trim start"
-                title={`Trim Start: ${Math.round(trimStart * 100)}% (drag to trim clip start)`}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setDraggingTrim('start');
-                }}
-                style={{ left: `calc(${trimStart * 100}% - 3px)` }}
-                className={`absolute z-20 w-1.5 h-3.5 rounded-l-sm border cursor-ew-resize transition-colors ${
-                  draggingTrim === 'start' || trimStart > 0.005
-                    ? 'bg-[#F3C454] border-[#0E2417]'
-                    : 'bg-[#365B43]/70 border-[#1C3B29] hover:bg-[#F3C454]'
-                }`}
-              />
-
-              {/* Visual Trim Out Handle */}
-              <button
-                type="button"
-                aria-label="Drag trim end"
-                title={`Trim End: ${Math.round(trimEnd * 100)}% (drag to trim clip end)`}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setDraggingTrim('end');
-                }}
-                style={{ left: `calc(${trimEnd * 100}% - 3px)` }}
-                className={`absolute z-20 w-1.5 h-3.5 rounded-r-sm border cursor-ew-resize transition-colors ${
-                  draggingTrim === 'end' || trimEnd < 0.995
-                    ? 'bg-[#F3C454] border-[#0E2417]'
-                    : 'bg-[#365B43]/70 border-[#1C3B29] hover:bg-[#F3C454]'
-                }`}
-              />
-
-              {/* Playhead Thumb */}
-              <span
-                aria-hidden="true"
-                style={{ left: `calc(${miniPlayhead * 100}% - 4px)` }}
-                className={`pointer-events-none absolute z-10 w-2 h-3 rounded-sm border shadow-sm ${
-                  hasUnsavedMiniDraft
-                    ? 'bg-[#F3C454] border-[#0E2417]'
-                    : 'bg-[#F4EFE4] dark:bg-white border-[#1C3B29]'
-                }`}
-              />
-            </div>
-
-            {/* Keyframe Diamond Track (shown only when keys exist) */}
-            {sortedMiniKeys.length > 0 && (
-              <div className="relative h-3 flex items-center">
-                <div className="w-full h-[1px] bg-[#365B43]/30" />
-                <span
-                  aria-hidden="true"
-                  style={{ left: `${miniPlayhead * 100}%` }}
-                  className="pointer-events-none absolute top-0 bottom-0 w-[1px] bg-[#2E7D4F]/60 dark:bg-[#4ADE80]/50"
-                />
-                {sortedMiniKeys.map((mk) => {
-                  const isSelected = activeMiniKey?.id === mk.id;
-                  return (
-                    <button
-                      key={mk.id}
-                      type="button"
-                      onClick={() => scrubTo(mk.timeNorm)}
-                      title={`Keyframe at ${Math.round(mk.timeNorm * 100)}% (${(mk.timeNorm * safeDuration).toFixed(2)}s)`}
-                      style={{ left: `calc(${mk.timeNorm * 100}% - 4.5px)` }}
-                      className={`absolute w-2 h-2 rotate-45 transition-transform hover:scale-125 ${
-                        isSelected
-                          ? 'bg-[#F3C454] ring-1 ring-[#F3C454]/60 border border-[#0E2417] z-10 scale-110'
-                          : 'bg-[#E5A92D] border border-[#0E2417]/80 opacity-90'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            )}
+          {/* Row 2: Fat Scrubbable Mini Timeline Bar with Trim In/Out Brackets + Keyframe Diamonds */}
+          <div className="space-y-1">
+            <DesignerMiniTimelineScrubber
+            value={miniPlayhead}
+            onChange={scrubTo}
+            ariaLabel="Animation mini timeline scrubber"
+            hasUnsavedDraft={hasUnsavedMiniDraft}
+            trimStart={trimStart}
+            trimEnd={trimEnd}
+            showTrimHandles
+            trimStartTitle={`Trim Start: ${Math.round(trimStart * 100)}% (drag to trim clip start)`}
+            trimEndTitle={`Trim End: ${Math.round(trimEnd * 100)}% (drag to trim clip end)`}
+            onTrimStartChange={handleTrimStartChange}
+            onTrimEndChange={handleTrimEndChange}
+            keyframes={sortedMiniKeys.map((mk) => ({
+              id: mk.id,
+              timeNorm: mk.timeNorm,
+              selected: activeMiniKey?.id === mk.id,
+              title: `Keyframe at ${Math.round(mk.timeNorm * 100)}% (${(mk.timeNorm * safeDuration).toFixed(2)}s)`,
+            }))}
+            onSelectKeyframe={(kf) => scrubTo(kf.timeNorm)}
+            keyframeLayout="below"
+          />
 
             {/* Contextual 1-line Reset Strip (appears only when keys or trim exist) */}
             {(sortedMiniKeys.length > 0 || hasUnsavedMiniDraft || hasTrim) && (

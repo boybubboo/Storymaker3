@@ -34,9 +34,12 @@ import {
 import { MakerBrandLogo } from '../ui/MakerBrandLogo';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { formatRelativeTime, IconBadge, ThemeToggle } from '../ui/MakerUI';
+import { CloudSyncControl } from './CloudSyncControl';
+import { useCloudSync } from './CloudSyncProvider';
 import { SavePresetsModal } from './SavePresetsModal';
 
 export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
+  const cloudSync = useCloudSync();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const charFileInputRef = useRef<HTMLInputElement | null>(null);
   const presetsBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -146,6 +149,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            <CloudSyncControl variant="browser" />
             <PWAInstallButton />
             <ThemeToggle theme={store.theme} onChange={store.setTheme} />
 
@@ -308,7 +312,11 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                           title="Delete project"
                           onClick={(e) => {
                             e.stopPropagation();
-                            store.deleteProject(project.id);
+                            if (cloudSync) {
+                              cloudSync.confirmAndDeleteProjectEverywhere(project.id, project.name);
+                            } else {
+                              store.deleteProject(project.id);
+                            }
                           }}
                           className="p-1.5 rounded-lg text-[#8FA597] hover:text-[#F2545B] hover:bg-[#F2545B]/10"
                         >
@@ -455,7 +463,11 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                               title="Delete world"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                store.deleteProject(project.id);
+                                if (cloudSync) {
+                                  cloudSync.confirmAndDeleteProjectEverywhere(project.id, project.name);
+                                } else {
+                                  store.deleteProject(project.id);
+                                }
                               }}
                               className="p-1.5 rounded-lg text-slate-500 dark:text-[#8FA597] hover:text-[#F2545B] hover:bg-[#F2545B]/10"
                             >

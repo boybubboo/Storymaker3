@@ -1,0 +1,548 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Pillar 1: Master Gate parent authority check
+    function hasParentUserProfile(userId) {
+      return isOwner(userId) &&
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidIsoTimestamp(val) {
+      return val is string && val.size() >= 1 && val.size() <= 64;
+    }
+
+    function isValidDriveId(val) {
+      return val is string && val.size() <= 160;
+    }
+
+    function isValidStorageMode(val) {
+      return val is string && (val == 'firestore' || val == 'drive');
+    }
+
+    // Validation Blueprint: UserSyncProfile (/users/{userId})
+    function isValidUserSyncProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'displayName',
+          'driveFolderId',
+          'lastOrigin',
+          'projectCount',
+          'assetCount',
+          'lastSyncedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'driveFolderId',
+          'lastOrigin',
+          'projectCount',
+          'assetCount',
+          'lastSyncedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        isValidDriveId(data.driveFolderId) &&
+        data.lastOrigin is string && data.lastOrigin.size() <= 160 &&
+        data.projectCount is int && data.projectCount >= 0 && data.projectCount <= 5000 &&
+        data.assetCount is int && data.assetCount >= 0 && data.assetCount <= 5000 &&
+        data.lastSyncedAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AccountPrivateInfo (/users/{userId}/private/account)
+    function isValidAccountPrivateInfo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SyncedProject (/users/{userId}/projects/{projectId})
+    function isValidSyncedProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'projectId',
+          'name',
+          'tagline',
+          'clientUpdatedAt',
+          'storageMode',
+          'driveFileId',
+          'payloadBytes',
+          'payload',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'projectId',
+          'name',
+          'tagline',
+          'clientUpdatedAt',
+          'storageMode',
+          'driveFileId',
+          'payloadBytes',
+          'payload',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.projectId) &&
+        data.projectId == projectId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.tagline is string && data.tagline.size() <= 600 &&
+        isValidIsoTimestamp(data.clientUpdatedAt) &&
+        isValidStorageMode(data.storageMode) &&
+        isValidDriveId(data.driveFileId) &&
+        data.payloadBytes is int && data.payloadBytes >= 0 && data.payloadBytes <= 50000000 &&
+        data.payload is map &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SyncedAsset (/users/{userId}/assets/{assetId})
+    function isValidSyncedAsset(data, userId, assetId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'assetId',
+          'name',
+          'category',
+          'byteSize',
+          'driveFileId',
+          'clientUpdatedAt',
+          'meta',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'assetId',
+          'name',
+          'category',
+          'byteSize',
+          'driveFileId',
+          'clientUpdatedAt',
+          'meta',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.assetId) &&
+        data.assetId == assetId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.byteSize is int && data.byteSize >= 0 && data.byteSize <= 200000000 &&
+        isValidDriveId(data.driveFileId) &&
+        isValidIsoTimestamp(data.clientUpdatedAt) &&
+        data.meta is map &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SyncedMotionPreset (/users/{userId}/motionPresets/{presetId})
+    function isValidSyncedMotionPreset(data, userId, presetId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'presetId',
+          'name',
+          'storageMode',
+          'driveFileId',
+          'clientUpdatedAt',
+          'preset',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'presetId',
+          'name',
+          'storageMode',
+          'driveFileId',
+          'clientUpdatedAt',
+          'preset',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.presetId) &&
+        data.presetId == presetId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        isValidStorageMode(data.storageMode) &&
+        isValidDriveId(data.driveFileId) &&
+        isValidIsoTimestamp(data.clientUpdatedAt) &&
+        data.preset is map &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SyncedMediaBlob (/users/{userId}/mediaBlobs/{blobId})
+    function isValidSyncedMediaBlob(data, userId, blobId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'blobId',
+          'kind',
+          'name',
+          'mimeType',
+          'byteSize',
+          'driveFileId',
+          'clientUpdatedAt',
+          'meta',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'blobId',
+          'kind',
+          'name',
+          'mimeType',
+          'byteSize',
+          'driveFileId',
+          'clientUpdatedAt',
+          'meta',
+          'deleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.blobId) &&
+        data.blobId == blobId &&
+        data.kind is string && (data.kind == 'texture' || data.kind == 'voice' || data.kind == 'audio') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+        data.byteSize is int && data.byteSize >= 0 && data.byteSize <= 100000000 &&
+        isValidDriveId(data.driveFileId) &&
+        isValidIsoTimestamp(data.clientUpdatedAt) &&
+        data.meta is map &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SyncedStudioDoc (/users/{userId}/studioDocs/{docId})
+    function isValidSyncedStudioDoc(data, userId, docId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'docId',
+          'clientUpdatedAt',
+          'storageMode',
+          'driveFileId',
+          'data',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'docId',
+          'clientUpdatedAt',
+          'storageMode',
+          'driveFileId',
+          'data',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.docId) &&
+        data.docId == docId &&
+        isValidIsoTimestamp(data.clientUpdatedAt) &&
+        isValidStorageMode(data.storageMode) &&
+        isValidDriveId(data.driveFileId) &&
+        data.data is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserSyncProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastSyncedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserSyncProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().lastSyncedAt == request.time && (
+          // Action: syncProfile
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'driveFolderId',
+            'lastOrigin',
+            'projectCount',
+            'assetCount',
+            'lastSyncedAt',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if docId == 'account' && hasParentUserProfile(userId);
+        allow list: if false;
+        allow create: if docId == 'account' &&
+          hasParentUserProfile(userId) &&
+          isValidAccountPrivateInfo(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if docId == 'account' &&
+          hasParentUserProfile(userId) &&
+          isValidAccountPrivateInfo(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: updateEmail
+            incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+          );
+        allow delete: if docId == 'account' && hasParentUserProfile(userId);
+      }
+
+      // Synced StoryMaker Projects
+      match /projects/{projectId} {
+        allow get: if isValidId(projectId) && hasParentUserProfile(userId);
+        allow list: if hasParentUserProfile(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(projectId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedProject(incoming(), userId, projectId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(projectId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedProject(incoming(), userId, projectId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: syncProject
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'tagline',
+              'clientUpdatedAt',
+              'storageMode',
+              'driveFileId',
+              'payloadBytes',
+              'payload',
+              'deleted',
+              'updatedAt'
+            ]) ||
+            // Action: softDeleteProject
+            (incoming().deleted == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientUpdatedAt',
+                'deleted',
+                'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(projectId) && hasParentUserProfile(userId);
+      }
+
+      // Synced 3D Asset Metadata (Characters, Body Map pins, Face Rigs, Props)
+      match /assets/{assetId} {
+        allow get: if isValidId(assetId) && hasParentUserProfile(userId);
+        allow list: if hasParentUserProfile(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(assetId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedAsset(incoming(), userId, assetId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(assetId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedAsset(incoming(), userId, assetId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().assetId == existing().assetId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: syncAsset
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'category',
+              'byteSize',
+              'driveFileId',
+              'clientUpdatedAt',
+              'meta',
+              'deleted',
+              'updatedAt'
+            ]) ||
+            // Action: softDeleteAsset
+            (incoming().deleted == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientUpdatedAt',
+                'deleted',
+                'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(assetId) && hasParentUserProfile(userId);
+      }
+
+      // Synced Motion Presets (Mixamo, ActorCore, Custom Clips)
+      match /motionPresets/{presetId} {
+        allow get: if isValidId(presetId) && hasParentUserProfile(userId);
+        allow list: if hasParentUserProfile(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(presetId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedMotionPreset(incoming(), userId, presetId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(presetId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedMotionPreset(incoming(), userId, presetId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().presetId == existing().presetId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: syncMotionPreset
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'storageMode',
+              'driveFileId',
+              'clientUpdatedAt',
+              'preset',
+              'deleted',
+              'updatedAt'
+            ]) ||
+            // Action: softDeleteMotionPreset
+            (incoming().deleted == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientUpdatedAt',
+                'deleted',
+                'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(presetId) && hasParentUserProfile(userId);
+      }
+
+      // Synced Media Blob Pointers (Textures, Voiceovers, Audio Clips in Google Drive)
+      match /mediaBlobs/{blobId} {
+        allow get: if isValidId(blobId) && hasParentUserProfile(userId);
+        allow list: if hasParentUserProfile(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(blobId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedMediaBlob(incoming(), userId, blobId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(blobId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedMediaBlob(incoming(), userId, blobId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().blobId == existing().blobId &&
+          incoming().kind == existing().kind &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: syncMediaBlob
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'mimeType',
+              'byteSize',
+              'driveFileId',
+              'clientUpdatedAt',
+              'meta',
+              'deleted',
+              'updatedAt'
+            ]) ||
+            // Action: softDeleteMediaBlob
+            (incoming().deleted == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientUpdatedAt',
+                'deleted',
+                'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(blobId) && hasParentUserProfile(userId);
+      }
+
+      // Synced Global Studio Buckets (Motion Vault Meta, Gesture Vault, Walk/Action Overrides, Voice Cards, Face Calibration, Defaults)
+      match /studioDocs/{docId} {
+        allow get: if isValidId(docId) && hasParentUserProfile(userId);
+        allow list: if hasParentUserProfile(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(docId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedStudioDoc(incoming(), userId, docId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(docId) &&
+          hasParentUserProfile(userId) &&
+          isValidSyncedStudioDoc(incoming(), userId, docId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().docId == existing().docId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: syncStudioDoc
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'clientUpdatedAt',
+              'storageMode',
+              'driveFileId',
+              'data',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(docId) && hasParentUserProfile(userId);
+      }
+    }
+  }
+}

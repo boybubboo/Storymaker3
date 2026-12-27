@@ -72,6 +72,13 @@ import { formatRelativeTime } from '../ui/MakerUI';
 import { CharacterLoadCompareCard } from './CharacterLoadCompareCard';
 import { CharacterPackageChecklist } from './CharacterPackageChecklist';
 import { CoreMotionChartLoader } from './CoreMotionChartLoader';
+import { PreloadReviewModal } from '../common/PreloadReviewModal';
+import {
+  guessAssetCategoryFromFileName,
+  guessMotionCategoryForCandidate,
+  stripAssetFileExtension,
+  type PreloadCandidateItem,
+} from '../../utils/importPreloadReview';
 
 export type LoadSaveHubCategory =
   | 'defaultScene'
@@ -419,34 +426,44 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
     }
   };
 
+  type HubPreloadPayload =
+    | { kind: 'defaultChar'; file: File }
+    | { kind: 'charFile'; file: File; replaceExisting: boolean }
+    | { kind: 'propFile'; file: File }
+    | {
+        kind: 'animPackPreset';
+        preset: CustomMotionPreset;
+      };
+  const [pendingHubPreload, setPendingHubPreload] = useState<{
+    title: string;
+    subtitle: string;
+    confirmLabel: string;
+    extraSequences?: MotionSequencePreset[];
+    items: PreloadCandidateItem<HubPreloadPayload>[];
+  } | null>(null);
+
   const handleLoadDefaultCharacterFromFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setBusy('def-char-load');
     setFeedback(null);
-    try {
-      const imported = await store.importSavedCharacterZip(file, { replaceExisting: true });
-      store.placeOrSwapCharacterInStory(imported, {
-        setAsDefaultHero: true,
-        signature: `${file.name}:${file.size}`,
-      });
-      setSelectedCharId(imported.id);
-      setCharFilename(imported.name);
-      setFeedback({
-        kind: 'ok',
-        text: `Loaded "${imported.name}" onto your stage with all saved rig, face & viseme settings.`,
-        actionLabel: 'Back to Studio',
-        onAction: onClose,
-      });
-    } catch (err) {
-      setFeedback({
-        kind: 'error',
-        text: err instanceof Error ? err.message : 'Could not load that character file.',
-      });
-    } finally {
-      setBusy(null);
-    }
+    setPendingHubPreload({
+      title: 'Review Default Character Before Loading',
+      subtitle: 'Rename or confirm this character before setting it as your stage hero.',
+      confirmLabel: 'Load Character',
+      items: [
+        {
+          id: 'hub_def_char_0',
+          kind: 'character',
+          selected: true,
+          name: stripAssetFileExtension(file.name) || 'Hero Character',
+          originalName: file.name,
+          detail: /\.zip$/i.test(file.name) ? 'Character package (.zip)' : '3D Character (.glb)',
+          byteSize: file.size,
+          payload: { kind: 'defaultChar', file },
+        },
+      ],
+    });
   };
 
   const handleActivateSavedCharacter = (asset: CustomAssetMeta) => {
@@ -995,13 +1012,18 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
     }
   };
 
-  const finalizeCharacterImport = async (file: File, replaceExisting: boolean) => {
+  const finalizeCharacterImport = async (
+    file: File,
+    replaceExisting: boolean,
+    nameOverride?: string
+  ) => {
     setBusy('char-load');
     setFeedback(null);
     try {
       const isRawGlb = /\.(glb|gltf)$/i.test(file.name);
       const imported = await store.importSavedCharacterZip(file, {
         replaceExisting,
+        nameOverride,
       });
       setPendingCharImport(null);
       setSelectedCharId(imported.id);
@@ -1072,7 +1094,23 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
         return;
       }
     }
-    await finalizeCharacterImport(file, replaceMatchingChar);
+    setPendingHubPreload({
+      title: 'Review Character Before Loading',
+      subtitle: 'Rename or confirm this character before importing it into your library.',
+      confirmLabel: 'Import Character',
+      items: [
+        {
+          id: 'hub_char_0',
+          kind: 'character',
+          selected: true,
+          name: stripAssetFileExtension(file.name) || 'Character',
+          originalName: file.name,
+          detail: isRawGlb ? 'Raw 3D model (.glb)' : 'Character package (.zip)',
+          byteSize: file.size,
+          payload: { kind: 'charFile', file, replaceExisting: replaceMatchingChar },
+        },
+      ],
+    });
   };
 
   // =========================================================================
@@ -1373,38 +1411,50 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
       if (presets.length === 0 && sequences.length === 0) {
         throw new Error('No valid animation clips or sequences found inside that JSON file.');
       }
-      const assignScope: MotionAssignmentScope | 'none' =
-        animLoadTarget === 'library'
-          ? 'none'
-          : animLoadTarget === 'allCharacters'
-          ? 'allCharacters'
-          : animChar
-          ? 'customAsset'
-          : 'none';
-
-      store.importMotionPresetsBulk(presets, sequences, {
-        scope: assignScope,
-        customAssetMeta: assignScope === 'customAsset' ? animChar ?? undefined : undefined,
-      });
-
-      const destLabel =
-        assignScope === 'customAsset' && animChar
-          ? `assigned to ${animChar.name}`
-          : assignScope === 'allCharacters'
-          ? 'assigned to all characters'
-          : 'added to Project Motion Library';
-
-      setFeedback({
-        kind: 'ok',
-        text: `Loaded ${presets.length} animation${presets.length === 1 ? '' : 's'}${
-          sequences.length > 0 ? ` and ${sequences.length} sequence${sequences.length === 1 ? '' : 's'}` : ''
-        } (${destLabel}).`,
-        actionLabel: 'Open Motion Maker',
-        onAction: () => {
-          onClose();
-          store.openMotionStudio(animChar?.id, 'pose');
-        },
-      });
+      if (presets.length > 0) {
+        setPendingHubPreload({
+          title: `Review Animation Pack (${file.name})`,
+          subtitle:
+            'Untick any motions you want to skip, rename them, or adjust slots and categories before loading.',
+          confirmLabel: 'Import Selected',
+          extraSequences: sequences,
+          items: presets.map((p, idx) => ({
+            id: `hub_anim_${idx}_${p.id}`,
+            kind: 'motion',
+            selected: true,
+            name: p.name,
+            originalName: p.name,
+            detail: file.name,
+            slot: p.slot,
+            motionCategory: p.category ?? guessMotionCategoryForCandidate(p.slot, p.name),
+            loop: p.loop,
+            durationSec: p.duration,
+            payload: { kind: 'animPackPreset', preset: p },
+          })),
+        });
+      } else {
+        const assignScope: MotionAssignmentScope | 'none' =
+          animLoadTarget === 'library'
+            ? 'none'
+            : animLoadTarget === 'allCharacters'
+            ? 'allCharacters'
+            : animChar
+            ? 'customAsset'
+            : 'none';
+        store.importMotionPresetsBulk([], sequences, {
+          scope: assignScope,
+          customAssetMeta: assignScope === 'customAsset' ? animChar ?? undefined : undefined,
+        });
+        setFeedback({
+          kind: 'ok',
+          text: `Loaded ${sequences.length} sequence${sequences.length === 1 ? '' : 's'}.`,
+          actionLabel: 'Open Motion Maker',
+          onAction: () => {
+            onClose();
+            store.openMotionStudio(animChar?.id, 'pose');
+          },
+        });
+      }
     } catch (err) {
       setFeedback({
         kind: 'error',
@@ -1567,34 +1617,156 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setBusy('prop-load');
     setFeedback(null);
-    try {
-      let imported: CustomAssetMeta;
-      if (/\.zip$/i.test(file.name)) {
-        imported = await store.importSavedCharacterZip(file);
-      } else {
-        imported = await store.uploadCustomGlb(file, propImportCat);
-      }
-      setSelectedPropId(imported.id);
-      setPropFilename(imported.name);
-      setFeedback({
-        kind: 'ok',
-        text: `Loaded "${imported.name}" into your 3D Asset Vault (${imported.category}).`,
-        actionLabel: 'Open 3D Asset Vault',
-        onAction: () => {
-          onClose();
-          store.setShowingAssetVault(true);
+    const isZip = /\.zip$/i.test(file.name);
+    setPendingHubPreload({
+      title: 'Review 3D Asset Before Loading',
+      subtitle: 'Rename or adjust the category before adding this asset to your 3D Asset Vault.',
+      confirmLabel: 'Load Asset',
+      items: [
+        {
+          id: 'hub_prop_0',
+          kind: isZip ? 'character' : 'asset3d',
+          selected: true,
+          name: stripAssetFileExtension(file.name) || '3D Asset',
+          originalName: file.name,
+          detail: isZip ? 'Saved package (.zip)' : '3D Model',
+          ...(isZip
+            ? {}
+            : { assetCategory: guessAssetCategoryFromFileName(file.name, propImportCat) }),
+          byteSize: file.size,
+          payload: { kind: 'propFile', file },
         },
-      });
-    } catch (err) {
-      setFeedback({
-        kind: 'error',
-        text: err instanceof Error ? err.message : 'Failed to load 3D asset file.',
-      });
-    } finally {
-      setBusy(null);
+      ],
+    });
+  };
+
+  const handleConfirmHubPreload = async (
+    selectedItems: PreloadCandidateItem<HubPreloadPayload>[]
+  ) => {
+    if (!pendingHubPreload || selectedItems.length === 0) {
+      setPendingHubPreload(null);
+      return;
     }
+    const extraSequences = pendingHubPreload.extraSequences ?? [];
+    setPendingHubPreload(null);
+    const first = selectedItems[0];
+
+    if (first.payload.kind === 'defaultChar') {
+      const { file } = first.payload;
+      setBusy('def-char-load');
+      setFeedback(null);
+      try {
+        const imported = await store.importSavedCharacterZip(file, {
+          replaceExisting: true,
+          nameOverride: first.name,
+        });
+        store.placeOrSwapCharacterInStory(imported, {
+          setAsDefaultHero: true,
+          signature: `${file.name}:${file.size}`,
+        });
+        setSelectedCharId(imported.id);
+        setCharFilename(imported.name);
+        setFeedback({
+          kind: 'ok',
+          text: `Loaded "${imported.name}" onto your stage with all saved rig, face & viseme settings.`,
+          actionLabel: 'Back to Studio',
+          onAction: onClose,
+        });
+      } catch (err) {
+        setFeedback({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Could not load that character file.',
+        });
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
+
+    if (first.payload.kind === 'charFile') {
+      await finalizeCharacterImport(first.payload.file, first.payload.replaceExisting, first.name);
+      return;
+    }
+
+    if (first.payload.kind === 'propFile') {
+      const { file } = first.payload;
+      setBusy('prop-load');
+      setFeedback(null);
+      try {
+        const cat = first.assetCategory ?? propImportCat;
+        const imported = /\.zip$/i.test(file.name)
+          ? await store.importSavedCharacterZip(file, { nameOverride: first.name })
+          : await store.uploadCustomGlb(file, cat, {
+              nameOverride: first.name,
+              categoryOverride: cat,
+            });
+        setSelectedPropId(imported.id);
+        setPropFilename(imported.name);
+        setFeedback({
+          kind: 'ok',
+          text: `Loaded "${imported.name}" into your 3D Asset Vault (${imported.category}).`,
+          actionLabel: 'Open 3D Asset Vault',
+          onAction: () => {
+            onClose();
+            store.setShowingAssetVault(true);
+          },
+        });
+      } catch (err) {
+        setFeedback({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Failed to load 3D asset file.',
+        });
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
+
+    // Animation pack presets
+    const presets: CustomMotionPreset[] = selectedItems
+      .filter(
+        (i): i is PreloadCandidateItem<{ kind: 'animPackPreset'; preset: CustomMotionPreset }> =>
+          i.payload.kind === 'animPackPreset'
+      )
+      .map((i) => ({
+        ...i.payload.preset,
+        name: i.name,
+        slot: i.slot ?? i.payload.preset.slot,
+        category: i.motionCategory ?? i.payload.preset.category,
+        loop: i.loop ?? i.payload.preset.loop,
+      }));
+    const assignScope: MotionAssignmentScope | 'none' =
+      animLoadTarget === 'library'
+        ? 'none'
+        : animLoadTarget === 'allCharacters'
+        ? 'allCharacters'
+        : animChar
+        ? 'customAsset'
+        : 'none';
+    store.importMotionPresetsBulk(presets, extraSequences, {
+      scope: assignScope,
+      customAssetMeta: assignScope === 'customAsset' ? animChar ?? undefined : undefined,
+    });
+    const destLabel =
+      assignScope === 'customAsset' && animChar
+        ? `assigned to ${animChar.name}`
+        : assignScope === 'allCharacters'
+        ? 'assigned to all characters'
+        : 'added to Project Motion Library';
+    setFeedback({
+      kind: 'ok',
+      text: `Loaded ${presets.length} animation${presets.length === 1 ? '' : 's'}${
+        extraSequences.length > 0
+          ? ` and ${extraSequences.length} sequence${extraSequences.length === 1 ? '' : 's'}`
+          : ''
+      } (${destLabel}).`,
+      actionLabel: 'Open Motion Maker',
+      onAction: () => {
+        onClose();
+        store.openMotionStudio(animChar?.id, 'pose');
+      },
+    });
   };
 
   return (
@@ -3415,6 +3587,19 @@ export const LoadSaveHubModal: React.FC<LoadSaveHubModalProps> = ({
           </button>
         </footer>
       </div>
+
+      {pendingHubPreload && (
+        <PreloadReviewModal
+          open
+          title={pendingHubPreload.title}
+          subtitle={pendingHubPreload.subtitle}
+          items={pendingHubPreload.items}
+          busy={busy !== null}
+          confirmLabel={pendingHubPreload.confirmLabel}
+          onCancel={() => setPendingHubPreload(null)}
+          onConfirm={handleConfirmHubPreload}
+        />
+      )}
     </div>
   );
 };

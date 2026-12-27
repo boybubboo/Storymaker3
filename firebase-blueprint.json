@@ -1,0 +1,525 @@
+{
+  "entities": {
+    "UserSyncProfile": {
+      "title": "UserSyncProfile",
+      "description": "Non-PII cloud sync index and Drive folder metadata for an authenticated StoryMaker creator.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator who owns this sync space.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Creator display name shown inside the cloud sync header.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "driveFolderId": {
+          "type": "string",
+          "description": "Google Drive folder ID holding StoryMaker Studio Sync binary backups.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "lastOrigin": {
+          "type": "string",
+          "description": "Last origin URL that synced with this profile.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "projectCount": {
+          "type": "integer",
+          "description": "Count of active synced projects."
+        },
+        "assetCount": {
+          "type": "integer",
+          "description": "Count of active synced 3D assets."
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest completed cloud sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "driveFolderId",
+        "lastOrigin",
+        "projectCount",
+        "assetCount",
+        "lastSyncedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccountPrivateInfo": {
+      "title": "AccountPrivateInfo",
+      "description": "Isolated PII document holding the creator email address strictly for the verified owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Creator verified Google account email.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedProject": {
+      "title": "SyncedProject",
+      "description": "Cloud-synced StoryMaker project record (native Firestore payload or Google Drive overflow pointer).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the project owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Stable StoryMaker project identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Project title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Short project summary.",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest local project edit for merge ordering.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "storageMode": {
+          "type": "string",
+          "description": "Whether the full project payload lives inline in Firestore or overflows to Google Drive.",
+          "enum": ["firestore", "drive"]
+        },
+        "driveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID when stored in Drive or backed up.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "payloadBytes": {
+          "type": "integer",
+          "description": "Serialized payload size in bytes."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Sanitized GameProject map when storageMode is firestore (empty object when drive)."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft-delete marker so deleted projects propagate across devices cleanly."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "projectId",
+        "name",
+        "tagline",
+        "clientUpdatedAt",
+        "storageMode",
+        "driveFileId",
+        "payloadBytes",
+        "payload",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedAsset": {
+      "title": "SyncedAsset",
+      "description": "Custom 3D character/prop metadata (bone maps, Body Map pins, procedural face rig, spring bones, animations) linked to its GLB binary in Google Drive.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetId": {
+          "type": "string",
+          "description": "Asset identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Asset display name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Asset category (character, creature, flora, scenery, prop).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "Size of the binary GLB mesh in bytes."
+        },
+        "driveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID holding the GLB binary.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest asset metadata or mesh edit.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "meta": {
+          "type": "object",
+          "description": "Sanitized CustomAssetMeta map containing Body Map pins, rig calibration, face rig, and animations."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft-delete marker for cross-device asset removals."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "assetId",
+        "name",
+        "category",
+        "byteSize",
+        "driveFileId",
+        "clientUpdatedAt",
+        "meta",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedMotionPreset": {
+      "title": "SyncedMotionPreset",
+      "description": "Individual custom or imported Mixamo/ActorCore motion clip synced across studio hosts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "presetId": {
+          "type": "string",
+          "description": "Motion preset ID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable motion preset name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "storageMode": {
+          "type": "string",
+          "description": "Whether keyframes fit inline in Firestore or overflow to Google Drive.",
+          "enum": ["firestore", "drive"]
+        },
+        "driveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID if stored externally.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest edit.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "preset": {
+          "type": "object",
+          "description": "Sanitized CustomMotionPreset map (empty map when storageMode is drive)."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft-delete marker for removed custom motions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "presetId",
+        "name",
+        "storageMode",
+        "driveFileId",
+        "clientUpdatedAt",
+        "preset",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedMediaBlob": {
+      "title": "SyncedMediaBlob",
+      "description": "Pointer and metadata for custom textures, recorded voiceovers, and audio clips backed up in Google Drive.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blobId": {
+          "type": "string",
+          "description": "Media blob identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Vault media kind.",
+          "enum": ["texture", "voice", "audio"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the media asset.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the binary media payload.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "Binary payload byte count."
+        },
+        "driveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID holding the media binary.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest update.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "meta": {
+          "type": "object",
+          "description": "Sanitized vault metadata object without raw binary buffers."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft-delete flag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "blobId",
+        "kind",
+        "name",
+        "mimeType",
+        "byteSize",
+        "driveFileId",
+        "clientUpdatedAt",
+        "meta",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedStudioDoc": {
+      "title": "SyncedStudioDoc",
+      "description": "Studio-wide configuration bucket (motion slots, gesture vault, walk gait overrides, action overrides, voice cards, face calibration, startup defaults, saved presets).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docId": {
+          "type": "string",
+          "description": "Studio settings bucket key matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest studio bucket change.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "storageMode": {
+          "type": "string",
+          "description": "Whether bucket payload lives inline in Firestore or overflows to Google Drive.",
+          "enum": ["firestore", "drive"]
+        },
+        "driveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID if stored externally.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "data": {
+          "type": "object",
+          "description": "Sanitized studio configuration map."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "docId",
+        "clientUpdatedAt",
+        "storageMode",
+        "driveFileId",
+        "data",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSyncProfile" },
+      "description": "Creator cloud sync root document used as the parent authority gate for all subcollections."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/AccountPrivateInfo" },
+      "description": "Strictly isolated PII document ('account') storing verified owner email."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/SyncedProject" },
+      "description": "Cloud-synced StoryMaker projects owned by the authenticated user."
+    },
+    "/users/{userId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/SyncedAsset" },
+      "description": "Synced 3D character/asset metadata (pins, face rigs, animations) referencing Drive GLBs."
+    },
+    "/users/{userId}/motionPresets/{presetId}": {
+      "schema": { "$ref": "#/entities/SyncedMotionPreset" },
+      "description": "Individually stored custom and Mixamo/ActorCore motion presets."
+    },
+    "/users/{userId}/mediaBlobs/{blobId}": {
+      "schema": { "$ref": "#/entities/SyncedMediaBlob" },
+      "description": "Synced custom texture, voiceover, and audio clip pointers backed up in Google Drive."
+    },
+    "/users/{userId}/studioDocs/{docId}": {
+      "schema": { "$ref": "#/entities/SyncedStudioDoc" },
+      "description": "Synced global studio vaults, overrides, and defaults."
+    }
+  }
+}

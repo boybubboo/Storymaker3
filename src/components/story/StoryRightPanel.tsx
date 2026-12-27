@@ -4,7 +4,7 @@ import {
   normalizeSmartSnapSettings,
   type StoryPosturePresetId,
 } from '../../three/story/storySmartSnap';
-import type { StoryContactAnchorId } from '../../types/story';
+import type { StoryBodyMapZoneId, StoryContactAnchorId } from '../../types/story';
 import { ArrowLeft, ArrowRight, CircleDot, Hand, SlidersHorizontal, User } from 'lucide-react';
 import type { MakerStore } from '../../store/useMakerStore';
 import type { FaceParams, MouthShape } from '../../three/animation/voiceDirector';
@@ -83,6 +83,10 @@ import { StoryRightGestureDesignerSection } from './rightPanel/StoryRightGesture
 import { StoryRightHeadPuppeteerSection } from './rightPanel/StoryRightHeadPuppeteerSection';
 import type { StoryActionDesignerId } from './storyActionDesigner';
 import type { StoryGestureId } from './storyGestureDesigner';
+import type {
+  StoryDesignerCameraAngle,
+  StoryDesignerPreviewConfig,
+} from './storyDesignerPreview';
 import type { CharacterPinMetrics, TargetPropBounds } from './storyPinPathPlanner';
 import type { StoryPropActionSettings } from '../../types/maker';
 import type { JawCalibrationPreviewState } from './rightPanel/StoryJawCalibrationBar';
@@ -99,7 +103,10 @@ import type {
   StoryStillPreviewResult,
 } from '../../three/story/storyCinemaExport';
 import { StoryRightSceneItemSection } from './rightPanel/StoryRightSceneItemSection';
-import { StorySmartSnapCard } from './rightPanel/StorySmartSnapCard';
+import {
+  StorySmartSnapCard,
+  type CharacterBodyMapUIContext,
+} from './rightPanel/StorySmartSnapCard';
 import {
   StoryLightShaftSection,
   StoryRightLightShaftInspector,
@@ -222,11 +229,39 @@ interface StoryRightPanelProps {
   onCaptureRagdollPose?: (charId: string) => void;
   marionetteMode?: boolean;
   onSetMarionetteMode?: (next: boolean) => void;
+  smartSnapPinAdjustActive?: boolean;
+  onSetSmartSnapPinAdjustActive?: (next: boolean) => void;
+  smartSnapPinMirrorPaired?: boolean;
+  onSetSmartSnapPinMirrorPaired?: (next: boolean) => void;
+  smartSnapPinPalmPreview?: boolean;
+  onSetSmartSnapPinPalmPreview?: (next: boolean) => void;
+  smartSnapPinZone?: StoryBodyMapZoneId | 'all';
+  onSetSmartSnapPinZone?: (zone: StoryBodyMapZoneId | 'all') => void;
+  smartSnapPinSurfaceConform?: boolean;
+  onSetSmartSnapPinSurfaceConform?: (next: boolean) => void;
+  orthoLockMode?: import('../../types/story').StoryOrthoViewLockMode;
+  onChangeOrthoLockMode?: (mode: import('../../types/story').StoryOrthoViewLockMode) => void;
+  mobileDrawerMode?: boolean;
+  onUpdateSmartSnapAnchorOffset?: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    offset: [number, number, number] | null,
+    mirrorPaired?: boolean,
+    normal?: [number, number, number] | null
+  ) => void;
+  onResetFacialAnchorOffsets?: (charId: string) => void;
+  onResetBodyMapZone?: (charId: string, zoneId: StoryBodyMapZoneId | null) => void;
+  onSnapBodyMapPinToMesh?: (charId: string, anchorId: StoryContactAnchorId) => boolean;
+  onSnapBodyMapZoneToMesh?: (charId: string, zoneId: StoryBodyMapZoneId) => number;
+  getCharacterBodyMapContext?: (charItem: StorySceneItem) => CharacterBodyMapUIContext;
   onInsertContactBeat?: (charId: string, beatId: StoryContactBeatId, autoPreview?: boolean) => void;
   onJoinSmartSnapAnchor?: (
     charId: string,
     anchorId: StoryContactAnchorId,
-    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+    opts?: {
+      contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+    }
   ) => boolean;
   onSaveCustomSmartSnapJoin?: (
     charId: string,
@@ -466,6 +501,14 @@ interface StoryRightPanelProps {
     target: StageSenseScannedTarget,
     actionId: StageSenseDirectActionId
   ) => void;
+  designerSlowMo?: number;
+  onChangeDesignerSlowMo?: (slowMo: number) => void;
+  designerSoloStage?: boolean;
+  onToggleDesignerSoloStage?: () => void;
+  designerStageActive?: boolean;
+  onSetDesignerStageActive?: (active: boolean) => void;
+  onFocusDesignerAngle?: (charId: string, angle: StoryDesignerCameraAngle) => void;
+  onChangeDesignerPreview?: (next: StoryDesignerPreviewConfig | null) => void;
 }
 
 export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
@@ -523,6 +566,25 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onCaptureRagdollPose,
   marionetteMode = false,
   onSetMarionetteMode,
+  smartSnapPinAdjustActive = false,
+  onSetSmartSnapPinAdjustActive,
+  smartSnapPinMirrorPaired = true,
+  onSetSmartSnapPinMirrorPaired,
+  smartSnapPinPalmPreview = true,
+  onSetSmartSnapPinPalmPreview,
+  smartSnapPinZone = 'headFace',
+  onSetSmartSnapPinZone,
+  smartSnapPinSurfaceConform = true,
+  onSetSmartSnapPinSurfaceConform,
+  orthoLockMode = 'off',
+  onChangeOrthoLockMode,
+  mobileDrawerMode = false,
+  onUpdateSmartSnapAnchorOffset,
+  onResetFacialAnchorOffsets,
+  onResetBodyMapZone,
+  onSnapBodyMapPinToMesh,
+  onSnapBodyMapZoneToMesh,
+  getCharacterBodyMapContext,
   onInsertContactBeat,
   onJoinSmartSnapAnchor,
   onSaveCustomSmartSnapJoin,
@@ -654,6 +716,14 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onSelectSceneItemFromStageSense,
   onRescanStageSense,
   onDirectStageSenseAction,
+  designerSlowMo = 1,
+  onChangeDesignerSlowMo,
+  designerSoloStage = false,
+  onToggleDesignerSoloStage,
+  designerStageActive,
+  onSetDesignerStageActive,
+  onFocusDesignerAngle,
+  onChangeDesignerPreview,
 }) => {
   const { clips: audioClips } = useAudioLibrary();
   const [smoothStrength, setSmoothStrength] = useState(
@@ -976,7 +1046,11 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   return (
     <aside
       aria-label="MODIFY Inspector Panel"
-      className={`relative w-full lg:w-80 xl:w-[340px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`}
+      className={
+        mobileDrawerMode
+          ? `relative w-full flex-1 h-full min-h-0 flex flex-col rounded-xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+          : `relative w-full lg:w-80 xl:w-[340px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+      }
     >
       {/* Clean Contextual MODIFY Header */}
       <div className="px-3.5 py-2.5 border-b-2 border-[#365B43] bg-[#C8DEC4]/85 dark:bg-[#0D1A12] flex items-center justify-between gap-2 shrink-0">
@@ -1326,6 +1400,24 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                     onUpdateSceneItem={onUpdateSceneItem}
                     marionetteMode={marionetteMode}
                     onSetMarionetteMode={onSetMarionetteMode}
+                    pinAdjustActive={smartSnapPinAdjustActive}
+                    onSetPinAdjustActive={onSetSmartSnapPinAdjustActive}
+                    pinMirrorPaired={smartSnapPinMirrorPaired}
+                    onSetPinMirrorPaired={onSetSmartSnapPinMirrorPaired}
+                    pinPalmPreview={smartSnapPinPalmPreview}
+                    onSetPinPalmPreview={onSetSmartSnapPinPalmPreview}
+                    pinZone={smartSnapPinZone}
+                    onSetPinZone={onSetSmartSnapPinZone}
+                    pinSurfaceConform={smartSnapPinSurfaceConform}
+                    onSetPinSurfaceConform={onSetSmartSnapPinSurfaceConform}
+                    orthoLockMode={orthoLockMode}
+                    onChangeOrthoLockMode={onChangeOrthoLockMode}
+                    bodyMapContext={getCharacterBodyMapContext?.(inspectorChar)}
+                    onUpdateAnchorOffset={onUpdateSmartSnapAnchorOffset}
+                    onResetFacialAnchorOffsets={onResetFacialAnchorOffsets}
+                    onResetBodyMapZone={onResetBodyMapZone}
+                    onSnapBodyMapPinToMesh={onSnapBodyMapPinToMesh}
+                    onSnapBodyMapZoneToMesh={onSnapBodyMapZoneToMesh}
                     onInsertContactBeat={onInsertContactBeat}
                     onJoinSmartSnapAnchor={onJoinSmartSnapAnchor}
                     onSaveCustomSmartSnapJoin={onSaveCustomSmartSnapJoin}
@@ -1413,6 +1505,16 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             store={store}
             preset={resolvedContext.preset}
             previewTargetForMotion={previewTargetForMotion}
+            activeCharacter={activeCharacter}
+            characters={characters}
+            designerSlowMo={designerSlowMo}
+            onChangeDesignerSlowMo={onChangeDesignerSlowMo}
+            designerSoloStage={designerSoloStage}
+            onToggleDesignerSoloStage={onToggleDesignerSoloStage}
+            designerStageActive={designerStageActive}
+            onSetDesignerStageActive={onSetDesignerStageActive}
+            onFocusDesignerAngle={onFocusDesignerAngle}
+            onChangeDesignerPreview={onChangeDesignerPreview}
             returnToPinPath={resolvedContext.returnToPinPath}
             onReturnToPinPath={onReturnToPinPath}
             onOpenActionDesigner={
@@ -1456,6 +1558,14 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onApplyToPinPath={onApplyActionToPinPath}
             measureCharacterPinMetrics={measureCharacterPinMetrics}
             measureItemBounds={measureItemBounds}
+            designerSlowMo={designerSlowMo}
+            onChangeDesignerSlowMo={onChangeDesignerSlowMo}
+            designerSoloStage={designerSoloStage}
+            onToggleDesignerSoloStage={onToggleDesignerSoloStage}
+            designerStageActive={designerStageActive}
+            onSetDesignerStageActive={onSetDesignerStageActive}
+            onFocusDesignerAngle={onFocusDesignerAngle}
+            onChangeDesignerPreview={onChangeDesignerPreview}
           />
         )}
 
@@ -1467,8 +1577,17 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             initialCharacterId={resolvedContext.characterId ?? activeCharacter?.id}
             previewTargetForCharacter={buildPreviewTargetForCharacter}
             onSelectCharacter={onSelectCharacterForActionDesigner}
+            onSelectCharacterExpression={onSelectCharacterExpression}
             onAddAssetToScene={onAddAssetToScene}
             onAddMotionToChain={onAddMotionToChain}
+            designerSlowMo={designerSlowMo}
+            onChangeDesignerSlowMo={onChangeDesignerSlowMo}
+            designerSoloStage={designerSoloStage}
+            onToggleDesignerSoloStage={onToggleDesignerSoloStage}
+            designerStageActive={designerStageActive}
+            onSetDesignerStageActive={onSetDesignerStageActive}
+            onFocusDesignerAngle={onFocusDesignerAngle}
+            onChangeDesignerPreview={onChangeDesignerPreview}
           />
         )}
 

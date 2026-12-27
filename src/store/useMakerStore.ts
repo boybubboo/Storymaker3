@@ -325,6 +325,7 @@ import {
 } from '../components/story/storyCharacterDefaults';
 import { saveLocalStorySavedPoses } from '../components/story/storySavedPoses';
 import { cloneProceduralFaceRigSettings } from '../three/facialRig/proceduralFaceRig';
+import { cloneCharacterBodyMapSettings } from '../three/story/storyBodyMap';
 
 import {
   loadProjectsSnapshotFromIDB,
@@ -337,11 +338,13 @@ import {
   mergeMotionVaultIntoProject,
   removeContextualBindingFromVault,
   removePresetFromMotionVault,
+  removePresetsFromMotionVault,
   removeSequenceFromMotionVault,
   saveMotionVault,
   syncMotionVaultFromProject,
   upsertContextualBindingInVault,
 } from '../utils/vaults/motionVault';
+import { softDeleteMotionPresetsInCloud } from '../utils/storage/cloudSyncService';
 
 export interface CharacterMakerStoryContext {
   storyItemId: string;
@@ -1597,8 +1600,17 @@ export function useMakerStore() {
   }, []);
 
   const uploadCustomGlb = useCallback(
-    async (file: File, category: AssetCategory): Promise<CustomAssetMeta> => {
-      const { meta, buffer } = await parseUploadedGlbFile(file, category);
+    async (
+      file: File,
+      category: AssetCategory,
+      opts?: { nameOverride?: string; categoryOverride?: AssetCategory }
+    ): Promise<CustomAssetMeta> => {
+      const effectiveCategory = opts?.categoryOverride ?? category;
+      const { meta: parsedMeta, buffer } = await parseUploadedGlbFile(file, effectiveCategory);
+      const trimmedName = opts?.nameOverride?.trim();
+      const meta: CustomAssetMeta = trimmedName
+        ? { ...parsedMeta, name: trimmedName }
+        : parsedMeta;
       await saveAssetRecord(meta, buffer);
       setCustomAssets((prev) => {
         const next = [meta, ...prev];
@@ -1613,11 +1625,13 @@ export function useMakerStore() {
   const importSavedCharacterZip = useCallback(
     async (
       file: File,
-      opts?: { replaceExisting?: boolean; replaceAssetId?: string }
+      opts?: { replaceExisting?: boolean; replaceAssetId?: string; nameOverride?: string }
     ): Promise<CustomAssetMeta> => {
       const lower = file.name.toLowerCase();
       if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
-        return await uploadCustomGlb(file, 'character');
+        return await uploadCustomGlb(file, 'character', {
+          nameOverride: opts?.nameOverride,
+        });
       }
       if (!(await isZipArchiveFile(file))) {
         throw new Error('Please choose a .character.zip package or a .glb character file.');
@@ -1641,10 +1655,17 @@ export function useMakerStore() {
                   ),
                 }
               : {}),
+            ...(meta.rigSettings.bodyMap
+              ? {
+                  bodyMap: cloneCharacterBodyMapSettings(meta.rigSettings.bodyMap),
+                }
+              : {}),
           }
         : undefined;
+      const trimmedName = opts?.nameOverride?.trim();
       const savedMeta = crossHydrateCharacterMetaVisemes({
         ...meta,
+        ...(trimmedName ? { name: trimmedName } : {}),
         id: nextId,
         ...(normalizedRigSettings ? { rigSettings: normalizedRigSettings } : {}),
         createdAt: new Date().toISOString(),
@@ -2248,54 +2269,145 @@ export function useMakerStore() {
     [updateCustomAssetMeta, updateProject]
   );
 
+  const deleteUniversalMotionPresetsBulk = useCallback(
+    async (
+      presetIds: string[],
+      target?: MotionActorTarget,
+      customAssetMeta?: CustomAssetMeta
+    ) => {
+      const uniqueIds = Array.from(new Set(presetIds.filter(Boolean)));
+      if (uniqueIds.length === 0) return;
+      const idSet = new Set(uniqueIds);
+
+      // Strip deleted presets from EVERY custom asset (not only the active one) so imported motions never resurface
+      const assetsToUpdate: CustomAssetMeta[] = [];
+      const currentAssets = customAssetsRef.current;
+      const nextAssets = currentAssets.map((asset) => {
+        const prevAnims = asset.customAnimations ?? [];
+        const filteredAnims = prevAnims.filter((p) => !idSet.has(p.id));
+        const prevDefs = asset.defaultSlotPresets ?? {};
+        let defsChanged = false;
+        const nextDefs = { ...prevDefs };
+        (Object.keys(nextDefs) as CustomClipSlot[]).forEach((s) => {
+          const val = nextDefs[s];
+          if (val && idSet.has(val)) {
+            delete nextDefs[s];
+            defsChanged = true;
+          }
+        });
+        if (filteredAnims.length !== prevAnims.length || defsChanged) {
+          const updated: CustomAssetMeta = {
+            ...asset,
+            customAnimations: filteredAnims,
+            defaultSlotPresets: nextDefs,
+          };
+          assetsToUpdate.push(updated);
+          return updated;
+        }
+        return asset;
+      });
+
+      if (assetsToUpdate.length > 0) {
+        customAssetsRef.current = nextAssets;
+        setCustomAssets(nextAssets);
+        await Promise.all(assetsToUpdate.map((a) => updateAssetMetaRecord(a)));
+      } else if (target?.kind === 'customAsset' && customAssetMeta) {
+        const nextDefs = { ...(customAssetMeta.defaultSlotPresets ?? {}) };
+        (Object.keys(nextDefs) as CustomClipSlot[]).forEach((s) => {
+          const val = nextDefs[s];
+          if (val && idSet.has(val)) delete nextDefs[s];
+        });
+        await updateCustomAssetMeta({
+          ...customAssetMeta,
+          customAnimations: (customAssetMeta.customAnimations ?? []).filter(
+            (p) => !idSet.has(p.id)
+          ),
+          defaultSlotPresets: nextDefs,
+        });
+      }
+
+      removePresetsFromMotionVault(uniqueIds);
+      void softDeleteMotionPresetsInCloud(uniqueIds).catch(() => {
+        // Ignore offline/unauthenticated cloud tombstone errors
+      });
+
+      flushImmediateNextRef.current = true;
+      updateProject(
+        uniqueIds.length === 1
+          ? 'delete saved motion variation'
+          : `delete ${uniqueIds.length} imported motions`,
+        (proj) => {
+          const clearSlotMap = (m?: Partial<Record<CustomClipSlot, string>>) => {
+            if (!m) return m;
+            const next = { ...m };
+            (Object.keys(next) as CustomClipSlot[]).forEach((s) => {
+              const val = next[s];
+              if (val && idSet.has(val)) delete next[s];
+            });
+            return next;
+          };
+          const nextSpecies = proj.buddyMotionSlotsByCreature
+            ? Object.fromEntries(
+                Object.entries(proj.buddyMotionSlotsByCreature).map(([sp, mp]) => [
+                  sp,
+                  clearSlotMap(mp),
+                ])
+              )
+            : undefined;
+          const nextMonsters = proj.customMonsters?.map((m) => ({
+            ...m,
+            ...(m.customAnimations
+              ? {
+                  customAnimations: m.customAnimations.filter((p) => !idSet.has(p.id)),
+                }
+              : {}),
+            ...(m.defaultSlotPresets
+              ? { defaultSlotPresets: clearSlotMap(m.defaultSlotPresets) }
+              : {}),
+          }));
+          const nextCoreBindings = proj.coreMotionBindings
+            ? Object.fromEntries(
+                Object.entries(proj.coreMotionBindings).filter(
+                  ([, binding]) => !binding?.presetId || !idSet.has(binding.presetId)
+                )
+              )
+            : undefined;
+          const nextContextual = proj.contextualObjectMotions?.map((c) =>
+            c.presetId && idSet.has(c.presetId) ? { ...c, presetId: undefined } : c
+          );
+          return {
+            ...proj,
+            customMotionLibrary: (proj.customMotionLibrary ?? []).filter(
+              (p) => !idSet.has(p.id)
+            ),
+            ...(nextMonsters !== undefined ? { customMonsters: nextMonsters } : {}),
+            ...(nextCoreBindings !== undefined
+              ? { coreMotionBindings: nextCoreBindings }
+              : {}),
+            ...(nextContextual !== undefined
+              ? { contextualObjectMotions: nextContextual }
+              : {}),
+            heroMotionSlots: clearSlotMap(proj.heroMotionSlots),
+            npcMotionSlots: clearSlotMap(proj.npcMotionSlots),
+            buddyMotionSlots: clearSlotMap(proj.buddyMotionSlots),
+            buddyMotionSlotsByCreature: nextSpecies,
+            baddieMotionSlots: clearSlotMap(proj.baddieMotionSlots),
+          };
+        }
+      );
+    },
+    [updateCustomAssetMeta, updateProject]
+  );
+
   const deleteUniversalMotionPreset = useCallback(
     async (
       presetId: string,
       target: MotionActorTarget,
       customAssetMeta?: CustomAssetMeta
     ) => {
-      if (target.kind === 'customAsset' && customAssetMeta) {
-        const nextDefs = { ...(customAssetMeta.defaultSlotPresets ?? {}) };
-        (Object.keys(nextDefs) as CustomClipSlot[]).forEach((s) => {
-          if (nextDefs[s] === presetId) delete nextDefs[s];
-        });
-        await updateCustomAssetMeta({
-          ...customAssetMeta,
-          customAnimations: (customAssetMeta.customAnimations ?? []).filter((p) => p.id !== presetId),
-          defaultSlotPresets: nextDefs,
-        });
-      }
-      removePresetFromMotionVault(presetId);
-      flushImmediateNextRef.current = true;
-      updateProject('delete saved motion variation', (proj) => {
-        const clearSlotMap = (m?: Partial<Record<CustomClipSlot, string>>) => {
-          if (!m) return m;
-          const next = { ...m };
-          (Object.keys(next) as CustomClipSlot[]).forEach((s) => {
-            if (next[s] === presetId) delete next[s];
-          });
-          return next;
-        };
-        const nextSpecies = proj.buddyMotionSlotsByCreature
-          ? Object.fromEntries(
-              Object.entries(proj.buddyMotionSlotsByCreature).map(([sp, mp]) => [
-                sp,
-                clearSlotMap(mp),
-              ])
-            )
-          : undefined;
-        return {
-          ...proj,
-          customMotionLibrary: (proj.customMotionLibrary ?? []).filter((p) => p.id !== presetId),
-          heroMotionSlots: clearSlotMap(proj.heroMotionSlots),
-          npcMotionSlots: clearSlotMap(proj.npcMotionSlots),
-          buddyMotionSlots: clearSlotMap(proj.buddyMotionSlots),
-          buddyMotionSlotsByCreature: nextSpecies,
-          baddieMotionSlots: clearSlotMap(proj.baddieMotionSlots),
-        };
-      });
+      await deleteUniversalMotionPresetsBulk([presetId], target, customAssetMeta);
     },
-    [updateCustomAssetMeta, updateProject]
+    [deleteUniversalMotionPresetsBulk]
   );
 
   const importMotionPresetsBulk = useCallback(
@@ -5332,17 +5444,29 @@ export function useMakerStore() {
           for (const entry of parsed.assets as ExportedAssetBundle[]) {
             if (entry?.meta?.id && entry.base64Glb) {
               const buffer = base64ToArrayBuffer(entry.base64Glb);
-              const normalizedMeta: CustomAssetMeta = entry.meta.rigSettings?.proceduralFaceRig
-                ? {
-                    ...entry.meta,
-                    rigSettings: {
-                      ...entry.meta.rigSettings,
-                      proceduralFaceRig: cloneProceduralFaceRigSettings(
-                        entry.meta.rigSettings.proceduralFaceRig
-                      ),
-                    },
-                  }
-                : entry.meta;
+              const normalizedMeta: CustomAssetMeta =
+                entry.meta.rigSettings?.proceduralFaceRig || entry.meta.rigSettings?.bodyMap
+                  ? {
+                      ...entry.meta,
+                      rigSettings: {
+                        ...entry.meta.rigSettings,
+                        ...(entry.meta.rigSettings.proceduralFaceRig
+                          ? {
+                              proceduralFaceRig: cloneProceduralFaceRigSettings(
+                                entry.meta.rigSettings.proceduralFaceRig
+                              ),
+                            }
+                          : {}),
+                        ...(entry.meta.rigSettings.bodyMap
+                          ? {
+                              bodyMap: cloneCharacterBodyMapSettings(
+                                entry.meta.rigSettings.bodyMap
+                              ),
+                            }
+                          : {}),
+                      },
+                    }
+                  : entry.meta;
               // Always clear any stale/empty cached GLTF entry before writing the imported buffer.
               evictCachedAsset(normalizedMeta.id);
               await saveAssetRecord(normalizedMeta, buffer);
@@ -5962,17 +6086,27 @@ export function useMakerStore() {
         for (const entry of assets) {
           if (entry?.meta?.id && entry.base64Glb) {
             const buffer = base64ToArrayBuffer(entry.base64Glb);
-            const normalizedMeta: CustomAssetMeta = entry.meta.rigSettings?.proceduralFaceRig
-              ? {
-                  ...entry.meta,
-                  rigSettings: {
-                    ...entry.meta.rigSettings,
-                    proceduralFaceRig: cloneProceduralFaceRigSettings(
-                      entry.meta.rigSettings.proceduralFaceRig
-                    ),
-                  },
-                }
-              : entry.meta;
+            const normalizedMeta: CustomAssetMeta =
+              entry.meta.rigSettings?.proceduralFaceRig || entry.meta.rigSettings?.bodyMap
+                ? {
+                    ...entry.meta,
+                    rigSettings: {
+                      ...entry.meta.rigSettings,
+                      ...(entry.meta.rigSettings.proceduralFaceRig
+                        ? {
+                            proceduralFaceRig: cloneProceduralFaceRigSettings(
+                              entry.meta.rigSettings.proceduralFaceRig
+                            ),
+                          }
+                        : {}),
+                      ...(entry.meta.rigSettings.bodyMap
+                        ? {
+                            bodyMap: cloneCharacterBodyMapSettings(entry.meta.rigSettings.bodyMap),
+                          }
+                        : {}),
+                    },
+                  }
+                : entry.meta;
             await saveAssetRecord(normalizedMeta, buffer);
             syncImportedCharacterRuntime(normalizedMeta);
           }
@@ -6979,6 +7113,7 @@ export function useMakerStore() {
     },
     saveUniversalMotionPreset,
     deleteUniversalMotionPreset,
+    deleteUniversalMotionPresetsBulk,
     importMotionPresetsBulk,
     updateMotionPresetMeta,
     decategorizeAllMixamoMotions,
@@ -7427,9 +7562,37 @@ export function useMakerStore() {
     updateStartupDefaultsPrefs,
     loadStartupCharacterNow,
     saveProjectStateNow: flushProjectsToStorage,
+    idbHydrated,
+    applySyncedProjects: (nextList: GameProject[]) => {
+      if (!Array.isArray(nextList)) return;
+      const migrated = nextList.map((p) => migrateProject(p));
+      flushImmediateNextRef.current = true;
+      applyProjectsState(migrated);
+      setCurrentProjectID((prevId) => {
+        if (prevId && migrated.some((p) => p.id === prevId)) return prevId;
+        return migrated[0]?.id ?? null;
+      });
+    },
+    applySyncedAssets: (nextAssets: CustomAssetMeta[]) => {
+      customAssetsRef.current = nextAssets;
+      setCustomAssets(nextAssets);
+      setCustomAssetsLoaded(true);
+      for (const a of nextAssets) {
+        if (a.thumbnailDataUrl) {
+          setCustomAssetThumbnailCache(a.id, a.thumbnailDataUrl);
+        }
+      }
+    },
+    applySyncedTextures: (nextTextures: CustomTextureAssetMeta[]) => {
+      setCustomTextures(nextTextures);
+    },
+    applySyncedSavedPresets: (nextPresets: SavePresetEntry[]) => {
+      setSavedPresets(nextPresets);
+    },
     issues,
     suggestions,
   };
 }
 
 export type MakerStore = ReturnType<typeof useMakerStore>;
+

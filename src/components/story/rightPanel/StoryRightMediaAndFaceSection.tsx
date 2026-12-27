@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FlipHorizontal2, Info, Plus, RotateCcw, Save, Scissors, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, FlipHorizontal2, Info, Pause, Play, Plus, Repeat, RotateCcw, Save, Scissors, SkipBack, Sparkles, Trash2 } from 'lucide-react';
 import type { MakerStore } from '../../../store/useMakerStore';
 import {
   getPhoneme,
@@ -8,6 +8,7 @@ import {
 } from '../../../three/animation/voiceDirector';
 import type {
   CustomClipSlot,
+  CustomMotionPreset,
   StoryAnimLayerMask,
   StoryJawCalibration,
   StoryLipSyncProfile,
@@ -39,22 +40,40 @@ import {
 import { useStoryToolHelp } from '../StoryToolHelpContext';
 import { LAYER_MASK_OPTIONS } from '../storyLayerCurveHelpers';
 import {
+  collectImportedLocomotionPresets,
+  DEFAULT_STORY_WALK_GAIT,
   getWalkGaitPresetById,
   isLocomotionSlot,
+  normalizeWalkGait,
 } from '../storyWalkGait';
 import { StoryFacePinControllers } from './StoryFacePinControllers';
-import { SliderNumericPair } from './StoryRightShared';
+import { DesignerMainStageBar, SliderNumericPair } from './StoryRightShared';
 import {
   StoryJawCalibrationBar,
   type JawCalibrationPreviewState,
 } from './StoryJawCalibrationBar';
+import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
 import { StoryWalkGaitControls } from './StoryWalkGaitControls';
 import { StoryActionSettingsCard } from './StoryActionSettingsCard';
+import type {
+  StoryDesignerCameraAngle,
+  StoryDesignerPreviewConfig,
+} from '../storyDesignerPreview';
 
 interface StoryRightMotionPresetSectionProps {
   store: MakerStore;
   preset: StoryMotionPresetDef;
   previewTargetForMotion: StoryAssetPreviewTarget;
+  activeCharacter?: StorySceneItem | null;
+  characters?: StorySceneItem[];
+  designerSlowMo?: number;
+  onChangeDesignerSlowMo?: (slowMo: number) => void;
+  designerSoloStage?: boolean;
+  onToggleDesignerSoloStage?: () => void;
+  designerStageActive?: boolean;
+  onSetDesignerStageActive?: (active: boolean) => void;
+  onFocusDesignerAngle?: (charId: string, angle: StoryDesignerCameraAngle) => void;
+  onChangeDesignerPreview?: (next: StoryDesignerPreviewConfig | null) => void;
   returnToPinPath?: boolean;
   onReturnToPinPath?: () => void;
   onOpenActionDesigner?: () => void;
@@ -68,6 +87,16 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   store,
   preset,
   previewTargetForMotion,
+  activeCharacter = null,
+  characters = [],
+  designerSlowMo = 1,
+  onChangeDesignerSlowMo,
+  designerSoloStage = false,
+  onToggleDesignerSoloStage,
+  designerStageActive,
+  onSetDesignerStageActive,
+  onFocusDesignerAngle,
+  onChangeDesignerPreview,
   onAddAssetToScene,
   onApplyMotionToCharacter,
   onAddMotionToChain,
@@ -82,6 +111,23 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   const [presetMask, setPresetMask] = useState<StoryAnimLayerMask>('fullBody');
   const [presetAutoTravel, setPresetAutoTravel] = useState(true);
   const [timingOpen, setTimingOpen] = useState(!isLocoPreset);
+  const [localStageActive, setLocalStageActive] = useState(true);
+  const stageActive = designerStageActive ?? localStageActive;
+  const setStageActive = React.useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(stageActive) : next;
+      if (onSetDesignerStageActive) {
+        onSetDesignerStageActive(resolved);
+      } else {
+        setLocalStageActive(resolved);
+      }
+    },
+    [onSetDesignerStageActive, stageActive]
+  );
+  const [previewPlaying, setPreviewPlaying] = useState(true);
+  const [previewTimeNorm, setPreviewTimeNorm] = useState(0);
+  const [treadmillInPlace, setTreadmillInPlace] = useState(true);
+  const [selectedCustomPresetId, setSelectedCustomPresetId] = useState<string | null>(null);
   const initialLocoPreset = () => {
     const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
     return def;
@@ -92,8 +138,60 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   });
   const [presetActionSettings, setPresetActionSettings] = useState<StoryPropActionSettings>({});
 
+  const previewTargetChar = activeCharacter ?? characters[0] ?? null;
+  const previewCharAssetId =
+    previewTargetChar?.actorTarget?.kind === 'customAsset'
+      ? previewTargetChar.actorTarget.assetId
+      : null;
+
+  const importedLocoPresets = useMemo(
+    () =>
+      isLocoPreset
+        ? collectImportedLocomotionPresets({
+            activeCharacterAssetId: previewCharAssetId,
+            customAssets: store.customAssets,
+            customMotionLibrary: store.currentProject?.customMotionLibrary,
+          })
+        : [],
+    [
+      isLocoPreset,
+      previewCharAssetId,
+      store.customAssets,
+      store.currentProject?.customMotionLibrary,
+    ]
+  );
+
   useEffect(() => {
+    const matchedImported = isLocoPreset
+      ? importedLocoPresets.find((p) => p.id === preset.id) ?? null
+      : null;
+    if (matchedImported) {
+      setSelectedCustomPresetId(matchedImported.id);
+      setLocoSlot(matchedImported.slot);
+      setPresetSpeed(matchedImported.calibration?.speed ?? 1.0);
+      setPresetBlendIn(matchedImported.blendInSec ?? 0.28);
+      setPresetBlendOut(matchedImported.blendOutSec ?? 0.25);
+      setPresetMirror(Boolean(matchedImported.calibration?.mirror));
+      setPresetLoop(matchedImported.loop !== false);
+      setPresetMask('fullBody');
+      setPresetAutoTravel(true);
+      setTimingOpen(false);
+      setPresetActionSettings({});
+      setStageActive(true);
+      setPreviewPlaying(true);
+      setPreviewTimeNorm(0);
+      setPresetWalkGait(
+        normalizeWalkGait({
+          ...DEFAULT_STORY_WALK_GAIT,
+          styleId: matchedImported.slot === 'run' ? 'runNormal' : 'casual',
+          ...(matchedImported.calibration?.walkGait ?? {}),
+        })
+      );
+      return;
+    }
+
     const def = getWalkGaitPresetById(preset.slot === 'run' ? 'runNormal' : 'casual');
+    setSelectedCustomPresetId(null);
     setLocoSlot(preset.slot);
     setPresetSpeed(isLocoPreset && def ? def.recommendedSpeed : preset.defaultSpeed);
     setPresetBlendIn(0.28);
@@ -104,41 +202,255 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
     setPresetAutoTravel(true);
     setTimingOpen(!isLocoPreset);
     setPresetActionSettings({});
+    setStageActive(true);
+    setPreviewPlaying(true);
+    setPreviewTimeNorm(0);
     if (def) {
       setPresetWalkGait({ ...def.gait });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.id, preset.slot, preset.defaultSpeed, isLocoPreset]);
 
-  const effectiveSlot: CustomClipSlot = isLocoPreset ? locoSlot : preset.slot;
-  const activeGaitPresetDef = isLocoPreset
+  const selectedCustomPreset =
+    isLocoPreset && selectedCustomPresetId
+      ? importedLocoPresets.find((p) => p.id === selectedCustomPresetId) ?? null
+      : null;
+
+  const effectiveSlot: CustomClipSlot = isLocoPreset
+    ? selectedCustomPreset
+      ? selectedCustomPreset.slot
+      : locoSlot
+    : preset.slot;
+  const activeGaitPresetDef = isLocoPreset && !selectedCustomPreset
     ? getWalkGaitPresetById(presetWalkGait.styleId)
     : undefined;
-  const effectiveClipLabel =
-    isLocoPreset && activeGaitPresetDef ? activeGaitPresetDef.label : preset.label;
+  const effectiveClipLabel = selectedCustomPreset
+    ? selectedCustomPreset.name
+    : isLocoPreset && activeGaitPresetDef
+    ? activeGaitPresetDef.label
+    : preset.label;
+
+  const handleSelectCustomPreset = (picked: CustomMotionPreset | null) => {
+    if (!picked) {
+      setSelectedCustomPresetId(null);
+      return;
+    }
+    setSelectedCustomPresetId(picked.id);
+    setLocoSlot(picked.slot);
+    setPresetSpeed(picked.calibration?.speed ?? 1.0);
+    setPresetLoop(picked.loop !== false);
+    setPresetMirror(Boolean(picked.calibration?.mirror));
+    setPresetBlendIn(picked.blendInSec ?? 0.28);
+    setPresetBlendOut(picked.blendOutSec ?? 0.25);
+    setPresetWalkGait(
+      normalizeWalkGait({
+        ...DEFAULT_STORY_WALK_GAIT,
+        styleId: picked.slot === 'run' ? 'runNormal' : 'casual',
+        ...(picked.calibration?.walkGait ?? {}),
+      })
+    );
+    setStageActive(true);
+    setPreviewTimeNorm(0);
+  };
+
+  const persistCustomLocomotionPreset = async (
+    targetPreset: CustomMotionPreset,
+    nextCalibrationPatch?: Partial<NonNullable<CustomMotionPreset['calibration']>>
+  ) => {
+    const ownerAsset = store.customAssets.find((a) =>
+      a.customAnimations?.some((p) => p.id === targetPreset.id)
+    );
+    const charTarget = previewTargetChar?.actorTarget;
+    const targetAssetMeta =
+      ownerAsset ??
+      (charTarget?.kind === 'customAsset'
+        ? store.customAssets.find((a) => a.id === charTarget.assetId)
+        : undefined);
+    const actorTarget =
+      charTarget ??
+      (targetAssetMeta
+        ? {
+            kind: 'customAsset' as const,
+            category: 'hero' as const,
+            assetId: targetAssetMeta.id,
+            label: targetAssetMeta.name,
+          }
+        : {
+            kind: 'standardHumanoid' as const,
+            category: 'hero' as const,
+            label: 'Standard Humanoid',
+          });
+    const nextCal = nextCalibrationPatch
+      ? {
+          ...(targetPreset.calibration ?? {}),
+          ...nextCalibrationPatch,
+        }
+      : targetPreset.calibration;
+    const updatedPreset: CustomMotionPreset = {
+      ...targetPreset,
+      ...(nextCal ? { calibration: nextCal } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    await store.saveUniversalMotionPreset(updatedPreset, actorTarget, targetAssetMeta);
+  };
+
+  useEffect(() => {
+    if (!onChangeDesignerPreview) return;
+    if (!previewTargetChar || !stageActive) {
+      onChangeDesignerPreview(null);
+      return;
+    }
+    onChangeDesignerPreview({
+      kind: 'walk',
+      active: true,
+      characterId: previewTargetChar.id,
+      presetId: selectedCustomPreset?.id ?? preset.id,
+      customPresetId: selectedCustomPreset?.id ?? null,
+      label: effectiveClipLabel,
+      slot: effectiveSlot,
+      speed: presetSpeed,
+      slowMo: designerSlowMo,
+      mirror: presetMirror,
+      walkGait: isLocoPreset ? presetWalkGait : null,
+      isLocomotion: isLocoPreset,
+      treadmillInPlace,
+      loop: presetLoop,
+      timeNorm: previewTimeNorm,
+      playing: previewPlaying,
+      soloStage: designerSoloStage,
+      onTimeChange: setPreviewTimeNorm,
+      onPlayStateChange: setPreviewPlaying,
+    });
+  }, [
+    onChangeDesignerPreview,
+    previewTargetChar,
+    stageActive,
+    preset.id,
+    selectedCustomPreset?.id,
+    effectiveClipLabel,
+    effectiveSlot,
+    presetSpeed,
+    designerSlowMo,
+    presetMirror,
+    isLocoPreset,
+    presetWalkGait,
+    treadmillInPlace,
+    presetLoop,
+    previewTimeNorm,
+    previewPlaying,
+    designerSoloStage,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onChangeDesignerPreview?.(null);
+    };
+  }, [onChangeDesignerPreview]);
 
   return (
     <div className="h-full min-h-0 flex flex-col">
-      {/* Locked Top Animated Viewing Screen */}
-      <div className="shrink-0 p-2 pb-1.5 border-b-2 border-[#365B43]/80 bg-[#C8DEC4]/45 dark:bg-[#0B1710]/85">
-        <StoryAssetSquareViewer
-          asset={previewTargetForMotion}
-          project={store.currentProject}
-          currentLevel={store.currentLevel}
-          customAssets={store.customAssets}
-          onAddAssetToScene={onAddAssetToScene}
-          forcedSlot={effectiveSlot}
-          forcedSpeed={presetSpeed}
-          forcedMirror={presetMirror}
-          forcedWalkGait={isLocoPreset ? presetWalkGait : null}
-          hideInlineControls
-          hideHeader
-          showCameraAngleButtons={isLocoPreset}
-          showSlowMoControls
-          viewportClassName="h-[184px] xl:h-[202px]"
+      {/* Main-Stage Live Preview Control Bar & Compact Cycle Scrubber */}
+      <div className="shrink-0 p-2 pb-1.5 border-b-2 border-[#365B43]/80 bg-[#C8DEC4]/45 dark:bg-[#0B1710]/85 space-y-1.5">
+        <DesignerMainStageBar
+          title={isLocoPreset ? 'Walk / Run Designer' : effectiveClipLabel}
+          characterName={previewTargetChar?.name}
+          stageActive={stageActive}
+          onToggleStageActive={() => setStageActive((v) => !v)}
+          slowMo={designerSlowMo}
+          onChangeSlowMo={onChangeDesignerSlowMo}
+          soloStage={designerSoloStage}
+          onToggleSoloStage={onToggleDesignerSoloStage}
+          onFocusAngle={
+            previewTargetChar && onFocusDesignerAngle
+              ? (ang) => onFocusDesignerAngle(previewTargetChar.id, ang)
+              : undefined
+          }
+          extraControls={
+            isLocoPreset ? (
+              <button
+                type="button"
+                onClick={() => setTreadmillInPlace((v) => !v)}
+                title={
+                  treadmillInPlace
+                    ? 'In-place treadmill preview (click to walk across stage)'
+                    : 'Walking across stage (click to keep centered in place)'
+                }
+                className={`px-2 py-0.5 rounded-md text-[9.5px] font-black border transition-colors ${
+                  treadmillInPlace
+                    ? 'bg-[#173020] text-[#F3C454] border-[#F3C454]/70'
+                    : 'bg-[#E6F0E4]/80 dark:bg-[#132319] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+                }`}
+              >
+                {treadmillInPlace ? 'In Place' : 'Walk Stage'}
+              </button>
+            ) : undefined
+          }
+          emptyActionLabel="Add Character"
+          onEmptyAction={() => onAddAssetToScene(previewTargetForMotion)}
         />
+
+        {previewTargetChar && (
+          <div className="rounded-lg bg-[#D1E2CE]/85 dark:bg-[#0F1C14] border border-[#365B43] px-2 py-1.5 space-y-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStageActive(true);
+                    setPreviewPlaying((p) => !p);
+                  }}
+                  title={previewPlaying ? 'Pause cycle preview' : 'Play cycle preview'}
+                  className={`p-1 rounded-md shrink-0 transition-colors ${
+                    previewPlaying
+                      ? 'bg-[#F3C454] text-[#0E2417]'
+                      : 'bg-[#2E7D4F] text-white hover:bg-[#35915B]'
+                  }`}
+                >
+                  {previewPlaying ? <Pause size={11} /> : <Play size={11} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStageActive(true);
+                    setPreviewPlaying(false);
+                    setPreviewTimeNorm(0);
+                  }}
+                  title="Jump to start of cycle"
+                  className="p-1 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
+                >
+                  <SkipBack size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPresetLoop((l) => !l)}
+                  title={presetLoop ? 'Loop cycle On' : 'Loop cycle Off (play once)'}
+                  className={`p-1 rounded-md transition-colors shrink-0 ${
+                    presetLoop
+                      ? 'bg-[#F3C454]/25 text-amber-900 dark:text-[#F3C454]'
+                      : 'text-slate-500 dark:text-[#7E9687] hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Repeat size={11} />
+                </button>
+              </div>
+              <span className="text-[10px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#DCE8DC] shrink-0">
+                {Math.round(previewTimeNorm * 100)}%
+              </span>
+            </div>
+            <DesignerMiniTimelineScrubber
+              value={previewTimeNorm}
+              onChange={(next) => {
+                setStageActive(true);
+                setPreviewPlaying(false);
+                setPreviewTimeNorm(next);
+              }}
+              ariaLabel="Scrub motion cycle"
+            />
+          </div>
+        )}
       </div>
 
-      {/* Independently Scrollable Controls Below the Locked Viewer */}
+      {/* Independently Scrollable Controls Below */}
       <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-2 space-y-1.5">
         {/* Walk & Run Presets + Active Preset Controllers + Travel & Foot Lock */}
         {isLocoPreset && (
@@ -147,6 +459,48 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
             autoTravel={presetAutoTravel}
             gait={presetWalkGait}
             speed={presetSpeed}
+            importedPresets={importedLocoPresets}
+            activeCustomPresetId={selectedCustomPreset?.id ?? null}
+            onSelectCustomPreset={handleSelectCustomPreset}
+            onSaveCustomPresetGait={async (targetCustom, nextGait, nextSpeed) => {
+              await persistCustomLocomotionPreset(targetCustom, {
+                walkGait: nextGait,
+                speed: nextSpeed,
+              });
+            }}
+            onDeleteCustomPresets={async (presetIds) => {
+              if (selectedCustomPresetId && presetIds.includes(selectedCustomPresetId)) {
+                setSelectedCustomPresetId(null);
+              }
+              await store.deleteUniversalMotionPresetsBulk(presetIds);
+            }}
+            targetRig={
+              previewCharAssetId
+                ? store.customAssets.find((a) => a.id === previewCharAssetId)?.rigSettings ?? null
+                : null
+            }
+            onImportCustomPresets={async (newPresets) => {
+              const targetMeta = previewCharAssetId
+                ? store.customAssets.find((a) => a.id === previewCharAssetId)
+                : undefined;
+              const actorTarget =
+                previewTargetChar?.actorTarget ??
+                (targetMeta
+                  ? {
+                      kind: 'customAsset' as const,
+                      category: 'hero' as const,
+                      assetId: targetMeta.id,
+                      label: targetMeta.name,
+                    }
+                  : {
+                      kind: 'standardHumanoid' as const,
+                      category: 'hero' as const,
+                      label: 'Standard Humanoid',
+                    });
+              for (const p of newPresets) {
+                await store.saveUniversalMotionPreset(p, actorTarget, targetMeta);
+              }
+            }}
             onChangeAutoTravel={setPresetAutoTravel}
             onChangeSpeed={setPresetSpeed}
             onChangeGait={(nextGait, recSpeed, cat) => {
@@ -269,10 +623,23 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
       <div className="shrink-0 px-2.5 py-2 border-t-2 border-[#365B43]/80 bg-[#C8DEC4]/85 dark:bg-[#0D1A12] flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            if (
+              selectedCustomPreset &&
+              !(store.currentProject?.customMotionLibrary ?? []).some(
+                (p) => p.id === selectedCustomPreset.id
+              )
+            ) {
+              void persistCustomLocomotionPreset(selectedCustomPreset);
+            }
+            const committedPresetId = selectedCustomPreset
+              ? selectedCustomPreset.id
+              : isLocoPreset && effectiveSlot === 'run'
+              ? 'mot_run'
+              : preset.id;
             onAddMotionToChain({
               id: `chain_${uid()}`,
-              presetId: isLocoPreset && effectiveSlot === 'run' ? 'mot_run' : preset.id,
+              presetId: committedPresetId,
               label: effectiveClipLabel,
               slot: effectiveSlot,
               speed: presetSpeed,
@@ -281,13 +648,16 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
               mirror: presetMirror,
               loop: presetLoop,
               bodyMask: presetMask,
+              ...(selectedCustomPreset
+                ? { sourceDurationSec: selectedCustomPreset.duration }
+                : {}),
               autoTravel: isLocoPreset ? presetAutoTravel : undefined,
               walkGait: isLocoPreset ? { ...presetWalkGait } : undefined,
               ...(Object.keys(presetActionSettings).length > 0
                 ? { actionSettings: { ...presetActionSettings } }
                 : {}),
-            })
-          }
+            });
+          }}
           className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
         >
           <Plus size={13} />
@@ -297,7 +667,12 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
           type="button"
           onClick={() =>
             onApplyMotionToCharacter(
-              { ...preset, slot: effectiveSlot, label: effectiveClipLabel },
+              {
+                ...preset,
+                id: selectedCustomPreset?.id ?? preset.id,
+                slot: effectiveSlot,
+                label: effectiveClipLabel,
+              },
               presetSpeed,
               presetMirror
             )

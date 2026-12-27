@@ -34,6 +34,7 @@ import {
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
 import { getFormatBadgeStyle } from '../storyHelpers';
+import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
 import { SliderNumericPair } from './StoryRightShared';
 
 export interface StoryMixPreviewState {
@@ -1084,21 +1085,23 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             </button>
           </div>
           {isPreviewing && mixPreview && (
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={mixPreview.timeNorm}
-              onChange={(e) =>
-                onChangeMixPreview({
-                  ...mixPreview,
-                  playing: false,
-                  timeNorm: Number(e.target.value),
-                })
-              }
-              className="w-full accent-[#F3C454] h-1.5"
-            />
+            <div className="pt-1 space-y-0.5">
+              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#9CB0A3]">
+                <span>Mix Scrub</span>
+                <span>{Math.round(mixPreview.timeNorm * 100)}%</span>
+              </div>
+              <DesignerMiniTimelineScrubber
+                value={mixPreview.timeNorm}
+                onChange={(nextNorm) =>
+                  onChangeMixPreview({
+                    ...mixPreview,
+                    playing: false,
+                    timeNorm: nextNorm,
+                  })
+                }
+                ariaLabel="Scrub mixed motion preview"
+              />
+            </div>
           )}
         </div>
 

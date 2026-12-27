@@ -21,6 +21,7 @@ import {
   RefreshCw,
   RotateCcw,
   RotateCw,
+  Scan,
   ScanSearch,
   Search,
   Sparkles,
@@ -33,6 +34,7 @@ import {
 } from 'lucide-react';
 import type {
   StoryCameraItem,
+  StoryOrthoViewLockMode,
   StoryStageSenseConfig,
   StoryStageSenseFilterMode,
   StoryStageSenseTag,
@@ -56,6 +58,8 @@ interface StoryToolbarProps {
   onSnapViewAngle: (angle: StoryViewAngle) => void;
   viewLocked: boolean;
   onToggleViewLocked: () => void;
+  orthoLockMode?: StoryOrthoViewLockMode;
+  onToggleOrthoLock?: () => void;
   onFocusSelected: () => void;
   hasSelection: boolean;
   onAddCamera: () => void;
@@ -96,6 +100,7 @@ interface StoryToolbarProps {
   stageSenseTargets?: StageSenseScannedTarget[];
   onChangeStageSense?: (patch: Partial<StoryStageSenseConfig>) => void;
   onRescanStageSense?: () => void;
+  isPhoneViewport?: boolean;
 }
 
 const SymbolButton: React.FC<{
@@ -103,7 +108,7 @@ const SymbolButton: React.FC<{
   helpId?: StoryHelpId;
   active?: boolean;
   disabled?: boolean;
-  accent?: 'yellow' | 'green';
+  accent?: 'yellow' | 'green' | 'orange';
   onClick: () => void;
   children: React.ReactNode;
 }> = ({ label, helpId, active = false, disabled = false, accent = 'yellow', onClick, children }) => {
@@ -111,6 +116,8 @@ const SymbolButton: React.FC<{
   const activeStyle =
     accent === 'green'
       ? 'bg-[#22C55E] text-[#052010] border-[#86EFAC] shadow-[0_0_10px_rgba(34,197,94,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
+      : accent === 'orange'
+      ? 'bg-[#F97316] text-[#171C18] border-[#FED7AA] shadow-[0_0_10px_rgba(249,115,22,0.4),inset_0_1px_0_rgba(255,255,255,0.35)]'
       : 'bg-[#F3C454] text-[#171C18] border-[#2F503B] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]';
 
   return (
@@ -189,6 +196,8 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
   onSnapViewAngle,
   viewLocked,
   onToggleViewLocked,
+  orthoLockMode = 'off',
+  onToggleOrthoLock,
   onFocusSelected,
   hasSelection,
   onAddCamera,
@@ -229,6 +238,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
   stageSenseTargets = [],
   onChangeStageSense,
   onRescanStageSense,
+  isPhoneViewport = false,
 }) => {
   const { showTips, toggleShowTips, hoverBind } = useStoryToolHelp();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -283,9 +293,19 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
     <div
       role="toolbar"
       aria-label="Story Studio Tools"
-      className="shrink-0 h-9 px-3 bg-[#9AB695] dark:bg-[#0D1A12] border-b-[3px] border-[#365B43] flex items-center justify-between gap-2 select-none z-20"
+      className={
+        isPhoneViewport
+          ? 'shrink-0 h-11 min-w-max px-2.5 bg-[#9AB695] dark:bg-[#0D1A12] flex items-center justify-between gap-2 select-none z-20'
+          : 'shrink-0 h-9 px-3 bg-[#9AB695] dark:bg-[#0D1A12] border-b-[3px] border-[#365B43] flex items-center justify-between gap-2 select-none z-20'
+      }
     >
-      <div className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        className={
+          isPhoneViewport
+            ? 'flex items-center gap-1 shrink-0'
+            : 'min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+        }
+      >
         {/* Global Story Undo / Redo */}
         <SymbolButton
           helpId="undo"
@@ -377,6 +397,21 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
         >
           {viewLocked ? <Lock size={13} strokeWidth={2.5} /> : <Unlock size={13} strokeWidth={2.4} />}
         </SymbolButton>
+
+        {onToggleOrthoLock && (
+          <SymbolButton
+            label={
+              orthoLockMode !== 'off'
+                ? `Ortho ${orthoLockMode.toUpperCase()} Lock Active (Pan & Zoom Only · Click to Return to 3D)`
+                : 'Orthographic Profile Lock (Exact Front/Side/Top Projection · Locks Rotation, Allows Pan & Zoom)'
+            }
+            active={orthoLockMode !== 'off'}
+            accent="orange"
+            onClick={onToggleOrthoLock}
+          >
+            <Scan size={13} strokeWidth={2.5} />
+          </SymbolButton>
+        )}
 
         <ThickDivider />
 

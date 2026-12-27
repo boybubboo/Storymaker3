@@ -266,10 +266,15 @@ export const SmartMotionSortModal: React.FC<SmartMotionSortModalProps> = ({
                       />
                     </td>
                     <td className="py-2 pr-3 min-w-0">
-                      <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {item.cleanName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      <input
+                        type="text"
+                        disabled={isImporting || !item.included}
+                        value={item.cleanName}
+                        onChange={(e) => updateItem(item.id, { cleanName: e.target.value })}
+                        aria-label={`Rename ${item.fileName}`}
+                        className="w-full px-2 py-0.5 rounded bg-transparent hover:bg-slate-100/80 dark:hover:bg-white/[0.05] focus:bg-white dark:focus:bg-[#1E2332] border border-transparent focus:border-[#7C5CFF] font-medium text-slate-900 dark:text-slate-100 focus:outline-none truncate"
+                      />
+                      <div className="px-2 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {item.reason}
                         {item.folderHint ? ` · ${item.folderHint}` : ''}
                         {item.isReplacingBoundSlot && item.disposition === 'core' ? ' · replaces current' : ''}

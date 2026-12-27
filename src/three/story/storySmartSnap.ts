@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RigBoneRole } from '../../types/maker';
 import type {
+  StoryBodyMapZoneId,
   StoryContactAnchorId,
   StoryCustomSmartSnapJoin,
   StoryHandPose,
@@ -28,6 +29,8 @@ export interface ContactAnchorDef {
   label: string;
   shortLabel: string;
   group: ContactAnchorGroup;
+  /** Anatomical Body Map zone for categorized character pin setup */
+  bodyZone?: StoryBodyMapZoneId;
   side?: 'left' | 'right';
   /** Surface clearance offset along outward normal so palms/feet rest cleanly outside skin */
   clearanceMeters: number;
@@ -40,7 +43,7 @@ export interface ContactAnchorDef {
   /** Optional natural elbow/knee pole swivel bias (degrees) so arms pose cleanly without clipping */
   poleTwistBiasDeg?: Partial<Record<StoryLimbPinId, number>>;
   /** Chart picker layout metadata */
-  chartView: 'face' | 'body' | 'quick';
+  chartView: 'face' | 'body' | 'quick' | 'bodyMap';
   chartX?: number;
   chartY?: number;
 }
@@ -54,10 +57,95 @@ export const DEFAULT_SMART_SNAP_SETTINGS: StorySmartSnapSettings = {
   showTargetGuide: true,
 };
 
+export const ANCHOR_OFFSET_MIN = -0.95;
+export const ANCHOR_OFFSET_MAX = 0.95;
+
+export function normalizeAnchorOffsetVec(
+  raw: readonly number[] | undefined | null
+): [number, number, number] | null {
+  if (!Array.isArray(raw) || raw.length < 3) return null;
+  const clean = (v: unknown) => {
+    const n = typeof v === 'number' && Number.isFinite(v) ? v : 0;
+    const clamped = THREE.MathUtils.clamp(n, ANCHOR_OFFSET_MIN, ANCHOR_OFFSET_MAX);
+    const rounded = Math.round(clamped * 1000) / 1000;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  };
+  const x = clean(raw[0]);
+  const y = clean(raw[1]);
+  const z = clean(raw[2]);
+  if (Math.abs(x) < 1e-4 && Math.abs(y) < 1e-4 && Math.abs(z) < 1e-4) {
+    return null;
+  }
+  return [x, y, z];
+}
+
+export function normalizeAnchorOffsetsMap(
+  raw: Partial<Record<StoryContactAnchorId, [number, number, number]>> | undefined | null
+): Partial<Record<StoryContactAnchorId, [number, number, number]>> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Partial<Record<StoryContactAnchorId, [number, number, number]>> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    const vec = normalizeAnchorOffsetVec(v);
+    if (vec) {
+      out[k as StoryContactAnchorId] = vec;
+      count++;
+    }
+  }
+  return count > 0 ? out : undefined;
+}
+
+export function isFacialContactAnchorId(anchorId: StoryContactAnchorId): boolean {
+  const def = CONTACT_ANCHOR_BY_ID[anchorId];
+  return def?.chartView === 'face' || def?.bodyZone === 'headFace';
+}
+
+export function mirrorAnchorOffset(
+  offset: readonly [number, number, number]
+): [number, number, number] {
+  const mx = Math.abs(offset[0]) < 1e-4 ? 0 : -offset[0];
+  return [
+    Object.is(mx, -0) ? 0 : mx,
+    Object.is(offset[1], -0) ? 0 : offset[1],
+    Object.is(offset[2], -0) ? 0 : offset[2],
+  ];
+}
+
+/**
+ * Returns an updated `anchorOffsets` map for `anchorId`, optionally mirroring X onto its
+ * opposite paired anchor (e.g. `leftEar` <-> `rightEar`, `leftEye` <-> `rightEye`, `leftCheek` <-> `rightCheek`).
+ */
+export function buildUpdatedAnchorOffsetsMap(
+  current: Partial<Record<StoryContactAnchorId, [number, number, number]>> | undefined | null,
+  anchorId: StoryContactAnchorId,
+  nextOffset: readonly [number, number, number] | null,
+  mirrorPaired = true
+): Partial<Record<StoryContactAnchorId, [number, number, number]>> | undefined {
+  const next: Partial<Record<StoryContactAnchorId, [number, number, number]>> = {
+    ...(current ?? {}),
+  };
+  const opp = getOppositeContactAnchorId(anchorId);
+  const hasOppositePair = opp !== anchorId;
+  const norm = normalizeAnchorOffsetVec(nextOffset);
+  if (norm) {
+    next[anchorId] = norm;
+    if (mirrorPaired && hasOppositePair) {
+      next[opp] = mirrorAnchorOffset(norm);
+    }
+  } else {
+    delete next[anchorId];
+    if (mirrorPaired && hasOppositePair) {
+      delete next[opp];
+    }
+  }
+  return normalizeAnchorOffsetsMap(next);
+}
+
 export function normalizeSmartSnapSettings(
   raw: StorySmartSnapSettings | undefined | null
 ): StorySmartSnapSettings {
   if (!raw) return { ...DEFAULT_SMART_SNAP_SETTINGS };
+  const normalizedOffsets = normalizeAnchorOffsetsMap(raw.anchorOffsets);
   return {
     enabled: Boolean(raw.enabled),
     targetAnchor: raw.targetAnchor ?? null,
@@ -70,6 +158,7 @@ export function normalizeSmartSnapSettings(
     postureFlow: raw.postureFlow !== false,
     showTargetGuide: raw.showTargetGuide !== false,
     customJoins: raw.customJoins ? { ...raw.customJoins } : undefined,
+    ...(normalizedOffsets ? { anchorOffsets: normalizedOffsets } : {}),
   };
 }
 
@@ -84,6 +173,15 @@ export function getOppositeContactAnchorId(
   anchorId: StoryContactAnchorId
 ): StoryContactAnchorId {
   switch (anchorId) {
+    // Head & Face
+    case 'leftTemple':
+      return 'rightTemple';
+    case 'rightTemple':
+      return 'leftTemple';
+    case 'leftNostril':
+      return 'rightNostril';
+    case 'rightNostril':
+      return 'leftNostril';
     case 'leftCheek':
       return 'rightCheek';
     case 'rightCheek':
@@ -96,18 +194,94 @@ export function getOppositeContactAnchorId(
       return 'rightEar';
     case 'rightEar':
       return 'leftEar';
+    // Front Torso & Sides
     case 'leftShoulder':
       return 'rightShoulder';
     case 'rightShoulder':
       return 'leftShoulder';
+    case 'leftUnderarm':
+      return 'rightUnderarm';
+    case 'rightUnderarm':
+      return 'leftUnderarm';
+    case 'leftChest':
+      return 'rightChest';
+    case 'rightChest':
+      return 'leftChest';
+    case 'leftHip':
+      return 'rightHip';
+    case 'rightHip':
+      return 'leftHip';
+    // Back & Seat
+    case 'leftShoulderBlade':
+      return 'rightShoulderBlade';
+    case 'rightShoulderBlade':
+      return 'leftShoulderBlade';
+    case 'leftButtock':
+      return 'rightButtock';
+    case 'rightButtock':
+      return 'leftButtock';
+    // Arms & Hands
+    case 'leftElbow':
+      return 'rightElbow';
+    case 'rightElbow':
+      return 'leftElbow';
+    case 'leftForearm':
+      return 'rightForearm';
+    case 'rightForearm':
+      return 'leftForearm';
+    case 'leftWrist':
+      return 'rightWrist';
+    case 'rightWrist':
+      return 'leftWrist';
     case 'leftPalm':
       return 'rightPalm';
     case 'rightPalm':
       return 'leftPalm';
+    case 'leftBackOfHand':
+      return 'rightBackOfHand';
+    case 'rightBackOfHand':
+      return 'leftBackOfHand';
+    case 'leftFingertips':
+      return 'rightFingertips';
+    case 'rightFingertips':
+      return 'leftFingertips';
+    // Legs & Feet
+    case 'leftOuterThigh':
+      return 'rightOuterThigh';
+    case 'rightOuterThigh':
+      return 'leftOuterThigh';
+    case 'leftInnerThigh':
+      return 'rightInnerThigh';
+    case 'rightInnerThigh':
+      return 'leftInnerThigh';
+    case 'leftKnee':
+      return 'rightKnee';
+    case 'rightKnee':
+      return 'leftKnee';
+    case 'leftShin':
+      return 'rightShin';
+    case 'rightShin':
+      return 'leftShin';
+    case 'leftAnkle':
+      return 'rightAnkle';
+    case 'rightAnkle':
+      return 'leftAnkle';
+    case 'leftFootTop':
+      return 'rightFootTop';
+    case 'rightFootTop':
+      return 'leftFootTop';
+    case 'leftHeel':
+      return 'rightHeel';
+    case 'rightHeel':
+      return 'leftHeel';
     case 'leftFootSole':
       return 'rightFootSole';
     case 'rightFootSole':
       return 'leftFootSole';
+    case 'leftToeTip':
+      return 'rightToeTip';
+    case 'rightToeTip':
+      return 'leftToeTip';
     default:
       return anchorId;
   }
@@ -144,6 +318,35 @@ export function lookupCustomJoinWithMirrorFallback(
   const opp = customJoins[getCustomJoinKey(oppAnchor, oppLimb)];
   if (opp) return { join: mirrorCustomSmartSnapJoin(opp), mirrored: true };
   return null;
+}
+
+/**
+ * Removes saved manual `customJoins` attached to `anchorId` (and optionally its left/right
+ * mirror pair) so repositioning a magnetic pin immediately lets Auto Join, hover snap, and
+ * Quick Beats target the updated pin instead of a stale pre-edit manual offset.
+ */
+export function clearCustomJoinsForAnchor(
+  customJoins: Record<string, StoryCustomSmartSnapJoin> | undefined,
+  anchorId: StoryContactAnchorId,
+  mirrorPaired = true
+): Record<string, StoryCustomSmartSnapJoin> | undefined {
+  if (!customJoins) return undefined;
+  const prefixes = [`${anchorId}:`];
+  if (mirrorPaired) {
+    const opp = getOppositeContactAnchorId(anchorId);
+    if (opp !== anchorId) prefixes.push(`${opp}:`);
+  }
+  let changed = false;
+  const next: Record<string, StoryCustomSmartSnapJoin> = {};
+  for (const [k, v] of Object.entries(customJoins)) {
+    if (prefixes.some((p) => k.startsWith(p))) {
+      changed = true;
+      continue;
+    }
+    next[k] = v;
+  }
+  if (!changed) return customJoins;
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 /**
@@ -826,6 +1029,618 @@ export const CONTACT_ANCHOR_DEFS: readonly ContactAnchorDef[] = [
     chartY: 88,
   },
 
+  // --- EXTENDED HEAD & FACE PINS (Body Map) ---
+  {
+    id: 'forehead',
+    label: 'Forehead',
+    shortLabel: 'Forehead',
+    group: 'face',
+    bodyZone: 'headFace',
+    clearanceMeters: 0.032,
+    captureRadiusMeters: 0.19,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 32, ryDeg: -22, rzDeg: 14 },
+      rightHand: { rxDeg: 32, ryDeg: 22, rzDeg: -14 },
+    },
+    poleTwistBiasDeg: { leftHand: -24, rightHand: 24 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightTemple',
+    label: 'Right Temple',
+    shortLabel: 'R Temple',
+    group: 'face',
+    bodyZone: 'headFace',
+    side: 'right',
+    clearanceMeters: 0.028,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      rightHand: { rxDeg: 22, ryDeg: 46, rzDeg: -22 },
+      leftHand: { rxDeg: 26, ryDeg: 24, rzDeg: -14 },
+    },
+    poleTwistBiasDeg: { rightHand: 36, leftHand: -24 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftTemple',
+    label: 'Left Temple',
+    shortLabel: 'L Temple',
+    group: 'face',
+    bodyZone: 'headFace',
+    side: 'left',
+    clearanceMeters: 0.028,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 22, ryDeg: -46, rzDeg: 22 },
+      rightHand: { rxDeg: 26, ryDeg: -24, rzDeg: 14 },
+    },
+    poleTwistBiasDeg: { leftHand: -36, rightHand: 24 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'noseBridge',
+    label: 'Nose Bridge',
+    shortLabel: 'Bridge',
+    group: 'face',
+    bodyZone: 'headFace',
+    clearanceMeters: 0.032,
+    captureRadiusMeters: 0.16,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 24, ryDeg: -24, rzDeg: 12 },
+      rightHand: { rxDeg: 24, ryDeg: 24, rzDeg: -12 },
+    },
+    poleTwistBiasDeg: { leftHand: -18, rightHand: 18 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightNostril',
+    label: 'Right Nostril',
+    shortLabel: 'R Nostril',
+    group: 'face',
+    bodyZone: 'headFace',
+    side: 'right',
+    clearanceMeters: 0.026,
+    captureRadiusMeters: 0.14,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      rightHand: { rxDeg: 20, ryDeg: 36, rzDeg: -16 },
+      leftHand: { rxDeg: 22, ryDeg: -18, rzDeg: 10 },
+    },
+    poleTwistBiasDeg: { rightHand: 22, leftHand: -16 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftNostril',
+    label: 'Left Nostril',
+    shortLabel: 'L Nostril',
+    group: 'face',
+    bodyZone: 'headFace',
+    side: 'left',
+    clearanceMeters: 0.026,
+    captureRadiusMeters: 0.14,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 20, ryDeg: -36, rzDeg: 16 },
+      rightHand: { rxDeg: 22, ryDeg: 18, rzDeg: -10 },
+    },
+    poleTwistBiasDeg: { leftHand: -22, rightHand: 16 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'frontNeck',
+    label: 'Front Neck / Throat',
+    shortLabel: 'Neck',
+    group: 'head',
+    bodyZone: 'headFace',
+    clearanceMeters: 0.032,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 20, ryDeg: -32, rzDeg: 12 },
+      rightHand: { rxDeg: 20, ryDeg: 32, rzDeg: -12 },
+    },
+    poleTwistBiasDeg: { leftHand: -20, rightHand: 20 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'backNeck',
+    label: 'Back of Neck / Nape',
+    shortLabel: 'Back Neck',
+    group: 'head',
+    bodyZone: 'headFace',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 52, ryDeg: -42, rzDeg: 20 },
+      rightHand: { rxDeg: 52, ryDeg: 42, rzDeg: -20 },
+    },
+    poleTwistBiasDeg: { leftHand: -52, rightHand: 52 },
+    chartView: 'bodyMap',
+  },
+
+  // --- EXTENDED FRONT TORSO & SIDES (Body Map) ---
+  {
+    id: 'leftChest',
+    label: 'Left Chest (Heart)',
+    shortLabel: 'L Chest',
+    group: 'body',
+    bodyZone: 'torsoFront',
+    side: 'left',
+    clearanceMeters: 0.036,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      rightHand: { rxDeg: 16, ryDeg: 44, rzDeg: -14 },
+      leftHand: { rxDeg: 18, ryDeg: -34, rzDeg: 12 },
+    },
+    poleTwistBiasDeg: { rightHand: 18, leftHand: -18 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightChest',
+    label: 'Right Chest',
+    shortLabel: 'R Chest',
+    group: 'body',
+    bodyZone: 'torsoFront',
+    side: 'right',
+    clearanceMeters: 0.036,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 16, ryDeg: -44, rzDeg: 14 },
+      rightHand: { rxDeg: 18, ryDeg: 34, rzDeg: -12 },
+    },
+    poleTwistBiasDeg: { leftHand: -18, rightHand: 18 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightUnderarm',
+    label: 'Right Underarm',
+    shortLabel: 'R Armpit',
+    group: 'body',
+    bodyZone: 'torsoFront',
+    side: 'right',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { leftHand: -20, rightHand: 28 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftUnderarm',
+    label: 'Left Underarm',
+    shortLabel: 'L Armpit',
+    group: 'body',
+    bodyZone: 'torsoFront',
+    side: 'left',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { rightHand: 20, leftHand: -28 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightHip',
+    label: 'Right Hip / Waist',
+    shortLabel: 'R Hip',
+    group: 'body',
+    bodyZone: 'torsoFront',
+    side: 'right',
+    clearanceMeters: 0.036,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      rightHand: { rxDeg: 10, ryDeg: 34, rzDeg: -22 },
+      leftHand: { rxDeg: 14, ryDeg: -24, rzDeg: 12 },
+    },
+    poleTwistBiasDeg: { rightHand: 44, leftHand: -22 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftHip',
+    label: 'Left Hip / Waist',
+    shortLabel: 'L Hip',
+    group: 'body',
+    bodyZone: 'torsoFront',
+    side: 'left',
+    clearanceMeters: 0.036,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: HANDS,
+    orientationHintDeg: {
+      leftHand: { rxDeg: 10, ryDeg: -34, rzDeg: 22 },
+      rightHand: { rxDeg: 14, ryDeg: 24, rzDeg: -12 },
+    },
+    poleTwistBiasDeg: { leftHand: -44, rightHand: 22 },
+    chartView: 'bodyMap',
+  },
+
+  // --- EXTENDED BACK & SEAT (Body Map) ---
+  {
+    id: 'rightShoulderBlade',
+    label: 'Right Shoulder Blade',
+    shortLabel: 'R Wing',
+    group: 'body',
+    bodyZone: 'torsoBack',
+    side: 'right',
+    clearanceMeters: 0.038,
+    captureRadiusMeters: 0.24,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { leftHand: -44, rightHand: 48 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftShoulderBlade',
+    label: 'Left Shoulder Blade',
+    shortLabel: 'L Wing',
+    group: 'body',
+    bodyZone: 'torsoBack',
+    side: 'left',
+    clearanceMeters: 0.038,
+    captureRadiusMeters: 0.24,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { rightHand: 44, leftHand: -48 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'lowerBack',
+    label: 'Lower Back',
+    shortLabel: 'Low Back',
+    group: 'body',
+    bodyZone: 'torsoBack',
+    clearanceMeters: 0.038,
+    captureRadiusMeters: 0.25,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { leftHand: -42, rightHand: 42 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightButtock',
+    label: 'Right Buttock',
+    shortLabel: 'R Buttock',
+    group: 'body',
+    bodyZone: 'torsoBack',
+    side: 'right',
+    clearanceMeters: 0.04,
+    captureRadiusMeters: 0.24,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { rightHand: 36, leftHand: -32 },
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftButtock',
+    label: 'Left Buttock',
+    shortLabel: 'L Buttock',
+    group: 'body',
+    bodyZone: 'torsoBack',
+    side: 'left',
+    clearanceMeters: 0.04,
+    captureRadiusMeters: 0.24,
+    compatibleLimbs: HANDS,
+    poleTwistBiasDeg: { leftHand: -36, rightHand: 32 },
+    chartView: 'bodyMap',
+  },
+
+  // --- EXTENDED ARMS & HANDS (Body Map) ---
+  {
+    id: 'rightElbow',
+    label: 'Right Elbow',
+    shortLabel: 'R Elbow',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'right',
+    clearanceMeters: 0.03,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftElbow',
+    label: 'Left Elbow',
+    shortLabel: 'L Elbow',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'left',
+    clearanceMeters: 0.03,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['rightHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightForearm',
+    label: 'Right Forearm',
+    shortLabel: 'R Forearm',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'right',
+    clearanceMeters: 0.028,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftForearm',
+    label: 'Left Forearm',
+    shortLabel: 'L Forearm',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'left',
+    clearanceMeters: 0.028,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['rightHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightWrist',
+    label: 'Right Wrist',
+    shortLabel: 'R Wrist',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'right',
+    clearanceMeters: 0.025,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: ['leftHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftWrist',
+    label: 'Left Wrist',
+    shortLabel: 'L Wrist',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'left',
+    clearanceMeters: 0.025,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: ['rightHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightBackOfHand',
+    label: 'Right Back of Hand',
+    shortLabel: 'R Back Hand',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'right',
+    clearanceMeters: 0.024,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: ['leftHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftBackOfHand',
+    label: 'Left Back of Hand',
+    shortLabel: 'L Back Hand',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'left',
+    clearanceMeters: 0.024,
+    captureRadiusMeters: 0.18,
+    compatibleLimbs: ['rightHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightFingertips',
+    label: 'Right Fingertips',
+    shortLabel: 'R Fingers',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'right',
+    clearanceMeters: 0.02,
+    captureRadiusMeters: 0.16,
+    compatibleLimbs: ['leftHand'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftFingertips',
+    label: 'Left Fingertips',
+    shortLabel: 'L Fingers',
+    group: 'hands',
+    bodyZone: 'armsHands',
+    side: 'left',
+    clearanceMeters: 0.02,
+    captureRadiusMeters: 0.16,
+    compatibleLimbs: ['rightHand'],
+    chartView: 'bodyMap',
+  },
+
+  // --- EXTENDED LEGS & FEET (Body Map) ---
+  {
+    id: 'rightOuterThigh',
+    label: 'Right Outer Thigh',
+    shortLabel: 'R Out Thigh',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.036,
+    captureRadiusMeters: 0.24,
+    compatibleLimbs: HANDS,
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftOuterThigh',
+    label: 'Left Outer Thigh',
+    shortLabel: 'L Out Thigh',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.036,
+    captureRadiusMeters: 0.24,
+    compatibleLimbs: HANDS,
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightInnerThigh',
+    label: 'Right Inner Thigh',
+    shortLabel: 'R In Thigh',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: HANDS,
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftInnerThigh',
+    label: 'Left Inner Thigh',
+    shortLabel: 'L In Thigh',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: HANDS,
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightKnee',
+    label: 'Right Knee',
+    shortLabel: 'R Knee',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: ['leftHand', 'rightHand', 'leftFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftKnee',
+    label: 'Left Knee',
+    shortLabel: 'L Knee',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.034,
+    captureRadiusMeters: 0.22,
+    compatibleLimbs: ['leftHand', 'rightHand', 'rightFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightShin',
+    label: 'Right Shin',
+    shortLabel: 'R Shin',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.032,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'leftFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftShin',
+    label: 'Left Shin',
+    shortLabel: 'L Shin',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.032,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'rightFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightAnkle',
+    label: 'Right Ankle',
+    shortLabel: 'R Ankle',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.028,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'leftFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftAnkle',
+    label: 'Left Ankle',
+    shortLabel: 'L Ankle',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.028,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'rightFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightFootTop',
+    label: 'Right Top of Foot',
+    shortLabel: 'R Foot Top',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.025,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'leftFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftFootTop',
+    label: 'Left Top of Foot',
+    shortLabel: 'L Foot Top',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.025,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'rightFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightHeel',
+    label: 'Right Heel',
+    shortLabel: 'R Heel',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.025,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'leftFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftHeel',
+    label: 'Left Heel',
+    shortLabel: 'L Heel',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.025,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'rightFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'rightToeTip',
+    label: 'Right Tip of Foot / Toes',
+    shortLabel: 'R Toes',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'right',
+    clearanceMeters: 0.024,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'leftFoot'],
+    chartView: 'bodyMap',
+  },
+  {
+    id: 'leftToeTip',
+    label: 'Left Tip of Foot / Toes',
+    shortLabel: 'L Toes',
+    group: 'feet',
+    bodyZone: 'legsFeet',
+    side: 'left',
+    clearanceMeters: 0.024,
+    captureRadiusMeters: 0.2,
+    compatibleLimbs: ['leftHand', 'rightHand', 'rightFoot'],
+    chartView: 'bodyMap',
+  },
+
   // --- PROPS ---
   {
     id: 'propSurface',
@@ -852,11 +1667,11 @@ export const CONTACT_ANCHOR_BY_ID: Record<StoryContactAnchorId, ContactAnchorDef
   }, {} as Record<StoryContactAnchorId, ContactAnchorDef>);
 
 export const SMART_SNAP_GROUP_COLORS: Record<ContactAnchorGroup, string> = {
-  face: '#F3C454',
-  head: '#F59E0B',
-  body: '#9CC7AA',
-  hands: '#5EC8F2',
-  feet: '#34D399',
+  face: '#FACC15',
+  head: '#F97316',
+  body: '#EF4444',
+  hands: '#FB923C',
+  feet: '#F59E0B',
   prop: '#A78BFA',
 };
 
@@ -1184,7 +1999,9 @@ export function resolveContactAnchorWorld(
   charScale: number,
   outPos: THREE.Vector3,
   outNormal: THREE.Vector3,
-  resolvePalmWorldPos?: (side: 'left' | 'right', out: THREE.Vector3) => boolean
+  resolvePalmWorldPos?: (side: 'left' | 'right', out: THREE.Vector3) => boolean,
+  anchorOffsets?: Partial<Record<StoryContactAnchorId, [number, number, number]>>,
+  anchorNormals?: Partial<Record<StoryContactAnchorId, [number, number, number]>>
 ): boolean {
   const s = Math.max(0.25, charScale || 1);
   const fwd = charForwardWorld;
@@ -1205,12 +2022,15 @@ export function resolveContactAnchorWorld(
     }
   }
 
+  let resolved = false;
   switch (anchorId) {
+    // --- HEAD & FACE ---
     case 'crown':
       if (!hasHead) return false;
       outPos.copy(_headPos).addScaledVector(up, headRadius * 1.48);
       outNormal.copy(up).normalize();
-      return true;
+      resolved = true;
+      break;
     case 'backOfHead':
       if (!hasHead) return false;
       outPos
@@ -1218,7 +2038,34 @@ export function resolveContactAnchorWorld(
         .addScaledVector(up, headRadius * 0.65)
         .addScaledVector(fwd, -headRadius * 0.96);
       outNormal.copy(fwd).negate().addScaledVector(up, 0.2).normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'forehead':
+      if (!hasHead) return false;
+      outPos
+        .copy(_headPos)
+        .addScaledVector(up, headRadius * 0.92)
+        .addScaledVector(fwd, headRadius * 0.92);
+      outNormal.copy(fwd).multiplyScalar(0.92).addScaledVector(up, 0.36).normalize();
+      resolved = true;
+      break;
+    case 'leftTemple':
+    case 'rightTemple': {
+      if (!hasHead) return false;
+      const sign = anchorId === 'leftTemple' ? 1 : -1;
+      outPos
+        .copy(_headPos)
+        .addScaledVector(up, headRadius * 0.78)
+        .addScaledVector(fwd, headRadius * 0.45)
+        .addScaledVector(right, sign * headRadius * 0.82);
+      outNormal
+        .copy(right)
+        .multiplyScalar(sign * 0.88)
+        .addScaledVector(fwd, 0.44)
+        .normalize();
+      resolved = true;
+      break;
+    }
     case 'leftCheek':
     case 'rightCheek': {
       if (!hasHead) return false;
@@ -1233,7 +2080,8 @@ export function resolveContactAnchorWorld(
         .multiplyScalar(0.68)
         .addScaledVector(right, sign * 0.72)
         .normalize();
-      return true;
+      resolved = true;
+      break;
     }
     case 'leftEye':
     case 'rightEye': {
@@ -1249,7 +2097,8 @@ export function resolveContactAnchorWorld(
         .multiplyScalar(0.92)
         .addScaledVector(right, sign * 0.28)
         .normalize();
-      return true;
+      resolved = true;
+      break;
     }
     case 'leftEar':
     case 'rightEar': {
@@ -1260,8 +2109,18 @@ export function resolveContactAnchorWorld(
         .addScaledVector(up, headRadius * 0.56)
         .addScaledVector(right, sign * headRadius * 0.92);
       outNormal.copy(right).multiplyScalar(sign).normalize();
-      return true;
+      resolved = true;
+      break;
     }
+    case 'noseBridge':
+      if (!hasHead) return false;
+      outPos
+        .copy(_headPos)
+        .addScaledVector(up, headRadius * 0.58)
+        .addScaledVector(fwd, headRadius * 1.0);
+      outNormal.copy(fwd).multiplyScalar(0.94).addScaledVector(up, 0.34).normalize();
+      resolved = true;
+      break;
     case 'nose':
       if (!hasHead) return false;
       outPos
@@ -1269,7 +2128,26 @@ export function resolveContactAnchorWorld(
         .addScaledVector(up, headRadius * 0.48)
         .addScaledVector(fwd, headRadius * 1.08);
       outNormal.copy(fwd).normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'leftNostril':
+    case 'rightNostril': {
+      if (!hasHead) return false;
+      const sign = anchorId === 'leftNostril' ? 1 : -1;
+      outPos
+        .copy(_headPos)
+        .addScaledVector(up, headRadius * 0.43)
+        .addScaledVector(fwd, headRadius * 1.04)
+        .addScaledVector(right, sign * headRadius * 0.2);
+      outNormal
+        .copy(fwd)
+        .multiplyScalar(0.84)
+        .addScaledVector(right, sign * 0.52)
+        .addScaledVector(up, -0.14)
+        .normalize();
+      resolved = true;
+      break;
+    }
     case 'mouth':
       if (!hasHead) return false;
       outPos
@@ -1277,7 +2155,8 @@ export function resolveContactAnchorWorld(
         .addScaledVector(up, headRadius * 0.24)
         .addScaledVector(fwd, headRadius * 1.02);
       outNormal.copy(fwd).addScaledVector(up, -0.06).normalize();
-      return true;
+      resolved = true;
+      break;
     case 'chin':
       if (!hasHead) return false;
       outPos
@@ -1285,7 +2164,32 @@ export function resolveContactAnchorWorld(
         .addScaledVector(up, headRadius * 0.04)
         .addScaledVector(fwd, headRadius * 0.94);
       outNormal.copy(fwd).multiplyScalar(0.65).addScaledVector(up, -0.76).normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'frontNeck':
+      if (resolveBoneWorldPos('neck', _boneA)) {
+        outPos.copy(_boneA).addScaledVector(fwd, 0.065 * s);
+      } else if (hasHead && hasChest) {
+        outPos.copy(_chestPos).lerp(_headPos, 0.48).addScaledVector(fwd, 0.07 * s);
+      } else {
+        return false;
+      }
+      outNormal.copy(fwd).normalize();
+      resolved = true;
+      break;
+    case 'backNeck':
+      if (resolveBoneWorldPos('neck', _boneA)) {
+        outPos.copy(_boneA).addScaledVector(fwd, -0.072 * s);
+      } else if (hasHead && hasChest) {
+        outPos.copy(_chestPos).lerp(_headPos, 0.52).addScaledVector(fwd, -0.075 * s);
+      } else {
+        return false;
+      }
+      outNormal.copy(fwd).negate().normalize();
+      resolved = true;
+      break;
+
+    // --- FRONT TORSO & SIDES ---
     case 'leftShoulder':
     case 'rightShoulder': {
       const sign = anchorId === 'leftShoulder' ? 1 : -1;
@@ -1298,13 +2202,46 @@ export function resolveContactAnchorWorld(
         return false;
       }
       outNormal.copy(up).multiplyScalar(0.75).addScaledVector(right, sign * 0.48).normalize();
-      return true;
+      resolved = true;
+      break;
+    }
+    case 'leftUnderarm':
+    case 'rightUnderarm': {
+      const sign = anchorId === 'leftUnderarm' ? 1 : -1;
+      const role: RigBoneRole = anchorId === 'leftUnderarm' ? 'leftUpperArm' : 'rightUpperArm';
+      if (resolveBoneWorldPos(role, _boneA)) {
+        outPos
+          .copy(_boneA)
+          .addScaledVector(up, -0.075 * s)
+          .addScaledVector(right, -sign * 0.03 * s);
+      } else if (hasChest) {
+        outPos.copy(_chestPos).addScaledVector(right, sign * 0.15 * s);
+      } else {
+        return false;
+      }
+      outNormal.copy(right).multiplyScalar(sign * 0.85).addScaledVector(up, -0.45).normalize();
+      resolved = true;
+      break;
     }
     case 'chest':
       if (!hasChest) return false;
       outPos.copy(_chestPos).addScaledVector(fwd, 0.145 * s).addScaledVector(up, 0.03 * s);
       outNormal.copy(fwd).normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'leftChest':
+    case 'rightChest': {
+      if (!hasChest) return false;
+      const sign = anchorId === 'leftChest' ? 1 : -1;
+      outPos
+        .copy(_chestPos)
+        .addScaledVector(fwd, 0.142 * s)
+        .addScaledVector(up, 0.035 * s)
+        .addScaledVector(right, sign * 0.082 * s);
+      outNormal.copy(fwd).multiplyScalar(0.94).addScaledVector(right, sign * 0.28).normalize();
+      resolved = true;
+      break;
+    }
     case 'belly':
       if (hasChest && hasHips) {
         outPos.copy(_hipsPos).lerp(_chestPos, 0.42).addScaledVector(fwd, 0.165 * s);
@@ -1314,7 +2251,36 @@ export function resolveContactAnchorWorld(
         return false;
       }
       outNormal.copy(fwd).normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'leftHip':
+    case 'rightHip': {
+      if (!hasHips) return false;
+      const sign = anchorId === 'leftHip' ? 1 : -1;
+      outPos
+        .copy(_hipsPos)
+        .addScaledVector(right, sign * 0.165 * s)
+        .addScaledVector(up, 0.055 * s)
+        .addScaledVector(fwd, 0.025 * s);
+      outNormal.copy(right).multiplyScalar(sign * 0.92).addScaledVector(fwd, 0.32).normalize();
+      resolved = true;
+      break;
+    }
+
+    // --- BACK & SEAT ---
+    case 'leftShoulderBlade':
+    case 'rightShoulderBlade': {
+      if (!hasChest) return false;
+      const sign = anchorId === 'leftShoulderBlade' ? 1 : -1;
+      outPos
+        .copy(_chestPos)
+        .addScaledVector(fwd, -0.135 * s)
+        .addScaledVector(up, 0.045 * s)
+        .addScaledVector(right, sign * 0.095 * s);
+      outNormal.copy(fwd).negate().multiplyScalar(0.9).addScaledVector(right, sign * 0.36).normalize();
+      resolved = true;
+      break;
+    }
     case 'back':
       if (hasChest && hasHips) {
         outPos.copy(_hipsPos).lerp(_chestPos, 0.65).addScaledVector(fwd, -0.135 * s);
@@ -1324,12 +2290,82 @@ export function resolveContactAnchorWorld(
         return false;
       }
       outNormal.copy(fwd).negate().normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'lowerBack':
+      if (hasChest && hasHips) {
+        outPos.copy(_hipsPos).lerp(_chestPos, 0.25).addScaledVector(fwd, -0.13 * s);
+      } else if (hasHips) {
+        outPos.copy(_hipsPos).addScaledVector(up, 0.09 * s).addScaledVector(fwd, -0.13 * s);
+      } else {
+        return false;
+      }
+      outNormal.copy(fwd).negate().normalize();
+      resolved = true;
+      break;
     case 'butt':
       if (!hasHips) return false;
       outPos.copy(_hipsPos).addScaledVector(fwd, -0.145 * s).addScaledVector(up, -0.06 * s);
       outNormal.copy(fwd).negate().addScaledVector(up, -0.25).normalize();
-      return true;
+      resolved = true;
+      break;
+    case 'leftButtock':
+    case 'rightButtock': {
+      if (!hasHips) return false;
+      const sign = anchorId === 'leftButtock' ? 1 : -1;
+      outPos
+        .copy(_hipsPos)
+        .addScaledVector(fwd, -0.148 * s)
+        .addScaledVector(up, -0.065 * s)
+        .addScaledVector(right, sign * 0.088 * s);
+      outNormal
+        .copy(fwd)
+        .negate()
+        .multiplyScalar(0.88)
+        .addScaledVector(right, sign * 0.36)
+        .addScaledVector(up, -0.22)
+        .normalize();
+      resolved = true;
+      break;
+    }
+
+    // --- ARMS & HANDS ---
+    case 'leftElbow':
+    case 'rightElbow': {
+      const side: 'left' | 'right' = anchorId === 'leftElbow' ? 'left' : 'right';
+      const sign = side === 'left' ? 1 : -1;
+      const lowerRole: RigBoneRole = side === 'left' ? 'leftLowerArm' : 'rightLowerArm';
+      if (!resolveBoneWorldPos(lowerRole, _boneA)) return false;
+      outPos.copy(_boneA).addScaledVector(fwd, -0.042 * s);
+      outNormal.copy(fwd).negate().multiplyScalar(0.82).addScaledVector(right, sign * 0.48).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftForearm':
+    case 'rightForearm': {
+      const side: 'left' | 'right' = anchorId === 'leftForearm' ? 'left' : 'right';
+      const sign = side === 'left' ? 1 : -1;
+      const lowerRole: RigBoneRole = side === 'left' ? 'leftLowerArm' : 'rightLowerArm';
+      const handRole: RigBoneRole = side === 'left' ? 'leftHand' : 'rightHand';
+      if (!resolveBoneWorldPos(lowerRole, _boneA) || !resolveBoneWorldPos(handRole, _boneB)) {
+        return false;
+      }
+      outPos.copy(_boneA).lerp(_boneB, 0.5).addScaledVector(right, sign * 0.036 * s);
+      outNormal.copy(right).multiplyScalar(sign * 0.85).addScaledVector(fwd, 0.4).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftWrist':
+    case 'rightWrist': {
+      const side: 'left' | 'right' = anchorId === 'leftWrist' ? 'left' : 'right';
+      const sign = side === 'left' ? 1 : -1;
+      const handRole: RigBoneRole = side === 'left' ? 'leftHand' : 'rightHand';
+      if (!resolveBoneWorldPos(handRole, _boneA)) return false;
+      outPos.copy(_boneA);
+      outNormal.copy(right).multiplyScalar(sign * 0.72).addScaledVector(fwd, 0.55).normalize();
+      resolved = true;
+      break;
+    }
     case 'leftPalm':
     case 'rightPalm': {
       const side: 'left' | 'right' = anchorId === 'leftPalm' ? 'left' : 'right';
@@ -1340,7 +2376,119 @@ export function resolveContactAnchorWorld(
       // Offset slightly inward toward body center plane so real palm centers meet squarely when clapping
       outNormal.copy(right).multiplyScalar(-sign).addScaledVector(fwd, 0.25).normalize();
       outPos.copy(_boneA).addScaledVector(outNormal, 0.012 * s);
-      return true;
+      resolved = true;
+      break;
+    }
+    case 'leftBackOfHand':
+    case 'rightBackOfHand': {
+      const side: 'left' | 'right' = anchorId === 'leftBackOfHand' ? 'left' : 'right';
+      const sign = side === 'left' ? 1 : -1;
+      const handRole: RigBoneRole = side === 'left' ? 'leftHand' : 'rightHand';
+      const gotPalm = resolvePalmWorldPos ? resolvePalmWorldPos(side, _boneA) : false;
+      if (!gotPalm && !resolveBoneWorldPos(handRole, _boneA)) return false;
+      outNormal.copy(right).multiplyScalar(sign).addScaledVector(fwd, -0.2).normalize();
+      outPos.copy(_boneA).addScaledVector(outNormal, 0.022 * s);
+      resolved = true;
+      break;
+    }
+    case 'leftFingertips':
+    case 'rightFingertips': {
+      const side: 'left' | 'right' = anchorId === 'leftFingertips' ? 'left' : 'right';
+      const handRole: RigBoneRole = side === 'left' ? 'leftHand' : 'rightHand';
+      const hasWrist = resolveBoneWorldPos(handRole, _boneB);
+      const gotPalm = resolvePalmWorldPos ? resolvePalmWorldPos(side, _boneA) : false;
+      if (gotPalm && hasWrist) {
+        _candPos.subVectors(_boneA, _boneB);
+        const palmDist = _candPos.length();
+        if (palmDist > 0.015) {
+          _candPos.divideScalar(palmDist);
+          outPos.copy(_boneA).addScaledVector(_candPos, palmDist * 1.15);
+          outNormal.copy(_candPos);
+        } else {
+          outPos.copy(_boneA).addScaledVector(up, -0.075 * s);
+          outNormal.copy(up).negate();
+        }
+      } else if (hasWrist) {
+        outPos.copy(_boneB).addScaledVector(up, -0.14 * s);
+        outNormal.copy(up).negate();
+      } else {
+        return false;
+      }
+      resolved = true;
+      break;
+    }
+
+    // --- LEGS & FEET ---
+    case 'leftOuterThigh':
+    case 'rightOuterThigh':
+    case 'leftInnerThigh':
+    case 'rightInnerThigh': {
+      const isLeft = anchorId === 'leftOuterThigh' || anchorId === 'leftInnerThigh';
+      const isOuter = anchorId === 'leftOuterThigh' || anchorId === 'rightOuterThigh';
+      const sign = isLeft ? 1 : -1;
+      const sideSign = isOuter ? sign : -sign;
+      const upperRole: RigBoneRole = isLeft ? 'leftUpperLeg' : 'rightUpperLeg';
+      const lowerRole: RigBoneRole = isLeft ? 'leftLowerLeg' : 'rightLowerLeg';
+      if (!resolveBoneWorldPos(upperRole, _boneA) || !resolveBoneWorldPos(lowerRole, _boneB)) {
+        return false;
+      }
+      outPos
+        .copy(_boneA)
+        .lerp(_boneB, 0.46)
+        .addScaledVector(right, sideSign * 0.078 * s)
+        .addScaledVector(fwd, 0.025 * s);
+      outNormal.copy(right).multiplyScalar(sideSign * 0.92).addScaledVector(fwd, 0.32).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftKnee':
+    case 'rightKnee': {
+      const lowerRole: RigBoneRole = anchorId === 'leftKnee' ? 'leftLowerLeg' : 'rightLowerLeg';
+      if (!resolveBoneWorldPos(lowerRole, _boneA)) return false;
+      outPos.copy(_boneA).addScaledVector(fwd, 0.068 * s);
+      outNormal.copy(fwd).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftShin':
+    case 'rightShin': {
+      const lowerRole: RigBoneRole = anchorId === 'leftShin' ? 'leftLowerLeg' : 'rightLowerLeg';
+      const footRole: RigBoneRole = anchorId === 'leftShin' ? 'leftFoot' : 'rightFoot';
+      if (!resolveBoneWorldPos(lowerRole, _boneA) || !resolveBoneWorldPos(footRole, _boneB)) {
+        return false;
+      }
+      outPos.copy(_boneA).lerp(_boneB, 0.5).addScaledVector(fwd, 0.056 * s);
+      outNormal.copy(fwd).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftAnkle':
+    case 'rightAnkle': {
+      const sideSign = anchorId === 'leftAnkle' ? 1 : -1;
+      const footRole: RigBoneRole = anchorId === 'leftAnkle' ? 'leftFoot' : 'rightFoot';
+      if (!resolveBoneWorldPos(footRole, _boneB)) return false;
+      outPos.copy(_boneB).addScaledVector(up, 0.045 * s).addScaledVector(right, sideSign * 0.036 * s);
+      outNormal.copy(right).multiplyScalar(sideSign * 0.84).addScaledVector(fwd, 0.45).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftFootTop':
+    case 'rightFootTop': {
+      const footRole: RigBoneRole = anchorId === 'leftFootTop' ? 'leftFoot' : 'rightFoot';
+      if (!resolveBoneWorldPos(footRole, _boneB)) return false;
+      outPos.copy(_boneB).addScaledVector(fwd, 0.075 * s).addScaledVector(up, 0.015 * s);
+      outNormal.copy(up).multiplyScalar(0.88).addScaledVector(fwd, 0.44).normalize();
+      resolved = true;
+      break;
+    }
+    case 'leftHeel':
+    case 'rightHeel': {
+      const footRole: RigBoneRole = anchorId === 'leftHeel' ? 'leftFoot' : 'rightFoot';
+      if (!resolveBoneWorldPos(footRole, _boneB)) return false;
+      outPos.copy(_boneB).addScaledVector(fwd, -0.055 * s).addScaledVector(up, -0.018 * s);
+      outNormal.copy(fwd).negate().multiplyScalar(0.88).addScaledVector(up, -0.36).normalize();
+      resolved = true;
+      break;
     }
     case 'leftFootSole':
     case 'rightFootSole': {
@@ -1348,11 +2496,54 @@ export function resolveContactAnchorWorld(
       if (!resolveBoneWorldPos(footRole, _boneB)) return false;
       outPos.copy(_boneB).addScaledVector(up, -0.02 * s);
       outNormal.copy(up).normalize();
-      return true;
+      resolved = true;
+      break;
+    }
+    case 'leftToeTip':
+    case 'rightToeTip': {
+      const footRole: RigBoneRole = anchorId === 'leftToeTip' ? 'leftFoot' : 'rightFoot';
+      if (!resolveBoneWorldPos(footRole, _boneB)) return false;
+      outPos.copy(_boneB).addScaledVector(fwd, 0.16 * s).addScaledVector(up, -0.015 * s);
+      outNormal.copy(fwd).multiplyScalar(0.92).addScaledVector(up, 0.25).normalize();
+      resolved = true;
+      break;
     }
     case 'propSurface':
       return false;
   }
+
+  if (resolved && anchorOffsets) {
+    const customOff = anchorOffsets[anchorId];
+    if (customOff && Array.isArray(customOff) && customOff.length >= 3) {
+      const ox = Number.isFinite(customOff[0]) ? customOff[0] : 0;
+      const oy = Number.isFinite(customOff[1]) ? customOff[1] : 0;
+      const oz = Number.isFinite(customOff[2]) ? customOff[2] : 0;
+      if (ox !== 0 || oy !== 0 || oz !== 0) {
+        outPos
+          .addScaledVector(right, ox * s)
+          .addScaledVector(up, oy * s)
+          .addScaledVector(fwd, oz * s);
+      }
+    }
+  }
+  if (resolved && anchorNormals) {
+    const customN = anchorNormals[anchorId];
+    if (customN && Array.isArray(customN) && customN.length >= 3) {
+      const nx = Number.isFinite(customN[0]) ? customN[0] : 0;
+      const ny = Number.isFinite(customN[1]) ? customN[1] : 0;
+      const nz = Number.isFinite(customN[2]) ? customN[2] : 0;
+      const nLen = Math.hypot(nx, ny, nz);
+      if (nLen > 1e-4) {
+        outNormal
+          .set(0, 0, 0)
+          .addScaledVector(right, nx / nLen)
+          .addScaledVector(up, ny / nLen)
+          .addScaledVector(fwd, nz / nLen)
+          .normalize();
+      }
+    }
+  }
+  return resolved;
 }
 
 /**
@@ -1574,7 +2765,8 @@ export function evaluateSmartSnapDrag(input: SmartSnapDragInput): SmartSnapDragR
           s,
           _candPos,
           _candNorm,
-          resolvePalmWorldPos
+          resolvePalmWorldPos,
+          settings.anchorOffsets
         );
         if (!ok) continue;
         candCustom = settings.customJoins?.[getCustomJoinKey(def.id, draggedPart)] ?? null;
@@ -1625,7 +2817,8 @@ export function evaluateSmartSnapDrag(input: SmartSnapDragInput): SmartSnapDragR
           s,
           _candPos,
           _candNorm,
-          resolvePalmWorldPos
+          resolvePalmWorldPos,
+          settings.anchorOffsets
         );
         if (ok) {
           candCustom = settings.customJoins?.[getCustomJoinKey(def.id, draggedPart)] ?? null;

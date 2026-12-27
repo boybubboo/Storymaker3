@@ -232,3 +232,154 @@ export const Vec3Inputs: React.FC<{
     </div>
   );
 };
+
+export const DesignerMainStageBar: React.FC<{
+  title: string;
+  characterName?: string | null;
+  stageActive: boolean;
+  onToggleStageActive: () => void;
+  slowMo: number;
+  onChangeSlowMo?: (slowMo: number) => void;
+  soloStage?: boolean;
+  onToggleSoloStage?: () => void;
+  onFocusAngle?: (angle: 'front' | 'side' | 'threeQuarter') => void;
+  extraControls?: React.ReactNode;
+  emptyActionLabel?: string;
+  onEmptyAction?: () => void;
+}> = ({
+  title,
+  characterName,
+  stageActive,
+  onToggleStageActive,
+  slowMo,
+  onChangeSlowMo,
+  soloStage = false,
+  onToggleSoloStage,
+  onFocusAngle,
+  extraControls,
+  emptyActionLabel,
+  onEmptyAction,
+}) => {
+  if (!characterName) {
+    return (
+      <div className="rounded-xl bg-[#D1E2CE]/80 dark:bg-[#0F1C14] border border-dashed border-[#365B43] px-2.5 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[10.5px] font-black text-slate-900 dark:text-[#DCE8DC] truncate">
+            {title} · Main Stage Preview
+          </div>
+          <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">
+            Add a character to the scene to preview live on stage.
+          </div>
+        </div>
+        {emptyActionLabel && onEmptyAction && (
+          <button
+            type="button"
+            onClick={onEmptyAction}
+            className="px-2.5 py-1 rounded-lg bg-[#F3C454] text-[#171C18] text-[10px] font-black shrink-0 hover:brightness-105 transition"
+          >
+            {emptyActionLabel}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl bg-[#D1E2CE]/85 dark:bg-[#0F1C14] border border-[#365B43] px-2 py-1.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleStageActive}
+          title={
+            stageActive
+              ? 'Live temporary preview active in main viewport — click to pause override'
+              : 'Stage preview paused (showing scene timeline) — click to resume live preview'
+          }
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-black transition-colors min-w-0 ${
+            stageActive
+              ? 'bg-[#173020] text-[#F3C454] border-[#F3C454]/70'
+              : 'bg-[#132018] text-[#9CB0A3] border-[#365B43]/70 hover:text-white'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              stageActive ? 'bg-[#F3C454] shadow-[0_0_6px_#F3C454]' : 'bg-[#647B6C]'
+            }`}
+          />
+          <span className="truncate">
+            {stageActive ? 'On Stage' : 'Off'} · {characterName}
+          </span>
+        </button>
+
+        {onFocusAngle && (
+          <div className="inline-flex items-center rounded-md p-0.5 bg-[#E6F0E4]/80 dark:bg-[#08120C] border border-[#365B43]/80 shrink-0">
+            {(
+              [
+                { id: 'front', label: 'Front' },
+                { id: 'side', label: 'Side' },
+                { id: 'threeQuarter', label: '3/4' },
+              ] as const
+            ).map((ang) => (
+              <button
+                key={ang.id}
+                type="button"
+                onClick={() => onFocusAngle(ang.id)}
+                title={`Frame character ${ang.label} view in main viewport`}
+                className="px-1.5 py-0.5 rounded text-[9.5px] font-black text-slate-700 dark:text-[#DCE8DC] hover:bg-[#365B43]/30 hover:text-[#8B5E00] dark:hover:text-[#F3C454] transition-colors whitespace-nowrap"
+              >
+                {ang.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-1 flex-wrap">
+        {onChangeSlowMo && (
+          <div className="inline-flex items-center rounded-md p-0.5 bg-[#E6F0E4]/80 dark:bg-[#08120C] border border-[#365B43]/80 shrink-0">
+            {([1, 0.5, 0.25, 0.1] as const).map((rate) => {
+              const activeRate = Math.abs(slowMo - rate) < 0.02;
+              return (
+                <button
+                  key={rate}
+                  type="button"
+                  onClick={() => onChangeSlowMo(rate)}
+                  title={`Slow-mo playback rate ${rate}x`}
+                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-black transition-colors ${
+                    activeRate
+                      ? 'bg-[#F3C454] text-[#171C18]'
+                      : 'text-slate-700 dark:text-[#B8CEBF] hover:text-[#8B5E00] dark:hover:text-[#F3C454]'
+                  }`}
+                >
+                  {rate === 1 ? '1x' : `${rate}x`}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex items-center gap-1 ml-auto">
+          {extraControls}
+          {onToggleSoloStage && (
+            <button
+              type="button"
+              onClick={onToggleSoloStage}
+              title={
+                soloStage
+                  ? 'Restore full scene props & other actors'
+                  : 'Temporarily hide other props/actors to inspect silhouettes clearly'
+              }
+              className={`px-2 py-0.5 rounded-md text-[9.5px] font-black border transition-colors ${
+                soloStage
+                  ? 'bg-[#F97316] text-[#171C18] border-[#FDBA74]'
+                  : 'bg-[#E6F0E4]/80 dark:bg-[#132319] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+              }`}
+            >
+              Solo
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

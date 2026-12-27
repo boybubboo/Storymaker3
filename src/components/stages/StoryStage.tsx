@@ -8,12 +8,28 @@ import {
 } from '../../three/story/storyContactBeats';
 import {
   buildPosturePosePatch,
+  buildUpdatedAnchorOffsetsMap,
+  clearCustomJoinsForAnchor,
   getCustomJoinKey,
+  isFacialContactAnchorId,
   mirrorCustomSmartSnapJoin,
+  normalizeAnchorOffsetsMap,
   normalizeSmartSnapSettings,
   type StoryPosturePresetId,
 } from '../../three/story/storySmartSnap';
-import type { StoryContactAnchorId, StoryCustomSmartSnapJoin } from '../../types/story';
+import type {
+  StoryBodyMapZoneId,
+  StoryContactAnchorId,
+  StoryCustomSmartSnapJoin,
+  StoryOrthoViewLockMode,
+} from '../../types/story';
+import {
+  BODY_MAP_ZONE_BY_ID,
+  buildUpdatedCharacterBodyMap,
+  resetCharacterBodyMapZone,
+  resolveEffectiveCharacterBodyMap,
+} from '../../three/story/storyBodyMap';
+import type { CharacterBodyMapUIContext } from '../story/rightPanel/StorySmartSnapCard';
 import JSZip from 'jszip';
 import { Pause, Play, X } from 'lucide-react';
 import {
@@ -81,6 +97,7 @@ import { resolveStoryItemLinkedAssetId } from '../../utils/storySync';
 import { uid } from '../../utils/terrain';
 import { hasOpenWorldLandMass } from '../../utils/world/worldMap';
 import { StoryLeftPanel } from '../story/StoryLeftPanel';
+import type { StoryDesignerPreviewConfig } from '../story/storyDesignerPreview';
 import {
   cloneSpringBoneChains,
   suggestSpringChainName,
@@ -178,7 +195,13 @@ import {
   type TimelineBatchMoveOrigin,
   type TimelineSelectableTarget,
 } from '../story/storyTimelineClipboard';
+import {
+  MaybeMobileDrawer,
+  MaybeMobileTimelineDock,
+  MaybeMobileTopBar,
+} from '../story/StoryMobileShell';
 import { StoryToolbar } from '../story/StoryToolbar';
+import { useIsPhoneViewport } from '../../hooks/useIsPhoneViewport';
 import {
   StoryHoverHelpOverlay,
   StoryToolHelpProvider,
@@ -363,6 +386,18 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const [viewportPreviewSource, setViewportPreviewSource] = useState<'main' | 'shot'>('main');
   const [springBoneDrawMode, setSpringBoneDrawMode] = useState<boolean>(false);
   const [marionetteMode, setMarionetteMode] = useState<boolean>(false);
+  const [smartSnapPinAdjustActive, setSmartSnapPinAdjustActive] = useState<boolean>(false);
+  const [smartSnapPinMirrorPaired, setSmartSnapPinMirrorPaired] = useState<boolean>(true);
+  const [smartSnapPinPalmPreview, setSmartSnapPinPalmPreview] = useState<boolean>(true);
+  const [smartSnapPinZone, setSmartSnapPinZone] = useState<StoryBodyMapZoneId | 'all'>('headFace');
+  const [smartSnapPinSurfaceConform, setSmartSnapPinSurfaceConform] = useState<boolean>(true);
+  const [orthoLockMode, setOrthoLockMode] = useState<StoryOrthoViewLockMode>('off');
+  const isPhone = useIsPhoneViewport();
+  const [mobileTopMenuOpen, setMobileTopMenuOpen] = useState<boolean>(false);
+  const [mobileLeftOpen, setMobileLeftOpen] = useState<boolean>(false);
+  const [mobileRightOpen, setMobileRightOpen] = useState<boolean>(false);
+  const [mobileTimelineOpen, setMobileTimelineOpen] = useState<boolean>(false);
+  const [mobileFrameMode, setMobileFrameMode] = useState<'full' | '9:16'>('full');
   const [marionetteFullBodyReach, setMarionetteFullBodyReach] = useState<boolean>(true);
   const [marionetteOnionMode, setMarionetteOnionMode] = useState<MarionetteOnionMode>('drag');
   const [marionetteShowTrail, setMarionetteShowTrail] = useState<boolean>(true);
@@ -1209,6 +1244,30 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
 
   // One-click Fullscreen Preview ("Play Show")
   const [isPreviewMode, setIsPreviewMode] = useState(false);
+
+  // Live Main-Viewport Designer Preview (Walk/Run, Action, Gesture Designers)
+  const [designerPreview, setDesignerPreview] = useState<StoryDesignerPreviewConfig | null>(null);
+  const [designerSlowMo, setDesignerSlowMo] = useState<number>(1);
+  const [designerSoloStage, setDesignerSoloStage] = useState<boolean>(false);
+  const [designerStageActive, setDesignerStageActive] = useState<boolean>(true);
+
+  useEffect(() => {
+    const isDesignerContext =
+      modifyContext?.kind === 'motionPreset' ||
+      modifyContext?.kind === 'actionDesigner' ||
+      modifyContext?.kind === 'gestureDesigner';
+    if (isDesignerContext) {
+      setDesignerStageActive(true);
+    } else {
+      setDesignerPreview((prev) => (prev ? null : prev));
+    }
+  }, [modifyContext?.kind]);
+
+  useEffect(() => {
+    if (isPreviewMode) {
+      setDesignerPreview((prev) => (prev ? null : prev));
+    }
+  }, [isPreviewMode]);
 
   // Motion chain & speech preview live playback state
   const [isPlayingChain, setIsPlayingChain] = useState(false);
@@ -3655,13 +3714,37 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const handleApplyMotionToCharacter = useCallback(
     (preset: StoryMotionPresetDef, speed: number, mirror: boolean) => {
       if (!activeCharacter) return;
+      const customMatch =
+        store.currentProject?.customMotionLibrary?.find((p) => p.id === preset.id) ??
+        store.customAssets
+          .flatMap((a) => a.customAnimations ?? [])
+          .find((p) => p.id === preset.id);
+      if (customMatch) {
+        const target =
+          activeCharacter.actorTarget ?? {
+            kind: 'standardHumanoid' as const,
+            category: 'hero' as const,
+            label: activeCharacter.name,
+          };
+        const assetMeta =
+          target.kind === 'customAsset'
+            ? store.customAssets.find((a) => a.id === target.assetId)
+            : undefined;
+        void store.assignMotionPresetToScope({
+          preset: customMatch,
+          slot: preset.slot,
+          scope: assetMeta ? 'customAsset' : 'heroDefault',
+          target,
+          customAssetMeta: assetMeta,
+        });
+      }
       const def =
         getStoryMotionPresetDefault(preset.id) ??
         getStoryMotionPresetDefault(preset.slot);
       handleUpdateSceneItem(activeCharacter.id, {
         animSlot: preset.slot,
-        animSpeed: def?.speed ?? speed,
-        animMirror: def?.mirror ?? mirror,
+        animSpeed: customMatch ? speed : (def?.speed ?? speed),
+        animMirror: customMatch ? mirror : (def?.mirror ?? mirror),
         puppetPose: def?.puppetPose ? { ...def.puppetPose } : undefined,
         handPoses:
           def?.handPoses ?? def?.mixControl?.handPoses
@@ -3669,7 +3752,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             : undefined,
       });
     },
-    [activeCharacter, handleUpdateSceneItem]
+    [activeCharacter, handleUpdateSceneItem, store]
   );
 
   const handleAddMotionToChain = useCallback(
@@ -6451,10 +6534,13 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     (
       charId: string,
       anchorId: StoryContactAnchorId,
-      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+      opts?: {
+        contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+      }
     ): boolean => {
       return (
-        viewportActionsRef.current?.joinSmartSnapAnchor(charId, anchorId, limbChoice) ?? false
+        viewportActionsRef.current?.joinSmartSnapAnchor(charId, anchorId, limbChoice, opts) ?? false
       );
     },
     []
@@ -6625,6 +6711,368 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       return mirrored;
     },
     [syncPuppetPoseAndHandsInLayer, updateStoryScene]
+  );
+
+  const handleSelectSmartSnapAnchor = useCallback(
+    (charId: string, anchorId: StoryContactAnchorId) => {
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== charId) return item;
+            const prevAssist = item.poseAssist ?? {};
+            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
+            if (prevSnap.targetAnchor === anchorId) return item;
+            return {
+              ...item,
+              poseAssist: {
+                ...prevAssist,
+                smartSnap: {
+                  ...prevSnap,
+                  targetAnchor: anchorId,
+                },
+              },
+            };
+          }),
+        }),
+        { label: 'Select Smart Snap Pin', recordUndo: false }
+      );
+    },
+    [updateStoryScene]
+  );
+
+  const bodyMapPersistTimersRef = useRef<Map<string, number>>(new Map());
+  const bodyMapPendingUpdatersRef = useRef<
+    Map<
+      string,
+      Array<
+        (
+          prev: import('../../types/maker').CharacterBodyMapSettings | undefined
+        ) => import('../../types/maker').CharacterBodyMapSettings
+      >
+    >
+  >(new Map());
+
+  const flushPendingBodyMapPersist = useCallback(
+    (assetId: string) => {
+      const existingTimer = bodyMapPersistTimersRef.current.get(assetId);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+        bodyMapPersistTimersRef.current.delete(assetId);
+      }
+      const queued = bodyMapPendingUpdatersRef.current.get(assetId);
+      if (!queued || queued.length === 0) return;
+      bodyMapPendingUpdatersRef.current.delete(assetId);
+      void store.patchCustomAssetMeta(assetId, (current) => {
+        let nextBodyMap = current.rigSettings?.bodyMap;
+        for (const fn of queued) {
+          nextBodyMap = fn(nextBodyMap);
+        }
+        return {
+          ...current,
+          rigSettings: {
+            mode: 'procedural',
+            boneMap: {},
+            limbSwingAxis: 'x',
+            armRelaxAngle: 0,
+            armSpreadAngle: 0,
+            idleArmSpreadAngle: 0,
+            mirrorArmRelax: true,
+            mirrorLimbSwing: true,
+            motionStrength: 1,
+            headMotion: 1,
+            facingOffsetDeg: 0,
+            ...(current.rigSettings ?? {}),
+            bodyMap: nextBodyMap,
+          },
+        };
+      });
+    },
+    [store]
+  );
+
+  const enqueueBodyMapAssetUpdate = useCallback(
+    (
+      assetId: string,
+      updater: (
+        prev: import('../../types/maker').CharacterBodyMapSettings | undefined
+      ) => import('../../types/maker').CharacterBodyMapSettings,
+      immediate = false
+    ) => {
+      const list = bodyMapPendingUpdatersRef.current.get(assetId) ?? [];
+      list.push(updater);
+      bodyMapPendingUpdatersRef.current.set(assetId, list);
+      if (immediate) {
+        flushPendingBodyMapPersist(assetId);
+        return;
+      }
+      const existingTimer = bodyMapPersistTimersRef.current.get(assetId);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+      }
+      const timer = window.setTimeout(() => {
+        flushPendingBodyMapPersist(assetId);
+      }, 220);
+      bodyMapPersistTimersRef.current.set(assetId, timer);
+    },
+    [flushPendingBodyMapPersist]
+  );
+
+  useEffect(() => {
+    const timersMap = bodyMapPersistTimersRef.current;
+    return () => {
+      for (const timer of timersMap.values()) {
+        window.clearTimeout(timer);
+      }
+      timersMap.clear();
+    };
+  }, []);
+
+  const resolveLinkedAssetIdForCharacter = useCallback(
+    (charItem: StorySceneItem | undefined | null): string | null => {
+      if (!charItem) return null;
+      if (charItem.customAssetId) return charItem.customAssetId;
+      return (
+        resolveLinkedCustomAssetId(
+          charItem.actorTarget,
+          store.currentProject?.heroCustomAssetId,
+          store.currentLevel?.entities
+        ) ?? null
+      );
+    },
+    [store.currentLevel?.entities, store.currentProject?.heroCustomAssetId]
+  );
+
+  const handleUpdateSmartSnapAnchorOffset = useCallback(
+    (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      offset: [number, number, number] | null,
+      mirrorPaired = smartSnapPinMirrorPaired,
+      normal?: [number, number, number] | null
+    ) => {
+      const targetItem = sceneStateRef.current.items.find((it) => it.id === charId);
+      const linkedAssetId = resolveLinkedAssetIdForCharacter(targetItem);
+
+      if (linkedAssetId) {
+        enqueueBodyMapAssetUpdate(
+          linkedAssetId,
+          (prevMap) =>
+            buildUpdatedCharacterBodyMap(prevMap, anchorId, offset, {
+              nextNormal: normal,
+              mirrorPaired,
+            }),
+          offset === null || Boolean(normal)
+        );
+      }
+
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== charId) return item;
+            const prevAssist = item.poseAssist ?? {};
+            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
+            const nextOffsets = buildUpdatedAnchorOffsetsMap(
+              prevSnap.anchorOffsets,
+              anchorId,
+              offset,
+              mirrorPaired
+            );
+            const nextCustomJoins = clearCustomJoinsForAnchor(
+              prevSnap.customJoins,
+              anchorId,
+              mirrorPaired
+            );
+            return {
+              ...item,
+              poseAssist: {
+                ...prevAssist,
+                smartSnap: {
+                  ...prevSnap,
+                  anchorOffsets: nextOffsets,
+                  customJoins: nextCustomJoins,
+                },
+              },
+            };
+          }),
+        }),
+        {
+          label: 'Adjust Body Map Pin',
+          coalesceKey: `story:pinOffset:${charId}:${anchorId}`,
+          coalesceWindowMs: 500,
+        }
+      );
+    },
+    [
+      enqueueBodyMapAssetUpdate,
+      resolveLinkedAssetIdForCharacter,
+      smartSnapPinMirrorPaired,
+      updateStoryScene,
+    ]
+  );
+
+  const handleResetBodyMapZone = useCallback(
+    (charId: string, zoneId: StoryBodyMapZoneId | null) => {
+      const targetItem = sceneStateRef.current.items.find((it) => it.id === charId);
+      const linkedAssetId = resolveLinkedAssetIdForCharacter(targetItem);
+      const zoneAnchorSet = zoneId ? new Set(BODY_MAP_ZONE_BY_ID[zoneId]?.anchorIds ?? []) : null;
+
+      if (linkedAssetId) {
+        enqueueBodyMapAssetUpdate(
+          linkedAssetId,
+          (prevMap) => resetCharacterBodyMapZone(prevMap, zoneId),
+          true
+        );
+      }
+
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== charId) return item;
+            const prevAssist = item.poseAssist ?? {};
+            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
+            if (!prevSnap.anchorOffsets) return item;
+            const nextOffsets: Partial<Record<StoryContactAnchorId, [number, number, number]>> = {};
+            let nextCustomJoins = prevSnap.customJoins;
+            for (const [k, v] of Object.entries(prevSnap.anchorOffsets)) {
+              const id = k as StoryContactAnchorId;
+              const shouldClear = zoneAnchorSet
+                ? zoneAnchorSet.has(id) || (zoneId === 'headFace' && isFacialContactAnchorId(id))
+                : true;
+              if (!shouldClear && v) {
+                nextOffsets[id] = v;
+              } else if (shouldClear) {
+                nextCustomJoins = clearCustomJoinsForAnchor(nextCustomJoins, id, false);
+              }
+            }
+            return {
+              ...item,
+              poseAssist: {
+                ...prevAssist,
+                smartSnap: {
+                  ...prevSnap,
+                  anchorOffsets: normalizeAnchorOffsetsMap(nextOffsets),
+                  customJoins: nextCustomJoins,
+                },
+              },
+            };
+          }),
+        }),
+        { label: zoneId ? 'Reset Body Map Zone' : 'Reset Body Map' }
+      );
+    },
+    [enqueueBodyMapAssetUpdate, resolveLinkedAssetIdForCharacter, updateStoryScene]
+  );
+
+  const handleResetFacialAnchorOffsets = useCallback(
+    (charId: string) => {
+      handleResetBodyMapZone(charId, 'headFace');
+    },
+    [handleResetBodyMapZone]
+  );
+
+  const handleSnapBodyMapPinToMesh = useCallback(
+    (charId: string, anchorId: StoryContactAnchorId): boolean => {
+      const hit = viewportActionsRef.current?.snapBodyMapPinToMesh(charId, anchorId) ?? null;
+      if (!hit) return false;
+      handleUpdateSmartSnapAnchorOffset(
+        charId,
+        anchorId,
+        hit.offset,
+        smartSnapPinMirrorPaired,
+        hit.normal
+      );
+      return true;
+    },
+    [handleUpdateSmartSnapAnchorOffset, smartSnapPinMirrorPaired]
+  );
+
+  const handleSnapBodyMapZoneToMesh = useCallback(
+    (charId: string, zoneId: StoryBodyMapZoneId): number => {
+      const hits = viewportActionsRef.current?.snapBodyMapZoneToMesh(charId, zoneId) ?? {};
+      const entries = Object.entries(hits) as Array<
+        [StoryContactAnchorId, { offset: [number, number, number]; normal: [number, number, number] }]
+      >;
+      if (entries.length === 0) return 0;
+
+      const targetItem = sceneStateRef.current.items.find((it) => it.id === charId);
+      const linkedAssetId = resolveLinkedAssetIdForCharacter(targetItem);
+
+      if (linkedAssetId) {
+        enqueueBodyMapAssetUpdate(
+          linkedAssetId,
+          (prevMap) => {
+            let next = prevMap;
+            for (const [id, hit] of entries) {
+              next = buildUpdatedCharacterBodyMap(next, id, hit.offset, {
+                nextNormal: hit.normal,
+                mirrorPaired: false,
+              });
+            }
+            return next!;
+          },
+          true
+        );
+      }
+
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== charId) return item;
+            const prevAssist = item.poseAssist ?? {};
+            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
+            let nextOffsets = prevSnap.anchorOffsets;
+            let nextCustomJoins = prevSnap.customJoins;
+            for (const [id, hit] of entries) {
+              nextOffsets = buildUpdatedAnchorOffsetsMap(nextOffsets, id, hit.offset, false);
+              nextCustomJoins = clearCustomJoinsForAnchor(nextCustomJoins, id, false);
+            }
+            return {
+              ...item,
+              poseAssist: {
+                ...prevAssist,
+                smartSnap: {
+                  ...prevSnap,
+                  anchorOffsets: nextOffsets,
+                  customJoins: nextCustomJoins,
+                },
+              },
+            };
+          }),
+        }),
+        { label: 'Snap Body Map Zone to Skin' }
+      );
+      return entries.length;
+    },
+    [enqueueBodyMapAssetUpdate, resolveLinkedAssetIdForCharacter, updateStoryScene]
+  );
+
+  const getCharacterBodyMapContext = useCallback(
+    (charItem: StorySceneItem): CharacterBodyMapUIContext => {
+      const linkedAssetId = resolveLinkedAssetIdForCharacter(charItem);
+      const linkedMeta = linkedAssetId
+        ? store.customAssets.find((a) => a.id === linkedAssetId) ?? null
+        : null;
+      const faceRig = linkedMeta?.rigSettings?.proceduralFaceRig ?? null;
+      const resolved = resolveEffectiveCharacterBodyMap({
+        assetBodyMap: linkedMeta?.rigSettings?.bodyMap ?? null,
+        sceneAnchorOffsets: charItem.poseAssist?.smartSnap?.anchorOffsets,
+        faceRig,
+      });
+      return {
+        effectiveOffsets: resolved.anchorOffsets ?? {},
+        effectiveNormals: resolved.anchorNormals ?? {},
+        bridgedIds: resolved.bridgedIds,
+        assetSavedIds: resolved.assetSavedIds,
+        hasLinkedAsset: Boolean(linkedMeta),
+        assetName: linkedMeta?.name ?? null,
+        hasFaceRig: Boolean(faceRig?.enabled),
+      };
+    },
+    [resolveLinkedAssetIdForCharacter, store.customAssets]
   );
 
   const handleApplyPosturePreset = useCallback(
@@ -8122,10 +8570,26 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     [handleUpdateCamera, sceneState.activeCameraId]
   );
 
+  const handleChangeOrthoLockMode = useCallback((mode: StoryOrthoViewLockMode) => {
+    setOrthoLockMode(mode);
+    setActiveViewAngle(
+      mode === 'front'
+        ? 'F'
+        : mode === 'left'
+        ? 'L'
+        : mode === 'right'
+        ? 'R'
+        : mode === 'top'
+        ? 'T'
+        : null
+    );
+  }, []);
+
   const handleTogglePreviewMode = useCallback(() => {
     setIsPreviewMode((prev) => {
       const next = !prev;
       if (next) {
+        setOrthoLockMode('off');
         setIsRecording(false);
         setPlayhead(0);
         setIsPlaying(true);
@@ -9572,16 +10036,71 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     >
       {/* Top Symbol Tool Strip + Telemetry HUD + Play Show Button */}
       {!isPreviewMode && (
+        <MaybeMobileTopBar
+          enabled={isPhone}
+          leftTabLabel={
+            leftTab === 'storyboard'
+              ? 'Board'
+              : leftTab.charAt(0).toUpperCase() + leftTab.slice(1)
+          }
+          leftOpen={mobileLeftOpen}
+          onToggleLeft={() => {
+            setMobileRightOpen(false);
+            setMobileTopMenuOpen(false);
+            setMobileLeftOpen((v) => !v);
+          }}
+          toolsOpen={mobileTopMenuOpen}
+          onToggleTools={() => setMobileTopMenuOpen((v) => !v)}
+          rightOpen={mobileRightOpen}
+          hasSelection={selectedIds.length > 0}
+          onToggleRight={() => {
+            setMobileLeftOpen(false);
+            setMobileTopMenuOpen(false);
+            setMobileRightOpen((v) => !v);
+          }}
+          frameMode={mobileFrameMode}
+          onChangeFrameMode={setMobileFrameMode}
+        >
         <StoryToolbar
+          isPhoneViewport={isPhone}
           transformTool={transformTool}
           onSelectTransformTool={setTransformTool}
           activeViewAngle={activeViewAngle}
           onSnapViewAngle={(angle) => {
             setActiveViewAngle(angle);
-            viewportActionsRef.current?.snapViewAngle(angle);
+            if (orthoLockMode !== 'off') {
+              if (angle === 'F') {
+                setOrthoLockMode('front');
+              } else if (angle === 'L') {
+                setOrthoLockMode('left');
+              } else if (angle === 'R') {
+                setOrthoLockMode('right');
+              } else if (angle === 'T') {
+                setOrthoLockMode('top');
+              } else {
+                setOrthoLockMode('off');
+                viewportActionsRef.current?.snapViewAngle(angle);
+              }
+            } else {
+              viewportActionsRef.current?.snapViewAngle(angle);
+            }
           }}
           viewLocked={viewLocked}
           onToggleViewLocked={() => setViewLocked((v) => !v)}
+          orthoLockMode={orthoLockMode}
+          onToggleOrthoLock={() => {
+            if (orthoLockMode !== 'off') {
+              handleChangeOrthoLockMode('off');
+            } else if (activeViewAngle === 'L') {
+              handleChangeOrthoLockMode('left');
+            } else if (activeViewAngle === 'R') {
+              handleChangeOrthoLockMode('right');
+            } else if (activeViewAngle === 'T') {
+              handleChangeOrthoLockMode('top');
+            } else {
+              handleChangeOrthoLockMode('front');
+            }
+          }}
           onFocusSelected={() => viewportActionsRef.current?.focusSelected()}
           hasSelection={selectedIds.length > 0}
           onAddCamera={handleAddCamera}
@@ -9657,6 +10176,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             if (scanned) setStageSenseTargets(scanned);
           }}
         />
+        </MaybeMobileTopBar>
       )}
 
       {/* Core Left Dock · Center 3D Viewport · Right MODIFY Dock + Bottom Timeline */}
@@ -9664,6 +10184,8 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         className={
           isPreviewMode
             ? 'flex-1 min-h-0 flex flex-col relative overflow-hidden'
+            : isPhone
+            ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
             : 'flex-1 min-h-0 p-2 sm:p-2.5 flex flex-col gap-2 overflow-hidden'
         }
       >
@@ -9671,11 +10193,21 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
           className={
             isPreviewMode
               ? 'flex-1 min-h-0 flex overflow-hidden'
+              : isPhone
+              ? 'relative flex-1 min-h-0 flex overflow-hidden'
               : 'relative flex-1 min-h-0 flex flex-col lg:flex-row gap-2 sm:gap-2.5 overflow-hidden'
           }
         >
           {!isPreviewMode && (
+            <MaybeMobileDrawer
+              enabled={isPhone}
+              side="left"
+              title="Studio Panel"
+              open={mobileLeftOpen}
+              onClose={() => setMobileLeftOpen(false)}
+            >
             <StoryLeftPanel
+              mobileDrawerMode={isPhone}
               store={store}
               activeTab={leftTab}
               onChangeTab={setLeftTab}
@@ -10019,9 +10551,12 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onOpenSkyAtmosphere={() => setModifyContext({ kind: 'skyAtmosphere' })}
               stageSenseTargets={stageSenseTargets}
             />
+            </MaybeMobileDrawer>
           )}
 
           <StoryViewport3D
+            isPhoneViewport={isPhone}
+            mobileForcePortraitFrame={isPhone && mobileFrameMode === '9:16'}
             project={currentProject}
             currentLevel={currentLevel}
             customAssets={customAssets}
@@ -10078,6 +10613,15 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             onUnpinAllLimbs={handleUnpinAllLimbs}
             onCaptureRagdollPose={handleCaptureRagdollPose}
             marionetteMode={marionetteMode}
+            smartSnapPinAdjustActive={smartSnapPinAdjustActive}
+            smartSnapPinMirrorPaired={smartSnapPinMirrorPaired}
+            smartSnapPinPalmPreview={smartSnapPinPalmPreview}
+            smartSnapPinZone={smartSnapPinZone}
+            smartSnapPinSurfaceConform={smartSnapPinSurfaceConform}
+            orthoLockMode={orthoLockMode}
+            onChangeOrthoLockMode={handleChangeOrthoLockMode}
+            onSelectSmartSnapAnchor={handleSelectSmartSnapAnchor}
+            onUpdateSmartSnapAnchorOffset={handleUpdateSmartSnapAnchorOffset}
             onToggleMarionetteMode={() => {
               setMarionetteMode((prev) => {
                 const next = !prev;
@@ -10426,10 +10970,22 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               setModifyContext({ kind: 'stageSenseTarget', targetId });
             }}
             onStageSenseTargetsChange={setStageSenseTargets}
+            designerPreview={!isPreviewMode && designerStageActive ? designerPreview : null}
+            onChangeDesignerSlowMo={setDesignerSlowMo}
+            onToggleDesignerSoloStage={() => setDesignerSoloStage((v) => !v)}
+            onExitDesignerPreview={() => setDesignerStageActive(false)}
           />
 
           {!isPreviewMode && (
+            <MaybeMobileDrawer
+              enabled={isPhone}
+              side="right"
+              title="Modify Inspector"
+              open={mobileRightOpen}
+              onClose={() => setMobileRightOpen(false)}
+            >
             <StoryRightPanel
+              mobileDrawerMode={isPhone}
               store={store}
               sceneState={sceneState}
               selectedIds={selectedIds}
@@ -10703,6 +11259,24 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               onCopyPuppetPoseSide={handleCopyPuppetPoseSide}
               onResetPuppetJoint={handleResetPuppetJoint}
               marionetteMode={marionetteMode}
+              smartSnapPinAdjustActive={smartSnapPinAdjustActive}
+              onSetSmartSnapPinAdjustActive={setSmartSnapPinAdjustActive}
+              smartSnapPinMirrorPaired={smartSnapPinMirrorPaired}
+              onSetSmartSnapPinMirrorPaired={setSmartSnapPinMirrorPaired}
+              smartSnapPinPalmPreview={smartSnapPinPalmPreview}
+              onSetSmartSnapPinPalmPreview={setSmartSnapPinPalmPreview}
+              smartSnapPinZone={smartSnapPinZone}
+              onSetSmartSnapPinZone={setSmartSnapPinZone}
+              smartSnapPinSurfaceConform={smartSnapPinSurfaceConform}
+              onSetSmartSnapPinSurfaceConform={setSmartSnapPinSurfaceConform}
+              orthoLockMode={orthoLockMode}
+              onChangeOrthoLockMode={handleChangeOrthoLockMode}
+              onUpdateSmartSnapAnchorOffset={handleUpdateSmartSnapAnchorOffset}
+              onResetFacialAnchorOffsets={handleResetFacialAnchorOffsets}
+              onResetBodyMapZone={handleResetBodyMapZone}
+              onSnapBodyMapPinToMesh={handleSnapBodyMapPinToMesh}
+              onSnapBodyMapZoneToMesh={handleSnapBodyMapZoneToMesh}
+              getCharacterBodyMapContext={getCharacterBodyMapContext}
               onSetMarionetteMode={(next) => {
                 setMarionetteMode(next);
                 if (next && activeCharacter && activeCharacter.puppetMode !== 'IK') {
@@ -11053,14 +11627,51 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                 );
                 handleCloseMixer();
               }}
+              designerSlowMo={designerSlowMo}
+              onChangeDesignerSlowMo={setDesignerSlowMo}
+              designerSoloStage={designerSoloStage}
+              onToggleDesignerSoloStage={() => setDesignerSoloStage((v) => !v)}
+              designerStageActive={designerStageActive}
+              onSetDesignerStageActive={setDesignerStageActive}
+              onFocusDesignerAngle={(charId, angle) => {
+                viewportActionsRef.current?.focusDesignerAngle?.(charId, angle);
+              }}
+              onChangeDesignerPreview={setDesignerPreview}
             />
+            </MaybeMobileDrawer>
           )}
-          {!isPreviewMode && <StoryHoverHelpOverlay />}
+          {!isPreviewMode && !isPhone && <StoryHoverHelpOverlay />}
         </div>
 
         {/* Full-Width Drag-Resizable Bottom 3-Track Timeline & Curve Editor */}
         {!isPreviewMode && (
+          <MaybeMobileTimelineDock
+            enabled={isPhone}
+            open={mobileTimelineOpen}
+            onToggleOpen={() => setMobileTimelineOpen((v) => !v)}
+            isPlaying={isPlaying}
+            playhead={playhead}
+            durationSec={sceneState.duration}
+            fps={sceneState.fps ?? 30}
+            onTogglePlay={() => {
+              stopAudioScrubGrain();
+              setIsPreviewingStoryboardShot(false);
+              setViewportPreviewSource('main');
+              if (!isPlaying && playhead >= 0.99) setPlayhead(0);
+              setIsPlaying((p) => !p);
+            }}
+            onScrub={(t) => {
+              setIsPreviewingStoryboardShot(false);
+              setViewportPreviewSource('main');
+              setIsPlaying(false);
+              setPlayhead(t);
+              if (audioScrubEnabled) {
+                playStoryAudioScrubGrain(sceneState, t);
+              }
+            }}
+          >
           <StoryTimeline
+            isPhoneViewport={isPhone}
             sceneState={sceneState}
             selectedIds={selectedIds}
             activeCharacter={activeCharacter}
@@ -11182,11 +11793,18 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             onGenerateSpeechClipReactions={handleGenerateSpeechClipReactions}
             onSelectTimelinePhoneme={handleSelectTimelinePhoneme}
           />
+          </MaybeMobileTimelineDock>
         )}
 
         {/* Floating Fullscreen Play Show Controls */}
         {isPreviewMode && (
-          <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] px-4 flex items-center justify-between">
+          <div
+            className={
+              isPhone
+                ? 'pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[60] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] flex items-center justify-between'
+                : 'pointer-events-none fixed inset-x-0 top-3 z-[60] px-4 flex items-center justify-between'
+            }
+          >
             <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0B1710]/85 border-2 border-[#365B43] backdrop-blur-sm flex items-center gap-2 text-xs font-mono font-bold text-[#F3C454] shadow-lg">
               <button
                 type="button"

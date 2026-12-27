@@ -76,6 +76,19 @@ import {
   type CachedGLTF,
 } from '../../three/rendering/gltfAssetManager';
 import {
+  convertClipToMotionPreset,
+  parseMotionAssetFile,
+  suggestSlotForMotionClip,
+} from '../../three/animation/mixamoMotionImporter';
+import { classifyMotionPresetDeterministically } from '../project/motionAiClassifier';
+import { PreloadReviewModal } from '../common/PreloadReviewModal';
+import {
+  cleanSuggestedClipName,
+  guessMotionCategoryForCandidate,
+  stripAssetFileExtension,
+  type PreloadCandidateItem,
+} from '../../utils/importPreloadReview';
+import {
   DEFAULT_SLOT_MOTION_TUNING,
   isLegacyBuiltinCanonicalPreset,
   resolveSlotMotionTuning,
@@ -3214,56 +3227,44 @@ export const MotionStage: React.FC<{ store: MakerStore; onClose?: () => void }> 
     };
   };
 
+  type MotionStagePreloadPayload =
+    | { kind: 'handheldProp'; file: File }
+    | { kind: 'characterFile'; file: File; isZip: boolean }
+    | {
+        kind: 'embeddedClip';
+        source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
+        clipIndex: number;
+        fileName: string;
+      };
+  const [pendingStagePreload, setPendingStagePreload] = useState<{
+    title: string;
+    subtitle: string;
+    confirmLabel: string;
+    items: PreloadCandidateItem<MotionStagePreloadPayload>[];
+  } | null>(null);
+
   const handleImportPropGlb = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setImportingProp(true);
-    try {
-      const meta = await store.uploadCustomGlb(file, 'prop');
-      await loadCustomAssetToCache(meta.id, 'prop');
-      const itemId = `prop_${uid()}`;
-      const newItem = {
-        id: itemId,
-        name: meta.name,
-        category: 'tool' as const,
-        colorHex: '#94A3B8',
-        icon: 'wrench',
-        description: `Imported 3D prop (${meta.fileName})`,
-        meshKind: 'sword' as const,
-        customAssetId: meta.id,
-        attachBodyPart: 'rightHand' as ObjectAttachBodyPart,
-        gripTransform: {
-          attachBodyPart: 'rightHand' as ObjectAttachBodyPart,
-          position: [0, 0, 0] as [number, number, number],
-          rotationDeg: [0, 0, 0] as [number, number, number],
-          scale: 1,
+    setPendingStagePreload({
+      title: 'Review Handheld Prop Before Import',
+      subtitle: 'Rename or confirm this 3D prop before attaching it to your character.',
+      confirmLabel: 'Import Prop',
+      items: [
+        {
+          id: 'ms_prop_0',
+          kind: 'asset3d',
+          selected: true,
+          name: stripAssetFileExtension(file.name) || 'Handheld Prop',
+          originalName: file.name,
+          detail: 'Handheld 3D prop',
+          assetCategory: 'prop',
+          byteSize: file.size,
+          payload: { kind: 'handheldProp', file },
         },
-      };
-      store.addInventoryItem(newItem);
-      await store.updateCustomAssetMeta({
-        ...meta,
-        attachBodyPart: 'rightHand',
-        linkedInventoryItemId: itemId,
-        gripTransform: newItem.gripTransform,
-      });
-      setIsPlaying(false);
-      setStudioMode('pose');
-      setContextProps((p) => ({
-        ...p,
-        heldObjectId: `inv:${itemId}`,
-        inventoryItemId: null,
-      }));
-      setPropGripDraft(newItem.gripTransform);
-      setPropGripDirty(false);
-      setPropGizmoMode('translate');
-      setPropEditMode(true);
-      flashToast(`Imported "${meta.name}" — drag the 3D gizmo to place it in hand!`);
-    } catch {
-      flashToast('Could not import .GLB prop file');
-    } finally {
-      setImportingProp(false);
-    }
+      ],
+    });
   };
 
   const persistPropGripToItemOrAsset = async (): Promise<boolean> => {
@@ -3734,25 +3735,209 @@ export const MotionStage: React.FC<{ store: MakerStore; onClose?: () => void }> 
       if (!isZip && !/\.(glb|gltf)$/i.test(file.name)) {
         throw new Error(`"${file.name}" is not a .character.zip, .glb, or .gltf file.`);
       }
-      const meta = isZip
-        ? await store.importSavedCharacterZip(file, { replaceExisting: true })
-        : await store.uploadCustomGlb(file, 'character');
-      setSelectedActorId(`customAsset:${meta.id}`);
-      store.setMotionAssetId(meta.id);
-      store.setMotionActorTarget({
-        kind: 'customAsset',
-        category: 'hero',
-        assetId: meta.id,
-        label: meta.name,
+      const candidates: PreloadCandidateItem<MotionStagePreloadPayload>[] = [
+        {
+          id: 'ms_char_0',
+          kind: 'character',
+          selected: true,
+          name: stripAssetFileExtension(file.name) || 'Character',
+          originalName: file.name,
+          detail: isZip ? 'Saved character package (.zip)' : 'Character 3D model',
+          byteSize: file.size,
+          payload: { kind: 'characterFile', file, isZip },
+        },
+      ];
+      if (!isZip) {
+        try {
+          const parsed = await parseMotionAssetFile(file);
+          if (parsed.clips.length > 0) {
+            parsed.clips.forEach((rawClip, ci) => {
+              const base =
+                rawClip.name && !/^mixamo\.com$/i.test(rawClip.name.trim())
+                  ? rawClip.name
+                  : `${stripAssetFileExtension(file.name)} Clip ${ci + 1}`;
+              const suggested = cleanSuggestedClipName(base);
+              const slot = suggestSlotForMotionClip(suggested);
+              candidates.push({
+                id: `ms_clip_${ci}`,
+                kind: 'motion',
+                selected: false,
+                name: suggested,
+                originalName: rawClip.name || file.name,
+                detail: `Embedded clip inside ${file.name}`,
+                slot,
+                motionCategory: guessMotionCategoryForCandidate(slot, suggested),
+                loop: slot === 'walk' || slot === 'run' || slot === 'idle',
+                durationSec: rawClip.duration,
+                payload: {
+                  kind: 'embeddedClip',
+                  source: parsed,
+                  clipIndex: ci,
+                  fileName: file.name,
+                },
+              });
+            });
+          }
+        } catch {
+          // No embedded clips to extract
+        }
+      }
+      setPendingStagePreload({
+        title: 'Review Character Upload',
+        subtitle:
+          candidates.length > 1
+            ? 'Rename your character and optionally tick any embedded animation clips you want to extract.'
+            : 'Rename or confirm your character before loading it into Motion Studio.',
+        confirmLabel: 'Load Character',
+        items: candidates,
       });
-      setRigFootedMode('twoFooted');
-      setStudioMode('rig');
-      if (isZip && meta.rigSettings?.proceduralFaceRig?.enabled) {
-        switchRigSubTab('facial');
-        flashToast(`Loaded "${meta.name}" with face rig, eyes, teeth, tongue & visemes`);
-      } else {
-        setShowSkeleton(true);
-        flashToast(`Imported "${meta.name}" · Auto-detected skeleton`);
+    } catch (err) {
+      setUploadErr(err instanceof Error ? err.message : 'Could not load 3D model.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleConfirmStagePreload = async (
+    selectedItems: PreloadCandidateItem<MotionStagePreloadPayload>[]
+  ) => {
+    if (selectedItems.length === 0) {
+      setPendingStagePreload(null);
+      return;
+    }
+    const first = selectedItems[0];
+    if (first.payload.kind === 'handheldProp') {
+      const { file } = first.payload;
+      setImportingProp(true);
+      try {
+        const cat = first.assetCategory ?? 'prop';
+        const meta = await store.uploadCustomGlb(file, cat, {
+          nameOverride: first.name,
+          categoryOverride: cat,
+        });
+        await loadCustomAssetToCache(meta.id, cat);
+        const itemId = `prop_${uid()}`;
+        const newItem = {
+          id: itemId,
+          name: meta.name,
+          category: 'tool' as const,
+          colorHex: '#94A3B8',
+          icon: 'wrench',
+          description: `Imported 3D prop (${meta.fileName})`,
+          meshKind: 'sword' as const,
+          customAssetId: meta.id,
+          attachBodyPart: 'rightHand' as ObjectAttachBodyPart,
+          gripTransform: {
+            attachBodyPart: 'rightHand' as ObjectAttachBodyPart,
+            position: [0, 0, 0] as [number, number, number],
+            rotationDeg: [0, 0, 0] as [number, number, number],
+            scale: 1,
+          },
+        };
+        store.addInventoryItem(newItem);
+        await store.updateCustomAssetMeta({
+          ...meta,
+          attachBodyPart: 'rightHand',
+          linkedInventoryItemId: itemId,
+          gripTransform: newItem.gripTransform,
+        });
+        setIsPlaying(false);
+        setStudioMode('pose');
+        setContextProps((p) => ({
+          ...p,
+          heldObjectId: `inv:${itemId}`,
+          inventoryItemId: null,
+        }));
+        setPropGripDraft(newItem.gripTransform);
+        setPropGripDirty(false);
+        setPropGizmoMode('translate');
+        setPropEditMode(true);
+        setPendingStagePreload(null);
+        flashToast(`Imported "${meta.name}" — drag the 3D gizmo to place it in hand!`);
+      } catch (err) {
+        setUploadErr(err instanceof Error ? err.message : 'Could not import 3D prop.');
+      } finally {
+        setImportingProp(false);
+      }
+      return;
+    }
+
+    setUploadErr(null);
+    setUploading(true);
+    try {
+      let importedCharMeta: CustomAssetMeta | null = null;
+      let importedCharWasZip = false;
+      const extractedPresets: CustomMotionPreset[] = [];
+      for (const item of selectedItems) {
+        const p = item.payload;
+        if (p.kind === 'characterFile') {
+          importedCharWasZip = p.isZip;
+          importedCharMeta = p.isZip
+            ? await store.importSavedCharacterZip(p.file, {
+                replaceExisting: true,
+                nameOverride: item.name,
+              })
+            : await store.uploadCustomGlb(p.file, 'character', {
+                nameOverride: item.name,
+              });
+        } else if (p.kind === 'embeddedClip') {
+          const slot = item.slot ?? suggestSlotForMotionClip(item.name);
+          const result = convertClipToMotionPreset({
+            source: p.source,
+            clipIndex: p.clipIndex,
+            name: item.name,
+            slot,
+            loop: item.loop,
+            universalLibrary: true,
+            autoCategorize: true,
+          });
+          extractedPresets.push(
+            classifyMotionPresetDeterministically({
+              ...result.preset,
+              name: item.name,
+              slot,
+              category: item.motionCategory ?? result.preset.category,
+              ...(item.loop !== undefined ? { loop: item.loop } : {}),
+            })
+          );
+        }
+      }
+      if (extractedPresets.length > 0) {
+        store.importMotionPresetsBulk(
+          extractedPresets,
+          [],
+          importedCharMeta
+            ? { scope: 'customAsset', customAssetMeta: importedCharMeta }
+            : { scope: 'none' }
+        );
+      }
+      setPendingStagePreload(null);
+      if (importedCharMeta) {
+        setSelectedActorId(`customAsset:${importedCharMeta.id}`);
+        store.setMotionAssetId(importedCharMeta.id);
+        store.setMotionActorTarget({
+          kind: 'customAsset',
+          category: 'hero',
+          assetId: importedCharMeta.id,
+          label: importedCharMeta.name,
+        });
+        setRigFootedMode('twoFooted');
+        setStudioMode('rig');
+        if (importedCharWasZip && importedCharMeta.rigSettings?.proceduralFaceRig?.enabled) {
+          switchRigSubTab('facial');
+          flashToast(
+            `Loaded "${importedCharMeta.name}" with face rig, eyes, teeth, tongue & visemes`
+          );
+        } else {
+          setShowSkeleton(true);
+          flashToast(
+            `Imported "${importedCharMeta.name}" · Auto-detected skeleton${
+              extractedPresets.length > 0 ? ` (+${extractedPresets.length} clips)` : ''
+            }`
+          );
+        }
+      } else if (extractedPresets.length > 0) {
+        flashToast(`Imported ${extractedPresets.length} animation clip(s)`);
       }
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : 'Could not load 3D model.');
@@ -7799,6 +7984,18 @@ export const MotionStage: React.FC<{ store: MakerStore; onClose?: () => void }> 
           onApplyPreset={handleApplyRigTransferPreset}
           onFlashToast={flashToast}
           onClose={() => setRigTransferModalMode(null)}
+        />
+      )}
+      {pendingStagePreload && (
+        <PreloadReviewModal
+          open
+          title={pendingStagePreload.title}
+          subtitle={pendingStagePreload.subtitle}
+          items={pendingStagePreload.items}
+          busy={uploading || importingProp}
+          confirmLabel={pendingStagePreload.confirmLabel}
+          onCancel={() => setPendingStagePreload(null)}
+          onConfirm={handleConfirmStagePreload}
         />
       )}
     </div>

@@ -29,6 +29,20 @@ import { useAudioLibrary } from '../../utils/audio/useAudioLibrary';
 import { analyzeUploadedAudio, saveAudioRecord } from '../../utils/audio/audioVault';
 import { uid } from '../../utils/terrain';
 import {
+  convertClipToMotionPreset,
+  parseMotionAssetFile,
+  suggestSlotForMotionClip,
+} from '../../three/animation/mixamoMotionImporter';
+import { classifyMotionPresetDeterministically } from '../project/motionAiClassifier';
+import { PreloadReviewModal } from '../common/PreloadReviewModal';
+import {
+  cleanSuggestedClipName,
+  guessAssetCategoryFromFileName,
+  guessMotionCategoryForCandidate,
+  stripAssetFileExtension,
+  type PreloadCandidateItem,
+} from '../../utils/importPreloadReview';
+import {
   EMBOSSED_PANEL_CLASS,
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARKER,
@@ -228,6 +242,7 @@ interface StoryLeftPanelProps {
   onOverwriteSavedCharacterPose?: (charId: string, poseId: string) => SavedPosePreset | null;
   onDeleteSavedPoseByTarget?: (actorTarget: MotionActorTarget, poseId: string) => void;
   stageSenseTargets?: StageSenseScannedTarget[];
+  mobileDrawerMode?: boolean;
 }
 
 const LEFT_TABS: { id: StoryLeftTab; label: string; helpId: StoryHelpId }[] = [
@@ -369,6 +384,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onApplySavedCharacterPose,
   onOverwriteSavedCharacterPose,
   onDeleteSavedPoseByTarget,
+  mobileDrawerMode = false,
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const { clips: audioClips } = useAudioLibrary();
@@ -381,30 +397,190 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
     }
   }, [openPosesInAssetsNonce]);
 
+  type StoryLeftPreloadPayload =
+    | { fileKind: 'zip'; file: File }
+    | { fileKind: 'glb'; file: File }
+    | {
+        fileKind: 'embeddedClip';
+        source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
+        clipIndex: number;
+        fileName: string;
+      }
+    | { fileKind: 'audio'; file: File; tieToSpeech: boolean };
+
+  const [pendingFilePreload, setPendingFilePreload] = useState<
+    PreloadCandidateItem<StoryLeftPreloadPayload>[] | null
+  >(null);
+  const [committingFilePreload, setCommittingFilePreload] = useState(false);
+
   const handleImportFiles = async (files: FileList | null, tieToSpeech = false) => {
     if (!files || files.length === 0) return;
-    setImportStatus('Importing...');
+    setImportStatus('Scanning files...');
     try {
+      const candidates: PreloadCandidateItem<StoryLeftPreloadPayload>[] = [];
+      let unsupportedCount = 0;
+
       for (const file of Array.from(files)) {
         const lower = file.name.toLowerCase();
         if (lower.endsWith('.zip')) {
-          const meta = await store.importSavedCharacterZip(file, { replaceExisting: true });
-          setImportStatus(`Loaded ${meta.name} (character package)`);
+          candidates.push({
+            id: `zip_${candidates.length}`,
+            kind: 'character',
+            selected: true,
+            name: stripAssetFileExtension(file.name) || 'Character',
+            originalName: file.name,
+            detail: 'Character package (.zip)',
+            byteSize: file.size,
+            payload: { fileKind: 'zip', file },
+          });
         } else if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
-          const isCharHint = /char|hero|human|avatar|rig|person|npc/i.test(lower);
-          const meta = await store.uploadCustomGlb(file, isCharHint ? 'character' : 'prop');
-          setImportStatus(`Imported ${meta.name}`);
+          const guessedCat = guessAssetCategoryFromFileName(file.name, 'prop');
+          candidates.push({
+            id: `glb_${candidates.length}`,
+            kind: 'asset3d',
+            selected: true,
+            name: stripAssetFileExtension(file.name) || '3D Asset',
+            originalName: file.name,
+            detail: '3D Model',
+            assetCategory: guessedCat,
+            byteSize: file.size,
+            payload: { fileKind: 'glb', file },
+          });
+          // Also inspect embedded animation clips so user can pick & rename them (opt-in)
+          try {
+            const parsed = await parseMotionAssetFile(file);
+            if (parsed.clips.length > 0) {
+              parsed.clips.forEach((rawClip, ci) => {
+                const base =
+                  rawClip.name && !/^mixamo\.com$/i.test(rawClip.name.trim())
+                    ? rawClip.name
+                    : `${stripAssetFileExtension(file.name)} Clip ${ci + 1}`;
+                const suggested = cleanSuggestedClipName(base);
+                const slot = suggestSlotForMotionClip(suggested);
+                candidates.push({
+                  id: `glbclip_${candidates.length}_${ci}`,
+                  kind: 'motion',
+                  selected: false,
+                  name: suggested,
+                  originalName: rawClip.name || file.name,
+                  detail: `Embedded clip in ${file.name}`,
+                  slot,
+                  motionCategory: guessMotionCategoryForCandidate(slot, suggested),
+                  loop: slot === 'walk' || slot === 'run' || slot === 'idle',
+                  durationSec: rawClip.duration,
+                  payload: {
+                    fileKind: 'embeddedClip',
+                    source: parsed,
+                    clipIndex: ci,
+                    fileName: file.name,
+                  },
+                });
+              });
+            }
+          } catch {
+            // Non-rigged static GLB has no extractable clips
+          }
         } else if (/\.(mp3|wav|ogg|m4a|webm)$/i.test(lower) || file.type.startsWith('audio/')) {
-          const buf = await file.arrayBuffer();
-          const info = await analyzeUploadedAudio(buf, file.type || 'audio/mpeg');
+          candidates.push({
+            id: `audio_${candidates.length}`,
+            kind: 'audio',
+            selected: true,
+            name: stripAssetFileExtension(file.name) || 'Audio Clip',
+            originalName: file.name,
+            detail: tieToSpeech ? 'Links to speech track' : 'Audio file',
+            audioKind: tieToSpeech ? 'voice' : 'sfx',
+            byteSize: file.size,
+            payload: { fileKind: 'audio', file, tieToSpeech },
+          });
+        } else {
+          unsupportedCount++;
+        }
+      }
+
+      if (candidates.length > 0) {
+        setPendingFilePreload(candidates);
+        setImportStatus(null);
+      } else if (unsupportedCount > 0) {
+        setImportStatus('Unsupported file. Use .character.zip, .glb, .gltf, .mp3, .wav, or .ogg.');
+      }
+    } catch (err) {
+      setImportStatus(err instanceof Error ? err.message : 'Import failed');
+    }
+  };
+
+  const handleConfirmFilePreload = async (
+    selectedItems: PreloadCandidateItem<StoryLeftPreloadPayload>[]
+  ) => {
+    if (selectedItems.length === 0) {
+      setPendingFilePreload(null);
+      return;
+    }
+    setCommittingFilePreload(true);
+    setImportStatus('Importing selected files...');
+    try {
+      let count = 0;
+      let lastLabel = '';
+      const activeActorTarget = activeCharacter?.actorTarget;
+      const targetMeta =
+        activeActorTarget?.kind === 'customAsset'
+          ? store.customAssets.find((a) => a.id === activeActorTarget.assetId)
+          : undefined;
+      const actorTarget: MotionActorTarget = activeActorTarget ?? {
+        kind: 'standardHumanoid',
+        category: 'hero',
+        label: 'Standard Humanoid',
+      };
+
+      for (const item of selectedItems) {
+        const p = item.payload;
+        if (p.fileKind === 'zip') {
+          const meta = await store.importSavedCharacterZip(p.file, {
+            replaceExisting: true,
+            nameOverride: item.name,
+          });
+          lastLabel = meta.name;
+          count++;
+        } else if (p.fileKind === 'glb') {
+          const cat = item.assetCategory ?? 'prop';
+          const meta = await store.uploadCustomGlb(p.file, cat, {
+            nameOverride: item.name,
+            categoryOverride: cat,
+          });
+          lastLabel = meta.name;
+          count++;
+        } else if (p.fileKind === 'embeddedClip') {
+          const slot = item.slot ?? suggestSlotForMotionClip(item.name);
+          const result = convertClipToMotionPreset({
+            source: p.source,
+            clipIndex: p.clipIndex,
+            name: item.name,
+            slot,
+            loop: item.loop,
+            universalLibrary: true,
+            autoCategorize: true,
+            targetRig: targetMeta?.rigSettings ?? null,
+          });
+          const classified = classifyMotionPresetDeterministically({
+            ...result.preset,
+            name: item.name,
+            slot,
+            category: item.motionCategory ?? result.preset.category,
+            ...(item.loop !== undefined ? { loop: item.loop } : {}),
+          });
+          await store.saveUniversalMotionPreset(classified, actorTarget, targetMeta);
+          lastLabel = classified.name;
+          count++;
+        } else if (p.fileKind === 'audio') {
+          const buf = await p.file.arrayBuffer();
+          const info = await analyzeUploadedAudio(buf, p.file.type || 'audio/mpeg');
           const clipId = `audio_${uid()}`;
           const meta: AudioClipMeta = {
             id: clipId,
-            name: file.name.replace(/\.[^.]+$/, ''),
-            kind: 'sfx',
+            name: item.name,
+            kind: item.audioKind ?? (p.tieToSpeech ? 'voice' : 'sfx'),
             category: 'custom',
             source: 'uploaded',
-            mimeType: file.type || 'audio/mpeg',
+            mimeType: p.file.type || 'audio/mpeg',
             byteSize: buf.byteLength,
             durationSec: info.durationSec || 1.5,
             loop: false,
@@ -412,16 +588,24 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             createdAt: new Date().toISOString(),
           };
           await saveAudioRecord(meta, buf, true);
-          if (tieToSpeech) {
+          if (p.tieToSpeech) {
             onChangeSpeechAudioClip(clipId);
           }
-          setImportStatus(`Imported ${meta.name}`);
-        } else {
-          setImportStatus('Unsupported file. Use .character.zip, .glb, .gltf, .mp3, .wav, or .ogg.');
+          lastLabel = meta.name;
+          count++;
         }
+      }
+
+      setPendingFilePreload(null);
+      if (count === 1) {
+        setImportStatus(`Imported ${lastLabel}`);
+      } else if (count > 1) {
+        setImportStatus(`Imported ${count} items`);
       }
     } catch (err) {
       setImportStatus(err instanceof Error ? err.message : 'Import failed');
+    } finally {
+      setCommittingFilePreload(false);
     }
   };
 
@@ -436,7 +620,11 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
     <aside
       aria-label="Story Left Studio Dock"
       data-ai-dock-anchor="left-panel"
-      className={`w-full lg:w-[310px] xl:w-[336px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`}
+      className={
+        mobileDrawerMode
+          ? `w-full flex-1 h-full min-h-0 flex flex-col rounded-xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+          : `w-full lg:w-[310px] xl:w-[336px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+      }
     >
       {/* 6 Top-Level Tabs: SCENE, ASSETS, ANIMATE, LAYERS, LOOK, BOARD */}
       <div className="shrink-0 p-1.5 bg-[#D3E3D0] dark:bg-[#0F1C14] border-b-2 border-[#365B43] grid grid-cols-6 gap-1">
@@ -653,6 +841,19 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
           />
         )}
       </div>
+
+      {pendingFilePreload && (
+        <PreloadReviewModal
+          open
+          title="Review Files Before Import"
+          subtitle="Choose which assets, audio clips, or embedded animations to load and rename or recategorize them first."
+          items={pendingFilePreload}
+          busy={committingFilePreload}
+          confirmLabel="Import Selected"
+          onCancel={() => setPendingFilePreload(null)}
+          onConfirm={handleConfirmFilePreload}
+        />
+      )}
     </aside>
   );
 };

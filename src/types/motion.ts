@@ -563,6 +563,30 @@ export interface ActorVoiceDefaultsBundle {
   voiceMoodPresets?: SavedVoiceMoodPreset[];
 }
 
+export interface CharacterBodyMapSettings {
+  /** Schema version for forward-compatible migrations */
+  version?: number;
+  /**
+   * Per-character magnetic pin offsets keyed by StoryContactAnchorId, stored in
+   * character basis [right(+X), up(+Y), forward(+Z)] normalized by character scale.
+   */
+  anchorOffsets?: Partial<Record<string, [number, number, number]>>;
+  /**
+   * Optional custom outward surface normals captured via 3D raycast Snap-to-Mesh
+   * in character-local space [nx, ny, nz] (unit length).
+   */
+  anchorNormals?: Partial<Record<string, [number, number, number]>>;
+  /**
+   * Pins explicitly adjusted by the user in the Body Map editor so Face Rig auto-bridging
+   * never overwrites deliberate manual tweaks.
+   */
+  manualOverrides?: Partial<Record<string, boolean>>;
+  /** Auto-derive eyes, nostrils, cheeks, mouth, chin, forehead from ProceduralFaceRigSettings (default true) */
+  autoBridgeFaceRig?: boolean;
+  /** ISO timestamp of last Body Map edit */
+  updatedAt?: string;
+}
+
 export interface CustomRigSettings {
   mode: RigAnimationMode;
   boneMap: Partial<Record<RigBoneRole, string>>;
@@ -585,6 +609,8 @@ export interface CustomRigSettings {
   meshJawRig?: MeshJawRigSettings;
   /** Procedural Facial Rigging & Face Attachment module (eyes, eyelids, skinned Upper/Lower Jaw bones, teeth, tongue) */
   proceduralFaceRig?: ProceduralFaceRigSettings;
+  /** Per-character calibrated full-body & facial anatomical Body Map pins (persisted in IndexedDB & .character.zip) */
+  bodyMap?: CharacterBodyMapSettings;
   /** Default hand grip curl (0 = open .. 1 = closed) when not actively holding a prop or swinging */
   defaultHandGrip?: number;
   /** Per-character saved overrides for the 6 hand gesture presets (open, relaxed, grip, fist, thumbsUp, point) */

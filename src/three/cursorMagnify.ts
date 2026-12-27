@@ -220,7 +220,8 @@ export function attachCursorMagnify(
     if (!controls.enabled || !controls.enableZoom) return false;
     onMagnifyStart?.();
     const ndc = opts && 'ndc' in opts ? opts.ndc ?? null : getHoveredNdc();
-    return applyCursorMagnifyDistance(controls, camera, targetDistance, ndc);
+    const activeCam = controls.object || camera;
+    return applyCursorMagnifyDistance(controls, activeCam, targetDistance, ndc);
   };
 
   const zoomByScale = (
@@ -228,7 +229,8 @@ export function attachCursorMagnify(
     opts?: { ndc?: { x: number; y: number } | null }
   ): boolean => {
     if (!controls.enabled || !controls.enableZoom) return false;
-    const prevDist = camera.position.distanceTo(controls.target);
+    const activeCam = controls.object || camera;
+    const prevDist = activeCam.position.distanceTo(controls.target);
     if (prevDist < 1e-6) return false;
     return zoomToDistance(prevDist * scale, opts);
   };

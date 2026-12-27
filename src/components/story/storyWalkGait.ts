@@ -1,5 +1,7 @@
 import type {
+  CustomAssetMeta,
   CustomClipSlot,
+  CustomMotionPreset,
   StoryMotionChainStep,
   StorySceneItem,
   StoryWalkGaitPresetId,
@@ -651,6 +653,60 @@ export function getGaitPresetsForCategory(
 
 export function isLocomotionSlot(slot: CustomClipSlot | string | undefined): boolean {
   return slot === 'walk' || slot === 'run';
+}
+
+export function computeWalkGaitCycleFrequencyRadPerSec(
+  slot: CustomClipSlot,
+  cycleDurationSec?: number | null
+): number {
+  if (typeof cycleDurationSec === 'number' && Number.isFinite(cycleDurationSec) && cycleDurationSec > 0.15) {
+    return (Math.PI * 2) / cycleDurationSec;
+  }
+  return slot === 'run' ? 7.8 : 4.8;
+}
+
+export function isImportedLocomotionPreset(preset: CustomMotionPreset): boolean {
+  if (preset.isArchived) return false;
+  if (preset.slot !== 'walk' && preset.slot !== 'run') return false;
+  if (!Array.isArray(preset.keyframes) || preset.keyframes.length === 0) return false;
+  const isBuiltinOnly =
+    preset.sourceType === 'builtin' &&
+    (!preset.sourceFormat || preset.sourceFormat === 'builtin');
+  if (isBuiltinOnly || preset.id.startsWith('native_')) return false;
+  return true;
+}
+
+export function collectImportedLocomotionPresets(params: {
+  activeCharacterAssetId?: string | null;
+  customAssets?: readonly CustomAssetMeta[];
+  customMotionLibrary?: readonly CustomMotionPreset[];
+}): CustomMotionPreset[] {
+  const seen = new Set<string>();
+  const collected: CustomMotionPreset[] = [];
+  const push = (preset: CustomMotionPreset) => {
+    if (!isImportedLocomotionPreset(preset)) return;
+    if (seen.has(preset.id)) return;
+    seen.add(preset.id);
+    collected.push(preset);
+  };
+
+  const assets = params.customAssets ?? [];
+  if (params.activeCharacterAssetId) {
+    const activeAsset = assets.find((a) => a.id === params.activeCharacterAssetId);
+    for (const p of activeAsset?.customAnimations ?? []) push(p);
+  }
+  for (const asset of assets) {
+    for (const p of asset.customAnimations ?? []) push(p);
+  }
+  for (const p of params.customMotionLibrary ?? []) {
+    push(p);
+  }
+
+  return collected.sort((a, b) => {
+    const favDiff = Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite));
+    if (favDiff !== 0) return favDiff;
+    return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
+  });
 }
 
 function clampVal(v: number, min: number, max: number): number {

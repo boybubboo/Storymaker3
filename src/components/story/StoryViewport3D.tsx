@@ -16,7 +16,9 @@ import {
   LightbulbOff,
   Lock,
   Magnet,
+  MoreHorizontal,
   Move,
+  Pause,
   Pin,
   Play,
   RotateCcw,
@@ -262,7 +264,9 @@ import {
   createMarionetteOverlayRig,
   detectPreferredMirrorSourceSide,
   MARIONETTE_DOT_DEFS,
+  pickClosestFacialPinScreenSpace,
   pickClosestMarionetteDotScreenSpace,
+  syncFacialPinOverlay,
   syncMarionetteOverlayRig,
   syncSmartSnapPreview,
   updateMarionetteJointTrail,
@@ -288,6 +292,7 @@ import {
   isPuppetPoseSeatedOrReclined,
   lookupCustomJoinWithMirrorFallback,
   mergePuppetPosePatches,
+  normalizeAnchorOffsetVec,
   normalizeSmartSnapSettings,
   resolveContactAnchorWorld,
   resolveCustomJoinWorldTarget,
@@ -298,11 +303,21 @@ import {
   solveExactTwoBoneCharSpaceAngles,
 } from '../../three/story/storySmartSnap';
 import type {
+  StoryBodyMapZoneId,
   StoryContactAnchorId,
   StoryCustomSmartSnapJoin,
   StoryHandPose,
+  StoryOrthoViewLockMode,
   StoryPostureStage,
 } from '../../types/story';
+import {
+  BODY_MAP_ZONE_BY_ID,
+  collectCharacterSkinMeshes,
+  raycastScreenPointToCharacterMesh,
+  raycastSnapAnchorToCharacterMesh,
+  resolveEffectiveCharacterBodyMap,
+  type RaycastSnapPinResult,
+} from '../../three/story/storyBodyMap';
 import {
   applyLiveCharacterBodyCollision,
   createBodyCollisionVisualRig,
@@ -314,12 +329,34 @@ import {
   type BodyCollisionVisualRig,
   type ResolvedPropCollider,
 } from '../../three/story/storyBodyCollision';
+import { sampleMotionPresetToPose } from '../../three/animation/proceduralRigAnimator';
+import { evaluateActionDesignerFrame } from './storyActionDesigner';
+import {
+  composeGestureFrameOverWalkBase,
+  evaluateGestureDesignerFrame,
+  resolveGestureBodyZones,
+  resolveGestureTrimRange,
+} from './storyGestureDesigner';
+import {
+  buildAnchorOffsetsSignature,
+  captureGestureRigPinSnapshot,
+  type GestureRigPinSnapshot,
+} from '../../three/story/storyGesturePinSolver';
+import {
+  createDesignerStageVisualRig,
+  type DesignerStageVisualRig,
+} from '../../three/story/storyDesignerStageVisuals';
+import type {
+  StoryDesignerCameraAngle,
+  StoryDesignerPreviewConfig,
+} from './storyDesignerPreview';
 import { useStoryToolHelp } from './StoryToolHelpContext';
 
 export interface StoryViewportActions {
   snapViewAngle: (angle: StoryViewAngle) => void;
   focusSelected: () => void;
   focusTarget: (targetId: string) => void;
+  focusDesignerAngle?: (charId: string, angle: StoryDesignerCameraAngle) => void;
   frameCameraPreset: (preset: StoryCameraFramingPreset, fov?: number) => void;
   setActiveFov: (fov: number) => void;
   zoomBy: (factor: number) => void;
@@ -370,6 +407,7 @@ export interface StoryViewportActions {
     opts?: {
       allowMirrorFallback?: boolean;
       actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+      contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
     }
   ) => {
     puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
@@ -379,13 +417,24 @@ export interface StoryViewportActions {
   joinSmartSnapAnchor: (
     charId: string,
     anchorId: StoryContactAnchorId,
-    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+    opts?: {
+      contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+    }
   ) => boolean;
   captureCustomSmartSnapJoin: (
     charId: string,
     anchorId: StoryContactAnchorId,
     limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
   ) => StoryCustomSmartSnapJoin[];
+  snapBodyMapPinToMesh: (
+    charId: string,
+    anchorId: StoryContactAnchorId
+  ) => RaycastSnapPinResult | null;
+  snapBodyMapZoneToMesh: (
+    charId: string,
+    zoneId: StoryBodyMapZoneId
+  ) => Partial<Record<StoryContactAnchorId, RaycastSnapPinResult>>;
   computeAutoGroundOffsetY: (
     charId: string,
     preset: CustomMotionPreset,
@@ -494,6 +543,21 @@ interface StoryViewport3DProps {
   onCaptureRagdollPose?: (charId: string) => void;
   marionetteMode?: boolean;
   onToggleMarionetteMode?: () => void;
+  smartSnapPinAdjustActive?: boolean;
+  smartSnapPinZone?: StoryBodyMapZoneId | 'all';
+  smartSnapPinMirrorPaired?: boolean;
+  smartSnapPinPalmPreview?: boolean;
+  smartSnapPinSurfaceConform?: boolean;
+  orthoLockMode?: StoryOrthoViewLockMode;
+  onChangeOrthoLockMode?: (mode: StoryOrthoViewLockMode) => void;
+  onSelectSmartSnapAnchor?: (charId: string, anchorId: StoryContactAnchorId) => void;
+  onUpdateSmartSnapAnchorOffset?: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    offset: [number, number, number] | null,
+    mirrorPaired?: boolean,
+    normal?: [number, number, number] | null
+  ) => void;
   marionetteFullBodyReach?: boolean;
   onToggleMarionetteFullBodyReach?: () => void;
   marionetteOnionMode?: MarionetteOnionMode;
@@ -590,9 +654,15 @@ interface StoryViewport3DProps {
   onDismissLiveFaceReviewTake?: () => void;
   storyAnimPreview?: StoryAnimPreviewState | null;
   storyMixPreview?: StoryMixPreviewState | null;
+  designerPreview?: StoryDesignerPreviewConfig | null;
+  onChangeDesignerSlowMo?: (slowMo: number) => void;
+  onToggleDesignerSoloStage?: () => void;
+  onExitDesignerPreview?: () => void;
   selectedStageSenseTargetId?: string | null;
   onSelectStageSenseTarget?: (targetId: string) => void;
   onStageSenseTargetsChange?: (targets: StageSenseScannedTarget[]) => void;
+  isPhoneViewport?: boolean;
+  mobileForcePortraitFrame?: boolean;
 }
 
 const _raycaster = new THREE.Raycaster();
@@ -1748,6 +1818,37 @@ function createPinPathVisualRig(): PinPathVisualRig {
   };
 }
 
+function computeWorldUnitsPerPixel(
+  cam: THREE.Camera,
+  worldPoint: THREE.Vector3,
+  viewportHeightPx: number
+): number {
+  const h = Math.max(1, viewportHeightPx);
+  const orthoCam = cam as THREE.OrthographicCamera;
+  if (orthoCam.isOrthographicCamera) {
+    return (orthoCam.top - orthoCam.bottom) / Math.max(0.05, orthoCam.zoom) / h;
+  }
+  const perspCam = cam as THREE.PerspectiveCamera;
+  const dist = Math.max(0.35, cam.position.distanceTo(worldPoint));
+  const fovRad = THREE.MathUtils.degToRad(perspCam.fov || 45);
+  return (2 * dist * Math.tan(fovRad / 2)) / h;
+}
+
+function updateOrthoCameraFrustum(
+  ortho: THREE.OrthographicCamera,
+  halfHeight: number,
+  width: number,
+  height: number
+) {
+  const aspect = Math.max(1, width) / Math.max(1, height);
+  const hh = Math.max(0.18, halfHeight);
+  ortho.left = -hh * aspect;
+  ortho.right = hh * aspect;
+  ortho.top = hh;
+  ortho.bottom = -hh;
+  ortho.updateProjectionMatrix();
+}
+
 export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   project,
   currentLevel,
@@ -1794,6 +1895,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   onCaptureRagdollPose,
   marionetteMode = false,
   onToggleMarionetteMode,
+  smartSnapPinAdjustActive = false,
+  smartSnapPinZone = 'headFace',
+  smartSnapPinMirrorPaired = true,
+  smartSnapPinPalmPreview = true,
+  smartSnapPinSurfaceConform = true,
+  orthoLockMode = 'off',
+  onChangeOrthoLockMode,
+  onSelectSmartSnapAnchor,
+  onUpdateSmartSnapAnchorOffset,
   marionetteFullBodyReach = true,
   onToggleMarionetteFullBodyReach,
   marionetteOnionMode = 'drag',
@@ -1865,9 +1975,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   onDismissLiveFaceReviewTake,
   storyAnimPreview = null,
   storyMixPreview = null,
+  designerPreview = null,
+  onChangeDesignerSlowMo,
+  onToggleDesignerSoloStage,
+  onExitDesignerPreview,
   selectedStageSenseTargetId = null,
   onSelectStageSenseTarget,
   onStageSenseTargetsChange,
+  isPhoneViewport = false,
+  mobileForcePortraitFrame = false,
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1879,6 +1995,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   const [mirrorFeedback, setMirrorFeedback] = useState<string | null>(null);
   const mirrorFeedbackTimerRef = useRef<number | null>(null);
   const mirrorMenuRef = useRef<HTMLDivElement | null>(null);
+  const [mobilePoserMoreOpen, setMobilePoserMoreOpen] = useState<boolean>(false);
+  const mobilePoserMoreRef = useRef<HTMLDivElement | null>(null);
   const [showControllerDots, setShowControllerDots] = useState<boolean>(true);
 
   useEffect(() => {
@@ -1890,14 +2008,25 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!mirrorMenuOpen) return;
+    if (!mirrorMenuOpen && !mobilePoserMoreOpen) return;
     const onDown = (e: PointerEvent) => {
-      if (mirrorMenuRef.current && !mirrorMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (mirrorMenuOpen && mirrorMenuRef.current && !mirrorMenuRef.current.contains(target)) {
         setMirrorMenuOpen(false);
+      }
+      if (
+        mobilePoserMoreOpen &&
+        mobilePoserMoreRef.current &&
+        !mobilePoserMoreRef.current.contains(target)
+      ) {
+        setMobilePoserMoreOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMirrorMenuOpen(false);
+      if (e.key === 'Escape') {
+        setMirrorMenuOpen(false);
+        setMobilePoserMoreOpen(false);
+      }
     };
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
@@ -1905,7 +2034,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [mirrorMenuOpen]);
+  }, [mirrorMenuOpen, mobilePoserMoreOpen]);
   const [livePostureStage, setLivePostureStage] = useState<StoryPostureStage | null>(null);
   const livePostureStageRef = useRef<StoryPostureStage | null>(null);
   const emitLivePostureStage = (next: StoryPostureStage | null) => {
@@ -1952,6 +2081,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onUpdateHandPose,
     onToggleLimbPin,
     marionetteMode,
+    smartSnapPinAdjustActive,
+    smartSnapPinZone,
+    smartSnapPinMirrorPaired,
+    smartSnapPinPalmPreview,
+    smartSnapPinSurfaceConform,
+    orthoLockMode,
+    onChangeOrthoLockMode,
+    onSelectSmartSnapAnchor,
+    onUpdateSmartSnapAnchorOffset,
     showControllerDots,
     marionetteFullBodyReach,
     marionetteOnionMode,
@@ -1998,6 +2136,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     shaftHandleMode,
     onChangeShaftHandleMode,
     onCommitHeadPuppetFrames,
+    liveFaceCamOpen,
     liveFaceCharId,
     liveFaceCaptureRef,
     previewTeethOpenCharId,
@@ -2005,6 +2144,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     jawCalibrationPreview,
     storyAnimPreview,
     storyMixPreview,
+    designerPreview,
     selectedStageSenseTargetId,
     onSelectStageSenseTarget,
     onStageSenseTargetsChange,
@@ -2033,6 +2173,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onUpdateHandPose,
     onToggleLimbPin,
     marionetteMode,
+    smartSnapPinAdjustActive,
+    smartSnapPinZone,
+    smartSnapPinMirrorPaired,
+    smartSnapPinPalmPreview,
+    smartSnapPinSurfaceConform,
+    orthoLockMode,
+    onChangeOrthoLockMode,
+    onSelectSmartSnapAnchor,
+    onUpdateSmartSnapAnchorOffset,
     showControllerDots,
     marionetteFullBodyReach,
     marionetteOnionMode,
@@ -2079,6 +2228,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     shaftHandleMode,
     onChangeShaftHandleMode,
     onCommitHeadPuppetFrames,
+    liveFaceCamOpen,
     liveFaceCharId,
     liveFaceCaptureRef,
     previewTeethOpenCharId,
@@ -2086,6 +2236,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     jawCalibrationPreview,
     storyAnimPreview,
     storyMixPreview,
+    designerPreview,
     selectedStageSenseTargetId,
     onSelectStageSenseTarget,
     onStageSenseTargetsChange,
@@ -2128,10 +2279,42 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     t: number;
   }>({ sig: '', lastPlaying: false, inputTimeNorm: 0, t: 0 });
 
+  const designerClockRef = useRef<{
+    activeCharId: string | null;
+    sig: string;
+    lastPlaying: boolean;
+    inputTimeNorm: number;
+    u: number;
+    walkTravelDist: number;
+    lastSlotApplied: string;
+    lastEmitMs: number;
+    pinRig: unknown;
+    pinSig: string;
+    pinSnapshot: GestureRigPinSnapshot | null;
+    lastNotifiedPinSig: string;
+  }>({
+    activeCharId: null,
+    sig: '',
+    lastPlaying: false,
+    inputTimeNorm: 0,
+    u: 0,
+    walkTravelDist: 0,
+    lastSlotApplied: '',
+    lastEmitMs: 0,
+    pinRig: null,
+    pinSig: '',
+    pinSnapshot: null,
+    lastNotifiedPinSig: '',
+  });
+
   const stageRef = useRef<{
     renderer: WebGPURenderer;
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
+    orthoCamera: THREE.OrthographicCamera;
+    orthoHalfHeight: number;
+    orthoAppliedMode: StoryOrthoViewLockMode;
+    applyOrthoMode: (mode: StoryOrthoViewLockMode) => void;
     controls: OrbitControls;
     transformControls: TransformControls;
     gizmoDragging: boolean;
@@ -2207,6 +2390,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     poseAssistVisuals: PoseAssistVisualRig;
     marionetteOverlay: MarionetteOverlayRig;
     bodyCollisionVisuals: BodyCollisionVisualRig;
+    designerStageVisuals: DesignerStageVisualRig;
     characterPhysicsStates: Map<string, CharacterPhysicsState>;
     stepOverLeadSides: Map<string, { side: 'left' | 'right'; lockedFromEntry: boolean }>;
     activeDraggedPin: {
@@ -2267,6 +2451,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       opts?: {
         allowMirrorFallback?: boolean;
         actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+        contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
       }
     ) => {
       puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
@@ -2276,13 +2461,24 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     joinSmartSnapAnchor: (
       charId: string,
       anchorId: StoryContactAnchorId,
-      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+      opts?: {
+        contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+      }
     ) => boolean;
     captureCustomSmartSnapJoin: (
       charId: string,
       anchorId: StoryContactAnchorId,
       limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
     ) => StoryCustomSmartSnapJoin[];
+    snapBodyMapPinToMesh: (
+      charId: string,
+      anchorId: StoryContactAnchorId
+    ) => RaycastSnapPinResult | null;
+    snapBodyMapZoneToMesh: (
+      charId: string,
+      zoneId: StoryBodyMapZoneId
+    ) => Partial<Record<StoryContactAnchorId, RaycastSnapPinResult>>;
     executeOfflineFrame: ((dtSec: number, allowBreath: boolean) => void) | null;
   } | null>(null);
 
@@ -2331,6 +2527,20 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
     }
 
+    if (refs.orthoAppliedMode !== 'off') {
+      const viewDir = new THREE.Vector3();
+      refs.orthoCamera.getWorldDirection(viewDir);
+      const backAxis = viewDir.negate().normalize();
+      refs.controls.target.copy(targetPos);
+      refs.orthoCamera.position.copy(targetPos).addScaledVector(backAxis, 25);
+      refs.orthoCamera.lookAt(targetPos);
+      refs.orthoCamera.zoom = THREE.MathUtils.clamp(3.2 / Math.max(0.5, focusDist), 0.2, 16);
+      refs.orthoCamera.updateProjectionMatrix();
+      refs.orthoCamera.updateMatrixWorld();
+      refs.controls.update();
+      return;
+    }
+
     _arcDir.subVectors(refs.camera.position, refs.controls.target);
     if (_arcDir.lengthSq() < 1e-4) _arcDir.set(0.55, 0.42, 0.85);
     _arcDir.normalize().multiplyScalar(focusDist);
@@ -2345,6 +2555,24 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       snapViewAngle: (angle: StoryViewAngle) => {
         const refs = stageRef.current;
         if (!refs) return;
+        const curOrtho = stateRef.current.orthoLockMode ?? 'off';
+        if (curOrtho !== 'off') {
+          if (angle === 'F' || angle === 'L' || angle === 'R' || angle === 'T') {
+            const orthoMap: Record<'F' | 'L' | 'R' | 'T', StoryOrthoViewLockMode> = {
+              F: 'front',
+              L: 'left',
+              R: 'right',
+              T: 'top',
+            };
+            const targetOrtho = orthoMap[angle];
+            stateRef.current.onChangeOrthoLockMode?.(targetOrtho);
+            refs.applyOrthoMode(targetOrtho);
+            return;
+          }
+          // Back / Head-close-up restore perspective 3D view cleanly
+          stateRef.current.onChangeOrthoLockMode?.('off');
+          refs.applyOrthoMode('off');
+        }
         // Clear any leftover OrbitControls damping delta so it cannot pull back against the view snap
         const prevDamp = refs.controls.enableDamping;
         refs.controls.enableDamping = false;
@@ -2429,6 +2657,84 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       },
       focusSelected: () => focusObjectOrId(),
       focusTarget: (targetId: string) => focusObjectOrId(targetId),
+      focusDesignerAngle: (charId: string, angle: StoryDesignerCameraAngle) => {
+        const refs = stageRef.current;
+        if (!refs || stateRef.current.viewLocked) return;
+        const cur = stateRef.current;
+        const targetCharId =
+          charId ||
+          cur.designerPreview?.characterId ||
+          cur.sceneState.items.find((i) => i.kind === 'character' && refs.itemGroups.has(i.id))?.id;
+        const entry = targetCharId ? refs.itemGroups.get(targetCharId) : undefined;
+        if (!entry) return;
+
+        entry.group.updateMatrixWorld(true);
+        const charQuat = new THREE.Quaternion();
+        const charScale = new THREE.Vector3(1, 1, 1);
+        entry.group.getWorldQuaternion(charQuat);
+        entry.group.getWorldScale(charScale);
+        const scaleY = Math.max(0.3, Math.abs(charScale.y) || 1);
+        const charRight = new THREE.Vector3(1, 0, 0).applyQuaternion(charQuat).setY(0).normalize();
+        const charForward = new THREE.Vector3(0, 0, 1).applyQuaternion(charQuat).setY(0).normalize();
+        if (charRight.lengthSq() < 1e-4) charRight.set(1, 0, 0);
+        if (charForward.lengthSq() < 1e-4) charForward.set(0, 0, 1);
+
+        _box.setFromObject(entry.group);
+        const isGesture = cur.designerPreview?.kind === 'gesture';
+        const target = new THREE.Vector3();
+        let focusDist = 2.65 * scaleY;
+        if (!_box.isEmpty()) {
+          _box.getCenter(target);
+          _box.getSize(_boxSize);
+          if (isGesture) {
+            target.y = _box.max.y - _boxSize.y * 0.28;
+            focusDist = THREE.MathUtils.clamp(_boxSize.y * 0.92, 1.15, 2.8);
+          } else {
+            focusDist = THREE.MathUtils.clamp(_boxSize.y * 1.65, 2.1, 4.8);
+          }
+        } else {
+          target.copy(entry.group.position);
+          target.y += (isGesture ? 1.25 : 0.9) * scaleY;
+        }
+
+        const dir = new THREE.Vector3();
+        if (angle === 'front') {
+          dir.copy(charForward).addScaledVector(new THREE.Vector3(0, 1, 0), isGesture ? 0.08 : 0.18);
+        } else if (angle === 'side') {
+          dir.copy(charRight).addScaledVector(new THREE.Vector3(0, 1, 0), isGesture ? 0.08 : 0.2);
+        } else {
+          dir
+            .copy(charForward)
+            .multiplyScalar(0.82)
+            .addScaledVector(charRight, 0.56)
+            .addScaledVector(new THREE.Vector3(0, 1, 0), isGesture ? 0.16 : 0.28);
+        }
+        dir.normalize().multiplyScalar(focusDist);
+
+        if (refs.orthoAppliedMode !== 'off') {
+          if (angle === 'front') {
+            cur.onChangeOrthoLockMode?.('front');
+            refs.applyOrthoMode('front');
+            return;
+          }
+          if (angle === 'side') {
+            cur.onChangeOrthoLockMode?.('right');
+            refs.applyOrthoMode('right');
+            return;
+          }
+          cur.onChangeOrthoLockMode?.('off');
+          refs.applyOrthoMode('off');
+        }
+
+        const prevDamp = refs.controls.enableDamping;
+        refs.controls.enableDamping = false;
+        refs.controls.update();
+        refs.controls.enableDamping = prevDamp;
+
+        refs.camGoalTarget = target;
+        refs.camGoalPos = target.clone().add(dir);
+        refs.camGoalDist = focusDist;
+      },
       getItemWorldTransform: (itemId: string) => {
         const refs = stageRef.current;
         if (!refs) return null;
@@ -2525,6 +2831,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       zoomBy: (factor: number) => {
         const refs = stageRef.current;
         if (!refs || stateRef.current.viewLocked) return;
+        if (refs.orthoAppliedMode !== 'off') {
+          refs.orthoCamera.zoom = THREE.MathUtils.clamp(
+            refs.orthoCamera.zoom / Math.max(0.2, factor),
+            0.12,
+            28
+          );
+          refs.orthoCamera.updateProjectionMatrix();
+          refs.controls.update();
+          return;
+        }
         const target = refs.controls.target.clone();
         _arcDir.subVectors(refs.camera.position, target);
         const curDist = Math.max(0.8, _arcDir.length());
@@ -3210,10 +3526,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       rescanStageSense: () => stageRef.current?.runStageSenseScan(true) ?? [],
       solveSmartSnapJoinPose: (charId, anchorId, limbChoice, opts) =>
         stageRef.current?.solveSmartSnapJoinPose(charId, anchorId, limbChoice, opts) ?? null,
-      joinSmartSnapAnchor: (charId, anchorId, limbChoice) =>
-        stageRef.current?.joinSmartSnapAnchor(charId, anchorId, limbChoice) ?? false,
+      joinSmartSnapAnchor: (charId, anchorId, limbChoice, opts) =>
+        stageRef.current?.joinSmartSnapAnchor(charId, anchorId, limbChoice, opts) ?? false,
       captureCustomSmartSnapJoin: (charId, anchorId, limbChoice) =>
         stageRef.current?.captureCustomSmartSnapJoin(charId, anchorId, limbChoice) ?? [],
+      snapBodyMapPinToMesh: (charId, anchorId) =>
+        stageRef.current?.snapBodyMapPinToMesh(charId, anchorId) ?? null,
+      snapBodyMapZoneToMesh: (charId, zoneId) =>
+        stageRef.current?.snapBodyMapZoneToMesh(charId, zoneId) ?? {},
     };
     return () => {
       viewportActionsRef.current = null;
@@ -3256,6 +3576,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       450
     );
     camera.position.copy(initStudioPos);
+
+    const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 500);
+    updateOrthoCameraFrustum(
+      orthoCamera,
+      1.15,
+      container.clientWidth || 800,
+      container.clientHeight || 520
+    );
 
     const hemiLight = new THREE.HemisphereLight('#E3F7E9', '#0B1E13', 0.95);
     const rimLight = new THREE.DirectionalLight('#F3C454', 0.45);
@@ -3366,6 +3694,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
     const bodyCollisionVisuals = createBodyCollisionVisualRig();
     scene.add(bodyCollisionVisuals.root);
+
+    const designerStageVisuals = createDesignerStageVisualRig();
+    scene.add(designerStageVisuals.root);
 
     // Pre-allocated pool for solid prop colliders each frame (zero per-frame heap churn)
     const propColliderPool: ResolvedPropCollider[] = [];
@@ -3506,6 +3837,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       renderer,
       scene,
       camera,
+      orthoCamera,
+      orthoHalfHeight: 1.15,
+      orthoAppliedMode: 'off' as StoryOrthoViewLockMode,
+      applyOrthoMode: (_mode: StoryOrthoViewLockMode) => {},
       controls,
       transformControls,
       jointIndicator,
@@ -3515,6 +3850,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       poseAssistVisuals,
       marionetteOverlay,
       bodyCollisionVisuals,
+      designerStageVisuals,
       characterPhysicsStates: new Map<string, CharacterPhysicsState>(),
       stepOverLeadSides: new Map<string, { side: 'left' | 'right'; lockedFromEntry: boolean }>(),
       activeDraggedPin: null as {
@@ -3642,6 +3978,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         _opts?: {
           allowMirrorFallback?: boolean;
           actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+          contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
         }
       ): {
         puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
@@ -3651,13 +3988,24 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       joinSmartSnapAnchor: (
         _charId: string,
         _anchorId: StoryContactAnchorId,
-        _limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+        _limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+        _opts?: {
+          contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+        }
       ): boolean => false,
       captureCustomSmartSnapJoin: (
         _charId: string,
         _anchorId: StoryContactAnchorId,
         _limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
       ): StoryCustomSmartSnapJoin[] => [],
+      snapBodyMapPinToMesh: (
+        _charId: string,
+        _anchorId: StoryContactAnchorId
+      ): RaycastSnapPinResult | null => null,
+      snapBodyMapZoneToMesh: (
+        _charId: string,
+        _zoneId: StoryBodyMapZoneId
+      ): Partial<Record<StoryContactAnchorId, RaycastSnapPinResult>> => ({}),
       executeOfflineFrame: null as ((dtSec: number, allowBreath: boolean) => void) | null,
     };
     refs.runStageSenseScan = (forceNotify = false): StageSenseScannedTarget[] => {
@@ -3729,8 +4077,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         domEl.style.cursor = 'grab';
         return;
       }
-      if (marionetteDotDragActive) {
+      if (marionetteDotDragActive || facialPinDragState) {
         domEl.style.cursor = 'grabbing';
+        return;
+      }
+      if (facialPinHoveredAnchor) {
+        domEl.style.cursor = 'grab';
         return;
       }
       if (marionetteHoveredPart) {
@@ -3749,16 +4101,21 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       domEl.style.cursor = activePan ? (dragging ? 'grabbing' : 'grab') : 'default';
     };
 
+    const getActiveViewportCamera = (): THREE.Camera =>
+      refs.orthoAppliedMode !== 'off' ? refs.orthoCamera : refs.camera;
+
     const syncModKeys = (ctrlIsHeld: boolean) => {
       ctrlHeld = ctrlIsHeld;
       if (refs.controls) {
         const locked = Boolean(stateRef.current.viewLocked);
-        refs.controls.enableRotate = !locked;
+        const orthoActive =
+          (stateRef.current.orthoLockMode ?? 'off') !== 'off' ||
+          refs.orthoAppliedMode !== 'off';
+        refs.controls.enableRotate = !locked && !orthoActive;
         refs.controls.enablePan = !locked;
         refs.controls.enableZoom = !locked;
-        refs.controls.mouseButtons.LEFT = stateRef.current.panMode
-          ? THREE.MOUSE.PAN
-          : THREE.MOUSE.ROTATE;
+        refs.controls.mouseButtons.LEFT =
+          stateRef.current.panMode || orthoActive ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
       }
       syncCursor(false);
     };
@@ -3810,6 +4167,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
     let boneDragStart: BoneDragContext | null = null;
     let marionetteHoveredPart: StoryPuppetPartId | null = null;
+    let facialPinHoveredAnchor: StoryContactAnchorId | null = null;
     let marionetteDotDragActive = false;
     let controllerDotPickedDown = false;
     let smartSnapDragPreview: {
@@ -3864,6 +4222,69 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       resolveHeadCenterWorld(hNode, nNode, hipsNode, out);
       return true;
     };
+    const _bmHeadOrigin = new THREE.Vector3();
+    const _bmHeadCenter = new THREE.Vector3();
+    const _bmChestPos = new THREE.Vector3();
+    const _bmQuat = new THREE.Quaternion();
+    const _bmScale = new THREE.Vector3();
+    const _bmRight = new THREE.Vector3();
+    const _bmUp = new THREE.Vector3();
+    const _bmFwd = new THREE.Vector3();
+    const _bmDiff = new THREE.Vector3();
+    const resolveEffectiveBodyMapForEntry = (
+      sceneItem: StorySceneItem,
+      entry: { group: THREE.Group; runtime?: StudioActorRuntime }
+    ) => {
+      const cur = stateRef.current;
+      const assetId =
+        sceneItem.customAssetId ||
+        (sceneItem.actorTarget?.kind === 'customAsset'
+          ? sceneItem.actorTarget.assetId
+          : sceneItem.actorTarget?.kind === 'builtInHero'
+          ? cur.project?.heroCustomAssetId
+          : undefined);
+      const assetMeta = assetId ? cur.customAssets.find((a) => a.id === assetId) : undefined;
+      const faceRig = assetMeta?.rigSettings?.proceduralFaceRig;
+      let headOriginToCenterChar: [number, number, number] | undefined;
+      let headRadiusChar: number | undefined;
+      if (faceRig?.enabled) {
+        const hNode = resolvePuppetPartBoneNode(entry, 'head', true);
+        if (hNode) {
+          entry.group.getWorldQuaternion(_bmQuat);
+          entry.group.getWorldScale(_bmScale);
+          const avgS = Math.max(0.25, (_bmScale.x + _bmScale.y + _bmScale.z) / 3);
+          _bmRight.set(1, 0, 0).applyQuaternion(_bmQuat).normalize();
+          _bmUp.set(0, 1, 0).applyQuaternion(_bmQuat).normalize();
+          _bmFwd.set(0, 0, 1).applyQuaternion(_bmQuat).normalize();
+          hNode.getWorldPosition(_bmHeadOrigin);
+          if (resolveHeadCenterForEntry(entry, _bmHeadCenter)) {
+            _bmDiff.subVectors(_bmHeadCenter, _bmHeadOrigin).divideScalar(avgS);
+            headOriginToCenterChar = [
+              _bmDiff.dot(_bmRight),
+              _bmDiff.dot(_bmUp),
+              _bmDiff.dot(_bmFwd),
+            ];
+            const cNode =
+              resolvePuppetPartBoneNode(entry, 'chest', true) ??
+              resolvePuppetPartBoneNode(entry, 'spine', true);
+            if (cNode) {
+              cNode.getWorldPosition(_bmChestPos);
+              const neckSpan = _bmHeadCenter.distanceTo(_bmChestPos) / avgS;
+              if (neckSpan > 0.08 && neckSpan < 1.2) {
+                headRadiusChar = THREE.MathUtils.clamp(neckSpan * 0.42, 0.09, 0.28);
+              }
+            }
+          }
+        }
+      }
+      return resolveEffectiveCharacterBodyMap({
+        assetBodyMap: assetMeta?.rigSettings?.bodyMap,
+        sceneAnchorOffsets: sceneItem.poseAssist?.smartSnap?.anchorOffsets,
+        faceRig,
+        headOriginToCenterChar,
+        headRadiusChar,
+      });
+    };
     let lastMarionetteHoverCheckMs = 0;
     let dotDragState: {
       charId: string;
@@ -3878,6 +4299,26 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       camForward: THREE.Vector3;
       worldUnitsPerPx: number;
       isMarionetteDot?: boolean;
+    } | null = null;
+    let facialPinDragState: {
+      charId: string;
+      anchorId: StoryContactAnchorId;
+      startClientX: number;
+      startClientY: number;
+      startBaseOffset: [number, number, number];
+      moved: boolean;
+      camRight: THREE.Vector3;
+      camUp: THREE.Vector3;
+      camForward: THREE.Vector3;
+      charRight: THREE.Vector3;
+      charUp: THREE.Vector3;
+      charForward: THREE.Vector3;
+      avgScale: number;
+      worldUnitsPerPx: number;
+      mirrorPaired: boolean;
+      anchorBaseWorldPos: THREE.Vector3;
+      skinMeshes: THREE.Mesh[];
+      lastAppliedOffset: [number, number, number];
     } | null = null;
 
     const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -4399,10 +4840,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
             const activeProps = collectActivePropColliders(cur.sceneState.items);
 
+            const effBodyMapDrag = resolveEffectiveBodyMapForEntry(sceneItem, snapCharEntry);
             const snapRes = evaluateSmartSnapDrag({
               draggedPart: pinId,
               rawTargetWorld: targetWorldPos,
-              settings: smartSnapCfg,
+              settings: {
+                ...smartSnapCfg,
+                anchorOffsets: effBodyMapDrag.anchorOffsets,
+              },
               resolveBoneWorldPos: (role, out) => {
                 if (role === 'head') {
                   return resolveHeadCenterForEntry(snapCharEntry, out);
@@ -4655,7 +5100,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               snapAvgScale,
               liveBaseAnchor,
               liveBaseNorm,
-              (side, out) => resolvePalmForEntry(snapCharEntry, side, out)
+              (side, out) => resolvePalmForEntry(snapCharEntry, side, out),
+              smartSnapCfg.anchorOffsets
             );
             if (okBase) {
               const liveLayer = getActiveTargetLayer(sceneItem);
@@ -5104,6 +5550,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       opts?: {
         allowMirrorFallback?: boolean;
         actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+        contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
       }
     ): {
       puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
@@ -5219,6 +5666,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           limbs = [def.compatibleLimbs[0]];
         }
 
+        const smartSnapCfgForJoin = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
+        const effBodyMapJoin = resolveEffectiveBodyMapForEntry(sceneItem, charEntry);
         const anchorPosWorld = new THREE.Vector3();
         const anchorNormWorld = new THREE.Vector3();
 
@@ -5249,7 +5698,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             avgScale,
             anchorPosWorld,
             anchorNormWorld,
-            resolvePalmWorld
+            resolvePalmWorld,
+            effBodyMapJoin.anchorOffsets,
+            effBodyMapJoin.anchorNormals
           );
           if (!ok) return null;
         }
@@ -5270,7 +5721,6 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const handPoseUpdates: Partial<Record<'left' | 'right', StoryHandPose>> = {};
         let solvedAny = false;
         let usedCustomJoin = false;
-        const smartSnapCfgForJoin = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
 
         for (const limbId of limbs) {
           const ikSpec = LIMB_IK_CHAINS[limbId];
@@ -5351,7 +5801,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 avgScale,
                 baseForCustom,
                 anchorNormWorld,
-                resolvePalmWorld
+                resolvePalmWorld,
+                effBodyMapJoin.anchorOffsets,
+                effBodyMapJoin.anchorNormals
               );
             }
 
@@ -5414,7 +5866,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 avgScale,
                 targetWorld,
                 anchorNormWorld,
-                resolvePalmWorld
+                resolvePalmWorld,
+                smartSnapCfgForJoin.anchorOffsets
               );
               targetWorld.addScaledVector(
                 anchorNormWorld,
@@ -5498,7 +5951,22 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             mergedBatch[ikSpec.lowerPart] = solvedJoin.lowerAngles;
             mergedBatch[limbId] = { ...customJoin.wristPose };
           } else if (limbId === 'leftHand' || limbId === 'rightHand') {
-            const wristHint = effectiveDef.orientationHintDeg?.[limbId];
+            const baseWristHint = effectiveDef.orientationHintDeg?.[limbId];
+            const surface = opts?.contactSurface ?? 'palm';
+            const wristHint =
+              surface === 'backOfHand'
+                ? {
+                    rxDeg: baseWristHint?.rxDeg ?? 18,
+                    ryDeg: (baseWristHint?.ryDeg ?? 0) + (limbId === 'rightHand' ? -155 : 155),
+                    rzDeg: baseWristHint?.rzDeg ?? 0,
+                  }
+                : surface === 'fingertips'
+                ? {
+                    rxDeg: (baseWristHint?.rxDeg ?? 14) + 12,
+                    ryDeg: baseWristHint?.ryDeg ?? 0,
+                    rzDeg: baseWristHint?.rzDeg ?? 0,
+                  }
+                : baseWristHint;
             if (
               wristHint &&
               (Math.abs(wristHint.rxDeg) > 0.1 ||
@@ -5626,11 +6094,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     refs.joinSmartSnapAnchor = (
       charId: string,
       anchorId: StoryContactAnchorId,
-      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+      opts?: {
+        contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
+      }
     ): boolean => {
       const cur = stateRef.current;
       if (!cur.onBatchUpdatePuppetJoints) return false;
-      const result = solveSmartSnapJoinResult(charId, anchorId, limbChoice);
+      const result = solveSmartSnapJoinResult(charId, anchorId, limbChoice, opts);
       if (!result) return false;
       cur.onBatchUpdatePuppetJoints(charId, result.puppetPatch, false, true);
       if (cur.onUpdateHandPose && result.handPoses) {
@@ -5646,6 +6117,86 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
       }
       return true;
+    };
+
+    refs.snapBodyMapPinToMesh = (
+      charId: string,
+      anchorId: StoryContactAnchorId
+    ): RaycastSnapPinResult | null => {
+      const cur = stateRef.current;
+      const sceneItem = cur.sceneState.items.find((i) => i.id === charId);
+      const charEntry = refs.itemGroups.get(charId);
+      if (!sceneItem || sceneItem.kind !== 'character' || !charEntry) return null;
+      charEntry.group.updateMatrixWorld(true);
+      charEntry.group.getWorldQuaternion(_ssCharQuat);
+      charEntry.group.getWorldScale(_ssScale);
+      _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+      _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+      _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+      const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+      const eff = resolveEffectiveBodyMapForEntry(sceneItem, charEntry);
+      return raycastSnapAnchorToCharacterMesh({
+        anchorId,
+        characterRoot: charEntry.group,
+        resolveBoneWorldPos: (role, out) => {
+          if (role === 'head') return resolveHeadCenterForEntry(charEntry, out);
+          const bn = resolvePuppetPartBoneNode(charEntry, role, true);
+          if (!bn) return false;
+          bn.getWorldPosition(out);
+          return true;
+        },
+        resolvePalmWorldPos: (side, out) => resolvePalmForEntry(charEntry, side, out),
+        charForwardWorld: _ssFwd,
+        charRightWorld: _ssRight,
+        charUpWorld: _ssUp,
+        charScale: avgScale,
+        currentOffsets: eff.anchorOffsets,
+      });
+    };
+
+    refs.snapBodyMapZoneToMesh = (
+      charId: string,
+      zoneId: StoryBodyMapZoneId
+    ): Partial<Record<StoryContactAnchorId, RaycastSnapPinResult>> => {
+      const cur = stateRef.current;
+      const sceneItem = cur.sceneState.items.find((i) => i.id === charId);
+      const charEntry = refs.itemGroups.get(charId);
+      if (!sceneItem || sceneItem.kind !== 'character' || !charEntry) return {};
+      const zoneDef = BODY_MAP_ZONE_BY_ID[zoneId];
+      if (!zoneDef) return {};
+      charEntry.group.updateMatrixWorld(true);
+      charEntry.group.getWorldQuaternion(_ssCharQuat);
+      charEntry.group.getWorldScale(_ssScale);
+      _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+      _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+      _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+      const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+      const eff = resolveEffectiveBodyMapForEntry(sceneItem, charEntry);
+      const skinMeshes = collectCharacterSkinMeshes(charEntry.group);
+      if (skinMeshes.length === 0) return {};
+      const results: Partial<Record<StoryContactAnchorId, RaycastSnapPinResult>> = {};
+      for (const anchorId of zoneDef.anchorIds) {
+        const hit = raycastSnapAnchorToCharacterMesh({
+          anchorId,
+          characterRoot: charEntry.group,
+          skinMeshes,
+          resolveBoneWorldPos: (role, out) => {
+            if (role === 'head') return resolveHeadCenterForEntry(charEntry, out);
+            const bn = resolvePuppetPartBoneNode(charEntry, role, true);
+            if (!bn) return false;
+            bn.getWorldPosition(out);
+            return true;
+          },
+          resolvePalmWorldPos: (side, out) => resolvePalmForEntry(charEntry, side, out),
+          charForwardWorld: _ssFwd,
+          charRightWorld: _ssRight,
+          charUpWorld: _ssUp,
+          charScale: avgScale,
+          currentOffsets: eff.anchorOffsets,
+        });
+        if (hit) results[anchorId] = hit;
+      }
+      return results;
     };
 
     refs.captureCustomSmartSnapJoin = (
@@ -5710,6 +6261,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         limbs = [def.compatibleLimbs[0]];
       }
 
+      const smartSnapCfgForCapture = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
       const captured: StoryCustomSmartSnapJoin[] = [];
       const baseAnchorWorld = new THREE.Vector3();
       const baseAnchorNorm = new THREE.Vector3();
@@ -5729,6 +6281,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               : 'rightCheek'
             : anchorId;
 
+        const effBodyMapCapture = resolveEffectiveBodyMapForEntry(sceneItem, charEntry);
         const ok = resolveContactAnchorWorld(
           effectiveAnchorId,
           resolveBoneWorld,
@@ -5738,7 +6291,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           avgScale,
           baseAnchorWorld,
           baseAnchorNorm,
-          resolvePalmWorld
+          resolvePalmWorld,
+          effBodyMapCapture.anchorOffsets,
+          effBodyMapCapture.anchorNormals
         );
         if (!ok) continue;
 
@@ -6305,7 +6860,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       const rect = refs.renderer.domElement.getBoundingClientRect();
       _ndc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       _ndc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-      _raycaster.setFromCamera(_ndc, camera);
+      _raycaster.setFromCamera(_ndc, getActiveViewportCamera());
 
       const surfaceTargets: THREE.Object3D[] = [];
       refs.itemGroups.forEach((entry) => {
@@ -6385,13 +6940,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           }
         }
         // Fallback: intersect a vertical camera-facing plane through the target so users can aim upwards into open sky/windows/bulbs!
+        const activeCam = getActiveViewportCamera();
         const rect = refs.renderer.domElement.getBoundingClientRect();
         _ndc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
         _ndc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-        _raycaster.setFromCamera(_ndc, camera);
+        _raycaster.setFromCamera(_ndc, activeCam);
         const tgt = drawState.targetPos ?? [0, 0.2, 0];
         _shaftAirAnchor.set(tgt[0], tgt[1], tgt[2]);
-        camera.getWorldDirection(_shaftCamForward);
+        activeCam.getWorldDirection(_shaftCamForward);
         _shaftCamForward.y = 0;
         if (_shaftCamForward.lengthSq() < 0.001) _shaftCamForward.set(0, 0, -1);
         _shaftCamForward.normalize();
@@ -6445,12 +7001,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             (i) => i.kind === 'character' && i.visible && cur.selectedIds.includes(i.id)
           ) ?? cur.sceneState.items.find((i) => i.kind === 'character' && i.visible);
 
+        const activeCam = getActiveViewportCamera();
         // If multiple characters are visible, check if user clicked directly on a specific character's mesh
         const visibleChars = cur.sceneState.items.filter((i) => i.kind === 'character' && i.visible);
         if (visibleChars.length > 1) {
           _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
           _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-          _raycaster.setFromCamera(_ndc, camera);
+          _raycaster.setFromCamera(_ndc, activeCam);
           let bestDist = Infinity;
           for (const vc of visibleChars) {
             const cEntry = refs.itemGroups.get(vc.id);
@@ -6471,7 +7028,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             ev.clientX,
             ev.clientY,
             rect,
-            camera
+            activeCam
           );
           if (started) {
             springOverlay.setDrawPreviewPoints(
@@ -6500,10 +7057,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       ) {
         const handleMeshes = springOverlay.getAllHandleMeshes();
         if (handleMeshes.length > 0) {
+          const activeCam = getActiveViewportCamera();
           const rect = refs.renderer.domElement.getBoundingClientRect();
           _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
           _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-          _raycaster.setFromCamera(_ndc, camera);
+          _raycaster.setFromCamera(_ndc, activeCam);
           const jHits = _raycaster.intersectObjects(handleMeshes, false);
           if (jHits.length > 0) {
             const meta = jHits[0].object.userData as Partial<SpringJointHandleMeta>;
@@ -6512,7 +7070,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               springSelectedJointIdx = meta.jointIndex;
               cur.onSelectSpringBoneChain?.(meta.charId, meta.chainId);
               cur.onSelectSpringBoneJoint?.(meta.jointIndex);
-              camera.getWorldDirection(_springCamDir);
+              activeCam.getWorldDirection(_springCamDir);
               const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
                 _springCamDir,
                 jHits[0].object.position
@@ -6559,7 +7117,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           const rect = refs.renderer.domElement.getBoundingClientRect();
           _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
           _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-          _raycaster.setFromCamera(_ndc, camera);
+          _raycaster.setFromCamera(_ndc, getActiveViewportCamera());
 
           if (refs.pinRig.waypointMeshes.length > 0) {
             const wpHits = _raycaster.intersectObjects(refs.pinRig.waypointMeshes, false);
@@ -6608,6 +7166,86 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
       }
 
+      // Facial Smart Snap Pin Adjust Mode: allow direct 3D dragging of Body Map / Facial pins
+      if (
+        ev.button === 0 &&
+        !hasOrbitMod &&
+        !wantsPan &&
+        !cur.isPreviewMode &&
+        cur.marionetteMode &&
+        cur.smartSnapPinAdjustActive &&
+        refs.marionetteOverlay.root.visible &&
+        refs.marionetteOverlay.facialPinsGroup.visible &&
+        !refs.gizmoDragging &&
+        cur.selectedIds[0]
+      ) {
+        const primaryId = cur.selectedIds[0];
+        const sceneItem = cur.sceneState.items.find((i) => i.id === primaryId);
+        const charEntry = refs.itemGroups.get(primaryId);
+        if (sceneItem && sceneItem.kind === 'character' && !sceneItem.locked && charEntry) {
+          const activeCam = getActiveViewportCamera();
+          const rect = refs.renderer.domElement.getBoundingClientRect();
+          const hitAnchor = pickClosestFacialPinScreenSpace(
+            ev.clientX,
+            ev.clientY,
+            rect,
+            activeCam,
+            refs.marionetteOverlay,
+            24
+          );
+          const pinVis = hitAnchor ? refs.marionetteOverlay.facialPins.get(hitAnchor) : undefined;
+          if (hitAnchor && pinVis && pinVis.visible) {
+            cur.onSelectSmartSnapAnchor?.(primaryId, hitAnchor);
+            charEntry.group.updateMatrixWorld(true);
+            const charQuat = new THREE.Quaternion();
+            const charScale = new THREE.Vector3();
+            charEntry.group.getWorldQuaternion(charQuat);
+            charEntry.group.getWorldScale(charScale);
+            const charRight = new THREE.Vector3(1, 0, 0).applyQuaternion(charQuat).normalize();
+            const charUp = new THREE.Vector3(0, 1, 0).applyQuaternion(charQuat).normalize();
+            const charForward = new THREE.Vector3(0, 0, 1).applyQuaternion(charQuat).normalize();
+            const avgScale = Math.max(0.25, (charScale.x + charScale.y + charScale.z) / 3);
+            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(activeCam.quaternion);
+            const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(activeCam.quaternion);
+            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(activeCam.quaternion);
+            const worldUnitsPerPx = computeWorldUnitsPerPixel(activeCam, pinVis.worldPos, rect.height);
+            const effBodyMapClick = resolveEffectiveBodyMapForEntry(sceneItem, charEntry);
+            const startOff = effBodyMapClick.anchorOffsets?.[hitAnchor] ?? [0, 0, 0];
+            const anchorBaseWorldPos = pinVis.worldPos
+              .clone()
+              .addScaledVector(charRight, -startOff[0] * avgScale)
+              .addScaledVector(charUp, -startOff[1] * avgScale)
+              .addScaledVector(charForward, -startOff[2] * avgScale);
+            const skinMeshes = collectCharacterSkinMeshes(charEntry.group);
+            facialPinDragState = {
+              charId: primaryId,
+              anchorId: hitAnchor,
+              startClientX: ev.clientX,
+              startClientY: ev.clientY,
+              startBaseOffset: [startOff[0], startOff[1], startOff[2]],
+              moved: false,
+              camRight,
+              camUp,
+              camForward,
+              charRight,
+              charUp,
+              charForward,
+              avgScale,
+              worldUnitsPerPx,
+              mirrorPaired: Boolean(cur.smartSnapPinMirrorPaired ?? true),
+              anchorBaseWorldPos,
+              skinMeshes,
+              lastAppliedOffset: [startOff[0], startOff[1], startOff[2]],
+            };
+            refs.gizmoDragging = true;
+            if (refs.controls) refs.controls.enabled = false;
+            syncCursor(true);
+            ev.stopPropagation();
+            return;
+          }
+        }
+      }
+
       // Marionette Puppet Mode OR Controller Posing faint joint dots: accurate screen-space dot pick
       if (
         ev.button === 0 &&
@@ -6624,12 +7262,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const sceneItem = cur.sceneState.items.find((i) => i.id === primaryId);
         const charEntry = refs.itemGroups.get(primaryId);
         if (sceneItem && sceneItem.kind === 'character' && !sceneItem.locked && charEntry) {
+          const activeCam = getActiveViewportCamera();
           const rect = refs.renderer.domElement.getBoundingClientRect();
           const hitPartId = pickClosestMarionetteDotScreenSpace(
             ev.clientX,
             ev.clientY,
             rect,
-            camera,
+            activeCam,
             refs.marionetteOverlay,
             cur.marionetteMode ? 24 : 18
           );
@@ -6655,12 +7294,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
             cur.onSelectPuppetPart?.(partDef.id, primaryId);
             boneDragStart = captureBoneDragContext(sceneItem, charEntry, partDef);
-            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-            const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-            const dist = Math.max(0.4, camera.position.distanceTo(dotVis.worldPos));
-            const fovRad = THREE.MathUtils.degToRad(camera.fov);
-            const worldUnitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, rect.height);
+            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(activeCam.quaternion);
+            const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(activeCam.quaternion);
+            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(activeCam.quaternion);
+            const worldUnitsPerPx = computeWorldUnitsPerPixel(activeCam, dotVis.worldPos, rect.height);
 
             dotDragState = {
               charId: primaryId,
@@ -6707,19 +7344,22 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const charEntry = refs.itemGroups.get(primaryId);
         const partDef = STORY_PUPPET_PARTS.find((p) => p.id === cur.selectedPuppetPart);
         if (sceneItem && !sceneItem.locked && charEntry && partDef) {
+          const activeCam = getActiveViewportCamera();
           const rect = refs.renderer.domElement.getBoundingClientRect();
           _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
           _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-          _raycaster.setFromCamera(_ndc, camera);
+          _raycaster.setFromCamera(_ndc, activeCam);
           const indicatorHits = _raycaster.intersectObject(refs.jointIndicator, true);
           if (indicatorHits.length > 0) {
             boneDragStart = captureBoneDragContext(sceneItem, charEntry, partDef);
-            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-            const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-            const dist = Math.max(0.4, camera.position.distanceTo(refs.jointIndicator.position));
-            const fovRad = THREE.MathUtils.degToRad(camera.fov);
-            const worldUnitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, rect.height);
+            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(activeCam.quaternion);
+            const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(activeCam.quaternion);
+            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(activeCam.quaternion);
+            const worldUnitsPerPx = computeWorldUnitsPerPixel(
+              activeCam,
+              refs.jointIndicator.position,
+              rect.height
+            );
 
             dotDragState = {
               charId: primaryId,
@@ -6746,7 +7386,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
 
       if (refs.controls) {
-        refs.controls.mouseButtons.LEFT = wantsPan
+        const orthoActive = (cur.orthoLockMode ?? 'off') !== 'off' || refs.orthoAppliedMode !== 'off';
+        refs.controls.mouseButtons.LEFT = orthoActive
+          ? THREE.MOUSE.PAN
+          : wantsPan
           ? hasOrbitMod
             ? THREE.MOUSE.ROTATE
             : THREE.MOUSE.PAN
@@ -6754,7 +7397,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           ? THREE.MOUSE.PAN
           : THREE.MOUSE.ROTATE;
       }
-      syncCursor(wantsPan && ev.button === 0);
+      syncCursor((wantsPan || (cur.orthoLockMode ?? 'off') !== 'off') && ev.button === 0);
     };
 
     const onWindowPointerMove = (ev: PointerEvent) => {
@@ -6771,7 +7414,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       if (springDrawer.isDrawing) {
         const rect = refs.renderer.domElement.getBoundingClientRect();
         const cur = stateRef.current;
-        if (springDrawer.updateStroke(ev.clientX, ev.clientY, rect, camera)) {
+        if (springDrawer.updateStroke(ev.clientX, ev.clientY, rect, getActiveViewportCamera())) {
           springOverlay.setDrawPreviewPoints(
             springDrawer.worldPoints,
             springDrawer.getPreviewJointsWorld(cur.springBoneDrawSegments ?? 4)
@@ -6797,7 +7440,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const rect = refs.renderer.domElement.getBoundingClientRect();
         _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
         _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-        _raycaster.setFromCamera(_ndc, camera);
+        _raycaster.setFromCamera(_ndc, getActiveViewportCamera());
         if (_raycaster.ray.intersectPlane(springJointDragState.dragPlane, _springHitPt)) {
           const hitWorld = _springHitPt.clone();
           charEntry.group.updateMatrixWorld(true);
@@ -6851,7 +7494,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             ) {
               _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
               _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-              _raycaster.setFromCamera(_ndc, camera);
+              _raycaster.setFromCamera(_ndc, getActiveViewportCamera());
               const hHits = _raycaster.intersectObjects(handles, false);
               if (hHits.length > 0) {
                 const meta = hHits[0].object.userData as Partial<SpringJointHandleMeta>;
@@ -6891,7 +7534,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           const rect = refs.renderer.domElement.getBoundingClientRect();
           _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
           _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-          _raycaster.setFromCamera(_ndc, camera);
+          _raycaster.setFromCamera(_ndc, getActiveViewportCamera());
           if (_raycaster.ray.intersectPlane(_groundPlane, _groundHit)) {
             const wx = Number(THREE.MathUtils.clamp(_groundHit.x, -30, 30).toFixed(2));
             const wz = Number(THREE.MathUtils.clamp(_groundHit.z, -30, 30).toFixed(2));
@@ -6940,9 +7583,132 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         return;
       }
 
+      if (facialPinDragState) {
+        const dx = ev.clientX - facialPinDragState.startClientX;
+        const dy = ev.clientY - facialPinDragState.startClientY;
+        if (!facialPinDragState.moved && Math.hypot(dx, dy) < 2) return;
+        facialPinDragState.moved = true;
+        const cur = stateRef.current;
+        if (!cur.onUpdateSmartSnapAnchorOffset) return;
+
+        const activeCam = getActiveViewportCamera();
+        const useMeshConform =
+          cur.smartSnapPinSurfaceConform !== false &&
+          !ev.shiftKey &&
+          facialPinDragState.skinMeshes.length > 0;
+        let meshHit: RaycastSnapPinResult | null = null;
+        if (useMeshConform) {
+          const rect = refs.renderer.domElement.getBoundingClientRect();
+          const ndcX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+          const ndcY = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+          meshHit = raycastScreenPointToCharacterMesh({
+            ndcX,
+            ndcY,
+            camera: activeCam,
+            skinMeshes: facialPinDragState.skinMeshes,
+            anchorBaseWorldPos: facialPinDragState.anchorBaseWorldPos,
+            charForwardWorld: facialPinDragState.charForward,
+            charRightWorld: facialPinDragState.charRight,
+            charUpWorld: facialPinDragState.charUp,
+            charScale: facialPinDragState.avgScale,
+          });
+        }
+
+        if (meshHit) {
+          facialPinDragState.lastAppliedOffset = meshHit.offset;
+          facialPinDragState.startBaseOffset = meshHit.offset;
+          facialPinDragState.startClientX = ev.clientX;
+          facialPinDragState.startClientY = ev.clientY;
+          cur.onUpdateSmartSnapAnchorOffset(
+            facialPinDragState.charId,
+            facialPinDragState.anchorId,
+            meshHit.offset,
+            facialPinDragState.mirrorPaired,
+            meshHit.normal
+          );
+          return;
+        }
+
+        const deltaWorld = new THREE.Vector3()
+          .addScaledVector(facialPinDragState.camRight, dx * facialPinDragState.worldUnitsPerPx)
+          .addScaledVector(
+            ev.shiftKey ? facialPinDragState.camForward : facialPinDragState.camUp,
+            -dy * facialPinDragState.worldUnitsPerPx
+          );
+        const invScale = 1 / facialPinDragState.avgScale;
+        const rawOff: [number, number, number] = [
+          facialPinDragState.startBaseOffset[0] +
+            deltaWorld.dot(facialPinDragState.charRight) * invScale,
+          facialPinDragState.startBaseOffset[1] +
+            deltaWorld.dot(facialPinDragState.charUp) * invScale,
+          facialPinDragState.startBaseOffset[2] +
+            deltaWorld.dot(facialPinDragState.charForward) * invScale,
+        ];
+        const nextOff = normalizeAnchorOffsetVec(rawOff);
+        if (nextOff) {
+          facialPinDragState.lastAppliedOffset = nextOff;
+        }
+        cur.onUpdateSmartSnapAnchorOffset(
+          facialPinDragState.charId,
+          facialPinDragState.anchorId,
+          nextOff,
+          facialPinDragState.mirrorPaired
+        );
+        return;
+      }
+
+      // Throttled hover highlight over Facial Magnetic Pins (Adjust Pins mode) & Live Poser joint dots
+      if (
+        !dotDragState &&
+        !refs.gizmoDragging &&
+        !refs.controlsDragging &&
+        stateRef.current.marionetteMode &&
+        stateRef.current.smartSnapPinAdjustActive &&
+        refs.marionetteOverlay.root.visible &&
+        refs.marionetteOverlay.facialPinsGroup.visible &&
+        !stateRef.current.isPreviewMode &&
+        !stateRef.current.isPlaying
+      ) {
+        const nowPinHoverMs = performance.now();
+        if (nowPinHoverMs - lastMarionetteHoverCheckMs >= 32) {
+          lastMarionetteHoverCheckMs = nowPinHoverMs;
+          const rect = refs.renderer.domElement.getBoundingClientRect();
+          if (
+            ev.clientX >= rect.left &&
+            ev.clientX <= rect.right &&
+            ev.clientY >= rect.top &&
+            ev.clientY <= rect.bottom
+          ) {
+            const nextPin = pickClosestFacialPinScreenSpace(
+              ev.clientX,
+              ev.clientY,
+              rect,
+              getActiveViewportCamera(),
+              refs.marionetteOverlay,
+              24
+            );
+            if (nextPin !== facialPinHoveredAnchor) {
+              facialPinHoveredAnchor = nextPin;
+              const anchorDef = nextPin ? CONTACT_ANCHOR_BY_ID[nextPin] : null;
+              setMarionetteHoverLabel(anchorDef ? `${anchorDef.label} Pin` : null);
+              syncCursor(false);
+            }
+          } else if (facialPinHoveredAnchor) {
+            facialPinHoveredAnchor = null;
+            setMarionetteHoverLabel(null);
+            syncCursor(false);
+          }
+        }
+      } else if (facialPinHoveredAnchor) {
+        facialPinHoveredAnchor = null;
+        if (!marionetteHoveredPart) setMarionetteHoverLabel(null);
+        syncCursor(false);
+      }
+
       // Throttled hover highlight over Live Poser / faint Controller 3D joint dots
       if (
         !dotDragState &&
+        !facialPinHoveredAnchor &&
         !refs.gizmoDragging &&
         !refs.controlsDragging &&
         (stateRef.current.marionetteMode || stateRef.current.showControllerDots) &&
@@ -6964,7 +7730,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               ev.clientX,
               ev.clientY,
               rect,
-              camera,
+              getActiveViewportCamera(),
               refs.marionetteOverlay,
               stateRef.current.marionetteMode ? 24 : 18
             );
@@ -6982,7 +7748,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             syncCursor(false);
           }
         }
-      } else if (marionetteHoveredPart && !dotDragState) {
+      } else if (marionetteHoveredPart && !dotDragState && !facialPinHoveredAnchor) {
         marionetteHoveredPart = null;
         setMarionetteHoverLabel(null);
         syncCursor(false);
@@ -7067,6 +7833,17 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         if (refs.controls) refs.controls.enabled = true;
         return true;
       }
+      if (facialPinDragState) {
+        const hadMovedPin = facialPinDragState.moved;
+        facialPinDragState = null;
+        refs.gizmoDragging = false;
+        if (hadMovedPin) {
+          refs.lastGizmoDragEndMs = performance.now();
+        }
+        if (refs.controls) refs.controls.enabled = true;
+        syncCursor(false);
+        return true;
+      }
       if (!dotDragState) return false;
       const hadMoved = dotDragState.moved;
       const wasMarionetteDot = Boolean(dotDragState.isMarionetteDot);
@@ -7132,7 +7909,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             const rect = refs.renderer.domElement.getBoundingClientRect();
             _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
             _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-            _raycaster.setFromCamera(_ndc, camera);
+            _raycaster.setFromCamera(_ndc, getActiveViewportCamera());
             if (_raycaster.ray.intersectPlane(_groundPlane, _groundHit)) {
               const plan = cur.sceneState.pinPathPlans?.[pinCharId];
               const wx = Number(THREE.MathUtils.clamp(_groundHit.x, -30, 30).toFixed(2));
@@ -7149,10 +7926,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
       }
 
+      const activePickCam = getActiveViewportCamera();
       const rect = refs.renderer.domElement.getBoundingClientRect();
       _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-      _raycaster.setFromCamera(_ndc, camera);
+      _raycaster.setFromCamera(_ndc, activePickCam);
 
       const pickTargets: THREE.Object3D[] = [];
       const stageSenseFilter = cur.sceneState.stageSense?.filterMode ?? 'off';
@@ -7276,7 +8054,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
             }
             if (!resolved) continue;
-            _pickProj.copy(_jointWorldPos).project(camera);
+            _pickProj.copy(_jointWorldPos).project(activePickCam);
             if (_pickProj.z < -1 || _pickProj.z > 1) continue;
             const sx = rect.left + (_pickProj.x * 0.5 + 0.5) * rect.width;
             const sy = rect.top + (-_pickProj.y * 0.5 + 0.5) * rect.height;
@@ -7311,10 +8089,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       ) {
         return;
       }
+      const activeDblCam = getActiveViewportCamera();
       const rect = refs.renderer.domElement.getBoundingClientRect();
       _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-      _raycaster.setFromCamera(_ndc, camera);
+      _raycaster.setFromCamera(_ndc, activeDblCam);
 
       const primaryId = cur.selectedIds[0] ?? null;
       const primaryEntry = primaryId ? refs.itemGroups.get(primaryId) : null;
@@ -7357,7 +8136,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           ev.clientX,
           ev.clientY,
           rect,
-          camera,
+          activeDblCam,
           refs.marionetteOverlay,
           cur.marionetteMode ? 24 : 18
         );
@@ -7429,7 +8208,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           }
         }
         if (!resolved) continue;
-        _pickProj.copy(_jointWorldPos).project(camera);
+        _pickProj.copy(_jointWorldPos).project(activeDblCam);
         if (_pickProj.z < -1 || _pickProj.z > 1) continue;
         const sx = rect.left + (_pickProj.x * 0.5 + 0.5) * rect.width;
         const sy = rect.top + (-_pickProj.y * 0.5 + 0.5) * rect.height;
@@ -7466,6 +8245,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
     const onControlsEnd = () => {
       refs.controlsDragging = false;
+      if (refs.orthoAppliedMode !== 'off') {
+        // Orthographic profile panning & magnification must never overwrite saved 3D camera cues
+        return;
+      }
       const cur = stateRef.current;
       const activeCamId = cur.sceneState.activeCameraId;
       if (activeCamId !== 'studio') {
@@ -7586,6 +8369,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
       refs.transformControls = transformControls;
       refs.controls = controls;
+      if (refs.orthoAppliedMode !== 'off') {
+        controls.object = refs.orthoCamera;
+        controls.minZoom = 0.12;
+        controls.maxZoom = 28;
+        (transformControls as unknown as { camera: THREE.Camera }).camera = refs.orthoCamera;
+      }
       syncModKeys(ctrlHeld);
     };
 
@@ -7611,7 +8400,147 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
     };
 
+    const applyOrthoMode = (nextMode: StoryOrthoViewLockMode) => {
+      if (refs.orthoAppliedMode === nextMode) return;
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 520;
+      if (nextMode === 'off') {
+        refs.orthoAppliedMode = 'off';
+        refs.orthoCamera.up.set(0, 1, 0);
+        refs.camera.up.set(0, 1, 0);
+        const visHalfH = refs.orthoHalfHeight / Math.max(0.12, refs.orthoCamera.zoom || 1);
+        const halfFovRad = THREE.MathUtils.degToRad(Math.max(12, refs.camera.fov || 45) * 0.5);
+        const matchDist = THREE.MathUtils.clamp(
+          visHalfH / Math.max(0.05, Math.tan(halfFovRad)),
+          0.9,
+          65
+        );
+        _arcDir.subVectors(refs.orthoCamera.position, refs.controls.target);
+        const orthoLen = _arcDir.length();
+        if (orthoLen < 1e-4 || Math.abs(_arcDir.y) > 0.96 * orthoLen) {
+          _arcDir.set(0.35, 0.42, 0.88).normalize();
+        } else {
+          _arcDir.normalize();
+        }
+        refs.camera.position.copy(refs.controls.target).addScaledVector(_arcDir, matchDist);
+        refs.camera.lookAt(refs.controls.target);
+        refs.camera.updateMatrixWorld();
+
+        if (refs.controls) {
+          refs.controls.object = refs.camera;
+          refs.controls.minDistance = 0.8;
+          refs.controls.maxDistance = 120;
+          const prevDamp = refs.controls.enableDamping;
+          refs.controls.enableDamping = false;
+          refs.controls.update();
+          refs.controls.enableDamping = prevDamp;
+        }
+        if (refs.transformControls) {
+          (refs.transformControls as unknown as { camera: THREE.Camera }).camera = refs.camera;
+        }
+        refs.camGoalPos = null;
+        refs.camGoalTarget = null;
+        refs.camGoalDist = null;
+        syncModKeys(ctrlHeld);
+        return;
+      }
+
+      const wasOff = refs.orthoAppliedMode === 'off';
+      refs.orthoAppliedMode = nextMode;
+
+      const cur = stateRef.current;
+      const selCharId =
+        cur.selectedIds.find((id) => {
+          const it = cur.sceneState.items.find((x) => x.id === id);
+          return it?.kind === 'character' && refs.itemGroups.has(id);
+        }) ??
+        cur.sceneState.items.find((i) => i.kind === 'character' && refs.itemGroups.has(i.id))?.id;
+      const charEntry = selCharId ? refs.itemGroups.get(selCharId) : undefined;
+      const charQuat = new THREE.Quaternion();
+      const charScale = new THREE.Vector3(1, 1, 1);
+      if (charEntry) {
+        charEntry.group.updateMatrixWorld(true);
+        charEntry.group.getWorldQuaternion(charQuat);
+        charEntry.group.getWorldScale(charScale);
+      }
+      const charRight = new THREE.Vector3(1, 0, 0).applyQuaternion(charQuat).normalize();
+      const charUp = new THREE.Vector3(0, 1, 0).applyQuaternion(charQuat).normalize();
+      const charForward = new THREE.Vector3(0, 0, 1).applyQuaternion(charQuat).normalize();
+      const avgScale = Math.max(0.25, (charScale.x + charScale.y + charScale.z) / 3);
+
+      if (wasOff) {
+        const nextTarget = refs.controls.target.clone();
+        let nextHalfHeight = 1.2;
+        if (charEntry) {
+          const focusHead = Boolean(
+            cur.smartSnapPinAdjustActive && (cur.smartSnapPinZone ?? 'headFace') === 'headFace'
+          );
+          if (focusHead && resolveHeadCenterForEntry(charEntry, _bmHeadCenter)) {
+            nextTarget.copy(_bmHeadCenter);
+            nextHalfHeight = THREE.MathUtils.clamp(0.32 * avgScale, 0.22, 1.4);
+          } else {
+            _box.setFromObject(charEntry.group);
+            if (!_box.isEmpty()) {
+              _box.getCenter(nextTarget);
+              _box.getSize(_boxSize);
+              nextHalfHeight = THREE.MathUtils.clamp(_boxSize.y * 0.58, 0.32, 3.2);
+            } else {
+              nextTarget.copy(charEntry.group.position).addScaledVector(charUp, 0.9 * avgScale);
+              nextHalfHeight = THREE.MathUtils.clamp(1.05 * avgScale, 0.32, 3.2);
+            }
+          }
+        }
+        refs.orthoHalfHeight = nextHalfHeight;
+        refs.orthoCamera.zoom = 1;
+        refs.controls.target.copy(nextTarget);
+      }
+
+      const axisDir = new THREE.Vector3();
+      const upDir = new THREE.Vector3();
+      if (nextMode === 'front') {
+        axisDir.copy(charForward);
+        upDir.copy(charUp);
+      } else if (nextMode === 'left') {
+        axisDir.copy(charRight).negate();
+        upDir.copy(charUp);
+      } else if (nextMode === 'right') {
+        axisDir.copy(charRight);
+        upDir.copy(charUp);
+      } else {
+        // Top view: cam.up = -charForward avoids gimbal lock and keeps Left/Right unmirrored
+        axisDir.copy(charUp);
+        upDir.copy(charForward).negate();
+      }
+
+      updateOrthoCameraFrustum(refs.orthoCamera, refs.orthoHalfHeight, w, h);
+      refs.orthoCamera.position.copy(refs.controls.target).addScaledVector(axisDir, 25);
+      refs.orthoCamera.up.copy(upDir);
+      refs.orthoCamera.lookAt(refs.controls.target);
+      refs.orthoCamera.updateMatrixWorld();
+
+      if (refs.controls) {
+        refs.controls.object = refs.orthoCamera;
+        refs.controls.minZoom = 0.12;
+        refs.controls.maxZoom = 28;
+        const prevDamp = refs.controls.enableDamping;
+        refs.controls.enableDamping = false;
+        refs.controls.update();
+        refs.controls.enableDamping = prevDamp;
+      }
+      if (refs.transformControls) {
+        (refs.transformControls as unknown as { camera: THREE.Camera }).camera = refs.orthoCamera;
+      }
+      refs.camGoalPos = null;
+      refs.camGoalTarget = null;
+      refs.camGoalDist = null;
+      syncModKeys(ctrlHeld);
+    };
+    refs.applyOrthoMode = applyOrthoMode;
+
     bindDomControls(renderer.domElement, initStudioTarget);
+    if ((stateRef.current.orthoLockMode ?? 'off') !== 'off') {
+      applyOrthoMode(stateRef.current.orthoLockMode!);
+    }
 
     const resizeObserver = new ResizeObserver(() => {
       if (refs.offlineRenderBusy) return;
@@ -7620,6 +8549,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      updateOrthoCameraFrustum(refs.orthoCamera, refs.orthoHalfHeight, w, h);
       refs.renderer.setSize(w, h);
       refs.postPipeline?.setSize(w, h);
     });
@@ -7695,7 +8625,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           obj === refs.shaftProxy ||
           obj === refs.customShaftRig?.handlesGroup ||
           obj === refs.customShaftRig?.previewGroup ||
-          obj === refs.pinRig.root
+          obj === refs.pinRig.root ||
+          obj === refs.designerStageVisuals.root
         ) {
           continue;
         }
@@ -7741,7 +8672,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           obj === refs.pinRig.root ||
           obj === refs.poseAssistVisuals.root ||
           obj === refs.marionetteOverlay.root ||
-          obj === refs.bodyCollisionVisuals.root
+          obj === refs.bodyCollisionVisuals.root ||
+          obj === refs.designerStageVisuals.root
         ) {
           continue;
         }
@@ -7806,6 +8738,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     ) => {
       const effElapsedSec =
         isOffline && refs.offlineElapsedSec !== null ? refs.offlineElapsedSec : now * 0.001;
+      const liveViewCam: THREE.Camera = isOffline ? refs.camera : getActiveViewportCamera();
+      const isOrthoLive = !isOffline && (liveViewCam as THREE.OrthographicCamera).isOrthographicCamera;
       try {
         const cur = stateRef.current;
         const look = cur.sceneState.look;
@@ -7951,7 +8885,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             (refs.scene.userData.__makerStars as THREE.Object3D | undefined) ??
             refs.scene.getObjectByName('maker-stars');
           if (starsObj) starsObj.scale.setScalar(1);
-          syncSkyDomeToCamera(refs.scene, camera.position);
+          syncSkyDomeToCamera(refs.scene, liveViewCam.position);
           updateSkyClouds(
             refs.scene,
             effElapsedSec,
@@ -8114,7 +9048,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               1
             );
           }
-          syncSkyDomeToCamera(refs.scene, camera.position);
+          syncSkyDomeToCamera(refs.scene, liveViewCam.position);
           updateSkyClouds(refs.scene, effElapsedSec, look.weatherWind ?? 0.4);
         } else {
           const skyDome =
@@ -8247,13 +9181,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         let hasLiveCullFrustum = false;
         if (!isOffline && !camSwitchedThisFrame) {
           _storyCullProjScreen.multiplyMatrices(
-            refs.camera.projectionMatrix,
-            refs.camera.matrixWorldInverse
+            liveViewCam.projectionMatrix,
+            liveViewCam.matrixWorldInverse
           );
-          const camWithDepth = refs.camera as THREE.PerspectiveCamera & { reversedDepth?: boolean };
+          const camWithDepth = liveViewCam as THREE.PerspectiveCamera & { reversedDepth?: boolean };
           _storyCullFrustum.setFromProjectionMatrix(
             _storyCullProjScreen,
-            refs.camera.coordinateSystem,
+            liveViewCam.coordinateSystem,
             camWithDepth.reversedDepth
           );
           hasLiveCullFrustum = true;
@@ -8283,6 +9217,37 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           mixPreviewClockRef.current.sig = '';
         }
 
+        const activeDesignerCfg =
+          !isOffline &&
+          !cur.isPreviewMode &&
+          !cur.previewStoryboardShot &&
+          !cur.liveFaceCamOpen &&
+          cur.designerPreview?.active
+            ? cur.designerPreview
+            : null;
+        if (
+          designerClockRef.current.activeCharId &&
+          (!activeDesignerCfg || designerClockRef.current.activeCharId !== activeDesignerCfg.characterId)
+        ) {
+          const prevEntry = refs.itemGroups.get(designerClockRef.current.activeCharId);
+          if (prevEntry?.runtime) {
+            prevEntry.runtime.instance.setWalkGaitOverride?.(null);
+            prevEntry.runtime.instance.setTestOverride(null);
+            prevEntry.runtime.instance.proceduralRig?.setHandTestOverride(null);
+          }
+          designerClockRef.current.activeCharId = null;
+          designerClockRef.current.sig = '';
+          designerClockRef.current.walkTravelDist = 0;
+          designerClockRef.current.lastSlotApplied = '';
+          designerClockRef.current.pinRig = null;
+          designerClockRef.current.pinSig = '';
+          designerClockRef.current.pinSnapshot = null;
+          designerClockRef.current.lastNotifiedPinSig = '';
+          designerStageVisuals.hideAll();
+        }
+        let designerActionVisualsUpdated = false;
+        let designerGestureVisualsUpdated = false;
+
         for (const rawItem of cur.sceneState.items) {
           if (rawItem.kind === 'audio') continue;
           const item =
@@ -8293,6 +9258,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           if (!entry) continue;
           entry.group.visible = item.visible;
           if (!item.visible) continue;
+          if (
+            activeDesignerCfg &&
+            activeDesignerCfg.soloStage &&
+            item.id !== activeDesignerCfg.characterId
+          ) {
+            entry.group.visible = false;
+            continue;
+          }
 
           // Update surface material overrides if needed
           if (item.kind === 'object') {
@@ -9155,6 +10128,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               typeof inst.evaluatePresetPreviewAtTime === 'function'
                 ? cur.storyAnimPreview
                 : null;
+            const activeDesignerPreview =
+              !activeMixPreview &&
+              !activeAnimPreview &&
+              activeDesignerCfg &&
+              activeDesignerCfg.characterId === item.id
+                ? activeDesignerCfg
+                : null;
 
             if (activeMixPreview && inst.evaluateMixedPresetsPreviewAtTime) {
               const clk = mixPreviewClockRef.current;
@@ -9352,6 +10332,395 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 allowHeadLookAt: false,
                 allowFaceOverrides: true,
               });
+            } else if (activeDesignerPreview) {
+              const clk = designerClockRef.current;
+              clk.activeCharId = item.id;
+              const baseX = entry.group.position.x;
+              const baseY = entry.group.position.y;
+              const baseZ = entry.group.position.z;
+              const baseYaw = entry.group.rotation.y;
+
+              if (activeDesignerPreview.kind === 'walk') {
+                const dp = activeDesignerPreview;
+                const dSig = `walk|${dp.characterId}|${dp.customPresetId ?? dp.presetId}|${dp.slot}`;
+                if (clk.sig !== dSig) {
+                  clk.sig = dSig;
+                  clk.u = THREE.MathUtils.clamp(dp.timeNorm, 0, 1);
+                  clk.inputTimeNorm = clk.u;
+                  clk.walkTravelDist = 0;
+                  clk.lastSlotApplied = '';
+                } else if (!dp.playing || Math.abs(dp.timeNorm - clk.inputTimeNorm) > 0.002) {
+                  clk.u = THREE.MathUtils.clamp(dp.timeNorm, 0, 1);
+                  clk.inputTimeNorm = clk.u;
+                }
+
+                const defaultPreset = rig?.getDefaultPresetForSlot(dp.slot) ?? null;
+                let activeCustomPreset: CustomMotionPreset | null = null;
+                if (dp.customPresetId) {
+                  activeCustomPreset =
+                    (defaultPreset?.id === dp.customPresetId ? defaultPreset : null) ??
+                    cur.project?.customMotionLibrary?.find((p) => p.id === dp.customPresetId) ??
+                    null;
+                  if (!activeCustomPreset) {
+                    for (const asset of cur.customAssets) {
+                      const found = asset.customAnimations?.find((p) => p.id === dp.customPresetId);
+                      if (found) {
+                        activeCustomPreset = found;
+                        break;
+                      }
+                    }
+                  }
+                }
+                const cycleDur = Math.max(
+                  0.25,
+                  activeCustomPreset?.duration ||
+                    defaultPreset?.duration ||
+                    (dp.slot === 'run' ? 0.68 : 0.95)
+                );
+                const effSpeed = Math.max(0.05, dp.speed * Math.max(0.05, dp.slowMo));
+                if (dp.playing) {
+                  if (!clk.lastPlaying && !dp.loop && clk.u >= 0.998) {
+                    clk.u = 0;
+                  }
+                  const stepDt = dt * effSpeed;
+                  let nextU = clk.u + stepDt / cycleDur;
+                  if (dp.loop) {
+                    nextU = ((nextU % 1) + 1) % 1;
+                  } else if (nextU >= 1) {
+                    nextU = 1;
+                    clk.inputTimeNorm = 1;
+                    dp.onTimeChange?.(1);
+                    dp.onPlayStateChange?.(false);
+                  }
+                  clk.u = nextU;
+                  if (!dp.treadmillInPlace && dp.isLocomotion) {
+                    const strideScale = dp.walkGait?.stepLength ?? 1;
+                    const travelVel = (dp.slot === 'run' ? 2.6 : 1.35) * effSpeed * strideScale;
+                    clk.walkTravelDist = ((clk.walkTravelDist + travelVel * dt + 2.0) % 4.0) - 2.0;
+                  } else {
+                    clk.walkTravelDist = 0;
+                  }
+                } else if (dp.treadmillInPlace) {
+                  clk.walkTravelDist = 0;
+                }
+                clk.lastPlaying = dp.playing;
+
+                entry.group.scale.x = Math.abs(entry.group.scale.x);
+                if (!dp.treadmillInPlace && dp.isLocomotion && Math.abs(clk.walkTravelDist) > 1e-4) {
+                  const fx = Math.sin(baseYaw);
+                  const fz = Math.cos(baseYaw);
+                  const wx = baseX + fx * clk.walkTravelDist;
+                  const wz = baseZ + fz * clk.walkTravelDist;
+                  const wy = resolvePlantedWorldY({
+                    worldImported: Boolean(cur.sceneState.worldImported),
+                    level: cur.currentLevel,
+                    baseX,
+                    baseY,
+                    baseZ,
+                    worldX: wx,
+                    worldZ: wz,
+                    keepFeetPlanted: item.keepFeetPlanted !== false,
+                  });
+                  entry.group.position.set(wx, wy, wz);
+                }
+
+                inst.setWalkGaitOverride?.(dp.isLocomotion ? dp.walkGait : null);
+                inst.setTestOverride(null);
+                inst.proceduralRig?.setHandTestOverride(null);
+                if (activeCustomPreset && inst.evaluatePresetPreviewAtTime) {
+                  const mergedCal: MotionImportCalibration = {
+                    ...(activeCustomPreset.calibration ?? {}),
+                    ...(dp.isLocomotion && dp.walkGait ? { walkGait: dp.walkGait } : {}),
+                  };
+                  inst.evaluatePresetPreviewAtTime(activeCustomPreset, clk.u, mergedCal, dp.mirror);
+                } else if (inst.evaluateDeterministicAtTime) {
+                  const scaledSec = clk.u * cycleDur;
+                  inst.evaluateDeterministicAtTime(
+                    dp.slot,
+                    scaledSec,
+                    1,
+                    false,
+                    dp.mirror,
+                    dp.loop,
+                    dp.playing ? dt : 0.016,
+                    dp.isLocomotion ? dp.walkGait : null,
+                    null,
+                    dp.customPresetId ?? null,
+                    0
+                  );
+                } else {
+                  if (clk.lastSlotApplied !== dp.slot) {
+                    clk.lastSlotApplied = dp.slot;
+                    inst.setAction(dp.slot, 0.12);
+                  }
+                  const targetPreset = activeCustomPreset ?? defaultPreset;
+                  if (targetPreset) {
+                    inst.setTestOverride({
+                      kind: 'presetPreview',
+                      preset: targetPreset,
+                      timeNorm: clk.u,
+                      playing: false,
+                    });
+                  }
+                  inst.update(0, dp.speed);
+                }
+                inst.applyStoryPostPoseFaceAndLook?.(realStepDt, {
+                  allowHeadLookAt: false,
+                  allowFaceOverrides: true,
+                });
+
+                if (dp.isLocomotion) {
+                  entry.group.updateMatrixWorld(true);
+                  const lFoot = resolveCharacterBoneNode(entry, 'leftFoot');
+                  const rFoot = resolveCharacterBoneNode(entry, 'rightFoot');
+                  if (lFoot) lFoot.getWorldPosition(_footLWorld);
+                  if (rFoot) rFoot.getWorldPosition(_footRWorld);
+                  designerStageVisuals.updateWalkFootRings(
+                    lFoot ? _footLWorld : null,
+                    rFoot ? _footRWorld : null,
+                    entry.group.position.y
+                  );
+                  designerActionVisualsUpdated = true;
+                }
+
+                if (dp.playing && now - clk.lastEmitMs > 40) {
+                  clk.lastEmitMs = now;
+                  clk.inputTimeNorm = clk.u;
+                  dp.onTimeChange?.(clk.u);
+                }
+              } else if (activeDesignerPreview.kind === 'action') {
+                const ap = activeDesignerPreview;
+                const dSig = `action|${ap.characterId}|${ap.action.actionId}`;
+                if (clk.sig !== dSig) {
+                  clk.sig = dSig;
+                  clk.u = THREE.MathUtils.clamp(ap.timeNorm, 0, 1);
+                  clk.inputTimeNorm = clk.u;
+                } else if (!ap.playing || Math.abs(ap.timeNorm - clk.inputTimeNorm) > 0.002) {
+                  clk.u = THREE.MathUtils.clamp(ap.timeNorm, 0, 1);
+                  clk.inputTimeNorm = clk.u;
+                }
+
+                if (ap.playing) {
+                  if (!clk.lastPlaying && !ap.loop && clk.u >= 0.998) {
+                    clk.u = 0;
+                  }
+                  const dur = Math.max(0.35, ap.action.durationSec);
+                  clk.u += (dt * Math.max(0.02, ap.speed * Math.max(0.05, ap.slowMo))) / dur;
+                  if (clk.u >= 1) {
+                    if (ap.loop) {
+                      clk.u = clk.u % 1;
+                    } else {
+                      clk.u = 1;
+                      clk.inputTimeNorm = 1;
+                      const endFrame = evaluateActionDesignerFrame({
+                        action: ap.action,
+                        u: 1,
+                        metrics: ap.metrics,
+                        propHeightMeters: ap.propHeight,
+                        propDepthMeters: ap.propDepth,
+                        mirror: ap.mirror,
+                      });
+                      ap.onTimeChange?.(1, endFrame.phaseLabel);
+                      ap.onPlayStateChange?.(false);
+                    }
+                  }
+                }
+                clk.lastPlaying = ap.playing;
+
+                const frame = evaluateActionDesignerFrame({
+                  action: ap.action,
+                  u: clk.u,
+                  metrics: ap.metrics,
+                  propHeightMeters: ap.propHeight,
+                  propDepthMeters: ap.propDepth,
+                  mirror: ap.mirror,
+                  draftSculptDelta: !ap.playing ? ap.draftSculptDelta : null,
+                });
+                entry.group.scale.x = Math.abs(entry.group.scale.x);
+                inst.setWalkGaitOverride?.(null);
+                inst.proceduralRig?.setHandTestOverride(null);
+                inst.setTestOverride({
+                  kind: 'poseSnapshot',
+                  bones: frame.bones,
+                  hipsOffsetY: frame.hipsOffsetY,
+                });
+                inst.update(0, 1);
+                inst.applyStoryPostPoseFaceAndLook?.(realStepDt, {
+                  allowHeadLookAt: false,
+                  allowFaceOverrides: true,
+                });
+
+                const cosY = Math.cos(baseYaw);
+                const sinY = Math.sin(baseYaw);
+                const offZ = frame.rootOffsetZ;
+                entry.group.position.set(
+                  baseX + sinY * offZ,
+                  baseY + frame.rootOffsetY,
+                  baseZ + cosY * offZ
+                );
+                entry.group.rotation.y = baseYaw + THREE.MathUtils.degToRad(frame.rootYawDeg);
+
+                designerStageVisuals.syncActionPropProxy(ap, baseX, baseY, baseZ, baseYaw);
+                designerStageVisuals.updateActionOverlays(frame, baseX, baseY, baseZ, baseYaw);
+                designerActionVisualsUpdated = true;
+
+                if (ap.playing && now - clk.lastEmitMs > 40) {
+                  clk.lastEmitMs = now;
+                  clk.inputTimeNorm = clk.u;
+                  ap.onTimeChange?.(clk.u, frame.phaseLabel);
+                }
+              } else {
+                const gp = activeDesignerPreview;
+                const dSig = `gesture|${gp.characterId}|${gp.gesture.gestureId}`;
+                if (clk.sig !== dSig) {
+                  clk.sig = dSig;
+                  clk.u = THREE.MathUtils.clamp(gp.timeNorm, 0, 1);
+                  clk.inputTimeNorm = clk.u;
+                }
+
+                const { start: trimStart, end: trimEnd, span: trimSpan } =
+                  resolveGestureTrimRange(gp.gesture);
+                if (!gp.playing || Math.abs(gp.timeNorm - clk.inputTimeNorm) > 0.002) {
+                  clk.u = THREE.MathUtils.clamp(gp.timeNorm, 0, 1);
+                  clk.inputTimeNorm = clk.u;
+                }
+
+                if (rig) {
+                  const linkedAssetId =
+                    item.customAssetId ||
+                    (item.actorTarget?.kind === 'customAsset'
+                      ? item.actorTarget.assetId
+                      : item.actorTarget?.kind === 'builtInHero'
+                      ? cur.project?.heroCustomAssetId
+                      : undefined);
+                  const linkedAsset = linkedAssetId
+                    ? cur.customAssets.find((a) => a.id === linkedAssetId)
+                    : undefined;
+                  const assetBodyMap = linkedAsset?.rigSettings?.bodyMap;
+                  const faceRig = linkedAsset?.rigSettings?.proceduralFaceRig;
+                  const bodyMapStamp = `${linkedAsset?.id ?? 'none'}:${assetBodyMap?.updatedAt ?? 0}:${faceRig?.enabled ? 'fr1' : 'fr0'}:${faceRig?.eyeL?.position?.join(',') ?? ''}:${faceRig?.landmarks?.nostrilL?.position?.join(',') ?? ''}:${faceRig?.landmarks?.upperLipMid?.position?.join(',') ?? ''}`;
+                  const pinSig = `${buildAnchorOffsetsSignature(
+                    gp.characterId,
+                    gp.anchorOffsets,
+                    gp.anchorNormals
+                  )}|bm:${bodyMapStamp}`;
+                  if (rig !== clk.pinRig || pinSig !== clk.pinSig) {
+                    clk.pinRig = rig;
+                    clk.pinSig = pinSig;
+                    clk.pinSnapshot = captureGestureRigPinSnapshot({
+                      rig,
+                      group: inst.group,
+                      characterKey: gp.characterId,
+                      anchorOffsets: gp.anchorOffsets,
+                      anchorNormals: gp.anchorNormals,
+                      assetBodyMap,
+                      faceRig,
+                    });
+                    if (clk.lastNotifiedPinSig !== pinSig) {
+                      clk.lastNotifiedPinSig = pinSig;
+                      gp.onPinSnapshotReady?.(clk.pinSnapshot);
+                    }
+                  }
+                }
+
+                const activeZones = resolveGestureBodyZones(gp.gesture, gp.bodyZones);
+                if (gp.playing) {
+                  if (clk.u < trimStart - 0.001 || clk.u > trimEnd + 0.001) {
+                    clk.u = trimStart;
+                  }
+                  const dur = Math.max(0.4, gp.gesture.durationSec);
+                  clk.u += (dt * Math.max(0.02, gp.speed * Math.max(0.05, gp.slowMo))) / dur;
+                  if (clk.u >= trimEnd) {
+                    if (gp.loop) {
+                      clk.u = trimStart + ((clk.u - trimStart) % trimSpan);
+                    } else {
+                      clk.u = trimEnd;
+                      clk.inputTimeNorm = trimEnd;
+                      const endFrame = evaluateGestureDesignerFrame({
+                        params: gp.gesture,
+                        u: trimEnd,
+                        mirror: gp.mirror,
+                        pinSnapshot: clk.pinSnapshot,
+                        bodyZones: activeZones,
+                      });
+                      gp.onTimeChange?.(trimEnd, endFrame.phaseLabel);
+                      gp.onPlayStateChange?.(false);
+                    }
+                  }
+                }
+                clk.lastPlaying = gp.playing;
+
+                const frame = evaluateGestureDesignerFrame({
+                  params: gp.gesture,
+                  u: clk.u,
+                  mirror: gp.mirror,
+                  draftSculptDelta: !gp.playing ? gp.draftSculptDelta : null,
+                  pinSnapshot: clk.pinSnapshot,
+                  bodyZones: activeZones,
+                });
+                const uploaded = gp.gesture.uploadedMotion;
+                let previewBones = frame.bones;
+                let previewHipsOffsetY = frame.hipsOffsetY;
+                let previewHandPoses = frame.handPoses;
+                const walkBasePreset =
+                  gp.previewBaseMode === 'walk'
+                    ? rig?.getDefaultPresetForSlot('walk') ?? null
+                    : null;
+                if (walkBasePreset) {
+                  const walkDur = Math.max(0.4, walkBasePreset.duration || 1.05);
+                  const gestureDur = Math.max(0.4, gp.gesture.durationSec);
+                  const walkU = ((clk.u * gestureDur) / walkDur) % 1;
+                  const walkPose = sampleMotionPresetToPose(walkBasePreset, walkU);
+                  const composed = composeGestureFrameOverWalkBase({
+                    gestureFrame: frame,
+                    walkBones: walkPose.bones,
+                    walkHipsOffsetY: walkPose.hipsOffsetY,
+                    walkHandPoses: walkPose.handPoses,
+                    zones: activeZones,
+                  });
+                  previewBones = composed.bones;
+                  previewHipsOffsetY = composed.hipsOffsetY;
+                  previewHandPoses = composed.handPoses;
+                }
+                entry.group.scale.x = Math.abs(entry.group.scale.x);
+                inst.setWalkGaitOverride?.(null);
+                inst.setTestOverride({
+                  kind: 'poseSnapshot',
+                  bones: previewBones,
+                  hipsOffsetY: previewHipsOffsetY,
+                  hipsHeightRef: uploaded?.hipsHeightRef,
+                  canonicalArmRestDeg: uploaded ? uploaded.canonicalArmRestDeg ?? 0 : 0,
+                  isMixamoSource: Boolean(uploaded),
+                  armFrameVersion: uploaded ? uploaded.armFrameVersion ?? 2 : 2,
+                  handPoses: previewHandPoses,
+                });
+                inst.proceduralRig?.setHandTestOverride(previewHandPoses);
+                inst.update(0, 1);
+                inst.applyStoryPostPoseFaceAndLook?.(realStepDt, {
+                  allowHeadLookAt: false,
+                  allowFaceOverrides: true,
+                });
+
+                inst.group.updateMatrixWorld(true);
+                designerStageVisuals.updateGestureOverlay({
+                  show: gp.showPinOverlay !== false,
+                  snapshot: clk.pinSnapshot,
+                  charMatrixWorld: inst.group.matrixWorld,
+                  gesture: gp.gesture,
+                  customPresets: gp.customPresets,
+                  u: clk.u,
+                  mirror: Boolean(gp.mirror),
+                  bones: previewBones,
+                  hipsOffsetY: previewHipsOffsetY,
+                });
+                designerGestureVisualsUpdated = true;
+
+                if (gp.playing && now - clk.lastEmitMs > 40) {
+                  clk.lastEmitMs = now;
+                  clk.inputTimeNorm = clk.u;
+                  gp.onTimeChange?.(clk.u, frame.phaseLabel);
+                }
+              }
             } else if (activeShot && inst.evaluateDeterministicAtTime) {
               // Deterministic live evaluation for BOTH Shot Timeline scrubbing and Preview Shot playback!
               const shotLocalTimeSec =
@@ -9499,7 +10868,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
             // Layer manual or keyframed Puppet Pose edits additively on top of live clip motion
             // so untouched joints keep their current pose instead of snapping to A-pose.
-            const activePuppetPose = evalMotion.puppetPose;
+            const activePuppetPose = activeDesignerPreview ? undefined : evalMotion.puppetPose;
             const hasPuppetEdits = Object.values(activePuppetPose ?? {}).some((pose) => {
               if (!pose) return false;
               return (
@@ -9786,7 +11155,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               Boolean(poseAssist?.motionArc) ||
               Boolean(cur.marionetteMode && cur.selectedIds[0] === item.id);
 
-            if (needsFullBodyAssist && !activeMixPreview && !activeAnimPreview) {
+            if (
+              needsFullBodyAssist &&
+              !activeMixPreview &&
+              !activeAnimPreview &&
+              !activeDesignerPreview
+            ) {
               let physState = refs.characterPhysicsStates.get(item.id);
               if (!physState) {
                 physState = createCharacterPhysicsState();
@@ -10774,7 +12148,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             syncMarionetteOverlayRig({
               rig: refs.marionetteOverlay,
               visible: true,
-              camera,
+              camera: liveViewCam,
               resolveBoneWorldPos: (role, out) => {
                 if (role === 'leftHand' || role === 'rightHand') {
                   return resolvePalmForEntry(selCharEntry, role === 'leftHand' ? 'left' : 'right', out);
@@ -10799,14 +12173,59 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               activeTrailPart,
               Boolean(cur.marionetteMode && cur.marionetteShowTrail)
             );
-            // Sync Live Poser Smart Snap magnetic target halo (only in Live Poser mode)
+            // Sync Live Poser Smart Snap magnetic target halo & optional Facial Pin adjust overlay
             if (!cur.marionetteMode) {
+              refs.marionetteOverlay.facialPinsGroup.visible = false;
               syncSmartSnapPreview(refs.marionetteOverlay, null);
-            } else if (smartSnapDragPreview && marionetteDotDragActive) {
-              syncSmartSnapPreview(refs.marionetteOverlay, smartSnapDragPreview);
             } else {
               const ssCfg = normalizeSmartSnapSettings(selPrimaryItem.poseAssist?.smartSnap);
-              if (
+              const effBodyMapFrame = resolveEffectiveBodyMapForEntry(selPrimaryItem, selCharEntry);
+              if (ssCfg.enabled && cur.smartSnapPinAdjustActive) {
+                selCharEntry.group.getWorldQuaternion(_ssCharQuat);
+                selCharEntry.group.getWorldScale(_ssScale);
+                _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+                _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+                _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+                const pinScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+                syncFacialPinOverlay({
+                  rig: refs.marionetteOverlay,
+                  visible: true,
+                  camera: liveViewCam,
+                  resolveBoneWorldPos: (role, out) => {
+                    if (role === 'head') {
+                      return resolveHeadCenterForEntry(selCharEntry, out);
+                    }
+                    const bn = resolvePuppetPartBoneNode(selCharEntry, role, true);
+                    if (!bn) return false;
+                    bn.getWorldPosition(out);
+                    return true;
+                  },
+                  resolvePalmWorldPos: (side, out) => resolvePalmForEntry(selCharEntry, side, out),
+                  charForwardWorld: _ssFwd,
+                  charRightWorld: _ssRight,
+                  charUpWorld: _ssUp,
+                  charScale: pinScale,
+                  anchorOffsets: effBodyMapFrame.anchorOffsets,
+                  anchorNormals: effBodyMapFrame.anchorNormals,
+                  bridgedAnchorIds: effBodyMapFrame.bridgedIds,
+                  selectedAnchor:
+                    ssCfg.targetAnchor && ssCfg.targetAnchor !== 'auto' ? ssCfg.targetAnchor : null,
+                  hoveredAnchor: facialPinHoveredAnchor,
+                  draggingAnchor: facialPinDragState?.anchorId ?? null,
+                  mirrorPaired: Boolean(cur.smartSnapPinMirrorPaired ?? true),
+                  showGhostPalmPreview: Boolean(cur.smartSnapPinPalmPreview ?? true),
+                  visibleZone: cur.smartSnapPinZone ?? 'headFace',
+                });
+              } else {
+                refs.marionetteOverlay.facialPinsGroup.visible = false;
+              }
+
+              if (smartSnapDragPreview && marionetteDotDragActive) {
+                syncSmartSnapPreview(refs.marionetteOverlay, smartSnapDragPreview);
+              } else if (cur.smartSnapPinAdjustActive) {
+                // Keep the separate target bullseye hidden while adjusting Body Map pins
+                syncSmartSnapPreview(refs.marionetteOverlay, null);
+              } else if (
                 ssCfg.enabled &&
                 ssCfg.showTargetGuide !== false &&
                 ssCfg.targetAnchor &&
@@ -10836,7 +12255,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   avgScale,
                   _ssGuidePos,
                   _ssGuideNorm,
-                  (side, out) => resolvePalmForEntry(selCharEntry, side, out)
+                  (side, out) => resolvePalmForEntry(selCharEntry, side, out),
+                  effBodyMapFrame.anchorOffsets,
+                  effBodyMapFrame.anchorNormals
                 );
                 if (ok) {
                   const def = CONTACT_ANCHOR_BY_ID[ssCfg.targetAnchor];
@@ -10884,10 +12305,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
             }
           } else {
+            refs.marionetteOverlay.facialPinsGroup.visible = false;
             syncSmartSnapPreview(refs.marionetteOverlay, null);
             refs.marionetteOverlay.root.visible = false;
           }
         } else {
+          refs.marionetteOverlay.facialPinsGroup.visible = false;
           syncSmartSnapPreview(refs.marionetteOverlay, null);
           refs.marionetteOverlay.root.visible = false;
         }
@@ -11028,6 +12451,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               // Gracefully isolate runtime particle error to prevent interrupting scene render loop
             }
           }
+        }
+
+        if (!designerActionVisualsUpdated) {
+          designerStageVisuals.hideActionVisuals();
+        }
+        if (!designerGestureVisualsUpdated) {
+          designerStageVisuals.hideGestureVisuals();
         }
 
         // Pass 3: Lightweight Collision Trigger Evaluation
@@ -11271,7 +12701,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
           }
 
-          if (cur.sceneState.activeCameraId === camItem.id && !refs.controlsDragging) {
+          if (cur.sceneState.activeCameraId === camItem.id && !refs.controlsDragging && !isOrthoLive) {
             if (hasLiveFollow && cur.isPlaying) {
               camera.position.copy(liveCamPosVec);
               refs.controls.target.copy(targetPosVec);
@@ -11281,8 +12711,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           }
         }
 
-        // Keyframed camera timeline glide / cut evaluation (leaves Free Studio Orbit untouched)
-        if (cur.sceneState.activeCameraId !== 'studio') {
+        // Keyframed camera timeline glide / cut evaluation (leaves Free Studio Orbit and live Ortho locks untouched)
+        if (cur.sceneState.activeCameraId !== 'studio' && !isOrthoLive) {
           if (
             refs.userAdjustedCamOverride &&
             (cur.isPlaying ||
@@ -11877,8 +13307,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
 
         // Smooth camera goal interpolation (spherical arc orbit so 180-deg switches never stall)
-        const hasCamGoal = Boolean(!isOffline && refs.camGoalPos && refs.camGoalTarget);
-        if (!isOffline && refs.camGoalPos && refs.camGoalTarget) {
+        const hasCamGoal = Boolean(!isOffline && !isOrthoLive && refs.camGoalPos && refs.camGoalTarget);
+        if (!isOffline && !isOrthoLive && refs.camGoalPos && refs.camGoalTarget) {
           const lambda = 12;
           refs.controls.target.x = THREE.MathUtils.damp(
             refs.controls.target.x,
@@ -12020,6 +13450,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         // Continuously remember exact live Studio Orbit camera pose (covers drags, wheel damping, pans, zooms)
         if (
           !isOffline &&
+          !isOrthoLive &&
           cur.sceneState.activeCameraId === 'studio' &&
           refs.activeCameraIdApplied === 'studio'
         ) {
@@ -12355,11 +13786,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const cinemaPostWanted = hasActiveCinemaPostEffects(cinema);
         const usePost =
           !refs.isSoftwareGl &&
+          !isOrthoLive &&
           Boolean(refs.postPipeline) &&
           (dofWanted || raysOn || bloomWanted || vignetteWanted || cinemaPostWanted);
 
         // Phase 3: Subtle zero-drift handheld Steadicam breathing during Playback / Show Preview / Video Export
         const breathOn =
+          !isOrthoLive &&
           Boolean(cinema.cameraBreathEnabled) &&
           (cinema.cameraBreathIntensity ?? 0.45) > 0.01 &&
           (isOffline ? allowOfflineBreath : cur.isPlaying || cur.isPreviewMode) &&
@@ -12555,7 +13988,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               elapsedTime: effElapsedSec,
             });
           } else {
-            refs.renderer.render(scene, camera);
+            refs.renderer.render(scene, liveViewCam);
           }
         } finally {
           if (restoreOfflineOverlays) {
@@ -12838,6 +14271,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       poseAssistVisuals.dispose();
       marionetteOverlay.dispose();
       bodyCollisionVisuals.dispose();
+      designerStageVisuals.dispose();
       stageSenseVisuals.dispose();
       refs.characterPhysicsStates.clear();
       refs.stepOverLeadSides.clear();
@@ -12861,7 +14295,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
   useEffect(() => {
     stageRef.current?.syncModKeys(false);
-  }, [panMode, viewLocked, springBoneDrawMode]);
+  }, [panMode, viewLocked, springBoneDrawMode, orthoLockMode]);
+
+  useEffect(() => {
+    stageRef.current?.applyOrthoMode(orthoLockMode);
+  }, [orthoLockMode]);
 
   // Sync active camera switcher
   useEffect(() => {
@@ -13690,7 +15128,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       : sceneState.cameras.find((c) => c.id === sceneState.activeCameraId)?.name ?? 'Camera';
   const currentHudSec = playhead * sceneState.duration;
   const hudFps = sceneState.fps ?? 30;
-  const resolvedFrameAspect = resolveStoryFrameAspect(sceneState.look);
+  const resolvedFrameAspect = mobileForcePortraitFrame
+    ? { preset: 'instagram' as const, ratio: 9 / 16, label: '9:16' }
+    : resolveStoryFrameAspect(sceneState.look);
   const frameRect = computeStoryFrameRect(
     viewportSize.w,
     viewportSize.h,
@@ -13757,7 +15197,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       aria-label="Story 3D Viewfinder"
-      className="relative flex-1 min-w-0 min-h-0 rounded-2xl border-[3px] border-[#365B43] bg-[#0A1F13] overflow-hidden select-none"
+      className={
+        isPhoneViewport
+          ? 'relative flex-1 min-w-0 min-h-0 bg-[#0A1F13] overflow-hidden select-none'
+          : 'relative flex-1 min-w-0 min-h-0 rounded-2xl border-[3px] border-[#365B43] bg-[#0A1F13] overflow-hidden select-none'
+      }
     >
       <div ref={mountRef} className="w-full h-full" />
       {cinemaSettings.filmGrainEnabled &&
@@ -13863,48 +15307,226 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         </svg>
       )}
       {!isPreviewMode && viewportStats && (
-        <div
-          aria-label="Viewport Info"
-          className="pointer-events-none absolute top-1.5 left-3 right-3 z-10 flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-extrabold whitespace-nowrap tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.55)]"
-        >
-          <span>
-            <span className="text-[#B8CEBF] font-bold mr-1">Char:</span>
-            <span className="text-[#F3C454] font-black max-w-[110px] inline-block align-bottom truncate">
+        isPhoneViewport ? (
+          <div
+            aria-label="Viewport Info"
+            className="pointer-events-none absolute top-1.5 left-2 right-2 z-10 flex items-center justify-center gap-x-2 text-[10.5px] font-extrabold whitespace-nowrap tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.55)]"
+          >
+            <span className="text-[#F3C454] font-black max-w-[110px] truncate">
               {selectedCharacterName || 'None'}
             </span>
-          </span>
-          <span className="text-white/35" aria-hidden="true">|</span>
-          <span>
-            <span className="text-[#B8CEBF] font-bold mr-1">Cam:</span>
-            <span className="text-[#38BDF8] font-black max-w-[115px] inline-block align-bottom truncate">
+            <span className="text-white/35" aria-hidden="true">·</span>
+            <span className="text-[#38BDF8] font-black max-w-[100px] truncate">
               {activeHudCameraLabel}
             </span>
-          </span>
-          <span className="text-white/35" aria-hidden="true">|</span>
-          <span>
-            <span className="text-[#B8CEBF] font-bold mr-1">Tris:</span>
-            <span className="text-white font-black">{formatHudTriCount(viewportStats.totalTriangles)}</span>
-          </span>
-          <span className="text-white/35" aria-hidden="true">|</span>
-          <span>
-            <span className="text-[#B8CEBF] font-bold mr-1">Sel:</span>
-            <span className="text-[#34D399] font-black">{formatHudTriCount(viewportStats.selectedTriangles)}</span>
-          </span>
-          <span className="text-white/35" aria-hidden="true">|</span>
-          <span>
-            <span className="text-[#B8CEBF] font-bold mr-1">VRAM:</span>
-            <span className="text-[#F3C454] font-black">{viewportStats.vramMb.toFixed(1)} MB</span>
-          </span>
-          <span className="text-white/35" aria-hidden="true">|</span>
-          <span>
-            <span className="text-[#B8CEBF] font-bold mr-1">CPU:</span>
-            <span className="text-white font-black">{viewportStats.cpuPct}%</span>
-          </span>
-          <span className="text-white/35" aria-hidden="true">|</span>
-          <span title={`Playhead Time: ${currentHudSec.toFixed(2)}s / ${sceneState.duration.toFixed(1)}s @ ${hudFps}fps`}>
-            <span className="text-[#B8CEBF] font-bold mr-1">Time:</span>
+            <span className="text-white/35" aria-hidden="true">·</span>
             <span className="text-[#34D399] font-black">{currentHudSec.toFixed(2)}s</span>
+          </div>
+        ) : (
+          <div
+            aria-label="Viewport Info"
+            className="pointer-events-none absolute top-1.5 left-3 right-3 z-10 flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-extrabold whitespace-nowrap tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.55)]"
+          >
+            <span>
+              <span className="text-[#B8CEBF] font-bold mr-1">Char:</span>
+              <span className="text-[#F3C454] font-black max-w-[110px] inline-block align-bottom truncate">
+                {selectedCharacterName || 'None'}
+              </span>
+            </span>
+            <span className="text-white/35" aria-hidden="true">|</span>
+            <span>
+              <span className="text-[#B8CEBF] font-bold mr-1">Cam:</span>
+              <span className="text-[#38BDF8] font-black max-w-[115px] inline-block align-bottom truncate">
+                {activeHudCameraLabel}
+              </span>
+            </span>
+            <span className="text-white/35" aria-hidden="true">|</span>
+            <span>
+              <span className="text-[#B8CEBF] font-bold mr-1">Tris:</span>
+              <span className="text-white font-black">{formatHudTriCount(viewportStats.totalTriangles)}</span>
+            </span>
+            <span className="text-white/35" aria-hidden="true">|</span>
+            <span>
+              <span className="text-[#B8CEBF] font-bold mr-1">Sel:</span>
+              <span className="text-[#34D399] font-black">{formatHudTriCount(viewportStats.selectedTriangles)}</span>
+            </span>
+            <span className="text-white/35" aria-hidden="true">|</span>
+            <span>
+              <span className="text-[#B8CEBF] font-bold mr-1">VRAM:</span>
+              <span className="text-[#F3C454] font-black">{viewportStats.vramMb.toFixed(1)} MB</span>
+            </span>
+            <span className="text-white/35" aria-hidden="true">|</span>
+            <span>
+              <span className="text-[#B8CEBF] font-bold mr-1">CPU:</span>
+              <span className="text-white font-black">{viewportStats.cpuPct}%</span>
+            </span>
+            <span className="text-white/35" aria-hidden="true">|</span>
+            <span title={`Playhead Time: ${currentHudSec.toFixed(2)}s / ${sceneState.duration.toFixed(1)}s @ ${hudFps}fps`}>
+              <span className="text-[#B8CEBF] font-bold mr-1">Time:</span>
+              <span className="text-[#34D399] font-black">{currentHudSec.toFixed(2)}s</span>
+            </span>
+          </div>
+        )
+      )}
+      {orthoLockMode !== 'off' && !isPreviewMode && !springBoneDrawMode && !shaftDrawState && (
+        <div
+          aria-label="Orthographic Profile Lock"
+          className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#F97316]/85 shadow-lg text-[#F3F5FA]"
+        >
+          <span className="text-[10px] font-black uppercase tracking-wider text-[#FDBA74] whitespace-nowrap">
+            Ortho
           </span>
+          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#08120C] border border-[#365B43]/80">
+            {(
+              [
+                { id: 'front', label: 'Front' },
+                { id: 'left', label: 'Left' },
+                { id: 'right', label: 'Right' },
+                { id: 'top', label: 'Top' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeOrthoLockMode?.(opt.id)}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-colors whitespace-nowrap ${
+                  orthoLockMode === opt.id
+                    ? 'bg-[#F97316] text-[#171C18]'
+                    : 'text-[#DCE8DC] hover:text-[#FACC15]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {!isPhoneViewport && (
+            <span className="text-[10px] font-semibold text-[#9CB0A3] whitespace-nowrap hidden md:inline">
+              Drag to Pan · Wheel to Magnify
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => onChangeOrthoLockMode?.('off')}
+            title="Exit Orthographic Lock back to free 3D view"
+            className="px-2 py-0.5 rounded-md bg-[#1B2F22] border border-[#365B43] text-[10px] font-black text-[#DCE8DC] hover:border-[#FACC15] hover:text-[#FACC15] transition-colors whitespace-nowrap"
+          >
+            3D
+          </button>
+        </div>
+      )}
+      {designerPreview?.active && !isPreviewMode && !springBoneDrawMode && !shaftDrawState && (
+        <div
+          aria-label="Live Designer Stage Preview Controls"
+          className={`pointer-events-auto absolute ${
+            orthoLockMode !== 'off' ? 'top-16' : 'top-7'
+          } left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#F3C454]/85 shadow-xl text-[#F3F5FA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
+        >
+          <span className="inline-flex items-center gap-1.5 pr-1.5 border-r border-[#365B43]/80 shrink-0">
+            <span className="w-2 h-2 rounded-full bg-[#F3C454] shadow-[0_0_8px_#F3C454]" />
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#F3C454] whitespace-nowrap">
+              {designerPreview.kind === 'walk'
+                ? 'Walk'
+                : designerPreview.kind === 'action'
+                ? 'Action'
+                : 'Gesture'}
+            </span>
+            <span className="text-[10.5px] font-bold text-[#DCE8DC] max-w-[110px] truncate hidden sm:inline">
+              {designerPreview.label}
+            </span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => designerPreview.onPlayStateChange?.(!designerPreview.playing)}
+            title={designerPreview.playing ? 'Pause live preview' : 'Play live preview'}
+            className={`px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-1 shrink-0 transition-colors ${
+              designerPreview.playing
+                ? 'bg-[#F3C454] text-[#171C18]'
+                : 'bg-[#2E7D4F] text-white hover:bg-[#35915B]'
+            }`}
+          >
+            {designerPreview.playing ? <Pause size={10} /> : <Play size={10} />}
+            <span>{designerPreview.playing ? 'Pause' : 'Play'}</span>
+          </button>
+
+          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#08120C] border border-[#365B43]/80 shrink-0">
+            {(
+              [
+                { id: 'front', label: 'Front' },
+                { id: 'side', label: 'Side' },
+                { id: 'threeQuarter', label: '3/4' },
+              ] as const
+            ).map((ang) => (
+              <button
+                key={ang.id}
+                type="button"
+                onClick={() =>
+                  viewportActionsRef.current?.focusDesignerAngle?.(
+                    designerPreview.characterId,
+                    ang.id
+                  )
+                }
+                title={`Frame character ${ang.label} view`}
+                className="px-1.5 py-0.5 rounded-md text-[10px] font-black text-[#DCE8DC] hover:bg-[#1B2F22] hover:text-[#F3C454] transition-colors whitespace-nowrap"
+              >
+                {ang.label}
+              </button>
+            ))}
+          </div>
+
+          {onChangeDesignerSlowMo && (
+            <div className="inline-flex items-center rounded-lg p-0.5 bg-[#08120C] border border-[#365B43]/80 shrink-0">
+              {([1, 0.5, 0.25, 0.1] as const).map((rate) => {
+                const activeRate = Math.abs(designerPreview.slowMo - rate) < 0.02;
+                return (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => onChangeDesignerSlowMo(rate)}
+                    title={`Preview speed ${rate}x`}
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black transition-colors whitespace-nowrap ${
+                      activeRate
+                        ? 'bg-[#F3C454] text-[#171C18]'
+                        : 'text-[#DCE8DC] hover:text-[#F3C454]'
+                    }`}
+                  >
+                    {rate === 1 ? '1x' : `${rate}x`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {onToggleDesignerSoloStage && (
+            <button
+              type="button"
+              onClick={onToggleDesignerSoloStage}
+              title={
+                designerPreview.soloStage
+                  ? 'Show full scene props & actors'
+                  : 'Solo preview character cleanly (hides other scene props)'
+              }
+              className={`px-2 py-0.5 rounded-md text-[10px] font-black border shrink-0 transition-colors whitespace-nowrap ${
+                designerPreview.soloStage
+                  ? 'bg-[#F97316] text-[#171C18] border-[#FDBA74]'
+                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+              }`}
+            >
+              Solo
+            </button>
+          )}
+
+          {onExitDesignerPreview && (
+            <button
+              type="button"
+              onClick={onExitDesignerPreview}
+              title="Resume normal scene playback & restore timeline pose"
+              className="px-2 py-0.5 rounded-md bg-[#1B2F22] border border-[#365B43] text-[10px] font-black text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap"
+            >
+              <X size={10} />
+              <span>Done</span>
+            </button>
+          )}
         </div>
       )}
       {springBoneDrawMode && !isPreviewMode && (
@@ -13944,7 +15566,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       {!isPreviewMode && !springBoneDrawMode && !shaftDrawState && hudSelectedShaft && onUpdateLightShaft && (
         <div
           aria-label="Light Shaft Quick Controls"
-          className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/88 backdrop-blur-md border border-[#365B43] shadow-lg text-[#F3F5FA]"
+          className={
+            isPhoneViewport
+              ? 'pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              : 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/88 backdrop-blur-md border border-[#365B43] shadow-lg text-[#F3F5FA]'
+          }
         >
           <div className="flex items-center gap-1.5 min-w-0 pr-1 border-r border-[#365B43]/80">
             <span
@@ -14080,7 +15706,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       {!isPreviewMode && !springBoneDrawMode && !shaftDrawState && hudSelectedLight && (
         <div
           aria-label="Light Quick Controls"
-          className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/88 backdrop-blur-md border border-[#365B43] shadow-lg text-[#F3F5FA]"
+          className={
+            isPhoneViewport
+              ? 'pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              : 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/88 backdrop-blur-md border border-[#365B43] shadow-lg text-[#F3F5FA]'
+          }
         >
           <div className="flex items-center gap-1.5 min-w-0 pr-1 border-r border-[#365B43]/80">
             <span
@@ -14391,9 +16021,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         return (
           <div
             aria-label="Live Poser Controls"
-            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex flex-col items-center gap-1"
+            className={
+              isPhoneViewport
+                ? 'pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] w-full flex flex-col items-center gap-1'
+                : 'pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex flex-col items-center gap-1'
+            }
           >
-            {!marionetteDockCollapsed && (
+            {!marionetteDockCollapsed && !isPhoneViewport && (
               <div className="text-[10.5px] font-semibold text-[#D6E7DB] whitespace-nowrap [text-shadow:0_1px_3px_rgba(0,0,0,0.92)]">
                 <span className="text-[#F3C454] font-bold">{activeLabel}</span>
                 <span className="mx-1.5 text-white/35">·</span>
@@ -14424,6 +16058,391 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 >
                   Done
                 </button>
+              </div>
+            ) : isPhoneViewport ? (
+              <div ref={mobilePoserMoreRef} className="pointer-events-auto relative max-w-full flex flex-col items-center">
+                {mobilePoserMoreOpen && (
+                  <div
+                    role="menu"
+                    aria-label="More Live Poser Controls"
+                    className="absolute bottom-full mb-2 right-0 z-30 w-56 p-2 rounded-2xl bg-[#0D1A12]/98 border-2 border-[#365B43] shadow-2xl flex flex-col gap-1.5 text-[#F3F5FA]"
+                  >
+                    <div className="px-1.5 pb-1 border-b border-[#243F2F] flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-[#9CB0A3]">
+                      <span>More Controls</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobilePoserMoreOpen(false);
+                          setMarionetteDockCollapsed(true);
+                        }}
+                        className="text-[#F3C454] hover:text-white inline-flex items-center gap-0.5"
+                      >
+                        <ChevronDown size={11} />
+                        <span>Minimize</span>
+                      </button>
+                    </div>
+
+                    {hudSelectedChar.poseAssist?.smartSnap?.enabled && (() => {
+                      const ssHud = normalizeSmartSnapSettings(hudSelectedChar.poseAssist?.smartSnap);
+                      const hudDef =
+                        ssHud.targetAnchor && ssHud.targetAnchor !== 'auto'
+                          ? CONTACT_ANCHOR_BY_ID[ssHud.targetAnchor]
+                          : null;
+                      const hudSnapText =
+                        ssHud.targetAnchor === 'auto'
+                          ? 'Nearest'
+                          : hudDef
+                          ? hudDef.shortLabel
+                          : 'Free';
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateSceneItem(hudSelectedChar.id, {
+                              poseAssist: {
+                                ...(hudSelectedChar.poseAssist ?? {}),
+                                smartSnap: { ...ssHud, enabled: false },
+                              },
+                            });
+                            setMobilePoserMoreOpen(false);
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#2B2412] border border-[#F3C454]/70 text-[#F3C454] text-[11px] font-bold flex items-center justify-between"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Magnet size={12} />
+                            <span>Snap: {hudSnapText}</span>
+                          </span>
+                          <span className="text-[10px] opacity-80">Turn off</span>
+                        </button>
+                      );
+                    })()}
+
+                    {singleFootPinned && onSwapPlantedFoot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSwapPlantedFoot(hudSelectedChar.id);
+                          setMobilePoserMoreOpen(false);
+                        }}
+                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#2BB673]/25 border border-[#2BB673] text-[#6EE7B7] text-[11px] font-bold flex items-center gap-1.5"
+                      >
+                        <ArrowLeftRight size={12} />
+                        <span>Swap Planted Foot</span>
+                      </button>
+                    )}
+
+                    {hudPosePinnedIds.length > 0 && (onKeyLimbPins || onUnpinAllLimbs) && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {onKeyLimbPins && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onKeyLimbPins(hudSelectedChar.id);
+                              setMobilePoserMoreOpen(false);
+                            }}
+                            className="min-h-[36px] px-2 rounded-xl bg-[#15261B] border border-[#365B43] text-[#F3C454] text-[11px] font-bold"
+                          >
+                            Key Pins
+                          </button>
+                        )}
+                        {onUnpinAllLimbs && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUnpinAllLimbs(hudSelectedChar.id);
+                              setMobilePoserMoreOpen(false);
+                            }}
+                            className="min-h-[36px] px-2 rounded-xl bg-[#15261B] border border-[#365B43] text-[#DCE8DC] text-[11px] font-bold"
+                          >
+                            Clear Pins
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {onSmoothPuppetKeyframes && (
+                      <button
+                        type="button"
+                        disabled={!canSmooth}
+                        onClick={() => {
+                          onSmoothPuppetKeyframes(hudSelectedChar.id);
+                          setMobilePoserMoreOpen(false);
+                        }}
+                        className={`w-full min-h-[36px] px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-between ${
+                          canSmooth
+                            ? 'bg-[#15261B] border-[#365B43] text-[#DCE8DC]'
+                            : 'bg-[#101E15] border-[#243C2D] text-[#607968] cursor-not-allowed'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Activity size={12} />
+                          <span>Smooth Keyframes</span>
+                        </span>
+                      </button>
+                    )}
+
+                    {onCycleMarionetteOnionMode && (
+                      <button
+                        type="button"
+                        onClick={onCycleMarionetteOnionMode}
+                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#15261B] border border-[#365B43] text-[#DCE8DC] text-[11px] font-bold flex items-center justify-between"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Ghost size={12} />
+                          <span>Onion-Skin</span>
+                        </span>
+                        <span className="text-[10px] font-black text-[#F3C454] uppercase">{onionLabel}</span>
+                      </button>
+                    )}
+
+                    {onToggleMarionetteShowTrail && (
+                      <button
+                        type="button"
+                        onClick={onToggleMarionetteShowTrail}
+                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#15261B] border border-[#365B43] text-[#DCE8DC] text-[11px] font-bold flex items-center justify-between"
+                      >
+                        <span>Motion Trail</span>
+                        <span className={`text-[10px] font-black uppercase ${marionetteShowTrail ? 'text-[#6EE7B7]' : 'text-[#8EA797]'}`}>
+                          {marionetteShowTrail ? 'On' : 'Off'}
+                        </span>
+                      </button>
+                    )}
+
+                    {onSaveCharacterPose && (
+                      <div className="pt-1.5 border-t border-[#243F2F] flex justify-center">
+                        <StoryViewportPoseControls
+                          charId={hudSelectedChar.id}
+                          charName={hudSelectedChar.name}
+                          savedPoseCount={activeCharacterSavedPoseCount}
+                          onSavePose={onSaveCharacterPose}
+                          onResetPose={onResetCharacterPose}
+                          onOpenPosesInAssets={onOpenPosesInAssets}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {mirrorMenuOpen && (onMirrorFullPuppetPose || onCopyPuppetPoseSide) && (
+                  <div
+                    ref={mirrorMenuRef}
+                    role="menu"
+                    aria-label="Mirror Pose Actions"
+                    className="absolute bottom-full mb-2 right-0 z-30 w-44 p-1.5 rounded-xl bg-[#0D1A12]/98 border-2 border-[#365B43] shadow-2xl flex flex-col gap-1"
+                  >
+                    {onCopyPuppetPoseSide && (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMirrorMenuOpen(false);
+                            onCopyPuppetPoseSide(hudSelectedChar.id, 'left');
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE8DC] flex items-center justify-between"
+                        >
+                          <span>Match L → R</span>
+                          <span className="text-[9.5px] text-[#8EA797]">Copy</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMirrorMenuOpen(false);
+                            onCopyPuppetPoseSide(hudSelectedChar.id, 'right');
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE8DC] flex items-center justify-between"
+                        >
+                          <span>Match R → L</span>
+                          <span className="text-[9.5px] text-[#8EA797]">Copy</span>
+                        </button>
+                      </>
+                    )}
+                    {onMirrorFullPuppetPose && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMirrorMenuOpen(false);
+                          onMirrorFullPuppetPose(hudSelectedChar.id);
+                        }}
+                        className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE8DC] flex items-center justify-between border-t border-[#243F2F]"
+                      >
+                        <span>Swap L ↔ R</span>
+                        <span className="text-[9.5px] text-[#8EA797]">Flip</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1 px-1 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA]">
+                  <button
+                    type="button"
+                    onClick={() => onToggleMarionetteMode?.()}
+                    aria-label="Exit Live Poser"
+                    className="h-9 px-2 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center bg-[#F3C454] text-[#121A14] border border-[#F3C454] whitespace-nowrap shrink-0"
+                  >
+                    Done
+                  </button>
+
+                  {onToggleMarionetteFullBodyReach && (
+                    <button
+                      type="button"
+                      onClick={onToggleMarionetteFullBodyReach}
+                      aria-label="Toggle Full-Body Reach"
+                      className={`h-9 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 border whitespace-nowrap shrink-0 ${
+                        marionetteFullBodyReach
+                          ? isHudCharGrounded
+                            ? 'bg-[#15261B] text-[#9BC4AA] border-[#365B43]/80'
+                            : 'bg-[#1C3626] text-[#86EFAC] border-[#2BB673]/70'
+                          : 'bg-[#15261B] text-[#B8CEBF] border-[#365B43]'
+                      }`}
+                    >
+                      <Sparkles size={10} />
+                      <span>
+                        {marionetteFullBodyReach
+                          ? isHudCharGrounded
+                            ? 'Ground'
+                            : 'Body'
+                          : 'Limb'}
+                      </span>
+                    </button>
+                  )}
+
+                  {onSetLimbPinsBatch && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSetLimbPinsBatch(
+                            hudSelectedChar.id,
+                            ['leftHand', 'rightHand'],
+                            !handsPinned
+                          )
+                        }
+                        aria-label={handsPinned ? 'Release hand pins' : 'Pin both hands'}
+                        className={`h-9 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-0.5 border whitespace-nowrap shrink-0 ${
+                          handsPinned
+                            ? 'bg-[#F3C454]/20 text-[#F3C454] border-[#F3C454]/75'
+                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                        }`}
+                      >
+                        <Pin size={10} className={handsPinned ? 'rotate-45' : 'opacity-75'} />
+                        <span>H</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSetLimbPinsBatch(
+                            hudSelectedChar.id,
+                            ['leftFoot', 'rightFoot'],
+                            !feetPinned
+                          )
+                        }
+                        aria-label={feetPinned ? 'Release foot pins' : 'Pin both feet'}
+                        className={`h-9 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-0.5 border whitespace-nowrap shrink-0 ${
+                          feetPinned
+                            ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673]'
+                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                        }`}
+                      >
+                        <Pin size={10} className={feetPinned ? 'rotate-45' : 'opacity-75'} />
+                        <span>F</span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSceneItem(hudSelectedChar.id, {
+                        puppetSymmetry: !hudSelectedChar.puppetSymmetry,
+                      })
+                    }
+                    aria-label="Live Symmetry"
+                    aria-pressed={Boolean(hudSelectedChar.puppetSymmetry)}
+                    className={`w-9 h-9 rounded-lg inline-flex items-center justify-center border shrink-0 ${
+                      hudSelectedChar.puppetSymmetry
+                        ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
+                        : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                    }`}
+                  >
+                    <FlipHorizontal2 size={13} />
+                  </button>
+
+                  {(onMirrorFullPuppetPose || onCopyPuppetPoseSide) && (() => {
+                    const preferredFrom = detectPreferredMirrorSourceSide(
+                      hudActivePose,
+                      hudActiveHands,
+                      selectedPuppetPart ?? null
+                    );
+                    const dirText = preferredFrom === 'left' ? 'L → R' : 'R → L';
+                    return (
+                      <div className="inline-flex items-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMirrorMenuOpen(false);
+                            setMobilePoserMoreOpen(false);
+                            if (onCopyPuppetPoseSide) {
+                              onCopyPuppetPoseSide(hudSelectedChar.id, preferredFrom);
+                            } else {
+                              onMirrorFullPuppetPose?.(hudSelectedChar.id);
+                            }
+                            setMirrorFeedback(dirText);
+                            if (mirrorFeedbackTimerRef.current !== null) {
+                              window.clearTimeout(mirrorFeedbackTimerRef.current);
+                            }
+                            mirrorFeedbackTimerRef.current = window.setTimeout(() => {
+                              setMirrorFeedback(null);
+                              mirrorFeedbackTimerRef.current = null;
+                            }, 1400);
+                          }}
+                          className={`h-9 pl-1.5 pr-1 rounded-l-lg text-[10px] font-bold inline-flex items-center border border-r-0 whitespace-nowrap shrink-0 ${
+                            mirrorFeedback
+                              ? 'bg-[#2BB673]/30 text-[#6EE7B7] border-[#2BB673]'
+                              : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                          }`}
+                        >
+                          <span>{mirrorFeedback ?? 'Mirror'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobilePoserMoreOpen(false);
+                            setMirrorMenuOpen((v) => !v);
+                          }}
+                          aria-label="Mirror options"
+                          aria-expanded={mirrorMenuOpen}
+                          className={`h-9 px-1 rounded-r-lg inline-flex items-center border shrink-0 ${
+                            mirrorMenuOpen
+                              ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
+                              : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                          }`}
+                        >
+                          <ChevronUp size={10} />
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMirrorMenuOpen(false);
+                      setMobilePoserMoreOpen((v) => !v);
+                    }}
+                    aria-label="More Live Poser controls"
+                    aria-expanded={mobilePoserMoreOpen}
+                    className={`w-9 h-9 rounded-lg inline-flex items-center justify-center border shrink-0 ${
+                      mobilePoserMoreOpen
+                        ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
+                        : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                    }`}
+                  >
+                    <MoreHorizontal size={15} />
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA]">

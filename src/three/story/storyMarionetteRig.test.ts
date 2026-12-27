@@ -6,8 +6,10 @@ import {
   createMarionetteOverlayRig,
   detectPreferredMirrorSourceSide,
   pickClosestMarionetteDotScreenSpace,
+  syncFacialPinOverlay,
   syncMarionetteOverlayRig,
 } from './storyMarionetteRig';
+import { CONTACT_ANCHOR_BY_ID } from './storySmartSnap';
 import { ProceduralRigController } from '../animation/proceduralRigAnimator';
 import type { CustomRigSettings } from '../../types/maker';
 
@@ -320,3 +322,88 @@ test('ProceduralRigAnimator produces exact X-mirror world positions for copied l
     assert.ok(Math.abs(le.z - re.z) < 1e-3, `tilt=${tiltDeg}: elbow Z must match (${le.z} vs ${re.z})`);
   }
 });
+
+test('syncFacialPinOverlay positions Ghost Palm Contact Preview at pinPos + normal * clearanceMeters and honors toggle', () => {
+  const rig = createMarionetteOverlayRig();
+  const camera = buildStandingCamera();
+  const fwd = new THREE.Vector3(0, 0, 1);
+  const right = new THREE.Vector3(1, 0, 0);
+  const up = new THREE.Vector3(0, 1, 0);
+
+  const resolveBone = (role: string, out: THREE.Vector3): boolean => {
+    if (role === 'head') {
+      out.set(0, 1.56, 0);
+      return true;
+    }
+    if (role === 'chest') {
+      out.set(0, 1.32, 0);
+      return true;
+    }
+    return false;
+  };
+
+  syncFacialPinOverlay({
+    rig,
+    visible: true,
+    camera,
+    resolveBoneWorldPos: resolveBone,
+    charForwardWorld: fwd,
+    charRightWorld: right,
+    charUpWorld: up,
+    charScale: 1.5,
+    anchorOffsets: { nose: [0, -0.02, 0.24] },
+    selectedAnchor: 'nose',
+    hoveredAnchor: null,
+    draggingAnchor: null,
+    showGhostPalmPreview: true,
+  });
+
+  const nosePin = rig.facialPins.get('nose')!;
+  const expectedClearance = CONTACT_ANCHOR_BY_ID.nose.clearanceMeters * 1.5;
+  const expectedGhostPos = nosePin.worldPos
+    .clone()
+    .addScaledVector(nosePin.worldNormal.clone().normalize(), expectedClearance);
+
+  assert.equal(rig.facialPinGhostPalm.group.visible, true);
+  assert.ok(
+    rig.facialPinGhostPalm.group.position.distanceTo(expectedGhostPos) < 1e-4,
+    'ghost palm center must hover cleanly at clearance distance in front of moved muzzle nose pin'
+  );
+  assert.ok(rig.facialPinGhostPalm.group.scale.x > 0, 'midline anchor defaults to right palm orientation');
+
+  // Left-sided anchor mirrors thumb handedness cleanly (-scaleX)
+  syncFacialPinOverlay({
+    rig,
+    visible: true,
+    camera,
+    resolveBoneWorldPos: resolveBone,
+    charForwardWorld: fwd,
+    charRightWorld: right,
+    charUpWorld: up,
+    charScale: 1,
+    selectedAnchor: 'leftEar',
+    hoveredAnchor: null,
+    draggingAnchor: null,
+    showGhostPalmPreview: true,
+  });
+  assert.ok(rig.facialPinGhostPalm.group.scale.x < 0, 'leftEar mirrors ghost palm thumb to left hand');
+
+  // Turning showGhostPalmPreview off hides only the ghost palm while keeping facial pins visible
+  syncFacialPinOverlay({
+    rig,
+    visible: true,
+    camera,
+    resolveBoneWorldPos: resolveBone,
+    charForwardWorld: fwd,
+    charRightWorld: right,
+    charUpWorld: up,
+    charScale: 1,
+    selectedAnchor: 'nose',
+    hoveredAnchor: null,
+    draggingAnchor: null,
+    showGhostPalmPreview: false,
+  });
+  assert.equal(rig.facialPinsGroup.visible, true);
+  assert.equal(rig.facialPinGhostPalm.group.visible, false);
+});
+
