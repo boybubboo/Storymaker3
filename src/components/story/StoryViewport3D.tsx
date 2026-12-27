@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   Camera,
   ChevronDown,
   ChevronUp,
+  CircleDot,
   Crosshair,
   Eye,
   EyeOff,
@@ -13,6 +15,7 @@ import {
   Lightbulb,
   LightbulbOff,
   Lock,
+  Magnet,
   Move,
   Pin,
   Play,
@@ -98,6 +101,13 @@ import {
   type StoryWorldBridgeCamera,
 } from './storyTerrainGround';
 import {
+  DEFAULT_STAGE_SENSE_CONFIG,
+  scanStageSenseTargets,
+  type StageSenseScannedTarget,
+} from './storyStageSense';
+import { StoryStageSenseVisuals } from './storyStageSenseVisuals';
+import { computeTerrainFootIkPose } from './storyTerrainFootIk';
+import {
   resolveAnchorBoneBinding,
   SpringBoneRuntime,
   type AnchorBoneBinding,
@@ -148,6 +158,7 @@ import {
   buildDialoguePerformanceTrack,
   clampNum,
   computeStoryFrameRect,
+  DEFAULT_HAND_POSE,
   EMPTY_PUPPET_JOINT_POSE,
   estimateDialogueDurationSec,
   evaluateDialoguePerformanceAtSec,
@@ -249,12 +260,49 @@ import {
 import {
   computeMarionetteFullBodyReachPatch,
   createMarionetteOverlayRig,
+  detectPreferredMirrorSourceSide,
   MARIONETTE_DOT_DEFS,
+  pickClosestMarionetteDotScreenSpace,
   syncMarionetteOverlayRig,
+  syncSmartSnapPreview,
   updateMarionetteJointTrail,
   type MarionetteOnionMode,
   type MarionetteOverlayRig,
+  type StoryMirrorSideScope,
 } from '../../three/story/storyMarionetteRig';
+import {
+  CONTACT_ANCHOR_BY_ID,
+  SMART_SNAP_GROUP_COLORS,
+  blendHandPose,
+  blendJointEulerDeg,
+  captureCustomSmartSnapJoin,
+  clampPuppetSkeletonAboveFloor,
+  computeAdaptiveArmPoleChar,
+  computeAdaptiveLegPoleChar,
+  computeSmartSnapCounterbalancePatch,
+  evaluateLyingShoulderRoll,
+  evaluateLyingSitUpContinuum,
+  evaluatePostureContinuum,
+  evaluateSmartSnapDrag,
+  getCustomJoinKey,
+  isPuppetPoseSeatedOrReclined,
+  lookupCustomJoinWithMirrorFallback,
+  mergePuppetPosePatches,
+  normalizeSmartSnapSettings,
+  resolveContactAnchorWorld,
+  resolveCustomJoinWorldTarget,
+  resolveCustomJoinWristWorldTarget,
+  resolveHandPalmCenterWorld,
+  resolveHeadCenterWorld,
+  resolveNearestPropSurfaceAnchor,
+  solveExactTwoBoneCharSpaceAngles,
+} from '../../three/story/storySmartSnap';
+import type {
+  StoryContactAnchorId,
+  StoryCustomSmartSnapJoin,
+  StoryHandPose,
+  StoryPostureStage,
+} from '../../types/story';
 import {
   applyLiveCharacterBodyCollision,
   createBodyCollisionVisualRig,
@@ -315,6 +363,29 @@ export interface StoryViewportActions {
   captureCharacterRagdollPose: (
     charId: string
   ) => Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | null;
+  solveSmartSnapJoinPose: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+    opts?: {
+      allowMirrorFallback?: boolean;
+      actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+    }
+  ) => {
+    puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+    handPoses?: Partial<Record<'left' | 'right', StoryHandPose>>;
+    usedCustomJoin: boolean;
+  } | null;
+  joinSmartSnapAnchor: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+  ) => boolean;
+  captureCustomSmartSnapJoin: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+  ) => StoryCustomSmartSnapJoin[];
   computeAutoGroundOffsetY: (
     charId: string,
     preset: CustomMotionPreset,
@@ -348,6 +419,7 @@ export interface StoryViewportActions {
     }) => Promise<void>;
     dispose: () => void;
   } | null;
+  rescanStageSense: () => StageSenseScannedTarget[];
 }
 
 interface StoryViewport3DProps {
@@ -404,10 +476,19 @@ interface StoryViewport3DProps {
   onBatchUpdatePuppetJoints?: (
     charId: string,
     updates: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>,
-    mirrorOpposite?: boolean
+    mirrorOpposite?: boolean,
+    ignoreSymmetry?: boolean
+  ) => void;
+  onUpdateHandPose?: (
+    charId: string,
+    side: 'left' | 'right' | 'both',
+    posePatch: Partial<StoryHandPose>,
+    mirrorToOpposite?: boolean,
+    options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
   onSetLimbPinsBatch?: (charId: string, pinIds: StoryLimbPinId[], pinned: boolean) => void;
+  onSwapPlantedFoot?: (charId: string) => void;
   onKeyLimbPins?: (charId: string) => void;
   onUnpinAllLimbs?: (charId: string) => void;
   onCaptureRagdollPose?: (charId: string) => void;
@@ -420,9 +501,15 @@ interface StoryViewport3DProps {
   marionetteShowTrail?: boolean;
   onToggleMarionetteShowTrail?: () => void;
   onMirrorFullPuppetPose?: (charId: string) => void;
+  onCopyPuppetPoseSide?: (
+    charId: string,
+    fromSide: 'left' | 'right',
+    scope?: StoryMirrorSideScope
+  ) => void;
   onSmoothPuppetKeyframes?: (charId: string) => void;
   activeCharacterSavedPoseCount?: number;
   onSaveCharacterPose?: (charId: string, name: string) => SavedPosePreset | null;
+  onResetCharacterPose?: (charId: string) => void;
   onOpenPosesInAssets?: () => void;
   onDropAssetAt: (asset: StoryAssetPreviewTarget, position: [number, number, number]) => void;
   onCollisionTriggered?: (sourceItemId: string, ruleId: string) => void;
@@ -503,6 +590,9 @@ interface StoryViewport3DProps {
   onDismissLiveFaceReviewTake?: () => void;
   storyAnimPreview?: StoryAnimPreviewState | null;
   storyMixPreview?: StoryMixPreviewState | null;
+  selectedStageSenseTargetId?: string | null;
+  onSelectStageSenseTarget?: (targetId: string) => void;
+  onStageSenseTargetsChange?: (targets: StageSenseScannedTarget[]) => void;
 }
 
 const _raycaster = new THREE.Raycaster();
@@ -528,6 +618,11 @@ const _shaftUpAxis = new THREE.Vector3(0, 1, 0);
 const _camTargetVec = new THREE.Vector3();
 const _liveCamPosVec = new THREE.Vector3();
 const _camHeadWorldPos = new THREE.Vector3();
+const _footLWorld = new THREE.Vector3();
+const _footRWorld = new THREE.Vector3();
+const _charForward = new THREE.Vector3();
+const _terrainIkEuler = new THREE.Euler();
+const _terrainIkQuat = new THREE.Quaternion();
 
 const TEXTURE_MATERIAL_KEYS = [
   'map',
@@ -627,6 +722,7 @@ function estimateGeometryBytes(geo: THREE.BufferGeometry, seen: Set<THREE.Buffer
   return bytes;
 }
 const _jointWorldPos = new THREE.Vector3();
+const _pickProj = new THREE.Vector3();
 const _jointWorldQuat = new THREE.Quaternion();
 const _charWorldQuat = new THREE.Quaternion();
 const _charWorldQuatInv = new THREE.Quaternion();
@@ -1689,8 +1785,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   onSelectPuppetPart,
   onUpdatePuppetJoint,
   onBatchUpdatePuppetJoints,
+  onUpdateHandPose,
   onToggleLimbPin,
   onSetLimbPinsBatch,
+  onSwapPlantedFoot,
   onKeyLimbPins,
   onUnpinAllLimbs,
   onCaptureRagdollPose,
@@ -1703,9 +1801,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   marionetteShowTrail = true,
   onToggleMarionetteShowTrail,
   onMirrorFullPuppetPose,
+  onCopyPuppetPoseSide,
   onSmoothPuppetKeyframes,
   activeCharacterSavedPoseCount = 0,
   onSaveCharacterPose,
+  onResetCharacterPose,
   onOpenPosesInAssets,
   onDropAssetAt,
   onCollisionTriggered,
@@ -1765,6 +1865,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   onDismissLiveFaceReviewTake,
   storyAnimPreview = null,
   storyMixPreview = null,
+  selectedStageSenseTargetId = null,
+  onSelectStageSenseTarget,
+  onStageSenseTargetsChange,
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1772,6 +1875,45 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
   const [marionetteHoverLabel, setMarionetteHoverLabel] = useState<string | null>(null);
   const [marionetteDraggingPart, setMarionetteDraggingPart] = useState<StoryPuppetPartId | null>(null);
   const [marionetteDockCollapsed, setMarionetteDockCollapsed] = useState<boolean>(false);
+  const [mirrorMenuOpen, setMirrorMenuOpen] = useState<boolean>(false);
+  const [mirrorFeedback, setMirrorFeedback] = useState<string | null>(null);
+  const mirrorFeedbackTimerRef = useRef<number | null>(null);
+  const mirrorMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showControllerDots, setShowControllerDots] = useState<boolean>(true);
+
+  useEffect(() => {
+    return () => {
+      if (mirrorFeedbackTimerRef.current !== null) {
+        window.clearTimeout(mirrorFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mirrorMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (mirrorMenuRef.current && !mirrorMenuRef.current.contains(e.target as Node)) {
+        setMirrorMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMirrorMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mirrorMenuOpen]);
+  const [livePostureStage, setLivePostureStage] = useState<StoryPostureStage | null>(null);
+  const livePostureStageRef = useRef<StoryPostureStage | null>(null);
+  const emitLivePostureStage = (next: StoryPostureStage | null) => {
+    if (livePostureStageRef.current !== next) {
+      livePostureStageRef.current = next;
+      setLivePostureStage(next);
+    }
+  };
 
   useEffect(() => {
     const el = mountRef.current;
@@ -1807,8 +1949,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onSelectPuppetPart,
     onUpdatePuppetJoint,
     onBatchUpdatePuppetJoints,
+    onUpdateHandPose,
     onToggleLimbPin,
     marionetteMode,
+    showControllerDots,
     marionetteFullBodyReach,
     marionetteOnionMode,
     marionetteShowTrail,
@@ -1861,6 +2005,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     jawCalibrationPreview,
     storyAnimPreview,
     storyMixPreview,
+    selectedStageSenseTargetId,
+    onSelectStageSenseTarget,
+    onStageSenseTargetsChange,
   });
 
   stateRef.current = {
@@ -1883,8 +2030,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     onSelectPuppetPart,
     onUpdatePuppetJoint,
     onBatchUpdatePuppetJoints,
+    onUpdateHandPose,
     onToggleLimbPin,
     marionetteMode,
+    showControllerDots,
     marionetteFullBodyReach,
     marionetteOnionMode,
     marionetteShowTrail,
@@ -1937,6 +2086,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     jawCalibrationPreview,
     storyAnimPreview,
     storyMixPreview,
+    selectedStageSenseTargetId,
+    onSelectStageSenseTarget,
+    onStageSenseTargetsChange,
   };
 
   const headPuppetRuntimeRef = useRef<{
@@ -2090,6 +2242,47 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     offlineAllowBreath: boolean;
     liveGrassScale: number;
     springOverlay: SpringBoneOverlayManager | null;
+    stageSenseVisuals: StoryStageSenseVisuals;
+    stageSenseTargets: StageSenseScannedTarget[];
+    lastStageSenseSig: string;
+    lastStageSenseScanMs: number;
+    terrainFootIkStates: Map<
+      string,
+      {
+        pelvisDropY: number;
+        lUpperRx: number;
+        lLowerRx: number;
+        lFootRx: number;
+        rUpperRx: number;
+        rLowerRx: number;
+        rFootRx: number;
+        torsoPitchDeg: number;
+      }
+    >;
+    runStageSenseScan: (forceNotify?: boolean) => StageSenseScannedTarget[];
+    solveSmartSnapJoinPose: (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+      opts?: {
+        allowMirrorFallback?: boolean;
+        actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+      }
+    ) => {
+      puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+      handPoses?: Partial<Record<'left' | 'right', StoryHandPose>>;
+      usedCustomJoin: boolean;
+    } | null;
+    joinSmartSnapAnchor: (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    ) => boolean;
+    captureCustomSmartSnapJoin: (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    ) => StoryCustomSmartSnapJoin[];
     executeOfflineFrame: ((dtSec: number, allowBreath: boolean) => void) | null;
   } | null>(null);
 
@@ -2758,6 +2951,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const prevSpringVis = refs.springOverlay?.rootGroup.visible ?? false;
         const prevShaftPreviewVis = refs.customShaftRig?.previewGroup.visible ?? false;
         const prevShaftHandlesVis = refs.customShaftRig?.handlesGroup.visible ?? false;
+        const prevStageSenseVis = refs.stageSenseVisuals.root.visible;
         const gizmoHelper = refs.transformControls?.getHelper?.();
         const prevGizmoVis = gizmoHelper?.visible ?? false;
         const prevFixtureVis = new Map<string, boolean>();
@@ -2777,6 +2971,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             refs.customShaftRig.previewGroup.visible = false;
             refs.customShaftRig.handlesGroup.visible = false;
           }
+          refs.stageSenseVisuals.root.visible = false;
           if (gizmoHelper) gizmoHelper.visible = false;
           refs.lightGroups.forEach((lEntry) => {
             lEntry.fixtureVisuals.visible = false;
@@ -2795,6 +2990,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             refs.customShaftRig.previewGroup.visible = prevShaftPreviewVis;
             refs.customShaftRig.handlesGroup.visible = prevShaftHandlesVis;
           }
+          refs.stageSenseVisuals.root.visible = prevStageSenseVis;
           if (gizmoHelper) gizmoHelper.visible = prevGizmoVis;
           refs.lightGroups.forEach((lEntry, id) => {
             const v = prevFixtureVis.get(id);
@@ -3011,6 +3207,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           session.dispose();
         }
       },
+      rescanStageSense: () => stageRef.current?.runStageSenseScan(true) ?? [],
+      solveSmartSnapJoinPose: (charId, anchorId, limbChoice, opts) =>
+        stageRef.current?.solveSmartSnapJoinPose(charId, anchorId, limbChoice, opts) ?? null,
+      joinSmartSnapAnchor: (charId, anchorId, limbChoice) =>
+        stageRef.current?.joinSmartSnapAnchor(charId, anchorId, limbChoice) ?? false,
+      captureCustomSmartSnapJoin: (charId, anchorId, limbChoice) =>
+        stageRef.current?.captureCustomSmartSnapJoin(charId, anchorId, limbChoice) ?? [],
     };
     return () => {
       viewportActionsRef.current = null;
@@ -3296,6 +3499,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     const canopyGoboRig = new StoryCanopyGoboRig();
     scene.add(canopyGoboRig.group);
 
+    const stageSenseVisuals = new StoryStageSenseVisuals();
+    scene.add(stageSenseVisuals.root);
+
     const refs = {
       renderer,
       scene,
@@ -3411,7 +3617,89 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       offlineAllowBreath: false,
       liveGrassScale: 1.0,
       springOverlay: springOverlay as SpringBoneOverlayManager | null,
+      stageSenseVisuals,
+      stageSenseTargets: [] as StageSenseScannedTarget[],
+      lastStageSenseSig: '',
+      lastStageSenseScanMs: 0,
+      terrainFootIkStates: new Map<
+        string,
+        {
+          pelvisDropY: number;
+          lUpperRx: number;
+          lLowerRx: number;
+          lFootRx: number;
+          rUpperRx: number;
+          rLowerRx: number;
+          rFootRx: number;
+          torsoPitchDeg: number;
+        }
+      >(),
+      runStageSenseScan: (_forceNotify = false): StageSenseScannedTarget[] => [],
+      solveSmartSnapJoinPose: (
+        _charId: string,
+        _anchorId: StoryContactAnchorId,
+        _limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+        _opts?: {
+          allowMirrorFallback?: boolean;
+          actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+        }
+      ): {
+        puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+        handPoses?: Partial<Record<'left' | 'right', StoryHandPose>>;
+        usedCustomJoin: boolean;
+      } | null => null,
+      joinSmartSnapAnchor: (
+        _charId: string,
+        _anchorId: StoryContactAnchorId,
+        _limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+      ): boolean => false,
+      captureCustomSmartSnapJoin: (
+        _charId: string,
+        _anchorId: StoryContactAnchorId,
+        _limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+      ): StoryCustomSmartSnapJoin[] => [],
       executeOfflineFrame: null as ((dtSec: number, allowBreath: boolean) => void) | null,
+    };
+    refs.runStageSenseScan = (forceNotify = false): StageSenseScannedTarget[] => {
+      const cur = stateRef.current;
+      const cfg = cur.sceneState.stageSense ?? DEFAULT_STAGE_SENSE_CONFIG;
+      const measuredTargets = scanStageSenseTargets({
+        cameraPosition: [refs.camera.position.x, refs.camera.position.y, refs.camera.position.z],
+        camera: refs.camera,
+        scanRadiusMeters: cfg.scanRadiusMeters,
+        sceneItems: cur.sceneState.items,
+        measureSceneItemBounds: (itemId) => {
+          const entry = refs.itemGroups.get(itemId);
+          if (!entry || !entry.group.visible) return null;
+          entry.group.updateMatrixWorld(true);
+          _box.setFromObject(entry.group);
+          if (_box.isEmpty()) return null;
+          _box.getCenter(_boxCenter);
+          _box.getSize(_boxSize);
+          return {
+            center: [_boxCenter.x, _boxCenter.y, _boxCenter.z],
+            size: [_boxSize.x, _boxSize.y, _boxSize.z],
+            minY: _box.min.y,
+            maxY: _box.max.y,
+          };
+        },
+        worldImported: cur.sceneState.worldImported,
+        currentLevel: cur.currentLevel,
+        worldHandles: refs.worldHandles,
+        overrides: cfg.overrides,
+      });
+      refs.stageSenseTargets = measuredTargets;
+      refs.lastStageSenseScanMs = performance.now();
+      refs.stageSenseVisuals.sync(
+        measuredTargets,
+        cfg.filterMode,
+        cur.selectedStageSenseTargetId ?? null,
+        Boolean(cur.isPreviewMode)
+      );
+      if (forceNotify || cur.onStageSenseTargetsChange) {
+        cur.onStageSenseTargetsChange?.(measuredTargets);
+      }
+      return measuredTargets;
     };
     stageRef.current = refs;
 
@@ -3446,7 +3734,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         return;
       }
       if (marionetteHoveredPart) {
-        domEl.style.cursor = 'grab';
+        domEl.style.cursor = stateRef.current.marionetteMode ? 'grab' : 'pointer';
         return;
       }
       if (stateRef.current.pinClickMode && stateRef.current.pinClickMode !== 'none') {
@@ -3493,6 +3781,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       startOffsetQuat: THREE.Quaternion;
       startPose: StoryPuppetJointPose;
       startPoseMap?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
+      startHandPoses?: { left?: StoryHandPose; right?: StoryHandPose };
       charWorldInv: THREE.Matrix4;
       charWorldQuatInv: THREE.Quaternion;
       // Shoulder fallback base angles when clavicle doesn't exist
@@ -3500,6 +3789,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       // Aim drag (for upper limbs / head / neck / chest)
       aimCurDirChar: THREE.Vector3 | null;
       aimStartQuat: THREE.Quaternion | null;
+      aimFrameQuat: THREE.Quaternion;
       // 2-bone IK drag (for hands / feet / elbows / knees)
       ikSpec: LimbIkChainSpec | null;
       ikUpperPosChar: THREE.Vector3 | null;
@@ -3510,11 +3800,70 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       ikUpperStartQuat: THREE.Quaternion | null;
       ikLowerStartQuat: THREE.Quaternion | null;
       ikPoleDirChar: THREE.Vector3 | null;
+      ikAncestorQuat: THREE.Quaternion;
+      ikUpperFrameQuat: THREE.Quaternion;
+      ikLowerStartFrameQuat: THREE.Quaternion;
+      // Palm center offset from wrist pivot when dragging leftHand/rightHand by palm dot
+      palmOffsetLen: number;
+      palmStartResidualChar: THREE.Vector3 | null;
     };
 
     let boneDragStart: BoneDragContext | null = null;
     let marionetteHoveredPart: StoryPuppetPartId | null = null;
     let marionetteDotDragActive = false;
+    let controllerDotPickedDown = false;
+    let smartSnapDragPreview: {
+      visible: boolean;
+      position: THREE.Vector3;
+      normal: THREE.Vector3;
+      proximity: number;
+      active: boolean;
+      tetherFrom: THREE.Vector3 | null;
+      colorHex?: string;
+    } | null = null;
+    const _ssCharQuat = new THREE.Quaternion();
+    const _ssFwd = new THREE.Vector3(0, 0, 1);
+    const _ssRight = new THREE.Vector3(1, 0, 0);
+    const _ssUp = new THREE.Vector3(0, 1, 0);
+    const _ssScale = new THREE.Vector3(1, 1, 1);
+    const _ssPreviewPos = new THREE.Vector3();
+    const _ssPreviewNorm = new THREE.Vector3();
+    const _ssTetherFrom = new THREE.Vector3();
+    const _ssGuidePos = new THREE.Vector3();
+    const _ssGuideNorm = new THREE.Vector3();
+    const _ssSnappedChar = new THREE.Vector3();
+    const _ssPalmWorld = new THREE.Vector3();
+    const _ssPalmChar = new THREE.Vector3();
+    const _ssWristOut = new THREE.Vector3();
+    const _ssIkAdjustedTarget = new THREE.Vector3();
+    const resolvePalmForEntry = (
+      entry: { group: THREE.Group; runtime?: StudioActorRuntime },
+      side: 'left' | 'right',
+      out: THREE.Vector3
+    ): boolean => {
+      const hNode = resolvePuppetPartBoneNode(entry, side === 'left' ? 'leftHand' : 'rightHand', true);
+      if (!hNode) return false;
+      const fNode = resolvePuppetPartBoneNode(
+        entry,
+        side === 'left' ? 'leftLowerArm' : 'rightLowerArm',
+        true
+      );
+      resolveHandPalmCenterWorld(hNode, fNode, out);
+      return true;
+    };
+    const resolveHeadCenterForEntry = (
+      entry: { group: THREE.Group; runtime?: StudioActorRuntime },
+      out: THREE.Vector3
+    ): boolean => {
+      const hNode = resolvePuppetPartBoneNode(entry, 'head', true);
+      if (!hNode) return false;
+      const nNode =
+        resolveCharacterBoneNode(entry, 'neck') ??
+        resolvePuppetPartBoneNode(entry, 'chest', true);
+      const hipsNode = resolvePuppetPartBoneNode(entry, 'hips', true);
+      resolveHeadCenterWorld(hNode, nNode, hipsNode, out);
+      return true;
+    };
     let lastMarionetteHoverCheckMs = 0;
     let dotDragState: {
       charId: string;
@@ -3534,11 +3883,45 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     const round2 = (n: number) => Math.round(n * 100) / 100;
     const round1 = (n: number) => Math.round(n * 10) / 10;
 
-    const poseToQuat = (p: StoryPuppetJointPose | undefined): THREE.Quaternion => {
+    const poseToQuat = (p: Partial<StoryPuppetJointPose> | undefined): THREE.Quaternion => {
       const rx = THREE.MathUtils.degToRad(p?.rxDeg ?? 0);
       const ry = THREE.MathUtils.degToRad(p?.ryDeg ?? 0);
       const rz = THREE.MathUtils.degToRad(p?.rzDeg ?? 0);
       return new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
+    };
+
+    const computeLimbAncestorQuat = (
+      upperPart: StoryPuppetPartId,
+      poseMap: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined
+    ): THREE.Quaternion => {
+      const q = poseToQuat(poseMap?.hips);
+      if (upperPart === 'leftArm' || upperPart === 'rightArm') {
+        q.multiply(poseToQuat(poseMap?.torso));
+        q.multiply(poseToQuat(poseMap?.chest));
+        const shoulderPart: StoryPuppetPartId =
+          upperPart === 'leftArm' ? 'leftShoulder' : 'rightShoulder';
+        q.multiply(poseToQuat(poseMap?.[shoulderPart]));
+      }
+      return q;
+    };
+
+    const computeBoneLiveFrameQuat = (
+      charEntry: { group: THREE.Group; runtime?: StudioActorRuntime },
+      charWorldQuatInv: THREE.Quaternion,
+      role: RigBoneRole,
+      boneNode: THREE.Object3D,
+      fallbackQuat: THREE.Quaternion
+    ): THREE.Quaternion => {
+      const rig = charEntry.runtime?.instance.proceduralRig;
+      if (!rig || !boneNode.parent) return fallbackQuat.clone();
+      const restParentChar = new THREE.Quaternion();
+      if (!rig.getBoneParentCharQuat(role, restParentChar)) {
+        return fallbackQuat.clone();
+      }
+      const liveParentWorld = new THREE.Quaternion();
+      boneNode.parent.getWorldQuaternion(liveParentWorld);
+      const liveParentChar = charWorldQuatInv.clone().multiply(liveParentWorld);
+      return liveParentChar.multiply(restParentChar.invert());
     };
 
     const clampAnglesForPart = (
@@ -3569,13 +3952,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       const startProxyWorldQuat = refs.boneProxy.quaternion.clone();
       const startCharWorldQuat = charWorldQuat.clone();
       const targetLayer = getActiveTargetLayer(sceneItem);
-      const activeLayerPose = targetLayer.isBase
+      const startLayeredEval = targetLayer.isBase
         ? evaluateLayeredCharacterMotionAndFace(
             sceneItem,
             stateRef.current.playhead,
             Math.max(1, stateRef.current.sceneState.duration || 12)
-          ).puppetPose ?? targetLayer.puppetPose
-        : targetLayer.puppetPose;
+          )
+        : null;
+      const activeLayerPose = startLayeredEval?.puppetPose ?? targetLayer.puppetPose;
+      const startHandPoses =
+        startLayeredEval?.handPoses ?? targetLayer.handPoses ?? sceneItem.handPoses;
       const startPose = { ...(activeLayerPose?.[partDef.id] ?? EMPTY_PUPPET_JOINT_POSE) };
       const startOffsetQuat = poseToQuat(startPose);
 
@@ -3589,13 +3975,29 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
       }
 
-      // Single-bone aim direction capture
+      // Single-bone aim direction & live parent conjugation frame capture
       let aimCurDirChar: THREE.Vector3 | null = null;
       let aimStartQuat: THREE.Quaternion | null = null;
+      let aimFrameQuat = new THREE.Quaternion();
       const boneNode = resolvePuppetPartBoneNode(charEntry, partDef.role, true);
       const childRole = AIM_CHILD_ROLES[partDef.id];
       const childNode = childRole ? resolveCharacterBoneNode(charEntry, childRole) : null;
       if (boneNode) {
+        const fallbackAimAnc = computeLimbAncestorQuat(
+          partDef.id === 'leftArm' || partDef.id === 'leftShoulder'
+            ? 'leftArm'
+            : partDef.id === 'rightArm' || partDef.id === 'rightShoulder'
+            ? 'rightArm'
+            : 'leftLeg',
+          activeLayerPose
+        );
+        aimFrameQuat = computeBoneLiveFrameQuat(
+          charEntry,
+          charWorldQuatInv,
+          partDef.role,
+          boneNode,
+          fallbackAimAnc
+        );
         const bPos = new THREE.Vector3();
         boneNode.getWorldPosition(bPos).applyMatrix4(charWorldInv);
         if (childNode && childNode !== boneNode) {
@@ -3608,7 +4010,20 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           }
         } else if (partDef.id === 'head' || partDef.id === 'neck' || partDef.id === 'chest') {
           aimStartQuat = poseToQuat(startPose);
-          aimCurDirChar = new THREE.Vector3(0, 1, 0).applyQuaternion(aimStartQuat).normalize();
+          const liveDir = new THREE.Vector3(0, 1, 0);
+          if (partDef.id === 'head') {
+            const headCenterWorld = new THREE.Vector3();
+            const headAxisWorld = new THREE.Vector3();
+            const nNode =
+              resolveCharacterBoneNode(charEntry, 'neck') ??
+              resolvePuppetPartBoneNode(charEntry, 'chest', true);
+            const hNode = resolvePuppetPartBoneNode(charEntry, 'hips', true);
+            resolveHeadCenterWorld(boneNode, nNode, hNode, headCenterWorld, headAxisWorld);
+            liveDir.copy(headAxisWorld).applyQuaternion(charWorldQuatInv).normalize();
+          } else {
+            liveDir.applyQuaternion(aimFrameQuat).normalize();
+          }
+          aimCurDirChar = liveDir;
         }
       }
 
@@ -3622,8 +4037,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       let ikUpperStartQuat: THREE.Quaternion | null = null;
       let ikLowerStartQuat: THREE.Quaternion | null = null;
       let ikPoleDirChar: THREE.Vector3 | null = null;
+      let ikAncestorQuat = new THREE.Quaternion();
+      let ikUpperFrameQuat = new THREE.Quaternion();
+      let ikLowerStartFrameQuat = new THREE.Quaternion();
+      let palmOffsetLen = 0;
+      let palmStartResidualChar: THREE.Vector3 | null = null;
 
       if (ikSpec) {
+        ikAncestorQuat = computeLimbAncestorQuat(ikSpec.upperPart, activeLayerPose);
         const uNode = resolveCharacterBoneNode(charEntry, ikSpec.upperRole);
         const lNode = resolveCharacterBoneNode(charEntry, ikSpec.lowerRole);
         const eNode = resolveCharacterBoneNode(charEntry, ikSpec.endRole);
@@ -3644,9 +4065,45 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             ikLowerCurDirChar = seg2.clone().normalize();
             ikUpperStartQuat = poseToQuat(activeLayerPose?.[ikSpec.upperPart]);
             ikLowerStartQuat = poseToQuat(activeLayerPose?.[ikSpec.lowerPart]);
+            ikUpperFrameQuat = computeBoneLiveFrameQuat(
+              charEntry,
+              charWorldQuatInv,
+              ikSpec.upperRole,
+              uNode,
+              ikAncestorQuat
+            );
+            ikLowerStartFrameQuat = computeBoneLiveFrameQuat(
+              charEntry,
+              charWorldQuatInv,
+              ikSpec.lowerRole,
+              lNode,
+              ikAncestorQuat.clone().multiply(ikUpperStartQuat)
+            );
 
-            // Preserve existing bend plane if limb is already meaningfully bent, blended with anatomical pole
-            const anatPole = new THREE.Vector3(...ikSpec.poleChar).normalize();
+            // When dragging a hand by its palm center dot (not the wrist bone pivot),
+            // capture the wrist->palm distance so 2-bone IK puts the palm center on the target
+            // and leaves the wrist cleanly behind it along the forearm line.
+            if (partDef.id === 'leftHand' || partDef.id === 'rightHand') {
+              resolveHandPalmCenterWorld(eNode, lNode, _ssPalmWorld);
+              _ssPalmChar.copy(_ssPalmWorld).applyMatrix4(charWorldInv);
+              const distToPalm = startProxyCharPos.distanceTo(_ssPalmChar);
+              const distToWrist = startProxyCharPos.distanceTo(ePos);
+              if (distToPalm <= distToWrist + 0.015) {
+                const offset = _ssPalmChar.distanceTo(ePos);
+                if (offset > 0.005) {
+                  palmOffsetLen = offset;
+                  const straightPalm = ePos
+                    .clone()
+                    .addScaledVector(ikLowerCurDirChar, palmOffsetLen);
+                  palmStartResidualChar = startProxyCharPos.clone().sub(straightPalm);
+                }
+              }
+            }
+
+            // Preserve existing bend plane if limb is already meaningfully bent, blended with posture-rotated anatomical pole
+            const anatPole = new THREE.Vector3(...ikSpec.poleChar)
+              .applyQuaternion(ikAncestorQuat)
+              .normalize();
             const chord = ePos.clone().sub(uPos);
             if (chord.lengthSq() > 1e-6) {
               const chordDir = chord.normalize();
@@ -3680,11 +4137,18 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         startOffsetQuat,
         startPose,
         startPoseMap: activeLayerPose ? { ...activeLayerPose } : undefined,
+        startHandPoses: startHandPoses
+          ? {
+              left: startHandPoses.left ? { ...startHandPoses.left } : undefined,
+              right: startHandPoses.right ? { ...startHandPoses.right } : undefined,
+            }
+          : undefined,
         charWorldInv,
         charWorldQuatInv,
         fallbackBasePose,
         aimCurDirChar,
         aimStartQuat,
+        aimFrameQuat,
         ikSpec,
         ikUpperPosChar,
         ikUpperLen,
@@ -3694,6 +4158,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         ikUpperStartQuat,
         ikLowerStartQuat,
         ikPoleDirChar,
+        ikAncestorQuat,
+        ikUpperFrameQuat,
+        ikLowerStartFrameQuat,
+        palmOffsetLen,
+        palmStartResidualChar,
       };
     };
 
@@ -3708,12 +4177,41 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       const clamped = sceneItem.puppetClamp !== false;
       _ikTargetChar.copy(targetWorldPos).applyMatrix4(ctx.charWorldInv);
 
-      // 1) Root / Torso / Hips translation (supports lifting onto props/logs and deep squats/sits)
+      // 1) Root / Torso / Hips translation (supports lifting onto props/logs and Stand->Squat->Sit->Lie continuum)
       if (partDef.id === 'hips' || partDef.id === 'torso') {
         _boneDeltaPos.subVectors(_ikTargetChar, ctx.startProxyCharPos);
-        const offsetX = clampNum(round2(ctx.startPose.offsetX + _boneDeltaPos.x), -1.2, 1.2);
-        const offsetY = clampNum(round2(ctx.startPose.offsetY + _boneDeltaPos.y), -0.85, 1.2);
-        const offsetZ = clampNum(round2(ctx.startPose.offsetZ + _boneDeltaPos.z), -1.2, 1.2);
+        const startHips = ctx.startPoseMap?.hips ?? EMPTY_PUPPET_JOINT_POSE;
+        const startTorso = ctx.startPoseMap?.torso ?? EMPTY_PUPPET_JOINT_POSE;
+        const baseHipX = startHips.offsetX + startTorso.offsetX;
+        const baseHipY = startHips.offsetY + startTorso.offsetY;
+        const baseHipZ = startHips.offsetZ + startTorso.offsetZ;
+        const wasLoweredOrReclined =
+          baseHipY < -0.05 || Math.abs(startHips.rxDeg) > 12 || Math.abs(startHips.rzDeg) > 12;
+
+        const offsetX = clampNum(round2(baseHipX + _boneDeltaPos.x), -1.2, 1.2);
+        const offsetY = clampNum(round2(baseHipY + _boneDeltaPos.y), -0.92, 1.2);
+        const offsetZ = clampNum(round2(baseHipZ + _boneDeltaPos.z), -1.2, 1.2);
+
+        const hipSnapCfg = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
+        const postureFlowEnabled =
+          (cur.marionetteMode || hipSnapCfg.enabled) && hipSnapCfg.postureFlow !== false;
+        if (postureFlowEnabled) {
+          const continuum = evaluatePostureContinuum({
+            offsetX,
+            offsetY,
+            offsetZ,
+            wasLoweredOrReclined,
+            draggedPart: partDef.id,
+          });
+          emitLivePostureStage(continuum.stage);
+          if (cur.onBatchUpdatePuppetJoints && Object.keys(continuum.patch).length > 0) {
+            cur.onBatchUpdatePuppetJoints(sceneItem.id, continuum.patch, false, true);
+            return;
+          }
+        } else {
+          emitLivePostureStage(null);
+        }
+
         const intent = sceneItem.poseAssist?.intent ?? 'neutral';
         const coupled = computeIntentCoupledDragPatch({
           draggedPart: partDef.id,
@@ -3728,21 +4226,114 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           offsetZ,
         };
         if (cur.onBatchUpdatePuppetJoints && Object.keys(coupled).length > 0) {
-          cur.onBatchUpdatePuppetJoints(sceneItem.id, {
-            ...coupled,
-            [partDef.id]: mergedTarget,
-          });
+          cur.onBatchUpdatePuppetJoints(
+            sceneItem.id,
+            {
+              ...coupled,
+              [partDef.id]: mergedTarget,
+            },
+            false,
+            true
+          );
         } else {
           cur.onUpdatePuppetJoint(sceneItem.id, partDef.id, mergedTarget);
         }
         return;
       }
 
-      // 1b) Full-Body Marionette Reach for Head & Chest (fluid spine/neck/chest follow)
+      // 1a) Phase 2 Lying Roll-Over: dragging either shoulder across the body while lying down
+      // twists chest first while keeping hips/butt planted, then smoothly rolls pelvis past ~30 deg.
+      if (
+        (cur.marionetteMode || normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap).enabled) &&
+        (partDef.id === 'leftShoulder' || partDef.id === 'rightShoulder')
+      ) {
+        const shSnapCfg = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
+        if (shSnapCfg.postureFlow !== false) {
+          _boneDeltaPos.subVectors(_ikTargetChar, ctx.startProxyCharPos);
+          const roll = evaluateLyingShoulderRoll({
+            draggedPart: partDef.id,
+            deltaCharX: _boneDeltaPos.x,
+            deltaCharY: _boneDeltaPos.y,
+            startPoseMap: ctx.startPoseMap,
+          });
+          if (roll.active) {
+            emitLivePostureStage(roll.stage);
+            if (cur.onBatchUpdatePuppetJoints && Object.keys(roll.patch).length > 0) {
+              cur.onBatchUpdatePuppetJoints(sceneItem.id, roll.patch, false, true);
+              return;
+            }
+          }
+        }
+      }
+
+      // 1b) Pulling Head, Neck, or Chest:
+      // - While lying on back: pulling UP or UP & TOWARD FEET curls head + upper torso upward first
+      //   with the butt staying planted on the ground, then hinges into a full sit-up, and if you
+      //   keep pulling up, smoothly stands back up.
+      // - While standing/sitting: pulling down (Squat -> Sit) or down & back (Lie Down) moves the body naturally.
+      if (partDef.id === 'head' || partDef.id === 'neck' || partDef.id === 'chest') {
+        const upperSnapCfg = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
+        const postureFlowEnabled =
+          (cur.marionetteMode || upperSnapCfg.enabled) && upperSnapCfg.postureFlow !== false;
+        if (postureFlowEnabled && cur.onBatchUpdatePuppetJoints) {
+          _boneDeltaPos.subVectors(_ikTargetChar, ctx.startProxyCharPos);
+
+          const sitUp = evaluateLyingSitUpContinuum({
+            draggedPart: partDef.id,
+            deltaCharX: _boneDeltaPos.x,
+            deltaCharY: _boneDeltaPos.y,
+            deltaCharZ: _boneDeltaPos.z,
+            startPoseMap: ctx.startPoseMap,
+          });
+          if (sitUp.active && Object.keys(sitUp.patch).length > 0) {
+            emitLivePostureStage(sitUp.stage);
+            cur.onBatchUpdatePuppetJoints(sceneItem.id, sitUp.patch, false, true);
+            return;
+          }
+
+          const startHips = ctx.startPoseMap?.hips ?? EMPTY_PUPPET_JOINT_POSE;
+          const startTorso = ctx.startPoseMap?.torso ?? EMPTY_PUPPET_JOINT_POSE;
+          const baseHipX = startHips.offsetX + startTorso.offsetX;
+          const baseHipY = startHips.offsetY + startTorso.offsetY;
+          const baseHipZ = startHips.offsetZ + startTorso.offsetZ;
+          const wasLoweredOrReclined =
+            baseHipY < -0.05 || Math.abs(startHips.rxDeg) > 12 || Math.abs(startHips.rzDeg) > 12;
+
+          const pullingDown = _boneDeltaPos.y <= -0.05;
+          const pullingBack = _boneDeltaPos.z <= -0.1 && _boneDeltaPos.y <= 0.06;
+
+          if (wasLoweredOrReclined || pullingDown || pullingBack) {
+            const backPullMag = Math.max(0, -_boneDeltaPos.z);
+            const drivenDeltaY =
+              pullingDown || wasLoweredOrReclined
+                ? _boneDeltaPos.y
+                : -Math.min(0.84, Math.max(0, backPullMag - 0.06) * 1.35);
+
+            const targetHipX = clampNum(round2(baseHipX + _boneDeltaPos.x * 0.35), -0.9, 0.9);
+            const targetHipY = clampNum(round2(baseHipY + drivenDeltaY), -0.92, 0.15);
+            const targetHipZ = clampNum(round2(baseHipZ + _boneDeltaPos.z), -1.1, 0.8);
+
+            const continuum = evaluatePostureContinuum({
+              offsetX: targetHipX,
+              offsetY: targetHipY,
+              offsetZ: targetHipZ,
+              wasLoweredOrReclined,
+              draggedPart: partDef.id === 'neck' ? 'head' : partDef.id,
+            });
+            emitLivePostureStage(continuum.stage);
+            if (Object.keys(continuum.patch).length > 0) {
+              cur.onBatchUpdatePuppetJoints(sceneItem.id, continuum.patch, false, true);
+              return;
+            }
+          }
+        }
+      }
+
+      // 1c) Full-Body Marionette Reach for Head, Neck & Chest (fluid spine/neck/chest lean & look)
       if (
         cur.marionetteMode &&
         cur.marionetteFullBodyReach &&
-        (partDef.id === 'head' || partDef.id === 'chest')
+        (partDef.id === 'head' || partDef.id === 'neck' || partDef.id === 'chest')
       ) {
         const fbReach = computeMarionetteFullBodyReachPatch({
           draggedPart: partDef.id,
@@ -3769,7 +4360,157 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         ctx.ikPoleDirChar
       ) {
         const L1 = ctx.ikUpperLen;
-        const L2 = ctx.ikLowerLen;
+        const L2 = ctx.ikLowerLen + ctx.palmOffsetLen;
+
+        // Live Poser / Smart Snap: isolate selected anchor, orient wrist/palm to surface normal,
+        // steer elbow/knee pole naturally, and apply scoped counterbalance without touching manual pins.
+        const pinId = partDef.id as StoryLimbPinId;
+        let effectiveTargetWorld = targetWorldPos;
+        let smartSnapMagnetActive = false;
+        let smartSnapWristPatch: Partial<StoryPuppetJointPose> | null = null;
+        let smartSnapPoleBiasDeg = 0;
+        let smartSnapCustomPoleAnc: [number, number, number] | null = null;
+        let smartSnapCustomPoleBlend = 0;
+        let smartSnapMatchedCustomJoin: StoryCustomSmartSnapJoin | null = null;
+        let smartSnapMatchedAnchorId: StoryContactAnchorId | null = null;
+        let smartSnapCounterbalancePatch: Partial<
+          Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>
+        > = {};
+
+        const rawSmartSnap = sceneItem.poseAssist?.smartSnap;
+        const smartSnapCfg = normalizeSmartSnapSettings(rawSmartSnap);
+        const smartSnapActiveHere =
+          cur.marionetteMode &&
+          smartSnapCfg.enabled &&
+          (partDef.id === 'leftHand' ||
+            partDef.id === 'rightHand' ||
+            partDef.id === 'leftFoot' ||
+            partDef.id === 'rightFoot');
+
+        if (smartSnapActiveHere) {
+          const snapCharEntry = refs.itemGroups.get(sceneItem.id);
+          if (snapCharEntry && snapCharEntry.kind === 'character') {
+            snapCharEntry.group.updateMatrixWorld(true);
+            snapCharEntry.group.getWorldQuaternion(_ssCharQuat);
+            snapCharEntry.group.getWorldScale(_ssScale);
+            _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+            _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+            _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+            const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+            const activeProps = collectActivePropColliders(cur.sceneState.items);
+
+            const snapRes = evaluateSmartSnapDrag({
+              draggedPart: pinId,
+              rawTargetWorld: targetWorldPos,
+              settings: smartSnapCfg,
+              resolveBoneWorldPos: (role, out) => {
+                if (role === 'head') {
+                  return resolveHeadCenterForEntry(snapCharEntry, out);
+                }
+                const bn = resolvePuppetPartBoneNode(snapCharEntry, role, true);
+                if (!bn) return false;
+                bn.getWorldPosition(out);
+                return true;
+              },
+              resolvePalmWorldPos: (side, out) => resolvePalmForEntry(snapCharEntry, side, out),
+              charForwardWorld: _ssFwd,
+              charRightWorld: _ssRight,
+              charUpWorld: _ssUp,
+              charScale: avgScale,
+              propColliders: activeProps,
+              startPoseMap: ctx.startPoseMap,
+              clamped,
+            });
+
+            if (snapRes.magnetActive) {
+              smartSnapMagnetActive = true;
+              effectiveTargetWorld = snapRes.snappedWorldPos;
+              smartSnapWristPatch = snapRes.wristPatch;
+              smartSnapPoleBiasDeg = snapRes.poleTwistBiasDeg;
+              smartSnapCustomPoleAnc = snapRes.customPoleAncestorLocal;
+              smartSnapCustomPoleBlend = snapRes.customPoleBlend;
+              smartSnapMatchedCustomJoin = snapRes.matchedCustomJoin;
+              smartSnapMatchedAnchorId = snapRes.activeAnchorId;
+              _ikTargetChar.copy(effectiveTargetWorld).applyMatrix4(ctx.charWorldInv);
+            }
+
+            if (snapRes.preview.visible) {
+              const anchorDef = snapRes.activeAnchorId
+                ? CONTACT_ANCHOR_BY_ID[snapRes.activeAnchorId]
+                : null;
+              _ssPreviewPos.copy(snapRes.preview.position);
+              _ssPreviewNorm.copy(snapRes.preview.normal);
+              if (snapRes.preview.tetherFrom) {
+                _ssTetherFrom.copy(snapRes.preview.tetherFrom);
+              }
+              smartSnapDragPreview = {
+                visible: true,
+                position: _ssPreviewPos,
+                normal: _ssPreviewNorm,
+                proximity: snapRes.preview.proximity,
+                active: snapRes.preview.active,
+                tetherFrom: snapRes.preview.tetherFrom ? _ssTetherFrom : null,
+                colorHex: anchorDef ? SMART_SNAP_GROUP_COLORS[anchorDef.group] : '#5EC8F2',
+              };
+            } else {
+              smartSnapDragPreview = null;
+            }
+
+            if (smartSnapCfg.autoCounterbalance) {
+              _ssSnappedChar.copy(_ikTargetChar);
+              smartSnapCounterbalancePatch = computeSmartSnapCounterbalancePatch({
+                draggedPart: pinId,
+                targetCharPos: _ssSnappedChar,
+                startCharPos: ctx.startProxyCharPos,
+                startPoseMap: ctx.startPoseMap,
+                clamped,
+              });
+            }
+          }
+        } else {
+          smartSnapDragPreview = null;
+        }
+
+        // When standing/walking with Feet Planted ON, keep dragged feet gliding cleanly above
+        // the floor plane so hand-animating a walk cycle never pushes feet underground.
+        const isGroundedPosture = isPuppetPoseSeatedOrReclined(ctx.startPoseMap);
+        if (
+          !smartSnapMagnetActive &&
+          !isGroundedPosture &&
+          sceneItem.keepFeetPlanted !== false &&
+          (partDef.id === 'leftFoot' || partDef.id === 'rightFoot')
+        ) {
+          const footEntry = refs.itemGroups.get(sceneItem.id);
+          const worldGroundY =
+            cur.sceneState.worldImported && cur.currentLevel && footEntry
+              ? sampleStoryWorldGroundY(
+                  cur.currentLevel,
+                  footEntry.group.position.x,
+                  footEntry.group.position.z
+                )
+              : 0;
+          const charBaseY = footEntry ? Math.max(worldGroundY, footEntry.group.position.y) : worldGroundY;
+          const minAllowedY = Math.min(
+            ctx.startProxyWorldPos.y,
+            charBaseY + 0.045 * Math.max(0.25, sceneItem.scale[1] || 1)
+          );
+          if (effectiveTargetWorld.y < minAllowedY) {
+            effectiveTargetWorld = effectiveTargetWorld.clone();
+            effectiveTargetWorld.y = minAllowedY;
+            _ikTargetChar.copy(effectiveTargetWorld).applyMatrix4(ctx.charWorldInv);
+          }
+        }
+
+        // Preserve exact pointer-down pose if the wrist began bent, fading smoothly to zero
+        // as the palm drags away or locks onto a magnetic contact anchor.
+        _ssIkAdjustedTarget.copy(_ikTargetChar);
+        if (ctx.palmOffsetLen > 0.005 && ctx.palmStartResidualChar && !smartSnapMagnetActive) {
+          const dragDist = _ikTargetChar.distanceTo(ctx.startProxyCharPos);
+          const residualFade = THREE.MathUtils.clamp(1 - dragDist / 0.14, 0, 1);
+          if (residualFade > 0.001) {
+            _ssIkAdjustedTarget.addScaledVector(ctx.palmStartResidualChar, -residualFade);
+          }
+        }
 
         // Optional Full-Body Reach coupling for Hands: lets clavicle, chest, torso, and hips flow into the reach!
         let fbReachPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>> = {};
@@ -3777,11 +4518,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         if (
           cur.marionetteMode &&
           cur.marionetteFullBodyReach &&
+          !sceneItem.puppetSymmetry &&
           (partDef.id === 'leftHand' || partDef.id === 'rightHand')
         ) {
           const fbReach = computeMarionetteFullBodyReachPatch({
             draggedPart: partDef.id,
-            targetCharPos: _ikTargetChar,
+            targetCharPos: _ssIkAdjustedTarget,
             startCharPos: ctx.startProxyCharPos,
             shoulderCharPos: ctx.ikUpperPosChar,
             maxArmReach: L1 + L2,
@@ -3792,111 +4534,276 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           effectiveUpperPosChar.add(fbReach.shoulderShiftChar);
         }
 
-        const toTarget = _ikTargetChar.clone().sub(effectiveUpperPosChar);
-        const rawDist = toTarget.length();
-        if (rawDist < 1e-4) return;
-        _ikBasisFwd.copy(toTarget).divideScalar(rawDist);
-
-        const minReach = Math.abs(L1 - L2) + 0.012;
-        const maxReach = L1 + L2 - 0.004;
-        const d = THREE.MathUtils.clamp(rawDist, minReach, maxReach);
-
-        const pinId = partDef.id as StoryLimbPinId;
         const pinState = sceneItem.poseAssist?.pins?.[pinId];
-        if (pinState?.pinned) {
-          refs.activeDraggedPin = {
-            charId: sceneItem.id,
-            pinId,
-            lastWorldPos: targetWorldPos.clone(),
-          };
-        }
+        const poseIntent = sceneItem.poseAssist?.intent ?? 'neutral';
 
-        // Apply optional per-limb Pole Twist around target ray
+        // Apply optional per-limb Pole Twist around target ray (plus natural Smart Snap elbow/knee bias)
         const poleTwistDeg =
-          pinState?.poleTwistDeg ?? sceneItem.poseAssist?.poleTwistDeg?.[pinId] ?? 0;
-        const twistedPole = ctx.ikPoleDirChar.clone();
-        if (Math.abs(poleTwistDeg) > 0.1) {
-          twistedPole.applyAxisAngle(_ikBasisFwd, THREE.MathUtils.degToRad(poleTwistDeg));
+          (pinState?.poleTwistDeg ?? sceneItem.poseAssist?.poleTwistDeg?.[pinId] ?? 0) +
+          smartSnapPoleBiasDeg;
+        const basePole =
+          partDef.id === 'leftHand' || partDef.id === 'rightHand'
+            ? computeAdaptiveArmPoleChar(
+                partDef.id === 'leftHand' ? 'left' : 'right',
+                effectiveUpperPosChar,
+                _ssIkAdjustedTarget,
+                ctx.ikAncestorQuat,
+                new THREE.Vector3()
+              )
+            : computeAdaptiveLegPoleChar(
+                partDef.id === 'leftFoot' ? 'left' : 'right',
+                effectiveUpperPosChar,
+                _ssIkAdjustedTarget,
+                ctx.ikAncestorQuat,
+                new THREE.Vector3(),
+                poseIntent
+              );
+
+        // Smoothly steer elbow/knee toward the user's saved manual join arc when magnetizing
+        if (smartSnapCustomPoleAnc && smartSnapCustomPoleBlend > 0.01) {
+          const savedPoleChar = new THREE.Vector3(
+            smartSnapCustomPoleAnc[0],
+            smartSnapCustomPoleAnc[1],
+            smartSnapCustomPoleAnc[2]
+          )
+            .applyQuaternion(ctx.ikAncestorQuat)
+            .normalize();
+          basePole.lerp(savedPoleChar, smartSnapCustomPoleBlend).normalize();
         }
 
-        // Orthogonalize pole vector against target ray
-        _ikBasisBend
-          .copy(twistedPole)
-          .addScaledVector(_ikBasisFwd, -twistedPole.dot(_ikBasisFwd));
-        if (_ikBasisBend.lengthSq() < 1e-5) {
-          _ikBasisBend.set(0, 0, 1).cross(_ikBasisFwd);
-          if (_ikBasisBend.lengthSq() < 1e-5) {
-            _ikBasisBend.set(1, 0, 0).cross(_ikBasisFwd);
+        const solvedIk = solveExactTwoBoneCharSpaceAngles({
+          upperPosChar: effectiveUpperPosChar,
+          upperCurDirChar: ctx.ikUpperCurDirChar,
+          lowerCurDirChar: ctx.ikLowerCurDirChar,
+          upperLen: L1,
+          lowerLen: ctx.ikLowerLen,
+          palmOffsetLen: ctx.palmOffsetLen,
+          targetChar: _ssIkAdjustedTarget,
+          poleDirChar: basePole,
+          poleTwistDeg,
+          upperFrameQuat: ctx.ikUpperFrameQuat,
+          lowerStartFrameQuat: ctx.ikLowerStartFrameQuat,
+          upperStartQuat: ctx.ikUpperStartQuat,
+          lowerStartQuat: ctx.ikLowerStartQuat,
+        });
+        if (!solvedIk) return;
+
+        _ikMidChar.copy(solvedIk.midChar);
+        _ikDirA.copy(solvedIk.dirA);
+        _ikDirB.copy(solvedIk.dirB);
+
+        if (pinState?.pinned) {
+          const pinCharEntry = refs.itemGroups.get(sceneItem.id);
+          if (ctx.palmOffsetLen > 0.005 && pinCharEntry) {
+            // Convert the solved wrist pivot (elbow + dirB * ikLowerLen) back to world space for the pin anchor
+            _ssWristOut
+              .copy(_ikMidChar)
+              .addScaledVector(_ikDirB, ctx.ikLowerLen)
+              .applyMatrix4(pinCharEntry.group.matrixWorld);
+            refs.activeDraggedPin = {
+              charId: sceneItem.id,
+              pinId,
+              lastWorldPos: _ssWristOut.clone(),
+            };
+          } else {
+            refs.activeDraggedPin = {
+              charId: sceneItem.id,
+              pinId,
+              lastWorldPos: effectiveTargetWorld.clone(),
+            };
           }
         }
-        _ikBasisBend.normalize();
 
-        const cosAlpha = THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
-        const sinAlpha = Math.sqrt(Math.max(0, 1 - cosAlpha * cosAlpha));
+        let upperAngles = solvedIk.upperAngles;
+        let lowerAngles = solvedIk.lowerAngles;
+        let customShoulderBlendPatch:
+          | Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>
+          | undefined;
 
-        _ikMidChar
-          .copy(effectiveUpperPosChar)
-          .addScaledVector(_ikBasisFwd, L1 * cosAlpha)
-          .addScaledVector(_ikBasisBend, L1 * sinAlpha);
+        // When magnetizing into a user-saved custom join that has a captured full limb chain,
+        // quaternion-slerp upper/lower/shoulder/wrist smoothly toward the exact saved join pose
+        // so hover-snap reproduces the saved forearm axial twist, elbow arc, and palm cup 1:1.
+        if (
+          smartSnapMatchedCustomJoin?.savedLimbJoints &&
+          smartSnapMatchedAnchorId &&
+          smartSnapMatchedAnchorId !== 'propSurface' &&
+          smartSnapCustomPoleBlend > 0.01
+        ) {
+          const snapCharEntry = refs.itemGroups.get(sceneItem.id);
+          if (snapCharEntry && snapCharEntry.kind === 'character') {
+            snapCharEntry.group.updateMatrixWorld(true);
+            snapCharEntry.group.getWorldQuaternion(_ssCharQuat);
+            snapCharEntry.group.getWorldScale(_ssScale);
+            _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+            _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+            _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+            const snapAvgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+            const liveBaseAnchor = new THREE.Vector3();
+            const liveBaseNorm = new THREE.Vector3();
+            const okBase = resolveContactAnchorWorld(
+              smartSnapMatchedAnchorId,
+              (role, out) => {
+                if (role === 'head') return resolveHeadCenterForEntry(snapCharEntry, out);
+                const bn = resolvePuppetPartBoneNode(snapCharEntry, role, true);
+                if (!bn) return false;
+                bn.getWorldPosition(out);
+                return true;
+              },
+              _ssFwd,
+              _ssRight,
+              _ssUp,
+              snapAvgScale,
+              liveBaseAnchor,
+              liveBaseNorm,
+              (side, out) => resolvePalmForEntry(snapCharEntry, side, out)
+            );
+            if (okBase) {
+              const liveLayer = getActiveTargetLayer(sceneItem);
+              const liveLayerPose = liveLayer.isBase
+                ? evaluateLayeredCharacterMotionAndFace(
+                    sceneItem,
+                    cur.playhead,
+                    Math.max(1, cur.sceneState.duration || 12)
+                  ).puppetPose ?? liveLayer.puppetPose
+                : liveLayer.puppetPose;
+              const customBatch = solveCustomJoinLimbBatch({
+                charEntry: snapCharEntry,
+                limbId: pinId,
+                customJoin: smartSnapMatchedCustomJoin,
+                baseAnchorWorld: liveBaseAnchor,
+                charWorldInv: snapCharEntry.group.matrixWorld.clone().invert(),
+                charWorldQuatInv: _ssCharQuat.clone().invert(),
+                charRightWorld: _ssRight,
+                charUpWorld: _ssUp,
+                charForwardWorld: _ssFwd,
+                avgScale: snapAvgScale,
+                activeLayerPose: liveLayerPose,
+              });
+              if (customBatch) {
+                const tBlend = smartSnapCustomPoleBlend;
+                const tgtUpper = customBatch[ctx.ikSpec.upperPart];
+                const tgtLower = customBatch[ctx.ikSpec.lowerPart];
+                const tgtEnd = customBatch[pinId];
+                if (tgtUpper) {
+                  upperAngles = blendJointEulerDeg(
+                    upperAngles,
+                    {
+                      rxDeg: tgtUpper.rxDeg ?? 0,
+                      ryDeg: tgtUpper.ryDeg ?? 0,
+                      rzDeg: tgtUpper.rzDeg ?? 0,
+                    },
+                    tBlend
+                  );
+                }
+                if (tgtLower) {
+                  lowerAngles = blendJointEulerDeg(
+                    lowerAngles,
+                    {
+                      rxDeg: tgtLower.rxDeg ?? 0,
+                      ryDeg: tgtLower.ryDeg ?? 0,
+                      rzDeg: tgtLower.rzDeg ?? 0,
+                    },
+                    tBlend
+                  );
+                }
+                if (tgtEnd) {
+                  const baseW = ctx.startPoseMap?.[partDef.id] ?? EMPTY_PUPPET_JOINT_POSE;
+                  smartSnapWristPatch = blendJointEulerDeg(
+                    { rxDeg: baseW.rxDeg, ryDeg: baseW.ryDeg, rzDeg: baseW.rzDeg },
+                    {
+                      rxDeg: tgtEnd.rxDeg ?? 0,
+                      ryDeg: tgtEnd.ryDeg ?? 0,
+                      rzDeg: tgtEnd.rzDeg ?? 0,
+                    },
+                    tBlend
+                  );
+                }
+                const shoulderPart: StoryPuppetPartId | null =
+                  pinId === 'leftHand'
+                    ? 'leftShoulder'
+                    : pinId === 'rightHand'
+                    ? 'rightShoulder'
+                    : null;
+                const tgtShoulder = shoulderPart ? customBatch[shoulderPart] : undefined;
+                if (shoulderPart && tgtShoulder) {
+                  const baseS = ctx.startPoseMap?.[shoulderPart] ?? EMPTY_PUPPET_JOINT_POSE;
+                  customShoulderBlendPatch = {
+                    [shoulderPart]: blendJointEulerDeg(
+                      { rxDeg: baseS.rxDeg, ryDeg: baseS.ryDeg, rzDeg: baseS.rzDeg },
+                      {
+                        rxDeg: tgtShoulder.rxDeg ?? 0,
+                        ryDeg: tgtShoulder.ryDeg ?? 0,
+                        rzDeg: tgtShoulder.rzDeg ?? 0,
+                      },
+                      tBlend
+                    ),
+                  };
+                }
+              }
+            }
+          }
+        }
 
-        _ikDirA.subVectors(_ikMidChar, effectiveUpperPosChar).normalize();
-        const clampedEnd = effectiveUpperPosChar.clone().addScaledVector(_ikBasisFwd, d);
-        _ikDirB.subVectors(clampedEnd, _ikMidChar).normalize();
+        // Avoid shifting the shoulder/chest post-IK when magnetized to an exact Smart Snap
+        // anchor or when Full-Body Reach already drives the shoulder chain.
+        const allowCoupledClavicle =
+          !smartSnapMagnetActive &&
+          !fbReachPatch.leftShoulder &&
+          !fbReachPatch.rightShoulder &&
+          sceneItem.poseAssist?.autoClavicle !== false;
+        const coupled = isGroundedPosture
+          ? {}
+          : computeIntentCoupledDragPatch({
+              draggedPart: partDef.id,
+              intent: poseIntent,
+              strideDeltaZ: _ikTargetChar.z - ctx.startProxyCharPos.z,
+              handLiftY: _ikTargetChar.y - ctx.ikUpperPosChar.y,
+              autoClavicle: allowCoupledClavicle,
+              existingPose: ctx.startPoseMap,
+            });
 
-        _ikQuatStep.setFromUnitVectors(ctx.ikUpperCurDirChar, _ikDirA);
-        _ikQuatResult.copy(_ikQuatStep).multiply(ctx.ikUpperStartQuat);
-        _ikEulerOut.setFromQuaternion(_ikQuatResult, 'XYZ');
-        const upperPartDef = STORY_PUPPET_PARTS.find((p) => p.id === ctx.ikSpec!.upperPart);
-        const upperAngles = upperPartDef
-          ? clampAnglesForPart(
-              upperPartDef,
-              THREE.MathUtils.radToDeg(_ikEulerOut.x),
-              THREE.MathUtils.radToDeg(_ikEulerOut.y),
-              THREE.MathUtils.radToDeg(_ikEulerOut.z),
-              clamped
-            )
-          : {
-              rxDeg: round1(THREE.MathUtils.radToDeg(_ikEulerOut.x)),
-              ryDeg: round1(THREE.MathUtils.radToDeg(_ikEulerOut.y)),
-              rzDeg: round1(THREE.MathUtils.radToDeg(_ikEulerOut.z)),
-            };
-
-        _ikQuatStep.setFromUnitVectors(ctx.ikLowerCurDirChar, _ikDirB);
-        _ikQuatResult.copy(_ikQuatStep).multiply(ctx.ikLowerStartQuat);
-        _ikEulerOut.setFromQuaternion(_ikQuatResult, 'XYZ');
-        const lowerPartDef = STORY_PUPPET_PARTS.find((p) => p.id === ctx.ikSpec!.lowerPart);
-        const lowerAngles = lowerPartDef
-          ? clampAnglesForPart(
-              lowerPartDef,
-              THREE.MathUtils.radToDeg(_ikEulerOut.x),
-              THREE.MathUtils.radToDeg(_ikEulerOut.y),
-              THREE.MathUtils.radToDeg(_ikEulerOut.z),
-              clamped
-            )
-          : {
-              rxDeg: round1(THREE.MathUtils.radToDeg(_ikEulerOut.x)),
-              ryDeg: round1(THREE.MathUtils.radToDeg(_ikEulerOut.y)),
-              rzDeg: round1(THREE.MathUtils.radToDeg(_ikEulerOut.z)),
-            };
-
-        const coupled = computeIntentCoupledDragPatch({
-          draggedPart: partDef.id,
-          intent: sceneItem.poseAssist?.intent ?? 'neutral',
-          strideDeltaZ: _ikTargetChar.z - ctx.startProxyCharPos.z,
-          handLiftY: _ikTargetChar.y - ctx.ikUpperPosChar.y,
-          autoClavicle: sceneItem.poseAssist?.autoClavicle !== false,
-        });
-
-        if (cur.onBatchUpdatePuppetJoints) {
-          cur.onBatchUpdatePuppetJoints(sceneItem.id, {
-            ...coupled,
-            ...fbReachPatch,
+        const mergedBatch = mergePuppetPosePatches(
+          smartSnapCounterbalancePatch,
+          coupled,
+          fbReachPatch,
+          customShoulderBlendPatch,
+          {
             [ctx.ikSpec.upperPart]: upperAngles,
             [ctx.ikSpec.lowerPart]: lowerAngles,
-          });
+          },
+          smartSnapWristPatch ? { [partDef.id]: smartSnapWristPatch } : undefined
+        );
+
+        if (cur.onBatchUpdatePuppetJoints) {
+          cur.onBatchUpdatePuppetJoints(
+            sceneItem.id,
+            mergedBatch,
+            false,
+            smartSnapMagnetActive
+          );
         } else {
           cur.onUpdatePuppetJoint(sceneItem.id, ctx.ikSpec.upperPart, upperAngles);
           cur.onUpdatePuppetJoint(sceneItem.id, ctx.ikSpec.lowerPart, lowerAngles);
+          if (smartSnapWristPatch) {
+            cur.onUpdatePuppetJoint(sceneItem.id, partDef.id, smartSnapWristPatch);
+          }
+        }
+        if (
+          cur.onUpdateHandPose &&
+          smartSnapMatchedCustomJoin?.savedHandPose &&
+          smartSnapCustomPoleBlend > 0.01 &&
+          (partDef.id === 'leftHand' || partDef.id === 'rightHand')
+        ) {
+          const handSide: 'left' | 'right' = partDef.id === 'leftHand' ? 'left' : 'right';
+          const fromHand = ctx.startHandPoses?.[handSide] ?? DEFAULT_HAND_POSE;
+          const blendedHand = blendHandPose(
+            fromHand,
+            smartSnapMatchedCustomJoin.savedHandPose,
+            smartSnapCustomPoleBlend
+          );
+          cur.onUpdateHandPose(sceneItem.id, handSide, blendedHand, false, {
+            ignoreSymmetry: true,
+          });
         }
         return;
       }
@@ -3912,8 +4819,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const aimVec = _ikTargetChar.clone().sub(ctx.ikUpperPosChar);
         if (aimVec.lengthSq() > 1e-5) {
           aimVec.normalize();
+          const frameQuat = ctx.ikUpperFrameQuat;
+          const frameInv = frameQuat.clone().invert();
           _ikQuatStep.setFromUnitVectors(ctx.ikUpperCurDirChar, aimVec);
-          _ikQuatResult.copy(_ikQuatStep).multiply(ctx.ikUpperStartQuat);
+          const aimStepInFrame = frameInv.multiply(_ikQuatStep).multiply(frameQuat);
+          _ikQuatResult.copy(aimStepInFrame).multiply(ctx.ikUpperStartQuat);
           _ikEulerOut.setFromQuaternion(_ikQuatResult, 'XYZ');
           const upperPartDef = STORY_PUPPET_PARTS.find((p) => p.id === ctx.ikSpec!.upperPart);
           if (upperPartDef) {
@@ -3936,8 +4846,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const leverAim = ctx.aimCurDirChar.clone().multiplyScalar(0.35).add(_boneDeltaPos);
         if (leverAim.lengthSq() > 1e-5) {
           leverAim.normalize();
+          const frameQuat = ctx.aimFrameQuat;
+          const frameInv = frameQuat.clone().invert();
           _ikQuatStep.setFromUnitVectors(ctx.aimCurDirChar, leverAim);
-          _ikQuatResult.copy(_ikQuatStep).multiply(ctx.aimStartQuat);
+          const aimStepInFrame = frameInv.multiply(_ikQuatStep).multiply(frameQuat);
+          _ikQuatResult.copy(aimStepInFrame).multiply(ctx.aimStartQuat);
           _ikEulerOut.setFromQuaternion(_ikQuatResult, 'XYZ');
           const angles = clampAnglesForPart(
             partDef,
@@ -3957,6 +4870,940 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       const offsetY = clampNum(round2(ctx.startPose.offsetY + _boneDeltaPos.y), -0.35, 0.35);
       const offsetZ = clampNum(round2(ctx.startPose.offsetZ + _boneDeltaPos.z), -0.35, 0.35);
       cur.onUpdatePuppetJoint(sceneItem.id, partDef.id, { offsetX, offsetY, offsetZ });
+    };
+
+    /**
+     * Replays a user-saved custom Smart Snap join with zero holonomy twist loss:
+     * 1) Temporarily poses the limb's live skeleton into `savedLimbJoints` (restored in `finally`).
+     * 2) If the wrist/palm lands within 1.5cm of the live custom target (true whenever the character
+     *    moved, turned, scaled, or reset their arm), returns `savedLimbJoints` verbatim (pixel-identical!).
+     * 3) If the head/torso tilted or rotated since saving, runs a minimal corrective 2-bone IK swing
+     *    starting FROM `savedLimbJoints` so humeral/forearm axial twist, shoulder lift, and palm cup
+     *    remain 100% intact while tracking the moved anchor.
+     */
+    const solveCustomJoinLimbBatch = (params: {
+      charEntry: { group: THREE.Group; runtime?: StudioActorRuntime };
+      limbId: StoryLimbPinId;
+      customJoin: StoryCustomSmartSnapJoin;
+      baseAnchorWorld: THREE.Vector3;
+      charWorldInv: THREE.Matrix4;
+      charWorldQuatInv: THREE.Quaternion;
+      charRightWorld: THREE.Vector3;
+      charUpWorld: THREE.Vector3;
+      charForwardWorld: THREE.Vector3;
+      avgScale: number;
+      activeLayerPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined;
+    }): Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>> | null => {
+      const {
+        charEntry,
+        limbId,
+        customJoin,
+        baseAnchorWorld,
+        charWorldInv,
+        charWorldQuatInv,
+        charRightWorld,
+        charUpWorld,
+        charForwardWorld,
+        avgScale,
+        activeLayerPose,
+      } = params;
+      const saved = customJoin.savedLimbJoints;
+      if (!saved) return null;
+
+      const ikSpec = LIMB_IK_CHAINS[limbId];
+      if (!ikSpec) return null;
+      const uNode = resolveCharacterBoneNode(charEntry, ikSpec.upperRole);
+      const lNode = resolveCharacterBoneNode(charEntry, ikSpec.lowerRole);
+      const eNode = resolveCharacterBoneNode(charEntry, ikSpec.endRole);
+      if (!uNode || !lNode || !eNode) return null;
+
+      const shoulderPart: StoryPuppetPartId | null =
+        limbId === 'leftHand'
+          ? 'leftShoulder'
+          : limbId === 'rightHand'
+          ? 'rightShoulder'
+          : null;
+      const shoulderRole: RigBoneRole | null =
+        limbId === 'leftHand'
+          ? 'leftShoulder'
+          : limbId === 'rightHand'
+          ? 'rightShoulder'
+          : null;
+      const sNode = shoulderRole ? resolveCharacterBoneNode(charEntry, shoulderRole) : null;
+
+      const rig = charEntry.runtime?.instance.proceduralRig;
+      const savedQuats: Array<{ node: THREE.Object3D; quat: THREE.Quaternion }> = [];
+      const backupNode = (n: THREE.Object3D | null) => {
+        if (n) savedQuats.push({ node: n, quat: n.quaternion.clone() });
+      };
+      backupNode(sNode);
+      backupNode(uNode);
+      backupNode(lNode);
+      backupNode(eNode);
+
+      const replaceBoneAdditive = (
+        role: RigBoneRole,
+        node: THREE.Object3D,
+        curPose: Partial<StoryPuppetJointPose> | undefined,
+        targetAngles: { rxDeg: number; ryDeg: number; rzDeg: number }
+      ) => {
+        const qCur = poseToQuat(curPose);
+        const qTarget = poseToQuat(targetAngles);
+        const rEff = new THREE.Quaternion();
+        if (rig && rig.getBoneParentCharQuat(role, rEff)) {
+          const qDeltaChar = qTarget.clone().multiply(qCur.clone().invert());
+          const qLocal = rEff.clone().invert().multiply(qDeltaChar).multiply(rEff);
+          node.quaternion.premultiply(qLocal);
+        } else {
+          node.quaternion.multiply(qCur.clone().invert()).multiply(qTarget);
+        }
+      };
+
+      try {
+        if (sNode && shoulderRole && shoulderPart && saved.shoulder) {
+          replaceBoneAdditive(shoulderRole, sNode, activeLayerPose?.[shoulderPart], saved.shoulder);
+        }
+        replaceBoneAdditive(ikSpec.upperRole, uNode, activeLayerPose?.[ikSpec.upperPart], saved.upper);
+        replaceBoneAdditive(ikSpec.lowerRole, lNode, activeLayerPose?.[ikSpec.lowerPart], saved.lower);
+        replaceBoneAdditive(ikSpec.endRole, eNode, activeLayerPose?.[limbId], saved.end);
+        charEntry.group.updateMatrixWorld(true);
+
+        const useWristPivot = Boolean(customJoin.wristOffsetCharLocal);
+        const targetWorld = new THREE.Vector3();
+        const actualWorld = new THREE.Vector3();
+        if (useWristPivot) {
+          resolveCustomJoinWristWorldTarget(
+            baseAnchorWorld,
+            customJoin,
+            charRightWorld,
+            charUpWorld,
+            charForwardWorld,
+            avgScale,
+            targetWorld
+          );
+          eNode.getWorldPosition(actualWorld);
+        } else {
+          resolveCustomJoinWorldTarget(
+            baseAnchorWorld,
+            customJoin,
+            charRightWorld,
+            charUpWorld,
+            charForwardWorld,
+            avgScale,
+            targetWorld
+          );
+          if (limbId === 'leftHand' || limbId === 'rightHand') {
+            resolveHandPalmCenterWorld(eNode, lNode, actualWorld);
+          } else {
+            eNode.getWorldPosition(actualWorld);
+          }
+        }
+
+        const errMeters = actualWorld.distanceTo(targetWorld);
+        const outBatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>> = {
+          [ikSpec.upperPart]: { ...saved.upper },
+          [ikSpec.lowerPart]: { ...saved.lower },
+          [limbId]: { ...saved.end },
+        };
+        if (shoulderPart && saved.shoulder) {
+          outBatch[shoulderPart] = { ...saved.shoulder };
+        }
+        if (errMeters < 0.015 * avgScale) {
+          return outBatch;
+        }
+
+        // Head or torso shifted since saving: run minimal corrective 2-bone IK starting FROM
+        // `savedLimbJoints` so forearm axial twist, elbow plane, and wrist cup stay intact!
+        const uPos = new THREE.Vector3();
+        const lPos = new THREE.Vector3();
+        const ePos = new THREE.Vector3();
+        uNode.getWorldPosition(uPos).applyMatrix4(charWorldInv);
+        lNode.getWorldPosition(lPos).applyMatrix4(charWorldInv);
+        eNode.getWorldPosition(ePos).applyMatrix4(charWorldInv);
+        const seg1 = lPos.clone().sub(uPos);
+        const seg2 = ePos.clone().sub(lPos);
+        if (seg1.lengthSq() < 1e-6 || seg2.lengthSq() < 1e-6) {
+          return outBatch;
+        }
+
+        let palmOffsetLen = 0;
+        if (!useWristPivot && (limbId === 'leftHand' || limbId === 'rightHand')) {
+          resolveHandPalmCenterWorld(eNode, lNode, _ssPalmWorld);
+          _ssPalmChar.copy(_ssPalmWorld).applyMatrix4(charWorldInv);
+          palmOffsetLen = _ssPalmChar.distanceTo(ePos);
+        }
+
+        const posedPoseMap: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+          ...(activeLayerPose ?? {}),
+          [ikSpec.upperPart]: { ...EMPTY_PUPPET_JOINT_POSE, ...saved.upper },
+          [ikSpec.lowerPart]: { ...EMPTY_PUPPET_JOINT_POSE, ...saved.lower },
+          [limbId]: { ...EMPTY_PUPPET_JOINT_POSE, ...saved.end },
+        };
+        if (shoulderPart && saved.shoulder) {
+          posedPoseMap[shoulderPart] = { ...EMPTY_PUPPET_JOINT_POSE, ...saved.shoulder };
+        }
+
+        const joinAncQuat = computeLimbAncestorQuat(ikSpec.upperPart, posedPoseMap);
+        const uStartQuat = poseToQuat(saved.upper);
+        const lStartQuat = poseToQuat(saved.lower);
+        const uFrameQuat = computeBoneLiveFrameQuat(
+          charEntry,
+          charWorldQuatInv,
+          ikSpec.upperRole,
+          uNode,
+          joinAncQuat
+        );
+        const lStartFrameQuat = computeBoneLiveFrameQuat(
+          charEntry,
+          charWorldQuatInv,
+          ikSpec.lowerRole,
+          lNode,
+          joinAncQuat.clone().multiply(uStartQuat)
+        );
+        const basePole = new THREE.Vector3(
+          customJoin.poleAncestorLocal[0],
+          customJoin.poleAncestorLocal[1],
+          customJoin.poleAncestorLocal[2]
+        )
+          .applyQuaternion(joinAncQuat)
+          .normalize();
+        const targetChar = targetWorld.clone().applyMatrix4(charWorldInv);
+
+        const refined = solveExactTwoBoneCharSpaceAngles({
+          upperPosChar: uPos,
+          upperCurDirChar: seg1.clone().normalize(),
+          lowerCurDirChar: seg2.clone().normalize(),
+          upperLen: seg1.length(),
+          lowerLen: seg2.length(),
+          palmOffsetLen,
+          targetChar,
+          poleDirChar: basePole,
+          poleTwistDeg: 0,
+          upperFrameQuat: uFrameQuat,
+          lowerStartFrameQuat: lStartFrameQuat,
+          upperStartQuat: uStartQuat,
+          lowerStartQuat: lStartQuat,
+        });
+        if (!refined) return outBatch;
+
+        outBatch[ikSpec.upperPart] = refined.upperAngles;
+        outBatch[ikSpec.lowerPart] = refined.lowerAngles;
+        return outBatch;
+      } finally {
+        for (const item of savedQuats) {
+          item.node.quaternion.copy(item.quat);
+        }
+        charEntry.group.updateMatrixWorld(true);
+      }
+    };
+
+    const solveSmartSnapJoinResult = (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
+      opts?: {
+        allowMirrorFallback?: boolean;
+        actingDelta?: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+      }
+    ): {
+      puppetPatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>;
+      handPoses?: Partial<Record<'left' | 'right', StoryHandPose>>;
+      usedCustomJoin: boolean;
+    } | null => {
+      const cur = stateRef.current;
+      const sceneItem = cur.sceneState.items.find((i) => i.id === charId);
+      const charEntry = refs.itemGroups.get(charId);
+      if (!sceneItem || sceneItem.kind !== 'character' || !charEntry) {
+        return null;
+      }
+      const def = CONTACT_ANCHOR_BY_ID[anchorId];
+      if (!def) return null;
+
+      const rig = charEntry.runtime?.instance.proceduralRig;
+      const targetLayer = getActiveTargetLayer(sceneItem);
+      const activeLayerPose = targetLayer.isBase
+        ? evaluateLayeredCharacterMotionAndFace(
+            sceneItem,
+            cur.playhead,
+            Math.max(1, cur.sceneState.duration || 12)
+          ).puppetPose ?? targetLayer.puppetPose
+        : targetLayer.puppetPose;
+
+      // Temporarily layer any Quick Beat upper-body acting delta (torso, chest, neck, head, hips)
+      // BEFORE measuring anchor / shoulder world positions so contact IK hits the actual leaned pose!
+      const actingQuatBackups: Array<{ node: THREE.Object3D; quat: THREE.Quaternion }> = [];
+      let effectiveLayerPose = activeLayerPose;
+      if (opts?.actingDelta && Object.keys(opts.actingDelta).length > 0) {
+        const nextPoseMap: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+          ...(activeLayerPose ?? {}),
+        };
+        const actingPartToRole: Partial<Record<StoryPuppetPartId, RigBoneRole>> = {
+          hips: 'hips',
+          torso: 'spine',
+          chest: 'chest',
+          neck: 'neck',
+          head: 'head',
+        };
+        for (const [rawPart, d] of Object.entries(opts.actingDelta) as [
+          StoryPuppetPartId,
+          Partial<StoryPuppetJointPose> | undefined,
+        ][]) {
+          if (!d) continue;
+          const baseJ = nextPoseMap[rawPart] ?? EMPTY_PUPPET_JOINT_POSE;
+          nextPoseMap[rawPart] = {
+            rxDeg: baseJ.rxDeg + (d.rxDeg ?? 0),
+            ryDeg: baseJ.ryDeg + (d.ryDeg ?? 0),
+            rzDeg: baseJ.rzDeg + (d.rzDeg ?? 0),
+            offsetX: baseJ.offsetX + (d.offsetX ?? 0),
+            offsetY: baseJ.offsetY + (d.offsetY ?? 0),
+            offsetZ: baseJ.offsetZ + (d.offsetZ ?? 0),
+          };
+          const role = actingPartToRole[rawPart];
+          if (role) {
+            const bn = resolveCharacterBoneNode(charEntry, role);
+            if (bn) {
+              actingQuatBackups.push({ node: bn, quat: bn.quaternion.clone() });
+              const qDeltaChar = poseToQuat(d);
+              const rEff = new THREE.Quaternion();
+              if (rig && rig.getBoneParentCharQuat(role, rEff)) {
+                const qLocal = rEff.clone().invert().multiply(qDeltaChar).multiply(rEff);
+                bn.quaternion.premultiply(qLocal);
+              } else {
+                bn.quaternion.multiply(qDeltaChar);
+              }
+            }
+          }
+        }
+        effectiveLayerPose = nextPoseMap;
+      }
+
+      try {
+        charEntry.group.updateMatrixWorld(true);
+        const charWorldInv = charEntry.group.matrixWorld.clone().invert();
+        charEntry.group.getWorldQuaternion(_ssCharQuat);
+        charEntry.group.getWorldScale(_ssScale);
+        _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+        _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+        _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+        const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+
+        const resolveBoneWorld = (role: RigBoneRole, out: THREE.Vector3): boolean => {
+          if (role === 'head') {
+            return resolveHeadCenterForEntry(charEntry, out);
+          }
+          const bn = resolvePuppetPartBoneNode(charEntry, role, true);
+          if (!bn) return false;
+          bn.getWorldPosition(out);
+          return true;
+        };
+        const resolvePalmWorld = (side: 'left' | 'right', out: THREE.Vector3): boolean =>
+          resolvePalmForEntry(charEntry, side, out);
+
+        // Decide which limb(s) should join the chosen anchor
+        let limbs: StoryLimbPinId[];
+        if (limbChoice === 'bothHands') {
+          limbs = ['leftHand', 'rightHand'];
+        } else if (limbChoice) {
+          limbs = [limbChoice];
+        } else if (anchorId === 'leftPalm') {
+          limbs = ['rightHand'];
+        } else if (anchorId === 'rightPalm') {
+          limbs = ['leftHand'];
+        } else if (def.side === 'left' && def.compatibleLimbs.includes('leftHand')) {
+          limbs = ['leftHand'];
+        } else if (def.side === 'right' && def.compatibleLimbs.includes('rightHand')) {
+          limbs = ['rightHand'];
+        } else if (def.compatibleLimbs.includes('rightHand')) {
+          limbs = ['rightHand'];
+        } else {
+          limbs = [def.compatibleLimbs[0]];
+        }
+
+        const anchorPosWorld = new THREE.Vector3();
+        const anchorNormWorld = new THREE.Vector3();
+
+        if (anchorId === 'propSurface') {
+          const activeProps = collectActivePropColliders(cur.sceneState.items);
+          const refLimb = limbs[0];
+          const refPos = new THREE.Vector3();
+          if (refLimb === 'leftHand' || refLimb === 'rightHand') {
+            if (!resolvePalmWorld(refLimb === 'leftHand' ? 'left' : 'right', refPos)) return null;
+          } else {
+            if (!resolveBoneWorld(refLimb, refPos)) return null;
+          }
+          const hit = resolveNearestPropSurfaceAnchor(
+            refPos,
+            activeProps,
+            3.2 * avgScale,
+            anchorPosWorld,
+            anchorNormWorld
+          );
+          if (!hit) return null;
+        } else {
+          const ok = resolveContactAnchorWorld(
+            anchorId,
+            resolveBoneWorld,
+            _ssFwd,
+            _ssRight,
+            _ssUp,
+            avgScale,
+            anchorPosWorld,
+            anchorNormWorld,
+            resolvePalmWorld
+          );
+          if (!ok) return null;
+        }
+
+        // If joining BOTH palms together, meet comfortably & symmetrically at chest front
+        const chestWorld = new THREE.Vector3();
+        const useClapMid =
+          limbChoice === 'bothHands' && (anchorId === 'leftPalm' || anchorId === 'rightPalm');
+        if (useClapMid && (resolveBoneWorld('chest', chestWorld) || resolveBoneWorld('spine', chestWorld))) {
+          anchorPosWorld
+            .copy(chestWorld)
+            .addScaledVector(_ssFwd, 0.34 * avgScale)
+            .addScaledVector(_ssUp, -0.02 * avgScale);
+          anchorNormWorld.copy(_ssRight);
+        }
+
+        const mergedBatch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>> = {};
+        const handPoseUpdates: Partial<Record<'left' | 'right', StoryHandPose>> = {};
+        let solvedAny = false;
+        let usedCustomJoin = false;
+        const smartSnapCfgForJoin = normalizeSmartSnapSettings(sceneItem.poseAssist?.smartSnap);
+
+        for (const limbId of limbs) {
+          const ikSpec = LIMB_IK_CHAINS[limbId];
+          if (!ikSpec) continue;
+          const uNode = resolveCharacterBoneNode(charEntry, ikSpec.upperRole);
+          const lNode = resolveCharacterBoneNode(charEntry, ikSpec.lowerRole);
+          const eNode = resolveCharacterBoneNode(charEntry, ikSpec.endRole);
+          if (!uNode || !lNode || !eNode) continue;
+
+          const uPos = new THREE.Vector3();
+          const lPos = new THREE.Vector3();
+          const ePos = new THREE.Vector3();
+          uNode.getWorldPosition(uPos).applyMatrix4(charWorldInv);
+          lNode.getWorldPosition(lPos).applyMatrix4(charWorldInv);
+          eNode.getWorldPosition(ePos).applyMatrix4(charWorldInv);
+
+          const seg1 = lPos.clone().sub(uPos);
+          const seg2 = ePos.clone().sub(lPos);
+          if (seg1.lengthSq() < 1e-6 || seg2.lengthSq() < 1e-6) continue;
+
+          const L1 = seg1.length();
+          let palmOffsetLen = 0;
+          if (limbId === 'leftHand' || limbId === 'rightHand') {
+            resolveHandPalmCenterWorld(eNode, lNode, _ssPalmWorld);
+            _ssPalmChar.copy(_ssPalmWorld).applyMatrix4(charWorldInv);
+            palmOffsetLen = _ssPalmChar.distanceTo(ePos);
+          }
+
+          const isFaceWideBoth =
+            limbChoice === 'bothHands' && (anchorId === 'leftCheek' || anchorId === 'rightCheek');
+          const effectiveAnchorId: StoryContactAnchorId = useClapMid
+            ? limbId === 'leftHand'
+              ? 'rightPalm'
+              : 'leftPalm'
+            : isFaceWideBoth
+            ? limbId === 'leftHand'
+              ? 'leftCheek'
+              : 'rightCheek'
+            : anchorId;
+          const effectiveDef = CONTACT_ANCHOR_BY_ID[effectiveAnchorId] ?? def;
+
+          // For two-handed clap/pray, never replay saved stationary-palm limb joints (they point at a side-lowered palm);
+          // only inherit saved finger curl/hand pose if the user customized leftPalm/rightPalm.
+          const rawCustomJoin =
+            effectiveAnchorId !== 'propSurface'
+              ? opts?.allowMirrorFallback
+                ? lookupCustomJoinWithMirrorFallback(
+                    smartSnapCfgForJoin.customJoins,
+                    effectiveAnchorId,
+                    limbId
+                  )?.join ?? null
+                : smartSnapCfgForJoin.customJoins?.[getCustomJoinKey(effectiveAnchorId, limbId)] ??
+                  null
+              : null;
+          if (useClapMid && rawCustomJoin?.savedHandPose && (limbId === 'leftHand' || limbId === 'rightHand')) {
+            handPoseUpdates[limbId === 'leftHand' ? 'left' : 'right'] = {
+              ...rawCustomJoin.savedHandPose,
+            };
+          }
+          const customJoin = useClapMid ? null : rawCustomJoin;
+
+          const targetWorld = anchorPosWorld.clone();
+          if (customJoin) {
+            usedCustomJoin = true;
+            if (customJoin.savedHandPose && (limbId === 'leftHand' || limbId === 'rightHand')) {
+              handPoseUpdates[limbId === 'leftHand' ? 'left' : 'right'] = {
+                ...customJoin.savedHandPose,
+              };
+            }
+            const baseForCustom = anchorPosWorld.clone();
+            if (isFaceWideBoth) {
+              resolveContactAnchorWorld(
+                effectiveAnchorId,
+                resolveBoneWorld,
+                _ssFwd,
+                _ssRight,
+                _ssUp,
+                avgScale,
+                baseForCustom,
+                anchorNormWorld,
+                resolvePalmWorld
+              );
+            }
+
+            // Prefer exact saved-limb replay (preserves humeral/forearm axial twist, shoulder lift,
+            // and bent-wrist palm cup 1:1 while automatically refining if head/torso moved!).
+            if (customJoin.savedLimbJoints) {
+              const exactBatch = solveCustomJoinLimbBatch({
+                charEntry,
+                limbId,
+                customJoin,
+                baseAnchorWorld: baseForCustom,
+                charWorldInv,
+                charWorldQuatInv: _ssCharQuat.clone().invert(),
+                charRightWorld: _ssRight,
+                charUpWorld: _ssUp,
+                charForwardWorld: _ssFwd,
+                avgScale,
+                activeLayerPose: effectiveLayerPose,
+              });
+              if (exactBatch) {
+                Object.assign(mergedBatch, exactBatch);
+                solvedAny = true;
+                continue;
+              }
+            }
+
+            if (customJoin.wristOffsetCharLocal) {
+              resolveCustomJoinWristWorldTarget(
+                baseForCustom,
+                customJoin,
+                _ssRight,
+                _ssUp,
+                _ssFwd,
+                avgScale,
+                targetWorld
+              );
+              palmOffsetLen = 0;
+            } else {
+              resolveCustomJoinWorldTarget(
+                baseForCustom,
+                customJoin,
+                _ssRight,
+                _ssUp,
+                _ssFwd,
+                avgScale,
+                targetWorld
+              );
+            }
+          } else if (useClapMid) {
+            const sign = limbId === 'leftHand' ? 1 : -1;
+            targetWorld.addScaledVector(_ssRight, sign * 0.022 * avgScale);
+          } else if (limbChoice === 'bothHands') {
+            if (isFaceWideBoth) {
+              resolveContactAnchorWorld(
+                effectiveAnchorId,
+                resolveBoneWorld,
+                _ssFwd,
+                _ssRight,
+                _ssUp,
+                avgScale,
+                targetWorld,
+                anchorNormWorld,
+                resolvePalmWorld
+              );
+              targetWorld.addScaledVector(
+                anchorNormWorld,
+                effectiveDef.clearanceMeters * avgScale
+              );
+            } else {
+              const sign = limbId === 'leftHand' ? 1 : -1;
+              targetWorld.addScaledVector(_ssRight, sign * 0.055 * avgScale);
+              targetWorld.addScaledVector(anchorNormWorld, effectiveDef.clearanceMeters * avgScale);
+            }
+          } else {
+            targetWorld.addScaledVector(anchorNormWorld, effectiveDef.clearanceMeters * avgScale);
+          }
+
+          const targetChar = targetWorld.applyMatrix4(charWorldInv);
+          const charWorldQuatInv = _ssCharQuat.clone().invert();
+          const joinAncQuat = computeLimbAncestorQuat(ikSpec.upperPart, effectiveLayerPose);
+          const uStartQuat = poseToQuat(effectiveLayerPose?.[ikSpec.upperPart]);
+          const lStartQuat = poseToQuat(effectiveLayerPose?.[ikSpec.lowerPart]);
+
+          const uFrameQuat = computeBoneLiveFrameQuat(
+            charEntry,
+            charWorldQuatInv,
+            ikSpec.upperRole,
+            uNode,
+            joinAncQuat
+          );
+          const lStartFrameQuat = computeBoneLiveFrameQuat(
+            charEntry,
+            charWorldQuatInv,
+            ikSpec.lowerRole,
+            lNode,
+            joinAncQuat.clone().multiply(uStartQuat)
+          );
+
+          const basePole = customJoin
+            ? new THREE.Vector3(
+                customJoin.poleAncestorLocal[0],
+                customJoin.poleAncestorLocal[1],
+                customJoin.poleAncestorLocal[2]
+              )
+                .applyQuaternion(joinAncQuat)
+                .normalize()
+            : limbId === 'leftHand' || limbId === 'rightHand'
+            ? computeAdaptiveArmPoleChar(
+                limbId === 'leftHand' ? 'left' : 'right',
+                uPos,
+                targetChar,
+                joinAncQuat,
+                new THREE.Vector3()
+              )
+            : computeAdaptiveLegPoleChar(
+                limbId === 'leftFoot' ? 'left' : 'right',
+                uPos,
+                targetChar,
+                joinAncQuat,
+                new THREE.Vector3(),
+                sceneItem.poseAssist?.intent ?? 'neutral'
+              );
+          const poleBiasDeg = customJoin ? 0 : effectiveDef.poleTwistBiasDeg?.[limbId] ?? 0;
+
+          let solvedJoin = solveExactTwoBoneCharSpaceAngles({
+            upperPosChar: uPos,
+            upperCurDirChar: seg1.clone().normalize(),
+            lowerCurDirChar: seg2.clone().normalize(),
+            upperLen: L1,
+            lowerLen: seg2.length(),
+            palmOffsetLen,
+            targetChar,
+            poleDirChar: basePole,
+            poleTwistDeg: poleBiasDeg,
+            upperFrameQuat: uFrameQuat,
+            lowerStartFrameQuat: lStartFrameQuat,
+            upperStartQuat: uStartQuat,
+            lowerStartQuat: lStartQuat,
+          });
+          if (!solvedJoin) continue;
+
+          if (customJoin) {
+            mergedBatch[ikSpec.upperPart] = solvedJoin.upperAngles;
+            mergedBatch[ikSpec.lowerPart] = solvedJoin.lowerAngles;
+            mergedBatch[limbId] = { ...customJoin.wristPose };
+          } else if (limbId === 'leftHand' || limbId === 'rightHand') {
+            const wristHint = effectiveDef.orientationHintDeg?.[limbId];
+            if (
+              wristHint &&
+              (Math.abs(wristHint.rxDeg) > 0.1 ||
+                Math.abs(wristHint.ryDeg) > 0.1 ||
+                Math.abs(wristHint.rzDeg) > 0.1)
+            ) {
+              // 2-pass wrist-pivot compensation: apply orientationHintDeg onto a temporary copy of
+              // the limb, measure where the rotated palm center lands relative to the wrist joint,
+              // and re-solve the wrist directly to `targetChar - (palm - wrist)` with palmOffsetLen=0.
+              const limbBackups: Array<{ node: THREE.Object3D; quat: THREE.Quaternion }> = [
+                { node: uNode, quat: uNode.quaternion.clone() },
+                { node: lNode, quat: lNode.quaternion.clone() },
+                { node: eNode, quat: eNode.quaternion.clone() },
+              ];
+              const replaceLimbBone = (
+                role: RigBoneRole,
+                node: THREE.Object3D,
+                curPose: Partial<StoryPuppetJointPose> | undefined,
+                targetAngles: { rxDeg: number; ryDeg: number; rzDeg: number }
+              ) => {
+                const qCur = poseToQuat(curPose);
+                const qTarget = poseToQuat(targetAngles);
+                const rEff = new THREE.Quaternion();
+                if (rig && rig.getBoneParentCharQuat(role, rEff)) {
+                  const qDeltaChar = qTarget.clone().multiply(qCur.clone().invert());
+                  const qLocal = rEff.clone().invert().multiply(qDeltaChar).multiply(rEff);
+                  node.quaternion.premultiply(qLocal);
+                } else {
+                  node.quaternion.multiply(qCur.clone().invert()).multiply(qTarget);
+                }
+              };
+              const compensatedWristChar = targetChar.clone();
+              let hasComp = false;
+              try {
+                replaceLimbBone(
+                  ikSpec.upperRole,
+                  uNode,
+                  effectiveLayerPose?.[ikSpec.upperPart],
+                  solvedJoin.upperAngles
+                );
+                replaceLimbBone(
+                  ikSpec.lowerRole,
+                  lNode,
+                  effectiveLayerPose?.[ikSpec.lowerPart],
+                  solvedJoin.lowerAngles
+                );
+                replaceLimbBone(
+                  ikSpec.endRole,
+                  eNode,
+                  effectiveLayerPose?.[limbId],
+                  wristHint
+                );
+                charEntry.group.updateMatrixWorld(true);
+                const wristAfterChar = new THREE.Vector3();
+                const palmAfterWorld = new THREE.Vector3();
+                const palmAfterChar = new THREE.Vector3();
+                eNode.getWorldPosition(wristAfterChar).applyMatrix4(charWorldInv);
+                if (resolveHandPalmCenterWorld(eNode, lNode, palmAfterWorld)) {
+                  palmAfterChar.copy(palmAfterWorld).applyMatrix4(charWorldInv);
+                  compensatedWristChar.sub(palmAfterChar.sub(wristAfterChar));
+                  hasComp = true;
+                }
+              } finally {
+                for (const b of limbBackups) {
+                  b.node.quaternion.copy(b.quat);
+                }
+                charEntry.group.updateMatrixWorld(true);
+              }
+
+              if (hasComp) {
+                const pass2 = solveExactTwoBoneCharSpaceAngles({
+                  upperPosChar: uPos,
+                  upperCurDirChar: seg1.clone().normalize(),
+                  lowerCurDirChar: seg2.clone().normalize(),
+                  upperLen: L1,
+                  lowerLen: seg2.length(),
+                  palmOffsetLen: 0,
+                  targetChar: compensatedWristChar,
+                  poleDirChar: basePole,
+                  poleTwistDeg: poleBiasDeg,
+                  upperFrameQuat: uFrameQuat,
+                  lowerStartFrameQuat: lStartFrameQuat,
+                  upperStartQuat: uStartQuat,
+                  lowerStartQuat: lStartQuat,
+                });
+                if (pass2) {
+                  solvedJoin = pass2;
+                }
+              }
+              mergedBatch[ikSpec.upperPart] = solvedJoin.upperAngles;
+              mergedBatch[ikSpec.lowerPart] = solvedJoin.lowerAngles;
+              mergedBatch[limbId] = { ...wristHint };
+            } else {
+              mergedBatch[ikSpec.upperPart] = solvedJoin.upperAngles;
+              mergedBatch[ikSpec.lowerPart] = solvedJoin.lowerAngles;
+              mergedBatch[limbId] = { rxDeg: 0, ryDeg: 0, rzDeg: 0 };
+            }
+          } else {
+            mergedBatch[ikSpec.upperPart] = solvedJoin.upperAngles;
+            mergedBatch[ikSpec.lowerPart] = solvedJoin.lowerAngles;
+          }
+          solvedAny = true;
+        }
+
+        if (!solvedAny) return null;
+        return {
+          puppetPatch: mergedBatch,
+          handPoses:
+            handPoseUpdates.left || handPoseUpdates.right ? handPoseUpdates : undefined,
+          usedCustomJoin,
+        };
+      } finally {
+        if (actingQuatBackups.length > 0) {
+          for (const b of actingQuatBackups) {
+            b.node.quaternion.copy(b.quat);
+          }
+          charEntry.group.updateMatrixWorld(true);
+        }
+      }
+    };
+
+    refs.solveSmartSnapJoinPose = (charId, anchorId, limbChoice, opts) =>
+      solveSmartSnapJoinResult(charId, anchorId, limbChoice, opts);
+
+    refs.joinSmartSnapAnchor = (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    ): boolean => {
+      const cur = stateRef.current;
+      if (!cur.onBatchUpdatePuppetJoints) return false;
+      const result = solveSmartSnapJoinResult(charId, anchorId, limbChoice);
+      if (!result) return false;
+      cur.onBatchUpdatePuppetJoints(charId, result.puppetPatch, false, true);
+      if (cur.onUpdateHandPose && result.handPoses) {
+        if (result.handPoses.left) {
+          cur.onUpdateHandPose(charId, 'left', result.handPoses.left, false, {
+            ignoreSymmetry: true,
+          });
+        }
+        if (result.handPoses.right) {
+          cur.onUpdateHandPose(charId, 'right', result.handPoses.right, false, {
+            ignoreSymmetry: true,
+          });
+        }
+      }
+      return true;
+    };
+
+    refs.captureCustomSmartSnapJoin = (
+      charId: string,
+      anchorId: StoryContactAnchorId,
+      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+    ): StoryCustomSmartSnapJoin[] => {
+      const cur = stateRef.current;
+      const sceneItem = cur.sceneState.items.find((i) => i.id === charId);
+      const charEntry = refs.itemGroups.get(charId);
+      if (!sceneItem || sceneItem.kind !== 'character' || !charEntry) return [];
+      const def = CONTACT_ANCHOR_BY_ID[anchorId];
+      if (!def || anchorId === 'propSurface') return [];
+
+      charEntry.group.updateMatrixWorld(true);
+      const charWorldInv = charEntry.group.matrixWorld.clone().invert();
+      charEntry.group.getWorldQuaternion(_ssCharQuat);
+      charEntry.group.getWorldScale(_ssScale);
+      _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+      _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+      _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+      const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+
+      const targetLayer = getActiveTargetLayer(sceneItem);
+      const layeredEval = targetLayer.isBase
+        ? evaluateLayeredCharacterMotionAndFace(
+            sceneItem,
+            cur.playhead,
+            Math.max(1, cur.sceneState.duration || 12)
+          )
+        : null;
+      const activeLayerPose = layeredEval?.puppetPose ?? targetLayer.puppetPose;
+      const activeHandPoses =
+        layeredEval?.handPoses ?? targetLayer.handPoses ?? sceneItem.handPoses;
+
+      const resolveBoneWorld = (role: RigBoneRole, out: THREE.Vector3): boolean => {
+        if (role === 'head') return resolveHeadCenterForEntry(charEntry, out);
+        const bn = resolvePuppetPartBoneNode(charEntry, role, true);
+        if (!bn) return false;
+        bn.getWorldPosition(out);
+        return true;
+      };
+      const resolvePalmWorld = (side: 'left' | 'right', out: THREE.Vector3): boolean =>
+        resolvePalmForEntry(charEntry, side, out);
+
+      let limbs: StoryLimbPinId[];
+      if (limbChoice === 'bothHands') {
+        limbs = ['leftHand', 'rightHand'];
+      } else if (limbChoice) {
+        limbs = [limbChoice];
+      } else if (anchorId === 'leftPalm') {
+        limbs = ['rightHand'];
+      } else if (anchorId === 'rightPalm') {
+        limbs = ['leftHand'];
+      } else if (def.side === 'left' && def.compatibleLimbs.includes('leftHand')) {
+        limbs = ['leftHand'];
+      } else if (def.side === 'right' && def.compatibleLimbs.includes('rightHand')) {
+        limbs = ['rightHand'];
+      } else if (def.compatibleLimbs.includes('rightHand')) {
+        limbs = ['rightHand'];
+      } else {
+        limbs = [def.compatibleLimbs[0]];
+      }
+
+      const captured: StoryCustomSmartSnapJoin[] = [];
+      const baseAnchorWorld = new THREE.Vector3();
+      const baseAnchorNorm = new THREE.Vector3();
+
+      for (const limbId of limbs) {
+        const ikSpec = LIMB_IK_CHAINS[limbId];
+        if (!ikSpec) continue;
+        const uNode = resolveCharacterBoneNode(charEntry, ikSpec.upperRole);
+        const lNode = resolveCharacterBoneNode(charEntry, ikSpec.lowerRole);
+        const eNode = resolveCharacterBoneNode(charEntry, ikSpec.endRole);
+        if (!uNode || !lNode || !eNode) continue;
+
+        const effectiveAnchorId: StoryContactAnchorId =
+          limbChoice === 'bothHands' && (anchorId === 'leftCheek' || anchorId === 'rightCheek')
+            ? limbId === 'leftHand'
+              ? 'leftCheek'
+              : 'rightCheek'
+            : anchorId;
+
+        const ok = resolveContactAnchorWorld(
+          effectiveAnchorId,
+          resolveBoneWorld,
+          _ssFwd,
+          _ssRight,
+          _ssUp,
+          avgScale,
+          baseAnchorWorld,
+          baseAnchorNorm,
+          resolvePalmWorld
+        );
+        if (!ok) continue;
+
+        const liveEndWorld = new THREE.Vector3();
+        const liveWristWorld = new THREE.Vector3();
+        eNode.getWorldPosition(liveWristWorld);
+        if (limbId === 'leftHand' || limbId === 'rightHand') {
+          resolveHandPalmCenterWorld(eNode, lNode, liveEndWorld);
+        } else {
+          liveEndWorld.copy(liveWristWorld);
+        }
+
+        const uPosChar = new THREE.Vector3();
+        const lPosChar = new THREE.Vector3();
+        const ePosChar = new THREE.Vector3();
+        const wristPosChar = new THREE.Vector3();
+        uNode.getWorldPosition(uPosChar).applyMatrix4(charWorldInv);
+        lNode.getWorldPosition(lPosChar).applyMatrix4(charWorldInv);
+        ePosChar.copy(liveEndWorld).applyMatrix4(charWorldInv);
+        wristPosChar.copy(liveWristWorld).applyMatrix4(charWorldInv);
+
+        const ancQuat = computeLimbAncestorQuat(ikSpec.upperPart, activeLayerPose);
+        const shoulderPart: StoryPuppetPartId | null =
+          limbId === 'leftHand'
+            ? 'leftShoulder'
+            : limbId === 'rightHand'
+            ? 'rightShoulder'
+            : null;
+        const wristPose = activeLayerPose?.[limbId];
+
+        captured.push(
+          captureCustomSmartSnapJoin({
+            anchorId: effectiveAnchorId,
+            limbId,
+            baseAnchorPosWorld: baseAnchorWorld,
+            liveEndPosWorld: liveEndWorld,
+            liveWristPosWorld: liveWristWorld,
+            upperPosChar: uPosChar,
+            lowerPosChar: lPosChar,
+            endPosChar: ePosChar,
+            wristPosChar,
+            ancestorQuat: ancQuat,
+            charRightWorld: _ssRight,
+            charUpWorld: _ssUp,
+            charForwardWorld: _ssFwd,
+            charScale: avgScale,
+            wristPose,
+            savedLimbJoints: {
+              shoulder: shoulderPart ? activeLayerPose?.[shoulderPart] ?? null : undefined,
+              upper: activeLayerPose?.[ikSpec.upperPart] ?? null,
+              lower: activeLayerPose?.[ikSpec.lowerPart] ?? null,
+              end: wristPose ?? null,
+            },
+            savedHandPose:
+              limbId === 'leftHand' || limbId === 'rightHand'
+                ? {
+                    ...(activeHandPoses?.[limbId === 'leftHand' ? 'left' : 'right'] ??
+                      DEFAULT_HAND_POSE),
+                  }
+                : undefined,
+          })
+        );
+      }
+
+      return captured;
     };
 
     const commitDraggedPinAnchor = () => {
@@ -4761,15 +6608,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
       }
 
-      // Marionette Puppet Mode: direct click-and-drag on ANY floating 3D joint dot
+      // Marionette Puppet Mode OR Controller Posing faint joint dots: accurate screen-space dot pick
       if (
         ev.button === 0 &&
         !hasOrbitMod &&
         !wantsPan &&
         !cur.isPreviewMode &&
-        cur.marionetteMode &&
+        (cur.marionetteMode || cur.showControllerDots) &&
         refs.marionetteOverlay.root.visible &&
         !refs.gizmoDragging &&
+        (cur.marionetteMode || !gizmoAxis) &&
         cur.selectedIds[0]
       ) {
         const primaryId = cur.selectedIds[0];
@@ -4777,58 +6625,67 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         const charEntry = refs.itemGroups.get(primaryId);
         if (sceneItem && sceneItem.kind === 'character' && !sceneItem.locked && charEntry) {
           const rect = refs.renderer.domElement.getBoundingClientRect();
-          _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-          _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-          _raycaster.setFromCamera(_ndc, camera);
-          const dotHits = _raycaster.intersectObjects(refs.marionetteOverlay.hitMeshes, false);
-          if (dotHits.length > 0) {
-            const hitPartId = dotHits[0].object.userData.marionettePartId as StoryPuppetPartId | undefined;
-            const partDef = hitPartId
-              ? STORY_PUPPET_PARTS.find((p) => p.id === hitPartId)
-              : undefined;
-            const dotVis = hitPartId ? refs.marionetteOverlay.dots.get(hitPartId) : undefined;
-            if (partDef && dotVis && dotVis.visible) {
-              // Sync boneProxy to the exact clicked joint world position before capturing drag context
-              refs.boneProxy.position.copy(dotVis.worldPos);
-              const boneNode = resolvePuppetPartBoneNode(charEntry, partDef.role, true);
-              if (boneNode) {
-                boneNode.getWorldQuaternion(_jointWorldQuat);
-                refs.boneProxy.quaternion.copy(_jointWorldQuat);
-              }
+          const hitPartId = pickClosestMarionetteDotScreenSpace(
+            ev.clientX,
+            ev.clientY,
+            rect,
+            camera,
+            refs.marionetteOverlay,
+            cur.marionetteMode ? 24 : 18
+          );
+          const partDef = hitPartId
+            ? STORY_PUPPET_PARTS.find((p) => p.id === hitPartId)
+            : undefined;
+          const dotVis = hitPartId ? refs.marionetteOverlay.dots.get(hitPartId) : undefined;
+          if (partDef && dotVis && dotVis.visible) {
+            if (!cur.marionetteMode) {
+              // Controller Posing mode: clicking a faint joint dot immediately selects that exact joint
+              // and brings up the 3D Rotate/Move controller gizmo on it.
               cur.onSelectPuppetPart?.(partDef.id, primaryId);
-              boneDragStart = captureBoneDragContext(sceneItem, charEntry, partDef);
-              const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-              const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-              const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-              const dist = Math.max(0.4, camera.position.distanceTo(dotVis.worldPos));
-              const fovRad = THREE.MathUtils.degToRad(camera.fov);
-              const worldUnitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, rect.height);
-
-              dotDragState = {
-                charId: primaryId,
-                partDef,
-                startClientX: ev.clientX,
-                startClientY: ev.clientY,
-                startPose: {
-                  ...(getActiveTargetLayer(sceneItem).puppetPose?.[partDef.id] ??
-                    EMPTY_PUPPET_JOINT_POSE),
-                },
-                moved: false,
-                mode: ev.altKey ? 'rotate' : 'translate',
-                camRight,
-                camUp,
-                camForward,
-                worldUnitsPerPx,
-                isMarionetteDot: true,
-              };
-              marionetteDotDragActive = true;
-              setMarionetteDraggingPart(partDef.id);
-              refs.gizmoDragging = true;
-              if (refs.controls) refs.controls.enabled = false;
-              syncCursor(true);
+              controllerDotPickedDown = true;
               ev.stopPropagation();
               return;
             }
+            // Live Poser (Marionette) mode: sync boneProxy to exact clicked joint & begin direct drag
+            refs.boneProxy.position.copy(dotVis.worldPos);
+            const boneNode = resolvePuppetPartBoneNode(charEntry, partDef.role, true);
+            if (boneNode) {
+              boneNode.getWorldQuaternion(_jointWorldQuat);
+              refs.boneProxy.quaternion.copy(_jointWorldQuat);
+            }
+            cur.onSelectPuppetPart?.(partDef.id, primaryId);
+            boneDragStart = captureBoneDragContext(sceneItem, charEntry, partDef);
+            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            const dist = Math.max(0.4, camera.position.distanceTo(dotVis.worldPos));
+            const fovRad = THREE.MathUtils.degToRad(camera.fov);
+            const worldUnitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, rect.height);
+
+            dotDragState = {
+              charId: primaryId,
+              partDef,
+              startClientX: ev.clientX,
+              startClientY: ev.clientY,
+              startPose: {
+                ...(getActiveTargetLayer(sceneItem).puppetPose?.[partDef.id] ??
+                  EMPTY_PUPPET_JOINT_POSE),
+              },
+              moved: false,
+              mode: ev.altKey ? 'rotate' : 'translate',
+              camRight,
+              camUp,
+              camForward,
+              worldUnitsPerPx,
+              isMarionetteDot: true,
+            };
+            marionetteDotDragActive = true;
+            setMarionetteDraggingPart(partDef.id);
+            refs.gizmoDragging = true;
+            if (refs.controls) refs.controls.enabled = false;
+            syncCursor(true);
+            ev.stopPropagation();
+            return;
           }
         }
       }
@@ -5083,12 +6940,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         return;
       }
 
-      // Throttled hover highlight over Marionette 3D joint dots
+      // Throttled hover highlight over Live Poser / faint Controller 3D joint dots
       if (
         !dotDragState &&
         !refs.gizmoDragging &&
         !refs.controlsDragging &&
-        stateRef.current.marionetteMode &&
+        (stateRef.current.marionetteMode || stateRef.current.showControllerDots) &&
         refs.marionetteOverlay.root.visible &&
         !stateRef.current.isPreviewMode &&
         !stateRef.current.isPlaying
@@ -5103,14 +6960,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             ev.clientY >= rect.top &&
             ev.clientY <= rect.bottom
           ) {
-            _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-            _ndc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-            _raycaster.setFromCamera(_ndc, camera);
-            const mHits = _raycaster.intersectObjects(refs.marionetteOverlay.hitMeshes, false);
-            const nextPart =
-              mHits.length > 0
-                ? ((mHits[0].object.userData.marionettePartId as StoryPuppetPartId | undefined) ?? null)
-                : null;
+            const nextPart = pickClosestMarionetteDotScreenSpace(
+              ev.clientX,
+              ev.clientY,
+              rect,
+              camera,
+              refs.marionetteOverlay,
+              stateRef.current.marionetteMode ? 24 : 18
+            );
             if (nextPart !== marionetteHoveredPart) {
               marionetteHoveredPart = nextPart;
               const def = nextPart
@@ -5212,9 +7069,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
       if (!dotDragState) return false;
       const hadMoved = dotDragState.moved;
+      const wasMarionetteDot = Boolean(dotDragState.isMarionetteDot);
       commitDraggedPinAnchor();
       dotDragState = null;
       boneDragStart = null;
+      smartSnapDragPreview = null;
+      emitLivePostureStage(null);
       if (marionetteDotDragActive) {
         marionetteDotDragActive = false;
         setMarionetteDraggingPart(null);
@@ -5225,11 +7085,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       }
       if (refs.controls) refs.controls.enabled = true;
       syncCursor(false);
-      return hadMoved;
+      return hadMoved || wasMarionetteDot;
     };
 
     const onPointerUp = (ev: PointerEvent) => {
       syncModKeys(ev.ctrlKey);
+      if (controllerDotPickedDown) {
+        controllerDotPickedDown = false;
+        return;
+      }
       if (finishDotDrag()) return;
       if (wasGizmoDown || performance.now() - refs.lastGizmoDragEndMs < 120) return;
       if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 6) return;
@@ -5291,6 +7155,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       _raycaster.setFromCamera(_ndc, camera);
 
       const pickTargets: THREE.Object3D[] = [];
+      const stageSenseFilter = cur.sceneState.stageSense?.filterMode ?? 'off';
+      if (!cur.isPreviewMode && stageSenseFilter !== 'off') {
+        const ssTargets = refs.stageSenseVisuals.getPickTargets();
+        for (let i = 0; i < ssTargets.length; i++) {
+          pickTargets.push(ssTargets[i]);
+        }
+      }
       if (!cur.isPreviewMode && refs.customShaftRig) {
         const shaftTargets = refs.customShaftRig.getPickTargets();
         for (let i = 0; i < shaftTargets.length; i++) {
@@ -5312,9 +7183,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       const hits = _raycaster.intersectObjects(pickTargets, true);
       let pickedId: string | null = null;
       let pickedShaftPart: ShaftHandlePart | null = null;
+      let pickedStageSenseId: string | null = null;
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
         while (obj) {
+          if (typeof obj.userData.stageSenseTargetId === 'string') {
+            pickedStageSenseId = obj.userData.stageSenseTargetId;
+            break;
+          }
           if (typeof obj.userData.storyLightShaftId === 'string') {
             pickedId = obj.userData.storyLightShaftId;
             if (
@@ -5340,6 +7216,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           }
           obj = obj.parent;
         }
+      }
+
+      if (pickedStageSenseId) {
+        cur.onSelectStageSenseTarget?.(pickedStageSenseId);
+        return;
       }
 
       if (!pickedId) {
@@ -5372,19 +7253,39 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         let closestPart: StoryPuppetPartId | null = null;
         if (allowJointPick && charEntry && charEntry.kind === 'character' && hits.length > 0) {
           charEntry.group.updateMatrixWorld(true);
-          charEntry.group.getWorldScale(_boxSize);
-          const scaleFactor = Math.max(0.5, _boxSize.x, _boxSize.y, _boxSize.z);
-          const hitPoint = hits[0].point;
-          let closestDistSq = Math.pow(0.55 * scaleFactor, 2);
-          for (const part of STORY_PUPPET_PARTS) {
-            const bNode = resolvePuppetPartBoneNode(charEntry, part.role, false);
-            if (bNode) {
-              bNode.getWorldPosition(_jointWorldPos);
-              const distSq = _jointWorldPos.distanceToSquared(hitPoint);
-              if (distSq < closestDistSq) {
-                closestDistSq = distSq;
-                closestPart = part.id;
+          const pickMaxPx = 140;
+          let bestScore = pickMaxPx;
+          for (const def of MARIONETTE_DOT_DEFS) {
+            let resolved = false;
+            let isDirect = true;
+            if (def.role === 'leftHand' || def.role === 'rightHand') {
+              resolved = resolvePalmForEntry(
+                charEntry,
+                def.role === 'leftHand' ? 'left' : 'right',
+                _jointWorldPos
+              );
+            } else if (def.role === 'head') {
+              resolved = resolveHeadCenterForEntry(charEntry, _jointWorldPos);
+            } else {
+              const directNode = resolvePuppetPartBoneNode(charEntry, def.role, false);
+              const bNode = directNode ?? resolvePuppetPartBoneNode(charEntry, def.role, true);
+              isDirect = Boolean(directNode);
+              if (bNode) {
+                bNode.getWorldPosition(_jointWorldPos);
+                resolved = true;
               }
+            }
+            if (!resolved) continue;
+            _pickProj.copy(_jointWorldPos).project(camera);
+            if (_pickProj.z < -1 || _pickProj.z > 1) continue;
+            const sx = rect.left + (_pickProj.x * 0.5 + 0.5) * rect.width;
+            const sy = rect.top + (-_pickProj.y * 0.5 + 0.5) * rect.height;
+            const pxDist = Math.hypot(sx - ev.clientX, sy - ev.clientY);
+            const fallbackPenalty = isDirect ? 0 : 8;
+            const score = pxDist + (_pickProj.z + 1) * 2.5 + fallbackPenalty;
+            if (pxDist <= pickMaxPx && score < bestScore) {
+              bestScore = score;
+              closestPart = def.partId;
             }
           }
         }
@@ -5445,22 +7346,26 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         }
       }
 
-      // 1b. Double-click on a Marionette hand/foot dot toggles that limb's world pin immediately
+      // 1b. Double-click on a Live Poser or faint Controller hand/foot dot toggles that limb's world pin immediately
       if (
         primaryId &&
         primaryEntry?.kind === 'character' &&
-        cur.marionetteMode &&
+        (cur.marionetteMode || cur.showControllerDots) &&
         refs.marionetteOverlay.root.visible
       ) {
-        const dotHits = _raycaster.intersectObjects(refs.marionetteOverlay.hitMeshes, false);
-        if (dotHits.length > 0) {
-          const hitPartId = dotHits[0].object.userData.marionettePartId as StoryPuppetPartId | undefined;
-          const pinId = puppetPartToLimbPin(hitPartId);
-          if (pinId) {
-            ev.preventDefault();
-            cur.onToggleLimbPin(primaryId, pinId);
-            return;
-          }
+        const hitPartId = pickClosestMarionetteDotScreenSpace(
+          ev.clientX,
+          ev.clientY,
+          rect,
+          camera,
+          refs.marionetteOverlay,
+          cur.marionetteMode ? 24 : 18
+        );
+        const pinId = puppetPartToLimbPin(hitPartId ?? undefined);
+        if (pinId) {
+          ev.preventDefault();
+          cur.onToggleLimbPin(primaryId, pinId);
+          return;
         }
       }
 
@@ -5504,20 +7409,35 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       if (!charEntry || charEntry.kind !== 'character') return;
 
       charEntry.group.updateMatrixWorld(true);
-      charEntry.group.getWorldScale(_boxSize);
-      const scaleFactor = Math.max(0.5, _boxSize.x, _boxSize.y, _boxSize.z);
-      const hitPoint = charHits[0].point;
       let closestPart: StoryPuppetPartId | null = null;
-      let closestDistSq = Math.pow(0.55 * scaleFactor, 2);
-      for (const part of STORY_PUPPET_PARTS) {
-        const bNode = resolvePuppetPartBoneNode(charEntry, part.role, false);
-        if (bNode) {
-          bNode.getWorldPosition(_jointWorldPos);
-          const distSq = _jointWorldPos.distanceToSquared(hitPoint);
-          if (distSq < closestDistSq) {
-            closestDistSq = distSq;
-            closestPart = part.id;
+      let bestScore = 140;
+      for (const def of MARIONETTE_DOT_DEFS) {
+        let resolved = false;
+        if (def.role === 'leftHand' || def.role === 'rightHand') {
+          resolved = resolvePalmForEntry(
+            charEntry,
+            def.role === 'leftHand' ? 'left' : 'right',
+            _jointWorldPos
+          );
+        } else if (def.role === 'head') {
+          resolved = resolveHeadCenterForEntry(charEntry, _jointWorldPos);
+        } else {
+          const bNode = resolvePuppetPartBoneNode(charEntry, def.role, true);
+          if (bNode) {
+            bNode.getWorldPosition(_jointWorldPos);
+            resolved = true;
           }
+        }
+        if (!resolved) continue;
+        _pickProj.copy(_jointWorldPos).project(camera);
+        if (_pickProj.z < -1 || _pickProj.z > 1) continue;
+        const sx = rect.left + (_pickProj.x * 0.5 + 0.5) * rect.width;
+        const sy = rect.top + (-_pickProj.y * 0.5 + 0.5) * rect.height;
+        const pxDist = Math.hypot(sx - ev.clientX, sy - ev.clientY);
+        const score = pxDist + (_pickProj.z + 1) * 2.5;
+        if (pxDist <= 140 && score < bestScore) {
+          bestScore = score;
+          closestPart = def.partId;
         }
       }
       const pinId = puppetPartToLimbPin(closestPart);
@@ -7672,8 +9592,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   if (!entry.restBonePositions.has(hipsRoleKey)) {
                     entry.restBonePositions.set(hipsRoleKey, hipsNode.position.clone());
                   }
+                  const isPoseSeatedOrReclined = isPuppetPoseSeatedOrReclined(activePuppetPose);
                   const effectiveHipsY =
-                    item.keepFeetPlanted !== false ? Math.max(-0.72, rawHipsY) : rawHipsY;
+                    !isPoseSeatedOrReclined && item.keepFeetPlanted !== false
+                      ? Math.max(-0.72, rawHipsY)
+                      : Math.max(-0.98, rawHipsY);
                   entry.group.updateMatrixWorld(true);
                   const parentObj = hipsNode.parent;
                   if (parentObj && parentObj !== entry.group) {
@@ -7715,6 +9638,63 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 boneNode.position.x += jPose.offsetX;
                 boneNode.position.y += jPose.offsetY;
                 boneNode.position.z += jPose.offsetZ;
+              }
+
+              // Live floor-contact lift: guarantees feet, knees, butt, back, and head never sink
+              // below the character's floor plane on short stylized rigs or tall human rigs.
+              const hipsDropNow = rawHipsY < -0.01;
+              const hipsTiltedNow =
+                Math.abs(activePuppetPose.hips?.rxDeg ?? 0) > 10 ||
+                Math.abs(activePuppetPose.hips?.rzDeg ?? 0) > 10;
+              const hasDeepSpineOrLegBend =
+                Math.abs(activePuppetPose.torso?.rxDeg ?? 0) > 16 ||
+                Math.abs(activePuppetPose.chest?.rxDeg ?? 0) > 16 ||
+                Math.abs(activePuppetPose.leftLeg?.rxDeg ?? 0) > 16 ||
+                Math.abs(activePuppetPose.rightLeg?.rxDeg ?? 0) > 16;
+              if (hipsDropNow || hipsTiltedNow || hasDeepSpineOrLegBend) {
+                const clampHipsNode =
+                  resolveCharacterBoneNode(entry, 'hips') ??
+                  resolveCharacterBoneNode(entry, 'spine');
+                if (clampHipsNode) {
+                  const clampHipsKey = resolveCharacterBoneNode(entry, 'hips') ? 'hips' : 'spine';
+                  if (!entry.restBonePositions.has(clampHipsKey)) {
+                    entry.restBonePositions.set(clampHipsKey, clampHipsNode.position.clone());
+                  }
+                  const scaleY = Math.max(0.25, item.scale[1] || 1);
+                  const footRest = rig?.getFootRestMetrics?.() ?? null;
+                  const anklePad =
+                    Math.max(
+                      0.035,
+                      Math.min(
+                        0.14,
+                        ((footRest?.leftAnkleRestY ?? 0.08) + (footRest?.rightAnkleRestY ?? 0.08)) * 0.5
+                      )
+                    ) * scaleY;
+                  const worldGroundY =
+                    cur.sceneState.worldImported && cur.currentLevel
+                      ? sampleStoryWorldGroundY(
+                          cur.currentLevel,
+                          entry.group.position.x,
+                          entry.group.position.z
+                        )
+                      : 0;
+                  const supportFloorY =
+                    item.keepFeetPlanted !== false
+                      ? Math.max(worldGroundY, entry.group.position.y)
+                      : entry.group.position.y;
+                  const absHipsRx = Math.abs(activePuppetPose.hips?.rxDeg ?? 0);
+                  const lyingBlendNow = THREE.MathUtils.clamp((absHipsRx - 18) / 58, 0, 1);
+                  clampPuppetSkeletonAboveFloor({
+                    hipsNode: clampHipsNode,
+                    charRoot: entry.group,
+                    resolveBone: (role) => resolveCharacterBoneNode(entry, role),
+                    floorY: supportFloorY,
+                    ankleSolePadMeters: anklePad,
+                    bodyScale: scaleY,
+                    isLyingFlat: absHipsRx >= 52,
+                    lyingBlend: lyingBlendNow,
+                  });
+                }
               }
             }
 
@@ -7861,6 +9841,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 dt,
                 physicsState: physState,
                 isDraggingLimb: draggedPinForChar,
+                isSeatedOrReclined: isPuppetPoseSeatedOrReclined(activePuppetPose),
               });
 
               if (isStepOverActive && activeStepMeta) {
@@ -8257,10 +10238,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               const applyWristFallback = (
                 side: 'left' | 'right',
                 bendDeg: number,
-                rotDeg: number
+                rotDeg: number,
+                tiltDeg = 0
               ) => {
                 if (rig) {
-                  rig.applyAdditiveAnatomicalWristPose(side, bendDeg, rotDeg);
+                  rig.applyAdditiveAnatomicalWristPose(side, bendDeg, rotDeg, tiltDeg);
                   return;
                 }
                 const handNode = resolveCharacterBoneNode(
@@ -8271,7 +10253,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 _localEuler.set(
                   THREE.MathUtils.degToRad(-bendDeg),
                   THREE.MathUtils.degToRad(side === 'left' ? rotDeg : -rotDeg),
-                  0,
+                  THREE.MathUtils.degToRad(side === 'left' ? tiltDeg : -tiltDeg),
                   'XYZ'
                 );
                 _localQuat.setFromEuler(_localEuler);
@@ -8280,15 +10262,17 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               if (activeHandPoses?.left) {
                 const lBend = activeHandPoses.left.wristBendDeg ?? 0;
                 const lRot = activeHandPoses.left.wristRotateDeg ?? 0;
-                if (Math.abs(lBend) > 0.05 || Math.abs(lRot) > 0.05) {
-                  applyWristFallback('left', lBend, lRot);
+                const lTilt = activeHandPoses.left.wristTiltDeg ?? 0;
+                if (Math.abs(lBend) > 0.05 || Math.abs(lRot) > 0.05 || Math.abs(lTilt) > 0.05) {
+                  applyWristFallback('left', lBend, lRot, lTilt);
                 }
               }
               if (activeHandPoses?.right) {
                 const rBend = activeHandPoses.right.wristBendDeg ?? 0;
                 const rRot = activeHandPoses.right.wristRotateDeg ?? 0;
-                if (Math.abs(rBend) > 0.05 || Math.abs(rRot) > 0.05) {
-                  applyWristFallback('right', rBend, rRot);
+                const rTilt = activeHandPoses.right.wristTiltDeg ?? 0;
+                if (Math.abs(rBend) > 0.05 || Math.abs(rRot) > 0.05 || Math.abs(rTilt) > 0.05) {
+                  applyWristFallback('right', rBend, rRot, rTilt);
                 }
               }
             }
@@ -8591,6 +10575,166 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             ) {
               inst.enforceFootPlanting?.();
             }
+
+            // Independent Left & Right Foot Ground IK + Slope Posture on hilly World terrain
+            const terrainAwareOn =
+              cur.sceneState.stageSense?.terrainAwarenessEnabled !== false;
+            if (
+              terrainAwareOn &&
+              cur.sceneState.worldImported &&
+              cur.currentLevel &&
+              item.keepFeetPlanted !== false &&
+              !_nonSittingBaseSlots.has(evalMotion.slot) &&
+              evalMotion.slot !== 'jump' &&
+              item.poseAssist?.physicsMode !== 'ragdoll' &&
+              !liftedUpByUser
+            ) {
+              entry.group.updateMatrixWorld(true);
+              const lFootNode = resolveCharacterBoneNode(entry, 'leftFoot');
+              const rFootNode = resolveCharacterBoneNode(entry, 'rightFoot');
+              if (lFootNode && rFootNode) {
+                lFootNode.getWorldPosition(_footLWorld);
+                rFootNode.getWorldPosition(_footRWorld);
+                _charForward.set(0, 0, 1).applyQuaternion(entry.group.quaternion);
+                _charForward.y = 0;
+                if (_charForward.lengthSq() < 1e-5) _charForward.set(0, 0, 1);
+                else _charForward.normalize();
+
+                const cx = entry.group.position.x;
+                const cz = entry.group.position.z;
+                const lGroundY = sampleStoryWorldGroundY(
+                  cur.currentLevel,
+                  _footLWorld.x,
+                  _footLWorld.z,
+                  entry.group.position.y
+                );
+                const rGroundY = sampleStoryWorldGroundY(
+                  cur.currentLevel,
+                  _footRWorld.x,
+                  _footRWorld.z,
+                  entry.group.position.y
+                );
+                const aheadY = sampleStoryWorldGroundY(
+                  cur.currentLevel,
+                  cx + _charForward.x * 0.45,
+                  cz + _charForward.z * 0.45,
+                  entry.group.position.y
+                );
+                const behindY = sampleStoryWorldGroundY(
+                  cur.currentLevel,
+                  cx - _charForward.x * 0.45,
+                  cz - _charForward.z * 0.45,
+                  entry.group.position.y
+                );
+
+                const ikTarget = computeTerrainFootIkPose({
+                  rootGroundY,
+                  leftFootGroundY: lGroundY,
+                  rightFootGroundY: rGroundY,
+                  aheadGroundY: aheadY,
+                  behindGroundY: behindY,
+                  legLength: 0.86 * (item.scale?.[1] ?? 1),
+                });
+
+                let ikState = refs.terrainFootIkStates.get(item.id);
+                if (!ikState) {
+                  ikState = {
+                    pelvisDropY: ikTarget.pelvisDropY,
+                    lUpperRx: ikTarget.leftUpperLegDeg[0],
+                    lLowerRx: ikTarget.leftLowerLegDeg[0],
+                    lFootRx: ikTarget.leftFootDeg[0],
+                    rUpperRx: ikTarget.rightUpperLegDeg[0],
+                    rLowerRx: ikTarget.rightLowerLegDeg[0],
+                    rFootRx: ikTarget.rightFootDeg[0],
+                    torsoPitchDeg: ikTarget.torsoPitchDeg,
+                  };
+                  refs.terrainFootIkStates.set(item.id, ikState);
+                } else {
+                  const dampRate = isOffline ? 60 : 12;
+                  ikState.pelvisDropY = THREE.MathUtils.damp(
+                    ikState.pelvisDropY,
+                    ikTarget.pelvisDropY,
+                    dampRate,
+                    dt
+                  );
+                  ikState.lUpperRx = THREE.MathUtils.damp(
+                    ikState.lUpperRx,
+                    ikTarget.leftUpperLegDeg[0],
+                    dampRate,
+                    dt
+                  );
+                  ikState.lLowerRx = THREE.MathUtils.damp(
+                    ikState.lLowerRx,
+                    ikTarget.leftLowerLegDeg[0],
+                    dampRate,
+                    dt
+                  );
+                  ikState.lFootRx = THREE.MathUtils.damp(
+                    ikState.lFootRx,
+                    ikTarget.leftFootDeg[0],
+                    dampRate,
+                    dt
+                  );
+                  ikState.rUpperRx = THREE.MathUtils.damp(
+                    ikState.rUpperRx,
+                    ikTarget.rightUpperLegDeg[0],
+                    dampRate,
+                    dt
+                  );
+                  ikState.rLowerRx = THREE.MathUtils.damp(
+                    ikState.rLowerRx,
+                    ikTarget.rightLowerLegDeg[0],
+                    dampRate,
+                    dt
+                  );
+                  ikState.rFootRx = THREE.MathUtils.damp(
+                    ikState.rFootRx,
+                    ikTarget.rightFootDeg[0],
+                    dampRate,
+                    dt
+                  );
+                  ikState.torsoPitchDeg = THREE.MathUtils.damp(
+                    ikState.torsoPitchDeg,
+                    ikTarget.torsoPitchDeg,
+                    dampRate,
+                    dt
+                  );
+                }
+
+                if (
+                  Math.abs(ikState.pelvisDropY) > 0.002 ||
+                  Math.abs(ikState.lLowerRx) > 0.4 ||
+                  Math.abs(ikState.rLowerRx) > 0.4 ||
+                  Math.abs(ikState.torsoPitchDeg) > 0.4
+                ) {
+                  entry.group.position.y += ikState.pelvisDropY;
+                  const ikPairs: [RigBoneRole, BonePoseAngles][] = [
+                    ['leftUpperLeg', [ikState.lUpperRx, 0, 0]],
+                    ['leftLowerLeg', [ikState.lLowerRx, 0, 0]],
+                    ['leftFoot', [ikState.lFootRx, 0, 0]],
+                    ['rightUpperLeg', [ikState.rUpperRx, 0, 0]],
+                    ['rightLowerLeg', [ikState.rLowerRx, 0, 0]],
+                    ['rightFoot', [ikState.rFootRx, 0, 0]],
+                    ['spine', [ikState.torsoPitchDeg * 0.55, 0, 0]],
+                    ['chest', [ikState.torsoPitchDeg * 0.45, 0, 0]],
+                  ];
+                  for (let k = 0; k < ikPairs.length; k++) {
+                    const [roleKey, ang] = ikPairs[k];
+                    if (Math.abs(ang[0]) < 0.25) continue;
+                    if (rig) {
+                      rig.applyCharSpaceAdditiveBoneAngles(roleKey, ang);
+                    } else {
+                      const bn = resolveCharacterBoneNode(entry, roleKey);
+                      if (bn) {
+                        _terrainIkEuler.set(THREE.MathUtils.degToRad(ang[0]), 0, 0, 'XYZ');
+                        _terrainIkQuat.setFromEuler(_terrainIkEuler);
+                        bn.quaternion.multiply(_terrainIkQuat);
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
 
@@ -8607,9 +10751,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           refs.poseAssistVisuals.root.visible = false;
         }
 
-        // Sync Animatica-style Marionette floating joint dots & active-joint 3D trail
+        // Sync floating 3D joint dots: bold interactive dots in Live Poser (Marionette) mode,
+        // or very faint selectable joint dots in Controller Posing mode when Joint Dots are enabled.
         if (
-          cur.marionetteMode &&
+          (cur.marionetteMode || cur.showControllerDots) &&
           !cur.isPreviewMode &&
           !isOffline &&
           !cur.isPlaying &&
@@ -8631,6 +10776,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               visible: true,
               camera,
               resolveBoneWorldPos: (role, out) => {
+                if (role === 'leftHand' || role === 'rightHand') {
+                  return resolvePalmForEntry(selCharEntry, role === 'leftHand' ? 'left' : 'right', out);
+                }
+                if (role === 'head') {
+                  return resolveHeadCenterForEntry(selCharEntry, out);
+                }
                 const boneNode = resolvePuppetPartBoneNode(selCharEntry, role, true);
                 if (!boneNode) return false;
                 boneNode.getWorldPosition(out);
@@ -8640,17 +10791,104 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               selectedPart: cur.selectedPuppetPart ?? null,
               draggingPart: marionetteDotDragActive ? (dotDragState?.partDef.id ?? null) : null,
               pinnedLimbs: selPrimaryItem.poseAssist?.pins ?? {},
+              visualStyle: cur.marionetteMode ? 'livePoser' : 'controllerFaint',
             });
             updateMarionetteJointTrail(
               refs.marionetteOverlay,
               selPrimaryItem.keyframes,
               activeTrailPart,
-              Boolean(cur.marionetteShowTrail)
+              Boolean(cur.marionetteMode && cur.marionetteShowTrail)
             );
+            // Sync Live Poser Smart Snap magnetic target halo (only in Live Poser mode)
+            if (!cur.marionetteMode) {
+              syncSmartSnapPreview(refs.marionetteOverlay, null);
+            } else if (smartSnapDragPreview && marionetteDotDragActive) {
+              syncSmartSnapPreview(refs.marionetteOverlay, smartSnapDragPreview);
+            } else {
+              const ssCfg = normalizeSmartSnapSettings(selPrimaryItem.poseAssist?.smartSnap);
+              if (
+                ssCfg.enabled &&
+                ssCfg.showTargetGuide !== false &&
+                ssCfg.targetAnchor &&
+                ssCfg.targetAnchor !== 'auto' &&
+                ssCfg.targetAnchor !== 'propSurface'
+              ) {
+                selCharEntry.group.getWorldQuaternion(_ssCharQuat);
+                selCharEntry.group.getWorldScale(_ssScale);
+                _ssFwd.set(0, 0, 1).applyQuaternion(_ssCharQuat).normalize();
+                _ssRight.set(1, 0, 0).applyQuaternion(_ssCharQuat).normalize();
+                _ssUp.set(0, 1, 0).applyQuaternion(_ssCharQuat).normalize();
+                const avgScale = Math.max(0.25, (_ssScale.x + _ssScale.y + _ssScale.z) / 3);
+                const ok = resolveContactAnchorWorld(
+                  ssCfg.targetAnchor,
+                  (role, out) => {
+                    if (role === 'head') {
+                      return resolveHeadCenterForEntry(selCharEntry, out);
+                    }
+                    const bn = resolvePuppetPartBoneNode(selCharEntry, role, true);
+                    if (!bn) return false;
+                    bn.getWorldPosition(out);
+                    return true;
+                  },
+                  _ssFwd,
+                  _ssRight,
+                  _ssUp,
+                  avgScale,
+                  _ssGuidePos,
+                  _ssGuideNorm,
+                  (side, out) => resolvePalmForEntry(selCharEntry, side, out)
+                );
+                if (ok) {
+                  const def = CONTACT_ANCHOR_BY_ID[ssCfg.targetAnchor];
+                  // If the user saved a custom join for this anchor, show the guide ring right on their saved spot
+                  const customForGuide =
+                    ssCfg.customJoins?.[
+                      getCustomJoinKey(
+                        ssCfg.targetAnchor,
+                        def?.side === 'left' ? 'leftHand' : 'rightHand'
+                      )
+                    ] ??
+                    ssCfg.customJoins?.[getCustomJoinKey(ssCfg.targetAnchor, 'rightHand')] ??
+                    ssCfg.customJoins?.[getCustomJoinKey(ssCfg.targetAnchor, 'leftHand')] ??
+                    ssCfg.customJoins?.[getCustomJoinKey(ssCfg.targetAnchor, 'rightFoot')] ??
+                    ssCfg.customJoins?.[getCustomJoinKey(ssCfg.targetAnchor, 'leftFoot')];
+                  if (customForGuide) {
+                    resolveCustomJoinWorldTarget(
+                      _ssGuidePos,
+                      customForGuide,
+                      _ssRight,
+                      _ssUp,
+                      _ssFwd,
+                      avgScale,
+                      _ssGuidePos
+                    );
+                  }
+                  syncSmartSnapPreview(refs.marionetteOverlay, {
+                    visible: true,
+                    position: _ssGuidePos,
+                    normal: _ssGuideNorm,
+                    proximity: 0,
+                    active: false,
+                    tetherFrom: null,
+                    colorHex: customForGuide
+                      ? '#34D399'
+                      : def
+                      ? SMART_SNAP_GROUP_COLORS[def.group]
+                      : '#5EC8F2',
+                  });
+                } else {
+                  syncSmartSnapPreview(refs.marionetteOverlay, null);
+                }
+              } else {
+                syncSmartSnapPreview(refs.marionetteOverlay, null);
+              }
+            }
           } else {
+            syncSmartSnapPreview(refs.marionetteOverlay, null);
             refs.marionetteOverlay.root.visible = false;
           }
         } else {
+          syncSmartSnapPreview(refs.marionetteOverlay, null);
           refs.marionetteOverlay.root.visible = false;
         }
 
@@ -9177,7 +11415,20 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             refs.transformControls.detach();
           }
         } else if (activeBoneNode && activeCharEntry && activePartDef) {
-          activeBoneNode.getWorldPosition(_jointWorldPos);
+          if (
+            cur.transformTool === 'move' &&
+            (activePartDef.id === 'leftHand' || activePartDef.id === 'rightHand')
+          ) {
+            resolvePalmForEntry(
+              activeCharEntry,
+              activePartDef.id === 'leftHand' ? 'left' : 'right',
+              _jointWorldPos
+            );
+          } else if (cur.transformTool === 'move' && activePartDef.id === 'head') {
+            resolveHeadCenterForEntry(activeCharEntry, _jointWorldPos);
+          } else {
+            activeBoneNode.getWorldPosition(_jointWorldPos);
+          }
           refs.jointIndicator.position.copy(_jointWorldPos);
           refs.jointIndicator.scale.setScalar(1);
           refs.jointIndicator.visible = !cur.isPreviewMode;
@@ -10317,6 +12568,27 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           }
         }
         if (!isOffline) {
+          // Keep Stage Sense 3D glow overlays & pins synced cleanly when filter is active
+          const ssCfg = cur.sceneState.stageSense ?? DEFAULT_STAGE_SENSE_CONFIG;
+          if (cur.isPreviewMode || ssCfg.filterMode === 'off') {
+            refs.stageSenseVisuals.root.visible = false;
+          } else {
+            const camKey = `${Math.round(camera.position.x * 2)},${Math.round(camera.position.y * 2)},${Math.round(camera.position.z * 2)}`;
+            const ovKeys = ssCfg.overrides ? JSON.stringify(ssCfg.overrides) : '';
+            const ssSig = `${ssCfg.filterMode}|${ssCfg.scanRadiusMeters}|${cur.sceneState.worldImported ? 1 : 0}|${cur.currentLevel?.id ?? ''}|${cur.sceneState.items.length}|${refs.worldHandles?.harvestableScatter?.length ?? 0}|${camKey}|${ovKeys}`;
+            if (ssSig !== refs.lastStageSenseSig && now - refs.lastStageSenseScanMs > 280) {
+              refs.lastStageSenseSig = ssSig;
+              refs.runStageSenseScan(false);
+            } else {
+              refs.stageSenseVisuals.sync(
+                refs.stageSenseTargets,
+                ssCfg.filterMode,
+                cur.selectedStageSenseTargetId ?? null,
+                false
+              );
+            }
+          }
+
           cpuWorkAccMs += performance.now() - now;
           emitTelemetryIfDue(cur, now);
           // Adaptive live grass view-distance governor (never affects resolution or offline renders)
@@ -10566,8 +12838,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       poseAssistVisuals.dispose();
       marionetteOverlay.dispose();
       bodyCollisionVisuals.dispose();
+      stageSenseVisuals.dispose();
       refs.characterPhysicsStates.clear();
       refs.stepOverLeadSides.clear();
+      refs.terrainFootIkStates.clear();
       disposeObject3D(groundMesh);
       disposeObject3D(gridHelper);
       disposeObject3D(originMarker);
@@ -11475,12 +13749,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       !shaftDrawState &&
       !liveFaceCamOpen &&
       !showMarionetteDock &&
-      hudSelectedChar &&
-      (hudPosePinnedIds.length > 0 ||
-        Boolean(selectedPuppetPart) ||
-        hudPoseIntent !== 'neutral' ||
-        hudPosePhysics !== 'off' ||
-        hudCharHasLivePose)
+      hudSelectedChar
   );
 
   return (
@@ -11926,12 +14195,34 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             <button
               type="button"
               onClick={() => onToggleMarionetteMode()}
-              title="Enter Puppet Mode — hide heavy gizmos and drag floating joint dots with full-body reach"
+              title="Enter Live Poser — hide heavy gizmos and drag floating joint dots with full-body reach"
               className="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border bg-[#15261B] text-[#F3C454] border-[#365B43] hover:border-[#F3C454] transition-colors whitespace-nowrap"
             >
               <Hand size={10} />
-              <span>Puppet</span>
+              <span>Live Poser</span>
             </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowControllerDots((v) => !v)}
+            title={
+              showControllerDots
+                ? 'Hide subtle body-part joint dots in Controller Posing mode'
+                : 'Show subtle body-part joint dots so you can click any joint to attach the 3D controller'
+            }
+            className={`px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border transition-colors whitespace-nowrap ${
+              showControllerDots
+                ? 'bg-[#2BB673]/18 text-[#A7F3D0] border-[#2BB673]/60 hover:border-[#2BB673]'
+                : 'bg-[#15261B] text-[#8EA594] border-[#365B43]/80 hover:border-[#DCE8DC] hover:text-[#DCE8DC]'
+            }`}
+          >
+            <CircleDot size={10} />
+            <span>Joint Dots</span>
+          </button>
+          {showControllerDots && marionetteHoverLabel && (
+            <span className="px-1.5 py-0.5 rounded-md bg-[#15261B] border border-[#F3C454]/40 text-[10px] font-bold text-[#F3C454] whitespace-nowrap">
+              {marionetteHoverLabel}
+            </span>
           )}
           {selectedLimbPinId && onToggleLimbPin && (
             <button
@@ -12049,6 +14340,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               charName={hudSelectedChar.name}
               savedPoseCount={activeCharacterSavedPoseCount}
               onSavePose={onSaveCharacterPose}
+              onResetPose={onResetCharacterPose}
               onOpenPosesInAssets={onOpenPosesInAssets}
             />
           )}
@@ -12060,10 +14352,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           hudSelectedChar.poseAssist?.pins?.leftHand?.pinned &&
             hudSelectedChar.poseAssist?.pins?.rightHand?.pinned
         );
-        const feetPinned = Boolean(
-          hudSelectedChar.poseAssist?.pins?.leftFoot?.pinned &&
-            hudSelectedChar.poseAssist?.pins?.rightFoot?.pinned
-        );
+        const leftFootPinned = Boolean(hudSelectedChar.poseAssist?.pins?.leftFoot?.pinned);
+        const rightFootPinned = Boolean(hudSelectedChar.poseAssist?.pins?.rightFoot?.pinned);
+        const feetPinned = leftFootPinned && rightFootPinned;
+        const singleFootPinned = leftFootPinned !== rightFootPinned;
         const activePartDef =
           (marionetteDraggingPart
             ? MARIONETTE_DOT_DEFS.find((d) => d.partId === marionetteDraggingPart)
@@ -12076,6 +14368,18 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           marionetteHoverLabel ??
           activePartDef?.label ??
           hudSelectedChar.name;
+        const hudTargetLayer = getActiveTargetLayer(hudSelectedChar);
+        const hudLiveEval = hudTargetLayer.isBase
+          ? evaluateLayeredCharacterMotionAndFace(
+              hudSelectedChar,
+              playhead,
+              Math.max(1, sceneState.duration || 12)
+            )
+          : null;
+        const hudActivePose = hudLiveEval?.puppetPose ?? hudTargetLayer.puppetPose;
+        const hudActiveHands =
+          hudLiveEval?.handPoses ?? hudTargetLayer.handPoses ?? hudSelectedChar.handPoses;
+        const isHudCharGrounded = isPuppetPoseSeatedOrReclined(hudActivePose);
         const canSmooth = hudSelectedChar.keyframes.length >= 3;
         const onionLabel =
           marionetteOnionMode === 'drag'
@@ -12086,7 +14390,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
         return (
           <div
-            aria-label="Puppet Mode Controls"
+            aria-label="Live Poser Controls"
             className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex flex-col items-center gap-1"
           >
             {!marionetteDockCollapsed && (
@@ -12106,16 +14410,16 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 <button
                   type="button"
                   onClick={() => setMarionetteDockCollapsed(false)}
-                  title="Expand Puppet controls"
+                  title="Expand Live Poser controls"
                   className="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 text-[#F3C454] hover:bg-[#15261B] transition-colors whitespace-nowrap"
                 >
                   <ChevronUp size={11} />
-                  <span>Puppet</span>
+                  <span>Live Poser</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleMarionetteMode?.()}
-                  title="Exit Puppet Mode"
+                  title="Exit Live Poser"
                   className="px-1.5 py-0.5 rounded-lg text-[10px] font-bold text-[#B8CEBF] hover:text-white hover:bg-[#15261B] transition-colors whitespace-nowrap"
                 >
                   Done
@@ -12126,11 +14430,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleMarionetteMode?.()}
-                  title="Exit Puppet Mode and restore standard gizmos"
+                  title="Exit Live Poser and restore standard 3D controllers"
                   className="px-2 py-1 rounded-lg text-[10.5px] font-black inline-flex items-center gap-1 bg-[#F3C454] text-[#121A14] border border-[#F3C454] hover:bg-[#F7D275] transition-colors whitespace-nowrap shrink-0"
                 >
                   <Hand size={11} />
-                  <span>Puppet</span>
+                  <span>Live Poser</span>
                 </button>
 
                 {onToggleMarionetteFullBodyReach && (
@@ -12139,18 +14443,89 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     onClick={onToggleMarionetteFullBodyReach}
                     title={
                       marionetteFullBodyReach
-                        ? 'Full-Body Reach ON — dragging hands or head pulls shoulders, chest, and hips naturally'
+                        ? isHudCharGrounded
+                          ? 'Grounded — torso & hips stay planted while seated or lying down so dragging hands or feet never lifts the body (click to switch to Limb IK only)'
+                          : 'Full-Body Reach ON — dragging hands or head pulls shoulders, chest, and hips naturally'
                         : 'Limb IK only — dragging a dot moves only that limb chain'
                     }
                     className={`px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                       marionetteFullBodyReach
-                        ? 'bg-[#1C3626] text-[#86EFAC] border-[#2BB673]/70 hover:border-[#2BB673]'
+                        ? isHudCharGrounded
+                          ? 'bg-[#15261B] text-[#9BC4AA] border-[#365B43]/80 hover:border-[#86EFAC]/60'
+                          : 'bg-[#1C3626] text-[#86EFAC] border-[#2BB673]/70 hover:border-[#2BB673]'
                         : 'bg-[#15261B] text-[#B8CEBF] border-[#365B43] hover:border-[#F3C454]'
                     }`}
                   >
                     <Sparkles size={10} />
-                    <span>{marionetteFullBodyReach ? 'Full-Body' : 'Limb IK'}</span>
+                    <span>
+                      {marionetteFullBodyReach
+                        ? isHudCharGrounded
+                          ? 'Grounded'
+                          : 'Full-Body'
+                        : 'Limb IK'}
+                    </span>
                   </button>
+                )}
+
+                {hudSelectedChar.poseAssist?.smartSnap?.enabled && (() => {
+                  const ssHud = normalizeSmartSnapSettings(hudSelectedChar.poseAssist?.smartSnap);
+                  const hudDef =
+                    ssHud.targetAnchor && ssHud.targetAnchor !== 'auto'
+                      ? CONTACT_ANCHOR_BY_ID[ssHud.targetAnchor]
+                      : null;
+                  const hudSnapText =
+                    ssHud.targetAnchor === 'auto'
+                      ? 'Nearest'
+                      : hudDef
+                      ? hudDef.shortLabel
+                      : 'Free';
+                  return (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSceneItem(hudSelectedChar.id, {
+                          poseAssist: {
+                            ...(hudSelectedChar.poseAssist ?? {}),
+                            smartSnap: { ...ssHud, enabled: false },
+                          },
+                        })
+                      }
+                      title="Live Poser Smart Snap active — click to turn off"
+                      className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border bg-[#2B2412] text-[#F3C454] border-[#F3C454]/70 hover:bg-[#3A3016] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Magnet size={10} />
+                      <span>Snap: {hudSnapText}</span>
+                    </button>
+                  );
+                })()}
+
+                {livePostureStage && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="px-2 py-1 rounded-lg bg-[#112117] border border-[#365B43] inline-flex items-center gap-1.5 text-[9.5px] font-black tracking-wide whitespace-nowrap shrink-0"
+                  >
+                    {livePostureStage === 'roll' ? (
+                      <>
+                        <span className="text-[#8FA897]">Lie</span>
+                        <span className="text-[#456350]">·</span>
+                        <span className="text-[#F3C454]">Roll</span>
+                      </>
+                    ) : (
+                      (['stand', 'squat', 'sit', 'lie'] as const).map((st, idx) => (
+                        <React.Fragment key={st}>
+                          {idx > 0 && <span className="text-[#456350]">·</span>}
+                          <span
+                            className={
+                              livePostureStage === st ? 'text-[#F3C454]' : 'text-[#6E8A77]'
+                            }
+                          >
+                            {st.charAt(0).toUpperCase() + st.slice(1)}
+                          </span>
+                        </React.Fragment>
+                      ))
+                    )}
+                  </div>
                 )}
 
                 <span className="h-4 w-px bg-[#2C4B38] mx-0.5 shrink-0" aria-hidden="true" />
@@ -12195,6 +14570,21 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       <Pin size={10} className={feetPinned ? 'rotate-45' : 'opacity-75'} />
                       <span>Feet</span>
                     </button>
+                    {singleFootPinned && onSwapPlantedFoot && (
+                      <button
+                        type="button"
+                        onClick={() => onSwapPlantedFoot(hudSelectedChar.id)}
+                        title={
+                          leftFootPinned
+                            ? 'Unpin Left Foot and plant Right Foot at its current floor spot for the next walk step'
+                            : 'Unpin Right Foot and plant Left Foot at its current floor spot for the next walk step'
+                        }
+                        className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border bg-[#2BB673]/25 hover:bg-[#2BB673]/35 text-[#6EE7B7] border-[#2BB673] transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <ArrowLeftRight size={10} />
+                        <span>Swap Foot</span>
+                      </button>
+                    )}
                   </>
                 )}
 
@@ -12222,17 +14612,135 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
                 <span className="h-4 w-px bg-[#2C4B38] mx-0.5 shrink-0" aria-hidden="true" />
 
-                {onMirrorFullPuppetPose && (
-                  <button
-                    type="button"
-                    onClick={() => onMirrorFullPuppetPose(hudSelectedChar.id)}
-                    title="Mirror full-body pose Left ↔ Right"
-                    className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 bg-[#15261B] text-[#DCE8DC] border border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <FlipHorizontal2 size={10} />
-                    <span>Mirror</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSceneItem(hudSelectedChar.id, {
+                      puppetSymmetry: !hudSelectedChar.puppetSymmetry,
+                    })
+                  }
+                  aria-label="Live Symmetry"
+                  aria-pressed={Boolean(hudSelectedChar.puppetSymmetry)}
+                  title={
+                    hudSelectedChar.puppetSymmetry
+                      ? 'Live Symmetry ON — moving either arm, hand, leg, or foot mirrors the other side in real time'
+                      : 'Live Symmetry OFF — turn on to mirror both sides while dragging'
+                  }
+                  className={`p-1.5 rounded-lg inline-flex items-center justify-center border transition-colors shrink-0 ${
+                    hudSelectedChar.puppetSymmetry
+                      ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
+                      : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                  }`}
+                >
+                  <FlipHorizontal2 size={12} />
+                </button>
+
+                {(onMirrorFullPuppetPose || onCopyPuppetPoseSide) && (() => {
+                  const preferredFrom = detectPreferredMirrorSourceSide(
+                    hudActivePose,
+                    hudActiveHands,
+                    selectedPuppetPart ?? null
+                  );
+                  const dirText = preferredFrom === 'left' ? 'L → R' : 'R → L';
+                  return (
+                    <div ref={mirrorMenuRef} className="relative inline-flex items-center shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMirrorMenuOpen(false);
+                          if (onCopyPuppetPoseSide) {
+                            onCopyPuppetPoseSide(hudSelectedChar.id, preferredFrom);
+                          } else {
+                            onMirrorFullPuppetPose?.(hudSelectedChar.id);
+                          }
+                          setMirrorFeedback(dirText);
+                          if (mirrorFeedbackTimerRef.current !== null) {
+                            window.clearTimeout(mirrorFeedbackTimerRef.current);
+                          }
+                          mirrorFeedbackTimerRef.current = window.setTimeout(() => {
+                            setMirrorFeedback(null);
+                            mirrorFeedbackTimerRef.current = null;
+                          }, 1400);
+                        }}
+                        title={`Mirror posed ${preferredFrom === 'left' ? 'Left' : 'Right'} arm, hand & leg to ${preferredFrom === 'left' ? 'Right' : 'Left'} (${dirText})`}
+                        className={`pl-2 pr-1.5 py-1 rounded-l-lg text-[10.5px] font-bold inline-flex items-center gap-1 border border-r-0 transition-colors whitespace-nowrap shrink-0 ${
+                          mirrorFeedback
+                            ? 'bg-[#2BB673]/30 text-[#6EE7B7] border-[#2BB673]'
+                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                        }`}
+                      >
+                        <span>{mirrorFeedback ?? 'Mirror'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMirrorMenuOpen((v) => !v)}
+                        title="Choose mirror direction (Match R → L, Match L → R, or Swap)"
+                        aria-label="Mirror options"
+                        aria-expanded={mirrorMenuOpen}
+                        className={`px-1 py-1 rounded-r-lg text-[10.5px] font-bold inline-flex items-center border transition-colors shrink-0 ${
+                          mirrorMenuOpen
+                            ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
+                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                        }`}
+                      >
+                        <ChevronUp size={10} />
+                      </button>
+                      {mirrorMenuOpen && (
+                        <div
+                          role="menu"
+                          aria-label="Mirror Pose Actions"
+                          className="absolute bottom-full mb-2 left-0 z-30 w-44 p-1.5 rounded-xl bg-[#0D1A12]/98 border border-[#365B43] shadow-2xl flex flex-col gap-1"
+                        >
+                          {onCopyPuppetPoseSide && (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setMirrorMenuOpen(false);
+                                  onCopyPuppetPoseSide(hudSelectedChar.id, 'left');
+                                }}
+                                title="Copy Left arm, hand & leg pose onto Right side"
+                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE8DC] hover:bg-[#1E3B29] hover:text-[#F3C454] flex items-center justify-between transition-colors"
+                              >
+                                <span>Match L → R</span>
+                                <span className="text-[9px] text-[#8EA797]">Copy</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setMirrorMenuOpen(false);
+                                  onCopyPuppetPoseSide(hudSelectedChar.id, 'right');
+                                }}
+                                title="Copy Right arm, hand & leg pose onto Left side"
+                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE8DC] hover:bg-[#1E3B29] hover:text-[#F3C454] flex items-center justify-between transition-colors"
+                              >
+                                <span>Match R → L</span>
+                                <span className="text-[9px] text-[#8EA797]">Copy</span>
+                              </button>
+                            </>
+                          )}
+                          {onMirrorFullPuppetPose && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setMirrorMenuOpen(false);
+                                onMirrorFullPuppetPose(hudSelectedChar.id);
+                              }}
+                              title="Swap full body and hand pose Left ↔ Right"
+                              className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE8DC] hover:bg-[#1E3B29] hover:text-[#F3C454] flex items-center justify-between transition-colors border-t border-[#243F2F] pt-1.5"
+                            >
+                              <span>Swap L ↔ R</span>
+                              <span className="text-[9px] text-[#8EA797]">Flip</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {onSmoothPuppetKeyframes && (
                   <button
@@ -12298,6 +14806,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       charName={hudSelectedChar.name}
                       savedPoseCount={activeCharacterSavedPoseCount}
                       onSavePose={onSaveCharacterPose}
+                      onResetPose={onResetCharacterPose}
                       onOpenPosesInAssets={onOpenPosesInAssets}
                     />
                   </>

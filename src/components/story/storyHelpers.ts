@@ -140,6 +140,19 @@ export type StoryModifyContext =
       targetPropId?: string | null;
       returnToPinPath?: boolean;
     }
+  | {
+      kind: 'gestureDesigner';
+      gestureId?: import('./storyGestureDesigner').StoryGestureId;
+      characterId?: string;
+    }
+  | {
+      kind: 'headPuppeteer';
+      characterId?: string;
+    }
+  | {
+      kind: 'stageSenseTarget';
+      targetId: string;
+    }
   | { kind: 'skyAtmosphere' }
   | { kind: 'renderSettings' }
   | null;
@@ -485,6 +498,22 @@ export const STORY_HAND_GESTURE_PRESETS: StoryHandGesturePresetDef[] = [
       ringBend: 0,
       pinkyBend: 0,
       splay: 0.15,
+    },
+  },
+  {
+    id: 'together',
+    label: 'Fingers Together',
+    shortLabel: 'Together',
+    description: 'Flat hand with fingers pressed tightly together (no gaps)',
+    pose: {
+      preset: 'together',
+      fingerBend: 0.04,
+      thumbBend: 0.08,
+      indexBend: 0.04,
+      middleBend: 0.04,
+      ringBend: 0.04,
+      pinkyBend: 0.04,
+      splay: -0.5,
     },
   },
   {

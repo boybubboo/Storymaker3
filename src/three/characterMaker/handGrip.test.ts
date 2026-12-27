@@ -1975,6 +1975,120 @@ test('negative wide-open hand leeway (-0.5) opens palm, splays fingers wider, ab
   );
 });
 
+test('Fingers Together preset and negative splay (-0.5) press fingers close together on sculpted, 5-finger GLB, and 4-finger GLB hands', () => {
+  const togetherPose = getHandGesturePresetPose('together');
+  assert.equal(togetherPose.splay, -0.5);
+  assert.equal(detectHandGesturePreset(togetherPose), 'together');
+  assert.equal(detectHandGesturePreset(getHandGesturePresetPose('open')), 'open');
+
+  // 1. Sculpted 5-finger hand narrows index-to-pinky span and tucks thumb at splay = -0.5
+  const doc = createCharacterPresetDoc('standardHumanoid');
+  doc.handStyle = 'fingers5';
+  const built = buildCharacterRigAndMesh(doc, 22, false);
+  const targets = collectSculptedHandTargets(built.root);
+  const right = targets.right!;
+
+  applySculptedHandGripPose(targets, 0, 0);
+  built.root.updateMatrixWorld(true);
+  const bindIdx = getWorldTipOfLocalEnd(right.fingersDistals[0], 0.035);
+  const bindPnk = getWorldTipOfLocalEnd(right.fingersDistals[3], 0.035);
+  const bindThumb = getWorldTipOfLocalEnd(right.thumbDistal!, 0.032);
+  const bindSpan = bindIdx.distanceTo(bindPnk);
+  const bindWeb = bindIdx.distanceTo(bindThumb);
+
+  applySculptedHandGripPose(targets, togetherPose, togetherPose);
+  built.root.updateMatrixWorld(true);
+  const togIdx = getWorldTipOfLocalEnd(right.fingersDistals[0], 0.035);
+  const togPnk = getWorldTipOfLocalEnd(right.fingersDistals[3], 0.035);
+  const togThumb = getWorldTipOfLocalEnd(right.thumbDistal!, 0.032);
+  const togSpan = togIdx.distanceTo(togPnk);
+  const togWeb = togIdx.distanceTo(togThumb);
+
+  assert.ok(
+    togSpan < bindSpan - 0.015,
+    `Expected sculpted Fingers Together palm span (${togSpan.toFixed(4)}m) to tighten below bind (${bindSpan.toFixed(4)}m)`
+  );
+  assert.ok(
+    togWeb < bindWeb - 0.008,
+    `Expected sculpted thumb-index gap (${togWeb.toFixed(4)}m) to close below bind (${bindWeb.toFixed(4)}m)`
+  );
+
+  // 2. 4-finger cartoon GLB skeletal rig (thumb, index, middle, pinky — like Nigel Four Fingers)
+  const build4FingerRig = () => {
+    const charRoot = new THREE.Group();
+    const modelRoot = new THREE.Group();
+    charRoot.add(modelRoot);
+    const hips = new THREE.Bone();
+    hips.name = 'Hips';
+    modelRoot.add(hips);
+    const lHand = new THREE.Bone();
+    lHand.name = 'LeftHand';
+    lHand.position.set(0.6, 1.3, 0);
+    hips.add(lHand);
+    const makeDigit = (name: string, offsetZ: number) => {
+      const b1 = new THREE.Bone();
+      b1.name = `${name}1`;
+      b1.position.set(0.08, 0, offsetZ);
+      const b2 = new THREE.Bone();
+      b2.name = `${name}2`;
+      b2.position.set(0.04, 0, 0);
+      const b3 = new THREE.Bone();
+      b3.name = `${name}3`;
+      b3.position.set(0.03, 0, 0);
+      lHand.add(b1);
+      b1.add(b2);
+      b2.add(b3);
+      return [b1, b2, b3];
+    };
+    const thumb = makeDigit('LeftHandThumb', 0.045);
+    const index = makeDigit('LeftHandIndex', 0.03);
+    const middle = makeDigit('LeftHandMiddle', 0.0);
+    const pinky = makeDigit('LeftHandPinky', -0.03);
+    const ctrl = new ProceduralRigController(
+      charRoot,
+      modelRoot,
+      createDefaultRigSettings(inspectModelSkeleton(modelRoot), false)
+    );
+    return { charRoot, ctrl, thumb, index, middle, pinky };
+  };
+
+  const four = build4FingerRig();
+  four.ctrl.resetToRestPose();
+  four.ctrl.setHandTestOverride({ left: normalizeHandPoseState(0) });
+  four.ctrl.applyBindPoseHandTest();
+  four.charRoot.updateMatrixWorld(true);
+  const fBindIdx = four.index[2].getWorldPosition(new THREE.Vector3());
+  const fBindMid = four.middle[2].getWorldPosition(new THREE.Vector3());
+  const fBindPnk = four.pinky[2].getWorldPosition(new THREE.Vector3());
+  const fBindThumb = four.thumb[2].getWorldPosition(new THREE.Vector3());
+
+  four.ctrl.resetToRestPose();
+  four.ctrl.setHandTestOverride({ left: normalizeHandPoseState(togetherPose) });
+  four.ctrl.applyBindPoseHandTest();
+  four.charRoot.updateMatrixWorld(true);
+  const fTogIdx = four.index[2].getWorldPosition(new THREE.Vector3());
+  const fTogMid = four.middle[2].getWorldPosition(new THREE.Vector3());
+  const fTogPnk = four.pinky[2].getWorldPosition(new THREE.Vector3());
+  const fTogThumb = four.thumb[2].getWorldPosition(new THREE.Vector3());
+
+  assert.ok(
+    fTogIdx.distanceTo(fTogPnk) < fBindIdx.distanceTo(fBindPnk) - 0.025,
+    `Expected 4-finger GLB index-to-pinky span to tighten sharply (${fBindIdx.distanceTo(fBindPnk).toFixed(4)}m -> ${fTogIdx.distanceTo(fTogPnk).toFixed(4)}m)`
+  );
+  assert.ok(
+    fTogIdx.distanceTo(fTogMid) < fBindIdx.distanceTo(fBindMid) - 0.012,
+    `Expected 4-finger GLB index-to-middle gap to close (${fBindIdx.distanceTo(fBindMid).toFixed(4)}m -> ${fTogIdx.distanceTo(fTogMid).toFixed(4)}m)`
+  );
+  assert.ok(
+    fTogMid.distanceTo(fTogPnk) < fBindMid.distanceTo(fBindPnk) - 0.012,
+    `Expected 4-finger GLB middle-to-pinky gap to close (${fBindMid.distanceTo(fBindPnk).toFixed(4)}m -> ${fTogMid.distanceTo(fTogPnk).toFixed(4)}m)`
+  );
+  assert.ok(
+    fTogIdx.distanceTo(fTogThumb) < fBindIdx.distanceTo(fBindThumb) - 0.008,
+    `Expected 4-finger GLB thumb to tuck toward index (${fBindIdx.distanceTo(fBindThumb).toFixed(4)}m -> ${fTogIdx.distanceTo(fTogThumb).toFixed(4)}m)`
+  );
+});
+
 test('Mixamo T-pose clip import and legacy v1 presets play on A-pose and T-pose rigs without inward arm/wrist twist', () => {
   // Build a humanoid rig helper parameterized by arm angle from -Y down (88 deg = T-pose, 28 deg = Nigel A-pose)
   const buildHumanoidRig = (armDegFromDown: number, rotateModel180 = false) => {

@@ -637,6 +637,7 @@ export type BonePoseAngles = [number, number, number];
 
 export type HandGesturePresetId =
   | 'open'
+  | 'together'
   | 'relaxed'
   | 'grip'
   | 'fist'

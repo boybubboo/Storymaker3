@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Clapperboard,
   EyeOff,
+  Footprints,
   Globe,
   Grid3X3,
   Hand,
@@ -17,8 +18,10 @@ import {
   Play,
   Plus,
   Redo2,
+  RefreshCw,
   RotateCcw,
   RotateCw,
+  ScanSearch,
   Search,
   Sparkles,
   Undo2,
@@ -30,9 +33,18 @@ import {
 } from 'lucide-react';
 import type {
   StoryCameraItem,
+  StoryStageSenseConfig,
+  StoryStageSenseFilterMode,
+  StoryStageSenseTag,
   StoryTransformTool,
   StoryViewAngle,
 } from '../../types/story';
+import {
+  DEFAULT_STAGE_SENSE_CONFIG,
+  STAGE_SENSE_TAG_META,
+  STAGE_SENSE_TAG_ORDER,
+  type StageSenseScannedTarget,
+} from './storyStageSense';
 import { ShowTipsToggleButton } from '../ui/ToolHoverHelpCard';
 import { useStoryToolHelp } from './StoryToolHelpContext';
 import type { StoryHelpId } from './storyToolHelp';
@@ -80,6 +92,10 @@ interface StoryToolbarProps {
   onToggleRenderPanel?: () => void;
   isPreviewMode: boolean;
   onTogglePreviewMode: () => void;
+  stageSenseConfig?: StoryStageSenseConfig;
+  stageSenseTargets?: StageSenseScannedTarget[];
+  onChangeStageSense?: (patch: Partial<StoryStageSenseConfig>) => void;
+  onRescanStageSense?: () => void;
 }
 
 const SymbolButton: React.FC<{
@@ -209,6 +225,10 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
   onToggleRenderPanel,
   isPreviewMode,
   onTogglePreviewMode,
+  stageSenseConfig,
+  stageSenseTargets = [],
+  onChangeStageSense,
+  onRescanStageSense,
 }) => {
   const { showTips, toggleShowTips, hoverBind } = useStoryToolHelp();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -217,6 +237,42 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
     top: 120,
     left: 240,
   });
+
+  const [stageSenseOpen, setStageSenseOpen] = useState(false);
+  const stageSenseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [stageSensePos, setStageSensePos] = useState<{ top: number; left: number }>({
+    top: 120,
+    left: 360,
+  });
+
+  const effectiveStageSense: StoryStageSenseConfig = {
+    ...DEFAULT_STAGE_SENSE_CONFIG,
+    ...(stageSenseConfig ?? {}),
+  };
+  const stageSenseActive = effectiveStageSense.filterMode !== 'off';
+  const stageSenseAccentHex =
+    effectiveStageSense.filterMode === 'all'
+      ? '#F3C454'
+      : effectiveStageSense.filterMode !== 'off'
+      ? STAGE_SENSE_TAG_META[effectiveStageSense.filterMode].colorHex
+      : null;
+  const stageSenseCounts: Record<StoryStageSenseTag, number> = {
+    pickup: 0,
+    sit: 0,
+    climb: 0,
+    stepOver: 0,
+  };
+  for (const t of stageSenseTargets) {
+    for (const tag of t.tags) {
+      stageSenseCounts[tag] += 1;
+    }
+  }
+  const activeStageSenseLabel =
+    effectiveStageSense.filterMode === 'off'
+      ? 'Off'
+      : effectiveStageSense.filterMode === 'all'
+      ? 'All Interactive'
+      : STAGE_SENSE_TAG_META[effectiveStageSense.filterMode].label;
 
   const activeCameraLabel =
     activeCameraId === 'studio'
@@ -490,6 +546,59 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
           <Hand size={14} strokeWidth={2.3} />
         </SymbolButton>
 
+        {onChangeStageSense && (
+          <div className="relative group shrink-0">
+            <button
+              ref={stageSenseBtnRef}
+              type="button"
+              onClick={() => {
+                const next = !stageSenseOpen;
+                if (next && stageSenseBtnRef.current) {
+                  const r = stageSenseBtnRef.current.getBoundingClientRect();
+                  setStageSensePos({
+                    top: Math.round(r.bottom + 6),
+                    left: Math.min(Math.round(r.left), Math.max(8, window.innerWidth - 268)),
+                  });
+                }
+                setStageSenseOpen(next);
+              }}
+              title={`Stage Sense Interactive Filter (${activeStageSenseLabel})`}
+              aria-label={`Stage Sense Interactive Filter (${activeStageSenseLabel})`}
+              aria-expanded={stageSenseOpen}
+              style={
+                stageSenseAccentHex
+                  ? {
+                      borderColor: stageSenseAccentHex,
+                      backgroundColor: `${stageSenseAccentHex}28`,
+                      color: stageSenseAccentHex,
+                    }
+                  : undefined
+              }
+              className={`h-7 px-1.5 rounded-lg border-2 flex items-center gap-1 transition-colors ${
+                stageSenseActive
+                  ? ''
+                  : stageSenseOpen
+                  ? 'bg-[#F3C454] text-[#171C18] border-[#2F503B]'
+                  : 'bg-[#122218] border-[#2E503B] text-[#DCE8DC] hover:bg-[#1E3628] hover:border-[#F3C454]/70 hover:text-[#F3C454]'
+              }`}
+            >
+              <ScanSearch size={14} strokeWidth={2.3} />
+              {stageSenseActive && (
+                <span className="text-[10px] font-black leading-none tabular-nums">
+                  {stageSenseTargets.length}
+                </span>
+              )}
+              <ChevronDown size={11} strokeWidth={2.6} />
+            </button>
+            <span
+              role="tooltip"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2 py-0.5 rounded-md bg-[#0B1710] border border-[#F3C454]/70 text-[#F4EFE4] text-[10px] font-extrabold whitespace-nowrap shadow-lg"
+            >
+              Stage Sense: {activeStageSenseLabel}
+            </span>
+          </div>
+        )}
+
         {onOpenAiDirector && (
           <>
             <ThickDivider />
@@ -628,6 +737,168 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                 </button>
               );
             })}
+          </div>
+        </>
+      )}
+
+      {/* Fixed Stage Sense Interactive Filter & Terrain Awareness Menu */}
+      {stageSenseOpen && onChangeStageSense && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setStageSenseOpen(false)} />
+          <div
+            role="menu"
+            aria-label="Stage Sense Interactive Filter"
+            style={{ top: stageSensePos.top, left: stageSensePos.left }}
+            className="fixed z-50 w-64 rounded-xl bg-[#15251B] border-2 border-[#365B43] shadow-xl p-2.5 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <div>
+                <div className="text-[10px] font-black uppercase tracking-wider text-[#F3C454]">
+                  Stage Sense Filter
+                </div>
+                <div className="text-[10px] text-[#9CB0A3]">
+                  Interactive objects in camera view
+                </div>
+              </div>
+              {onRescanStageSense && (
+                <button
+                  type="button"
+                  onClick={() => onRescanStageSense()}
+                  title="Rescan interactive objects inside current camera frame"
+                  className="px-2 py-1 rounded-lg bg-[#1E3628] hover:bg-[#274634] border border-[#365B43] text-[#F4EFE4] text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                >
+                  <RefreshCw size={10} />
+                  <span>Rescan</span>
+                </button>
+              )}
+            </div>
+
+            {/* Filter Mode Options */}
+            <div className="space-y-1">
+              {(
+                [
+                  { id: 'off', label: 'Off (Clean Stage)', color: '#6E8876', count: null },
+                  {
+                    id: 'all',
+                    label: 'All Interactive',
+                    color: '#F3C454',
+                    count: stageSenseTargets.length,
+                  },
+                  ...STAGE_SENSE_TAG_ORDER.map((tag) => ({
+                    id: tag as StoryStageSenseFilterMode,
+                    label: STAGE_SENSE_TAG_META[tag].label,
+                    color: STAGE_SENSE_TAG_META[tag].colorHex,
+                    count: stageSenseCounts[tag],
+                  })),
+                ] as Array<{
+                  id: StoryStageSenseFilterMode;
+                  label: string;
+                  color: string;
+                  count: number | null;
+                }>
+              ).map((opt) => {
+                const active = effectiveStageSense.filterMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => {
+                      onChangeStageSense({ filterMode: opt.id });
+                      if (opt.id !== 'off') {
+                        onRescanStageSense?.();
+                      }
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-xs font-bold text-left transition-colors ${
+                      active
+                        ? 'bg-[#1F3A2A] border-[#F3C454]/80 text-[#F4EFE4]'
+                        : 'bg-[#101D15] border-transparent text-[#C8DBD0] hover:bg-[#1B3123]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: opt.color }}
+                      />
+                      <span className="truncate">{opt.label}</span>
+                    </span>
+                    {opt.count !== null && (
+                      <span className="text-[10px] font-mono tabular-nums text-[#9CB0A3] shrink-0">
+                        {stageSenseActive ? opt.count : '—'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Camera Distance Radius */}
+            <div className="pt-2 border-t border-[#365B43]/70 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] font-extrabold text-[#C8DBD0]">
+                <span>Frame Scan Distance</span>
+                <span className="font-mono tabular-nums text-[#F3C454]">
+                  {Math.round(effectiveStageSense.scanRadiusMeters)}m
+                </span>
+              </div>
+              <input
+                type="range"
+                min={8}
+                max={45}
+                step={1}
+                value={effectiveStageSense.scanRadiusMeters}
+                onChange={(e) =>
+                  onChangeStageSense({ scanRadiusMeters: parseFloat(e.target.value) })
+                }
+                className="w-full h-1.5 accent-[#F3C454] cursor-pointer"
+              />
+            </div>
+
+            {/* Terrain Foot-IK Toggle */}
+            <div className="pt-2 border-t border-[#365B43]/70">
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeStageSense({
+                    terrainAwarenessEnabled: effectiveStageSense.terrainAwarenessEnabled === false,
+                  })
+                }
+                aria-pressed={effectiveStageSense.terrainAwarenessEnabled !== false}
+                className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+                  effectiveStageSense.terrainAwarenessEnabled !== false
+                    ? 'bg-[#22C55E]/15 border-[#4ADE80]/80 text-[#F4EFE4]'
+                    : 'bg-[#101D15] border-[#2E503B] text-[#9CB0A3]'
+                }`}
+              >
+                <span className="flex items-center gap-2 text-left min-w-0">
+                  <Footprints
+                    size={13}
+                    className={
+                      effectiveStageSense.terrainAwarenessEnabled !== false
+                        ? 'text-[#4ADE80] shrink-0'
+                        : 'text-[#73907D] shrink-0'
+                    }
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-extrabold leading-tight">
+                      Terrain Foot-IK
+                    </span>
+                    <span className="block text-[9.5px] text-[#9CB0A3] truncate">
+                      Adapts feet &amp; lean on slopes
+                    </span>
+                  </span>
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase shrink-0 ${
+                    effectiveStageSense.terrainAwarenessEnabled !== false
+                      ? 'bg-[#4ADE80] text-[#052010]'
+                      : 'bg-[#1E3628] text-[#8DA794]'
+                  }`}
+                >
+                  {effectiveStageSense.terrainAwarenessEnabled !== false ? 'On' : 'Off'}
+                </span>
+              </button>
+            </div>
           </div>
         </>
       )}

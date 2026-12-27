@@ -8,6 +8,7 @@ import type {
   StoryPuppetPartId,
 } from '../../types/story';
 import { computeWalkStepHipTravel } from '../../components/story/storyWalkGait';
+import { computeAdaptiveArmPoleChar, computeAdaptiveLegPoleChar } from './storySmartSnap';
 
 /**
  * Full-Body IK, World-Space Limb Pinning, Center-of-Mass Auto-Balance,
@@ -218,6 +219,11 @@ const _vGazeDir = new THREE.Vector3();
 const _vHeadFwd = new THREE.Vector3();
 const _comFloorOut = new THREE.Vector3();
 const _supportOut = new THREE.Vector3();
+const _ancUpA = new THREE.Vector3();
+const _ancUpB = new THREE.Vector3();
+const _ancUpDir = new THREE.Vector3();
+const _ancQuat = new THREE.Quaternion();
+const _unitUp = new THREE.Vector3(0, 1, 0);
 
 function applyCharSpaceDeltaToBone(
   bone: THREE.Object3D,
@@ -314,7 +320,7 @@ export function solveLiveTwoBoneLimbIK(
   const maxReach = L1 + L2 - 0.005;
   const d = THREE.MathUtils.clamp(rawDist, minReach, maxReach);
 
-  // Build anatomical pole vector + intent bias + user pole twist
+  // Build anatomical pole vector + live torso/pelvis alignment + intent bias + user pole twist
   if (options?.poleCharOverride) {
     _pole.set(
       options.poleCharOverride[0],
@@ -322,14 +328,28 @@ export function solveLiveTwoBoneLimbIK(
       options.poleCharOverride[2]
     );
   } else {
-    _pole.set(chain.poleChar[0], chain.poleChar[1], chain.poleChar[2]);
-    if (!chain.isArm) {
-      if (options?.intent === 'action') {
-        _pole.x += chain.sideSign * 0.32;
-      } else if (options?.intent === 'seated') {
-        _pole.x *= 0.35;
-        _pole.z = 1.0;
+    // Estimate live spine/pelvis tilt in character space so pinned knees & elbows stay
+    // anatomically aligned even when leaning, sitting, or lying down.
+    _ancQuat.identity();
+    const hipsNode = resolver.resolveBone('hips');
+    const spineNode = resolver.resolveBone('chest') ?? resolver.resolveBone('spine');
+    if (hipsNode && spineNode && hipsNode !== spineNode) {
+      hipsNode.getWorldPosition(_ancUpA);
+      spineNode.getWorldPosition(_ancUpB);
+      _ancUpA.applyMatrix4(_charInv);
+      _ancUpB.applyMatrix4(_charInv);
+      _ancUpDir.subVectors(_ancUpB, _ancUpA);
+      if (_ancUpDir.lengthSq() > 1e-4) {
+        _ancUpDir.normalize();
+        _ancQuat.setFromUnitVectors(_unitUp, _ancUpDir);
       }
+    }
+
+    const side: 'left' | 'right' = chain.sideSign > 0 ? 'left' : 'right';
+    if (chain.isArm) {
+      computeAdaptiveArmPoleChar(side, _uChar, _tChar, _ancQuat, _pole);
+    } else {
+      computeAdaptiveLegPoleChar(side, _uChar, _tChar, _ancQuat, _pole, options?.intent);
     }
   }
   _pole.normalize();
@@ -388,15 +408,16 @@ export function solveLiveTwoBoneLimbIK(
     lNode.updateMatrixWorld(true);
   }
 
-  // Keep pinned foot sole gently level with floor (or apply explicit swing-foot ankle pitch)
+  // Keep pinned foot sole solidly level with floor (or apply explicit swing-foot ankle pitch)
   if (!chain.isArm) {
     const footNode = eNode;
     footNode.updateMatrixWorld(true);
     const shinForwardTilt = Math.asin(THREE.MathUtils.clamp(-_dirB.z, -0.85, 0.85));
+    const maxAnkleRad = THREE.MathUtils.degToRad(38);
     const ankleCompRad =
       typeof options?.anklePitchDeg === 'number'
         ? THREE.MathUtils.degToRad(options.anklePitchDeg) * weight
-        : -shinForwardTilt * 0.55 * weight;
+        : THREE.MathUtils.clamp(-shinForwardTilt * 0.78, -maxAnkleRad, maxAnkleRad) * weight;
     _eulerScratch.set(ankleCompRad, 0, 0);
     _qDeltaChar.setFromEuler(_eulerScratch);
     applyCharSpaceDeltaToBone(footNode, _charWorldQuat, _qDeltaChar);
@@ -427,8 +448,12 @@ export function computeIntentCoupledDragPatch(options: {
     strideDeltaZ = 0,
     handLiftY = 0,
     autoClavicle,
+    existingPose,
   } = options;
   const patch: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>> = {};
+  const baseRx = (id: StoryPuppetPartId) => existingPose?.[id]?.rxDeg ?? 0;
+  const baseRy = (id: StoryPuppetPartId) => existingPose?.[id]?.ryDeg ?? 0;
+  const baseRz = (id: StoryPuppetPartId) => existingPose?.[id]?.rzDeg ?? 0;
 
   // 1) Auto-clavicle shoulder lift + subtle chest follow when dragging either hand high
   if (autoClavicle && (draggedPart === 'leftHand' || draggedPart === 'rightHand')) {
@@ -437,12 +462,12 @@ export function computeIntentCoupledDragPatch(options: {
     const clavPart: StoryPuppetPartId = isLeft ? 'leftShoulder' : 'rightShoulder';
     const sideSign = isLeft ? 1 : -1;
     patch[clavPart] = {
-      rzDeg: Number((lift * 18 * sideSign).toFixed(1)),
-      rxDeg: Number((-lift * 6).toFixed(1)),
+      rzDeg: Number((baseRz(clavPart) + lift * 18 * sideSign).toFixed(1)),
+      rxDeg: Number((baseRx(clavPart) - lift * 6).toFixed(1)),
     };
     if (lift > 0.25) {
       patch.chest = {
-        rzDeg: Number((-(lift - 0.25) * 7 * sideSign).toFixed(1)),
+        rzDeg: Number((baseRz('chest') - (lift - 0.25) * 7 * sideSign).toFixed(1)),
       };
     }
   }
@@ -477,14 +502,18 @@ export function computeIntentCoupledDragPatch(options: {
     if (Math.abs(stride) > 0.06) {
       const sign = isLeftFoot ? 1 : -1;
       // Contralateral arm swing: left foot forward -> right arm forward, left arm back
-      patch.rightArm = { rxDeg: Number((-stride * 34 * sign).toFixed(1)) };
-      patch.rightLowerArm = { rxDeg: Number((-Math.max(0, stride * sign) * 28 - 10).toFixed(1)) };
-      patch.leftArm = { rxDeg: Number((stride * 34 * sign).toFixed(1)) };
-      patch.leftLowerArm = { rxDeg: Number((-Math.max(0, -stride * sign) * 28 - 10).toFixed(1)) };
-      // Subtle pelvic twist + opposing chest counter-rotation
-      patch.hips = { ryDeg: Number((-stride * 10 * sign).toFixed(1)) };
-      patch.chest = { ryDeg: Number((stride * 12 * sign).toFixed(1)) };
-      patch.torso = { rxDeg: Number((Math.abs(stride) * 6).toFixed(1)) };
+      patch.rightArm = { rxDeg: Number((baseRx('rightArm') - stride * 34 * sign).toFixed(1)) };
+      patch.rightLowerArm = {
+        rxDeg: Number((baseRx('rightLowerArm') - Math.max(0, stride * sign) * 28 - 10).toFixed(1)),
+      };
+      patch.leftArm = { rxDeg: Number((baseRx('leftArm') + stride * 34 * sign).toFixed(1)) };
+      patch.leftLowerArm = {
+        rxDeg: Number((baseRx('leftLowerArm') - Math.max(0, -stride * sign) * 28 - 10).toFixed(1)),
+      };
+      // Subtle pelvic twist + opposing chest counter-rotation layered cleanly onto existing pose
+      patch.hips = { ryDeg: Number((baseRy('hips') - stride * 10 * sign).toFixed(1)) };
+      patch.chest = { ryDeg: Number((baseRy('chest') + stride * 12 * sign).toFixed(1)) };
+      patch.torso = { rxDeg: Number((baseRx('torso') + Math.abs(stride) * 6).toFixed(1)) };
     }
   }
 
@@ -542,6 +571,7 @@ export function applyLiveFullBodyAssist(options: {
   dt: number;
   physicsState: CharacterPhysicsState;
   isDraggingLimb?: StoryLimbPinId | null;
+  isSeatedOrReclined?: boolean;
 }): LiveFullBodyResult {
   const {
     resolver,
@@ -554,6 +584,7 @@ export function applyLiveFullBodyAssist(options: {
     dt,
     physicsState,
     isDraggingLimb,
+    isSeatedOrReclined = false,
   } = options;
 
   const activePinWorldPositions: { pinId: StoryLimbPinId; pos: THREE.Vector3 }[] = [];
@@ -761,7 +792,7 @@ export function applyLiveFullBodyAssist(options: {
         weight: 1.0,
       });
     }
-  } else if (physMode !== 'ragdoll' && keepFeetPlanted && hasHipDrop) {
+  } else if (physMode !== 'ragdoll' && keepFeetPlanted && hasHipDrop && !isSeatedOrReclined) {
     // Even without explicit pins, if Feet Planted is ON and hips are lowered into a squat,
     // solve natural floor-level foot IK so knees fold cleanly instead of sinking through the floor!
     const lFootNode = resolver.resolveBone('leftFoot');
@@ -845,7 +876,7 @@ export function applyLiveFullBodyAssist(options: {
       const dzWorld = _vCom.z - _vSupport.z;
       const horizErr = Math.hypot(dxWorld, dzWorld);
 
-      if (autoBalance && horizErr > 0.035 && horizErr < 0.85) {
+      if (autoBalance && !isSeatedOrReclined && horizErr > 0.035 && horizErr < 0.85) {
         resolver.charRoot.getWorldQuaternion(_charWorldQuat);
         _charWorldQuatInv.copy(_charWorldQuat).invert();
         _toTarget.set(dxWorld, 0, dzWorld).applyQuaternion(_charWorldQuatInv);

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Music, Pause, Play, Plus, RotateCw, Volume2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Music, Pause, Play, Plus, RotateCw, Volume2 } from 'lucide-react';
 import {
   createMakerRenderer,
   detectSoftwareGl,
@@ -30,9 +30,11 @@ import { AudioEngine } from '../../utils/audio/audio';
 import type {
   CustomAssetMeta,
   CustomClipSlot,
+  CustomMotionPreset,
   GameLevel,
   GameProject,
   MotionActorTarget,
+  MotionImportCalibration,
   StoryWalkGaitSettings,
 } from '../../types/maker';
 import {
@@ -52,6 +54,12 @@ import {
   type ActionPropShapeKind,
   type StoryActionDesignerParams,
 } from './storyActionDesigner';
+import {
+  evaluateGestureDesignerFrame,
+  resolveGestureTrimRange,
+  type GesturePoseSculptDelta,
+  type StoryGestureDesignerParams,
+} from './storyGestureDesigner';
 import type { CharacterPinMetrics } from './storyPinPathPlanner';
 
 export interface StoryActionPreviewConfig {
@@ -76,6 +84,29 @@ export interface StoryActionPreviewConfig {
   onPlayStateChange?: (playing: boolean) => void;
 }
 
+export interface StoryCustomAnimPreviewConfig {
+  preset: CustomMotionPreset;
+  calibration: MotionImportCalibration;
+  timeNorm: number;
+  isPlaying: boolean;
+  loop: boolean;
+  onTimeChange?: (u: number) => void;
+  onPlayStateChange?: (playing: boolean) => void;
+  onMeasuredMinY?: (minY: number) => void;
+}
+
+export interface StoryGesturePreviewConfig {
+  gesture: StoryGestureDesignerParams;
+  mirror?: boolean;
+  timeNorm: number;
+  isPlaying: boolean;
+  loop: boolean;
+  speed: number;
+  draftSculptDelta?: GesturePoseSculptDelta | null;
+  onTimeChange?: (u: number, phase: string) => void;
+  onPlayStateChange?: (playing: boolean) => void;
+}
+
 type ViewerCameraAngle = 'front' | 'side' | 'threeQuarter';
 
 interface StoryAssetSquareViewerProps {
@@ -92,9 +123,20 @@ interface StoryAssetSquareViewerProps {
   hideHeader?: boolean;
   viewportClassName?: string;
   showCameraAngleButtons?: boolean;
+  showSlowMoControls?: boolean;
   defaultCameraAngle?: ViewerCameraAngle;
   actionPreview?: StoryActionPreviewConfig | null;
+  customAnimPreview?: StoryCustomAnimPreviewConfig | null;
+  gesturePreview?: StoryGesturePreviewConfig | null;
+  bottomOverlay?: React.ReactNode;
 }
+
+const SLOW_MO_PRESETS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: '1x' },
+  { value: 0.5, label: '.5x' },
+  { value: 0.25, label: '.25x' },
+  { value: 0.1, label: '.1x' },
+];
 
 const PREVIEW_SLOTS: { slot: CustomClipSlot; label: string }[] = [
   { slot: 'idle', label: 'Idle' },
@@ -121,8 +163,12 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   hideHeader = false,
   viewportClassName = 'aspect-square',
   showCameraAngleButtons = false,
+  showSlowMoControls = false,
   defaultCameraAngle = 'threeQuarter',
   actionPreview = null,
+  customAnimPreview = null,
+  gesturePreview = null,
+  bottomOverlay = null,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -130,6 +176,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   const [cameraAngle, setCameraAngle] = useState<ViewerCameraAngle>(defaultCameraAngle);
   const [slot, setSlot] = useState<CustomClipSlot>(forcedSlot ?? 'idle');
   const [speed, setSpeed] = useState(forcedSpeed ?? 1);
+  const [slowMo, setSlowMo] = useState<number>(1);
   const [scrub, setScrub] = useState(0);
   const [audioVolume, setAudioVolume] = useState(0.85);
   const [audioPlaying, setAudioPlaying] = useState(false);
@@ -144,9 +191,12 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     spin: boolean;
     slot: CustomClipSlot;
     speed: number;
+    slowMo: number;
     mirror: boolean;
     walkGait: StoryWalkGaitSettings | null;
     actionPreview: StoryActionPreviewConfig | null;
+    customAnimPreview: StoryCustomAnimPreviewConfig | null;
+    gesturePreview: StoryGesturePreviewConfig | null;
     scrub: number;
     manualScrub: boolean;
     runtime: StudioActorRuntime | null;
@@ -157,9 +207,12 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     spin: false,
     slot: effectiveSlot,
     speed: effectiveSpeed,
+    slowMo: 1,
     mirror: forcedMirror,
     walkGait: forcedWalkGait,
     actionPreview,
+    customAnimPreview,
+    gesturePreview,
     scrub: 0,
     manualScrub: false,
     runtime: null,
@@ -171,9 +224,12 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
   stageStateRef.current.spin = spin;
   stageStateRef.current.slot = effectiveSlot;
   stageStateRef.current.speed = effectiveSpeed;
+  stageStateRef.current.slowMo = slowMo;
   stageStateRef.current.mirror = forcedMirror;
   stageStateRef.current.walkGait = forcedWalkGait;
   stageStateRef.current.actionPreview = actionPreview;
+  stageStateRef.current.customAnimPreview = customAnimPreview;
+  stageStateRef.current.gesturePreview = gesturePreview;
 
   // Stop any previewed audio clip on asset change / unmount
   useEffect(() => {
@@ -530,6 +586,18 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     let actionU = stageStateRef.current.actionPreview?.timeNorm ?? 0;
     let lastExternalActionU = actionU;
     let wasInActionPreview = false;
+    let customAnimU = stageStateRef.current.customAnimPreview?.timeNorm ?? 0;
+    let lastExternalCustomAnimU = customAnimU;
+    let lastCustomAnimPresetId = stageStateRef.current.customAnimPreview?.preset.id ?? '';
+    let lastCustomAnimEmit = 0;
+    let lastFootMeasureAt = 0;
+    let wasInCustomAnimPreview = false;
+    let gestureU = stageStateRef.current.gesturePreview?.timeNorm ?? 0;
+    let lastExternalGestureU = gestureU;
+    let lastGestureEmit = 0;
+    let wasInGesturePreview = false;
+    let lastPreviewErrMsg = '';
+    const measureBox = new THREE.Box3();
     let phase = 0;
 
     const afterDraw = (cb: () => void) => {
@@ -709,7 +777,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
 
             if (ap.isPlaying) {
               const dur = Math.max(0.35, ap.action.durationSec);
-              actionU += (dt * Math.max(0.15, ap.speed)) / dur;
+              actionU += (dt * Math.max(0.02, ap.speed * cur.slowMo)) / dur;
               if (actionU >= 1) {
                 if (ap.loop) {
                   actionU = actionU % 1;
@@ -793,7 +861,8 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               lastExternalActionU = actionU;
               ap.onTimeChange?.(actionU, frame.phaseLabel);
             }
-          } else {
+          } else if (cur.customAnimPreview) {
+            const cap = cur.customAnimPreview;
             if (wasInActionPreview) {
               wasInActionPreview = false;
               limbPinMarkers.leftFoot.visible = false;
@@ -806,6 +875,165 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               cur.runtime.instance.group.rotation.y = 0;
               cur.runtime.instance.setTestOverride(null);
             }
+            wasInCustomAnimPreview = true;
+
+            const trimStart = THREE.MathUtils.clamp(cap.calibration.trimStartNorm ?? 0, 0, 0.95);
+            const trimEnd = THREE.MathUtils.clamp(cap.calibration.trimEndNorm ?? 1, trimStart + 0.05, 1);
+
+            if (lastCustomAnimPresetId !== cap.preset.id) {
+              lastCustomAnimPresetId = cap.preset.id;
+              customAnimU = THREE.MathUtils.clamp(cap.timeNorm, trimStart, trimEnd);
+              lastExternalCustomAnimU = cap.timeNorm;
+            } else if (!cap.isPlaying || Math.abs(cap.timeNorm - lastExternalCustomAnimU) > 0.002) {
+              customAnimU = THREE.MathUtils.clamp(cap.timeNorm, 0, 1);
+              lastExternalCustomAnimU = cap.timeNorm;
+            }
+
+            if (cap.isPlaying) {
+              const clipSpeed = Math.max(0.1, cap.calibration.speed ?? 1);
+              const durSec = Math.max(0.25, cap.preset.duration || 1.2) / clipSpeed;
+              let nextU = customAnimU + (dt * Math.max(0.02, cur.slowMo)) / durSec;
+              if (cap.loop) {
+                const span = Math.max(0.05, trimEnd - trimStart);
+                if (nextU > trimEnd || nextU < trimStart) {
+                  nextU = trimStart + ((((nextU - trimStart) % span) + span) % span);
+                }
+              } else if (nextU >= trimEnd) {
+                nextU = trimEnd;
+                lastExternalCustomAnimU = trimEnd;
+                cap.onTimeChange?.(trimEnd);
+                cap.onPlayStateChange?.(false);
+              }
+              customAnimU = nextU;
+            }
+
+            cur.runtime.instance.group.position.set(0, 0, 0);
+            cur.runtime.instance.group.rotation.y = 0;
+            cur.runtime.instance.group.scale.x = 1;
+            cur.runtime.instance.setTestOverride(null);
+            cur.runtime.instance.proceduralRig?.setHandTestOverride(null);
+
+            if (typeof cur.runtime.instance.evaluatePresetPreviewAtTime === 'function') {
+              cur.runtime.instance.evaluatePresetPreviewAtTime(
+                cap.preset,
+                customAnimU,
+                cap.calibration,
+                cap.calibration.mirror
+              );
+            } else {
+              cur.runtime.instance.setTestOverride({
+                kind: 'presetPreview',
+                preset: cap.preset,
+                timeNorm: customAnimU,
+                playing: false,
+              });
+              cur.runtime.instance.update(0, 1);
+            }
+
+            if (cap.isPlaying && now - lastCustomAnimEmit > 32) {
+              lastCustomAnimEmit = now;
+              lastExternalCustomAnimU = customAnimU;
+              cap.onTimeChange?.(customAnimU);
+            }
+
+            if (cap.onMeasuredMinY && now - lastFootMeasureAt > 220) {
+              lastFootMeasureAt = now;
+              cur.runtime.instance.group.updateMatrixWorld(true);
+              measureBox.setFromObject(cur.runtime.instance.group);
+              if (Number.isFinite(measureBox.min.y)) {
+                cap.onMeasuredMinY(measureBox.min.y);
+              }
+            }
+          } else if (cur.gesturePreview) {
+            const gp = cur.gesturePreview;
+            if (wasInActionPreview) {
+              wasInActionPreview = false;
+              limbPinMarkers.leftFoot.visible = false;
+              limbPinMarkers.rightFoot.visible = false;
+              limbPinMarkers.leftHand.visible = false;
+              limbPinMarkers.rightHand.visible = false;
+              autoFootRings.leftFoot.visible = false;
+              autoFootRings.rightFoot.visible = false;
+            }
+            wasInGesturePreview = true;
+            cur.runtime.instance.group.scale.x = 1;
+            cur.runtime.instance.group.position.set(0, 0, 0);
+            cur.runtime.instance.group.rotation.y = 0;
+
+            const { start: trimStart, end: trimEnd, span: trimSpan } =
+              resolveGestureTrimRange(gp.gesture);
+
+            if (!gp.isPlaying || Math.abs(gp.timeNorm - lastExternalGestureU) > 0.002) {
+              gestureU = THREE.MathUtils.clamp(gp.timeNorm, 0, 1);
+              lastExternalGestureU = gestureU;
+            }
+
+            if (gp.isPlaying) {
+              if (gestureU < trimStart - 0.001 || gestureU > trimEnd + 0.001) {
+                gestureU = trimStart;
+              }
+              const dur = Math.max(0.4, gp.gesture.durationSec);
+              gestureU += (dt * Math.max(0.02, gp.speed * cur.slowMo)) / dur;
+              if (gestureU >= trimEnd) {
+                if (gp.loop) {
+                  gestureU = trimStart + ((gestureU - trimStart) % trimSpan);
+                } else {
+                  gestureU = trimEnd;
+                  lastExternalGestureU = trimEnd;
+                  const endFrame = evaluateGestureDesignerFrame({
+                    params: gp.gesture,
+                    u: trimEnd,
+                    mirror: gp.mirror,
+                  });
+                  gp.onTimeChange?.(trimEnd, endFrame.phaseLabel);
+                  gp.onPlayStateChange?.(false);
+                }
+              }
+            }
+
+            const frame = evaluateGestureDesignerFrame({
+              params: gp.gesture,
+              u: gestureU,
+              mirror: gp.mirror,
+              draftSculptDelta: !gp.isPlaying ? gp.draftSculptDelta : null,
+            });
+            const uploaded = gp.gesture.uploadedMotion;
+            cur.runtime.instance.setTestOverride({
+              kind: 'poseSnapshot',
+              bones: frame.bones,
+              hipsOffsetY: frame.hipsOffsetY,
+              hipsHeightRef: uploaded?.hipsHeightRef,
+              canonicalArmRestDeg: uploaded
+                ? uploaded.canonicalArmRestDeg ?? 0
+                : 0,
+              isMixamoSource: Boolean(uploaded),
+              armFrameVersion: uploaded ? uploaded.armFrameVersion ?? 2 : 2,
+              handPoses: frame.handPoses,
+            });
+            cur.runtime.instance.proceduralRig?.setHandTestOverride(frame.handPoses);
+            cur.runtime.instance.update(0, 1);
+
+            if (gp.isPlaying && now - lastGestureEmit > 32) {
+              lastGestureEmit = now;
+              lastExternalGestureU = gestureU;
+              gp.onTimeChange?.(gestureU, frame.phaseLabel);
+            }
+          } else {
+            if (wasInActionPreview || wasInCustomAnimPreview || wasInGesturePreview) {
+              wasInActionPreview = false;
+              wasInCustomAnimPreview = false;
+              wasInGesturePreview = false;
+              limbPinMarkers.leftFoot.visible = false;
+              limbPinMarkers.rightFoot.visible = false;
+              limbPinMarkers.leftHand.visible = false;
+              limbPinMarkers.rightHand.visible = false;
+              autoFootRings.leftFoot.visible = false;
+              autoFootRings.rightFoot.visible = false;
+              cur.runtime.instance.group.position.set(0, 0, 0);
+              cur.runtime.instance.group.rotation.y = 0;
+              cur.runtime.instance.setTestOverride(null);
+              cur.runtime.instance.proceduralRig?.setHandTestOverride(null);
+            }
             cur.runtime.instance.group.scale.x = cur.mirror ? -1 : 1;
             cur.runtime.instance.setWalkGaitOverride?.(
               isLocomotionSlot(cur.slot) ? cur.walkGait : null
@@ -816,7 +1044,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
             }
             if (cur.playing) {
               cur.runtime.instance.setTestOverride(null);
-              cur.runtime.instance.update(dt, cur.speed);
+              cur.runtime.instance.update(dt * cur.slowMo, cur.speed);
               if (now - lastScrubEmit > 60 && cur.runtime.instance.proceduralRig) {
                 lastScrubEmit = now;
                 setScrub(cur.runtime.instance.proceduralRig.getPreviewTimeNorm());
@@ -836,13 +1064,13 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
           }
         } else if (cur.fxRuntimes.length > 0) {
           if (cur.playing) {
-            const stepDt = Math.min(0.05, dt * Math.max(0.1, cur.speed));
+            const stepDt = Math.min(0.05, dt * cur.slowMo * Math.max(0.1, cur.speed));
             for (const rt of cur.fxRuntimes) {
               rt.update(stepDt, camera);
             }
           }
         } else if (cur.objectRoot && cur.playing) {
-          phase += dt * cur.speed;
+          phase += dt * cur.slowMo * cur.speed;
           cur.objectRoot.rotation.y = Math.sin(phase * 0.8) * 0.35;
         }
 
@@ -852,8 +1080,13 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
           controls.update();
         }
         renderer.render(scene, camera);
-      } catch {
-        // Keep preview alive across transient frame errors
+      } catch (err) {
+        // Keep preview alive across transient frame errors, while surfacing unexpected failures once
+        const msg = err instanceof Error ? err.message : String(err);
+        if (lastPreviewErrMsg !== msg) {
+          lastPreviewErrMsg = msg;
+          console.warn('[StoryAssetSquareViewer] preview frame error:', err);
+        }
       } finally {
         if (active) {
           if (isSoftwareGl) afterDraw(tick);
@@ -1106,7 +1339,43 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                 ))}
               </div>
             )}
-            {hideInlineControls && !actionPreview && (
+            {showSlowMoControls && (
+              <div
+                role="group"
+                aria-label="Slow-motion inspection playback"
+                title="Slow-motion preview (inspection only — does not alter final clip speed)"
+                className="absolute top-2 right-2 inline-flex items-center rounded-lg bg-[#0A1F13]/85 backdrop-blur-sm border border-[#365B43] p-0.5 shadow-sm"
+              >
+                {SLOW_MO_PRESETS.map((opt) => {
+                  const isSelected = Math.abs(slowMo - opt.value) < 0.01;
+                  const isSlowActive = isSelected && opt.value < 0.99;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setSlowMo(opt.value)}
+                      aria-pressed={isSelected}
+                      title={
+                        opt.value === 1
+                          ? 'Normal 1x preview speed'
+                          : `Slow-motion ${opt.label} inspection speed`
+                      }
+                      className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono tabular-nums font-black whitespace-nowrap transition-colors ${
+                        isSlowActive
+                          ? 'bg-[#F3C454] text-[#0E2417]'
+                          : isSelected
+                          ? 'bg-[#244331] text-[#F4EFE4]'
+                          : 'text-[#DCE8DC]/75 hover:text-[#F4EFE4]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {bottomOverlay}
+            {hideInlineControls && !actionPreview && !customAnimPreview && !gesturePreview && !showSlowMoControls && (
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
@@ -1119,6 +1388,80 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               </button>
             )}
           </div>
+
+          {hideInlineControls && !actionPreview && !customAnimPreview && !gesturePreview && showSlowMoControls && (
+            <div className="mt-1 rounded-lg bg-[#D1E2CE]/85 dark:bg-[#0F1C14] border border-[#365B43] px-1.5 py-1 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPlaying((p) => !p)}
+                title={playing ? 'Pause cycle preview' : 'Play cycle preview'}
+                className={`p-1 rounded-md transition-colors shrink-0 ${
+                  playing
+                    ? 'bg-[#F3C454] text-[#0E2417]'
+                    : 'bg-[#2E7D4F] text-white hover:bg-[#35915B]'
+                }`}
+              >
+                {playing ? <Pause size={10} /> : <Play size={10} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = (scrub - 0.02 + 1) % 1;
+                  setPlaying(false);
+                  setScrub(next);
+                  stageStateRef.current.scrub = next;
+                }}
+                title="Step back 1 frame"
+                className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
+              >
+                <ChevronLeft size={11} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = (scrub + 0.02) % 1;
+                  setPlaying(false);
+                  setScrub(next);
+                  stageStateRef.current.scrub = next;
+                }}
+                title="Step forward 1 frame"
+                className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
+              >
+                <ChevronRight size={11} />
+              </button>
+              <div className="relative flex-1 h-3.5 flex items-center mx-0.5">
+                <div className="w-full h-1.5 rounded-full bg-[#B7CEB4] dark:bg-[#1A2E21] overflow-hidden">
+                  <div
+                    style={{ width: `${scrub * 100}%` }}
+                    className="h-full bg-[#2E7D4F] dark:bg-[#4ADE80]"
+                  />
+                </div>
+                <input
+                  type="range"
+                  aria-label="Motion cycle scrubber"
+                  min={0}
+                  max={1}
+                  step={0.005}
+                  value={scrub}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setPlaying(false);
+                    setScrub(v);
+                    stageStateRef.current.scrub = v;
+                  }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10"
+                />
+                <span
+                  aria-hidden="true"
+                  style={{ left: `calc(${scrub * 100}% - 4px)` }}
+                  className="pointer-events-none absolute w-2 h-3 rounded-sm bg-[#F4EFE4] dark:bg-white border border-[#1C3B29] shadow-sm"
+                />
+              </div>
+              <span className="text-[9.5px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9CB0A3] w-7 text-right shrink-0">
+                {Math.round(scrub * 100)}%
+              </span>
+            </div>
+          )}
 
           {!hideInlineControls && (
             <div className="p-2.5 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">

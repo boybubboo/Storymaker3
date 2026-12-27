@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, FlipHorizontal2, Info, Plus, RotateCcw, Save, Scissors, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, FlipHorizontal2, Info, Plus, RotateCcw, Save, Scissors, Sparkles, Trash2 } from 'lucide-react';
 import type { MakerStore } from '../../../store/useMakerStore';
 import {
   getPhoneme,
@@ -68,10 +68,6 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
   store,
   preset,
   previewTargetForMotion,
-  returnToPinPath = false,
-  onReturnToPinPath,
-  onOpenActionDesigner,
-  onOpenPinPath,
   onAddAssetToScene,
   onApplyMotionToCharacter,
   onAddMotionToChain,
@@ -137,47 +133,13 @@ export const StoryRightMotionPresetSection: React.FC<StoryRightMotionPresetSecti
           hideInlineControls
           hideHeader
           showCameraAngleButtons={isLocoPreset}
+          showSlowMoControls
           viewportClassName="h-[184px] xl:h-[202px]"
         />
       </div>
 
       {/* Independently Scrollable Controls Below the Locked Viewer */}
       <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-2 space-y-1.5">
-        {isLocoPreset && (returnToPinPath || onOpenActionDesigner || onOpenPinPath) && (
-          <div className="flex items-center justify-between gap-1.5">
-            {returnToPinPath && onReturnToPinPath ? (
-              <button
-                type="button"
-                onClick={onReturnToPinPath}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
-              >
-                <ArrowLeft size={11} />
-                <span>Back to Pin &amp; Path</span>
-              </button>
-            ) : onOpenPinPath ? (
-              <button
-                type="button"
-                onClick={onOpenPinPath}
-                className="px-2 py-1 rounded-lg text-[10px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border border-[#365B43]/70 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              >
-                <span>Pin &amp; Path</span>
-                <ArrowRight size={10} />
-              </button>
-            ) : (
-              <span />
-            )}
-            {onOpenActionDesigner && (
-              <button
-                type="button"
-                onClick={onOpenActionDesigner}
-                className="px-2 py-1 rounded-lg text-[10px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border border-[#365B43]/70 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              >
-                <span>Action Designer</span>
-                <ArrowRight size={10} />
-              </button>
-            )}
-          </div>
-        )}
         {/* Walk & Run Presets + Active Preset Controllers + Travel & Foot Lock */}
         {isLocoPreset && (
           <StoryWalkGaitControls

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookmarkPlus, Check, X } from 'lucide-react';
+import { BookmarkPlus, Check, RotateCcw, X } from 'lucide-react';
 import type { SavedPosePreset } from '../../types/maker';
 
 interface StoryViewportPoseControlsProps {
@@ -7,6 +7,7 @@ interface StoryViewportPoseControlsProps {
   charName: string;
   savedPoseCount: number;
   onSavePose: (charId: string, name: string) => SavedPosePreset | null;
+  onResetPose?: (charId: string) => void;
   onOpenPosesInAssets?: () => void;
   compact?: boolean;
 }
@@ -16,18 +17,27 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
   charName,
   savedPoseCount,
   onSavePose,
+  onResetPose,
   onOpenPosesInAssets,
   compact = false,
 }) => {
   const [openSave, setOpenSave] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [savedFlash, setSavedFlash] = useState<string | null>(null);
+  const [resetFlash, setResetFlash] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setOpenSave(false);
   }, [charId]);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!openSave) return;
@@ -77,8 +87,38 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
     ? 'px-2 py-0.5 text-[10.5px]'
     : 'px-2 py-1 text-[10.5px]';
 
+  const handleReset = () => {
+    if (!onResetPose) return;
+    setOpenSave(false);
+    onResetPose(charId);
+    setResetFlash(true);
+    if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = window.setTimeout(() => {
+      setResetFlash(false);
+      resetTimerRef.current = null;
+    }, 1200);
+  };
+
+  const resetBtnClass = compact ? 'p-1' : 'p-1.5';
+  const resetIconSize = compact ? 11 : 12;
+
   return (
-    <div ref={rootRef} className="relative inline-flex items-center shrink-0">
+    <div ref={rootRef} className="relative inline-flex items-center gap-1 shrink-0">
+      {onResetPose && (
+        <button
+          type="button"
+          onClick={handleReset}
+          aria-label="Reset Pose"
+          title="Reset Pose — return body joints, hand pose, and limb pins to neutral (keeps placement, expressions, and saved joins)"
+          className={`${resetBtnClass} rounded-lg inline-flex items-center justify-center border transition-colors shrink-0 ${
+            resetFlash
+              ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673]'
+              : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+          }`}
+        >
+          {resetFlash ? <Check size={resetIconSize} /> : <RotateCcw size={resetIconSize} />}
+        </button>
+      )}
       <button
         type="button"
         onClick={toggleSaveDialog}

@@ -66,6 +66,8 @@ import { evaluateLayeredItemTransform } from '../storyLayerCurveHelpers';
 import { clampNum } from '../storyHelpers';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
 import type { StoryActionDesignerId } from '../storyActionDesigner';
+import type { StageSenseScannedTarget } from '../storyStageSense';
+import { findStageSenseObstaclesAlongPath } from '../storyStageSenseBridge';
 
 export interface StoryLeftPinPathTabProps {
   sceneState: StorySceneState;
@@ -89,6 +91,7 @@ export interface StoryLeftPinPathTabProps {
     charId: string,
     opts: { actionId?: StoryActionDesignerId; targetPropId?: string | null }
   ) => void;
+  stageSenseTargets?: StageSenseScannedTarget[];
 }
 
 export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
@@ -110,6 +113,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
   getSurfaceHeightBelow,
   onOpenWalkDesigner,
   onOpenActionDesigner,
+  stageSenseTargets = [],
 }) => {
   const { hoverBind } = useStoryToolHelp();
   const [openTip, setOpenTip] = useState<string | null>(null);
@@ -146,6 +150,32 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
     return out;
   }, [pinPlan?.stepOverItemIds, measureItemBounds]);
 
+  const stageSensePathObstacles = useMemo(() => {
+    if (!activeCharacter || !pinPlan || stageSenseTargets.length === 0) return [];
+    const startTr = evaluateLayeredItemTransform(
+      activeCharacter,
+      clampNum(pinPlan.startTimeNorm, 0, 0.85),
+      sceneState.duration
+    );
+    const excludeSceneItemIds = new Set<string>(pinPlan.stepOverItemIds ?? []);
+    if (pinPlan.redTargetItemId) excludeSceneItemIds.add(pinPlan.redTargetItemId);
+    return findStageSenseObstaclesAlongPath({
+      startXZ: [startTr.position[0], startTr.position[2]],
+      endXZ: [pinPlan.redTargetPos[0], pinPlan.redTargetPos[2]],
+      waypointsXZ: pinPlan.waypoints ?? [],
+      stageSenseTargets,
+      excludeSceneItemIds,
+    });
+  }, [activeCharacter, pinPlan, sceneState.duration, stageSenseTargets]);
+
+  const combinedStepOverObstacles = useMemo(
+    () => [
+      ...stepOverObstacles,
+      ...stageSensePathObstacles.map((o) => o.bounds),
+    ],
+    [stepOverObstacles, stageSensePathObstacles]
+  );
+
   const previewSummary = useMemo(() => {
     if (!activeCharacter || !pinPlan) return null;
     const metrics = measureCharacterPinMetrics
@@ -167,7 +197,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       sceneDurationSec: sceneState.duration,
       metrics,
       targetBounds,
-      stepOverObstacles,
+      stepOverObstacles: combinedStepOverObstacles,
       sampleGroundY: getSurfaceHeightBelow
         ? (x, z) => getSurfaceHeightBelow(x, z, 20, activeCharacter.id)
         : undefined,
@@ -178,7 +208,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
     sceneState.duration,
     measureCharacterPinMetrics,
     measureItemBounds,
-    stepOverObstacles,
+    combinedStepOverObstacles,
     getSurfaceHeightBelow,
   ]);
 
@@ -1409,6 +1439,17 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   Auto-Detect
                 </button>
               </div>
+              {stageSensePathObstacles.length > 0 && (
+                <div className="px-2 py-1.5 rounded-lg bg-[#11271A] border border-[#4ADE80]/60 text-[10px] text-[#CBE7D2] flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    <strong className="text-[#4ADE80]">Stage Sense:</strong>{' '}
+                    {stageSensePathObstacles.map((o) => o.target.name).join(', ')}
+                  </span>
+                  <span className="text-[9px] font-black uppercase text-[#4ADE80] shrink-0">
+                    Auto-Clear
+                  </span>
+                </div>
+              )}
               {openTip === 'obstacle' && (
                 <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#FACC15]/40 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA] space-y-0.5">
                   <div>

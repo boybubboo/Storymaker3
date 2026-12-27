@@ -39,6 +39,7 @@ import {
   detectCastAndPropsInScript,
 } from '../storyScriptChecker';
 import { generateStoryboardFromScript } from '../storyStoryboarder';
+import type { StageSenseScannedTarget } from '../storyStageSense';
 
 interface StoryLeftStoryboardTabProps {
   sceneState: StorySceneState;
@@ -53,6 +54,7 @@ interface StoryLeftStoryboardTabProps {
   coreMotionBindings?: Record<string, CoreMotionSlotBinding>;
   customMotionLibrary?: CustomMotionPreset[];
   onOpenMotionChart?: () => void;
+  stageSenseTargets?: StageSenseScannedTarget[];
 }
 
 const SAMPLE_SCRIPT = `Our hero strolls into the clearing, looking around with a curious smirk.
@@ -72,6 +74,7 @@ export const StoryLeftStoryboardTab: React.FC<StoryLeftStoryboardTabProps> = ({
   coreMotionBindings,
   customMotionLibrary,
   onOpenMotionChart,
+  stageSenseTargets = [],
 }) => {
   const [subTab, setSubTab] = useState<'script' | 'check' | 'board'>(
     draft.shots.length > 0 ? 'board' : 'script'
@@ -171,6 +174,7 @@ export const StoryLeftStoryboardTab: React.FC<StoryLeftStoryboardTabProps> = ({
         selectedCharacterIds: activeCharIds,
         selectedPropIds: activePropIds,
         actionOverrides: draft.actionOverrides,
+        stageSenseTargets,
       });
       onUpdateDraft({
         ...draft,

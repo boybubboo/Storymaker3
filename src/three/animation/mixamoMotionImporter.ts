@@ -37,9 +37,6 @@ export interface ParsedMotionSource {
   sourceArmAngleFromDownDeg: number;
 }
 
-const fbxLoader = new FBXLoader();
-const gltfLoader = new GLTFLoader();
-
 const DEFAULT_SAMPLE_COUNT = 64;
 
 function guessClipSlotFromName(name: string): CustomClipSlot {
@@ -194,11 +191,11 @@ export async function parseMotionAssetFile(file: File): Promise<ParsedMotionSour
   let clips: THREE.AnimationClip[] = [];
 
   if (isFbx) {
-    const group = fbxLoader.parse(buffer, '');
+    const group = new FBXLoader().parse(buffer, '');
     root = group;
     clips = (group.animations ?? []) as THREE.AnimationClip[];
   } else {
-    const gltf = await gltfLoader.parseAsync(buffer, '');
+    const gltf = await new GLTFLoader().parseAsync(buffer, '');
     root = gltf.scene;
     clips = gltf.animations ?? [];
   }
@@ -675,8 +672,46 @@ export function convertClipToMotionPreset(
   }
 
   const { nodes } = collectRiggableNodes(source.root);
+
+  // Keep the FIRST occurrence per name (matching Three.js PropertyBinding.findNode depth-first
+  // order) so FBXLoader.buildSkeleton duplicate bones across multiple skinned meshes never
+  // overwrite the animated primary bone with a static sub-bone.
   const byName = new Map<string, THREE.Object3D>();
-  nodes.forEach((n) => byName.set(n.name, n));
+  const sanitizedMap = new Map<string, THREE.Object3D>();
+  const strippedMap = new Map<string, THREE.Object3D>();
+  const originalNameMap = new Map<string, THREE.Object3D>();
+  const strippedKey = (raw: string): string =>
+    raw
+      .replace(/^.*[|:/]/, '')
+      .replace(/^mixamorig\d*[:_.-]?/i, '')
+      .replace(/[^a-z0-9]/gi, '')
+      .toLowerCase();
+
+  for (const n of nodes) {
+    if (!byName.has(n.name)) byName.set(n.name, n);
+    const san = THREE.PropertyBinding.sanitizeNodeName(n.name);
+    if (san && !sanitizedMap.has(san)) sanitizedMap.set(san, n);
+    const str = strippedKey(n.name);
+    if (str && !strippedMap.has(str)) strippedMap.set(str, n);
+    const orig = typeof n.userData?.originalName === 'string' ? n.userData.originalName : '';
+    if (orig) {
+      if (!originalNameMap.has(orig)) originalNameMap.set(orig, n);
+      const origSan = THREE.PropertyBinding.sanitizeNodeName(orig);
+      if (origSan && !sanitizedMap.has(origSan)) sanitizedMap.set(origSan, n);
+      const origStr = strippedKey(orig);
+      if (origStr && !strippedMap.has(origStr)) strippedMap.set(origStr, n);
+    }
+  }
+
+  const resolveSourceNode = (rawName: string): THREE.Object3D | undefined => {
+    const exact = byName.get(rawName) ?? originalNameMap.get(rawName);
+    if (exact) return exact;
+    const san = THREE.PropertyBinding.sanitizeNodeName(rawName);
+    if (san && sanitizedMap.has(san)) return sanitizedMap.get(san);
+    const str = strippedKey(rawName);
+    if (str && strippedMap.has(str)) return strippedMap.get(str);
+    return undefined;
+  };
 
   // Save initial local transforms so repeated conversions from the same ParsedMotionSource never drift
   const savedRest = nodes.map((n) => ({
@@ -712,11 +747,14 @@ export function convertClipToMotionPreset(
   for (const { role } of RIG_BONE_ROLES) {
     const srcBoneName = sourceRoleMap[role];
     if (!srcBoneName) continue;
-    const node = byName.get(srcBoneName);
-    if (!node) continue;
+    // Prefer PropertyBinding.findNode when unique, falling back to our safe maps
+    const found =
+      (THREE.PropertyBinding.findNode(source.root, srcBoneName) as THREE.Object3D | null) ??
+      resolveSourceNode(srcBoneName);
+    if (!found) continue;
 
-    if (node.parent) {
-      node.parent.getWorldQuaternion(pq);
+    if (found.parent) {
+      found.parent.getWorldQuaternion(pq);
       // Apply source facing correction so +Z is forward, +X is Left, +Y is Up
       pq.premultiply(facingQuat);
     } else {
@@ -730,12 +768,12 @@ export function convertClipToMotionPreset(
     usedTargetKeys.add(targetKey);
 
     capturedBones.push({
-      node,
+      node: found,
       role,
       targetKey,
-      restQuat: node.quaternion.clone(),
-      restQuatInv: node.quaternion.clone().invert(),
-      restPos: node.position.clone(),
+      restQuat: found.quaternion.clone(),
+      restQuatInv: found.quaternion.clone().invert(),
+      restPos: found.position.clone(),
       parentCharQuat: pq.clone(),
       parentCharQuatInv: pq.clone().invert(),
     });
@@ -770,16 +808,83 @@ export function convertClipToMotionPreset(
   const qRightArmFit = new THREE.Quaternion().setFromAxisAngle(charZAxis, rightShoulderOffsetRad);
   const qRightArmFitInv = qRightArmFit.clone().invert();
 
+  // Extract the bone target segment from standard, namespaced, path-based, or .bones[...] tracks
+  const extractTrackTargetAndProp = (
+    trackName: string
+  ): { rawTarget: string; propSuffix: string } | null => {
+    const bonesBracketMatch = trackName.match(/\.bones\[([^\]]+)\](\.[A-Za-z0-9_[\]]+)$/);
+    if (bonesBracketMatch) {
+      return { rawTarget: bonesBracketMatch[1], propSuffix: bonesBracketMatch[2] };
+    }
+    const dotIdx = trackName.lastIndexOf('.');
+    if (dotIdx <= 0) return null;
+    return {
+      rawTarget: trackName.slice(0, dotIdx),
+      propSuffix: trackName.slice(dotIdx),
+    };
+  };
+
+  // Rebind tracks to the exact target node UUID whenever Three.js PropertyBinding would miss
+  // (e.g. "mixamorig:LeftArm.quaternion", "Armature|mixamorig:LeftArm", ".bones[...]") or bind
+  // to a different duplicate sub-bone than the one captured above.
+  const capturedBySanitized = new Map<string, THREE.Object3D>();
+  const capturedByStripped = new Map<string, THREE.Object3D>();
+  const capturedByExact = new Map<string, THREE.Object3D>();
+  for (const b of capturedBones) {
+    capturedByExact.set(b.node.name, b.node);
+    const san = THREE.PropertyBinding.sanitizeNodeName(b.node.name);
+    if (san && !capturedBySanitized.has(san)) capturedBySanitized.set(san, b.node);
+    const str = strippedKey(b.node.name);
+    if (str && !capturedByStripped.has(str)) capturedByStripped.set(str, b.node);
+    const orig = typeof b.node.userData?.originalName === 'string' ? b.node.userData.originalName : '';
+    if (orig) {
+      capturedByExact.set(orig, b.node);
+      const origSan = THREE.PropertyBinding.sanitizeNodeName(orig);
+      if (origSan && !capturedBySanitized.has(origSan)) capturedBySanitized.set(origSan, b.node);
+      const origStr = strippedKey(orig);
+      if (origStr && !capturedByStripped.has(origStr)) capturedByStripped.set(origStr, b.node);
+    }
+  }
+
+  let rewroteTracks = false;
+  const patchedTracks = clip.tracks.map((track) => {
+    const parts = extractTrackTargetAndProp(track.name);
+    if (!parts) return track;
+    const { rawTarget, propSuffix } = parts;
+    const parsedTrack = THREE.PropertyBinding.parseTrackName(track.name);
+    const currentBoundNode = THREE.PropertyBinding.findNode(
+      source.root,
+      parsedTrack.nodeName
+    ) as THREE.Object3D | null;
+    const desiredNode =
+      capturedByExact.get(rawTarget) ??
+      capturedBySanitized.get(THREE.PropertyBinding.sanitizeNodeName(rawTarget)) ??
+      capturedByStripped.get(strippedKey(rawTarget)) ??
+      resolveSourceNode(rawTarget);
+
+    if (desiredNode && currentBoundNode !== desiredNode) {
+      rewroteTracks = true;
+      const cloned = track.clone();
+      cloned.name = `${desiredNode.uuid}${propSuffix}`;
+      return cloned;
+    }
+    return track;
+  });
+  const mixerClip = rewroteTracks
+    ? new THREE.AnimationClip(clip.name, clip.duration, patchedTracks)
+    : clip;
+
   const mixer = new THREE.AnimationMixer(source.root);
-  const action = mixer.clipAction(clip);
+  const action = mixer.clipAction(mixerClip);
   action.reset();
   action.play();
 
-  const duration = THREE.MathUtils.clamp(clip.duration || 1.2, 0.25, 6.0);
+  const duration = THREE.MathUtils.clamp(clip.duration || 1.2, 0.25, 12.0);
   const sampleCount = DEFAULT_SAMPLE_COUNT;
   const samples: SampledFrame[] = [];
   const qLocalDelta = new THREE.Quaternion();
   const qCharDelta = new THREE.Quaternion();
+  let maxArmLocalDeltaDeg = 0;
 
   try {
     for (let i = 0; i < sampleCount; i++) {
@@ -790,6 +895,16 @@ export function convertClipToMotionPreset(
       const quats = new Map<string, THREE.Quaternion>();
       for (const bone of capturedBones) {
         qLocalDelta.copy(bone.node.quaternion).multiply(bone.restQuatInv);
+        if (
+          bone.role === 'leftUpperArm' ||
+          bone.role === 'rightUpperArm' ||
+          bone.role === 'leftLowerArm' ||
+          bone.role === 'rightLowerArm'
+        ) {
+          const dotRest = Math.min(1, Math.abs(qLocalDelta.w));
+          const deltaDeg = THREE.MathUtils.radToDeg(2 * Math.acos(dotRest));
+          if (deltaDeg > maxArmLocalDeltaDeg) maxArmLocalDeltaDeg = deltaDeg;
+        }
         qCharDelta
           .copy(bone.parentCharQuat)
           .multiply(qLocalDelta)
@@ -835,7 +950,7 @@ export function convertClipToMotionPreset(
     }
   } finally {
     mixer.stopAllAction();
-    mixer.uncacheClip(clip);
+    mixer.uncacheClip(mixerClip);
     // Restore clean rest pose on cached source
     for (const s of savedRest) {
       s.node.quaternion.copy(s.q);
@@ -954,10 +1069,20 @@ export function convertClipToMotionPreset(
     }
   }
 
-  const warning =
-    capturedBones.length < 6
-      ? `Only ${capturedBones.length} source bones matched humanoid roles; results may be partial.`
-      : undefined;
+  const hasArmRole = capturedBones.some(
+    (b) =>
+      b.role === 'leftUpperArm' ||
+      b.role === 'rightUpperArm' ||
+      b.role === 'leftLowerArm' ||
+      b.role === 'rightLowerArm'
+  );
+  const warning = !hasArmRole
+    ? 'No arm bones matched in this file. Export a standard humanoid skeleton (e.g. Mixamo FBX).'
+    : maxArmLocalDeltaDeg < 1.5
+    ? 'Arm bones were found, but the animation tracks did not rotate the arms. Make sure you downloaded an animated take from Mixamo (not a static T-pose).'
+    : capturedBones.length < 6
+    ? `Only ${capturedBones.length} source bones matched humanoid roles; results may be partial.`
+    : undefined;
 
   return {
     preset,

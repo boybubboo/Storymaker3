@@ -44,6 +44,7 @@ import {
   buildContextualAiPrompts,
   type GlbAiSummary,
 } from '../../ai/contextPacks';
+import { getLatestStageSenseSnapshot } from '../story/storyStageSenseBridge';
 import {
   getActiveStudioAiBridge,
   registerEmbeddedAiPanel,
@@ -606,6 +607,7 @@ export const ContextualAiPanel: React.FC<ContextualAiPanelProps> = ({
 
     if (targetContext === 'story') {
       const scene = proj?.storyScene;
+      const stageSenseInFrame = getLatestStageSenseSnapshot();
       return {
         durationSec: scene?.duration ?? 8,
         lookPresetId: scene?.look.presetId ?? 'studioNeutral',
@@ -622,6 +624,20 @@ export const ContextualAiPanel: React.FC<ContextualAiPanelProps> = ({
         objects: (scene?.items ?? [])
           .filter((i) => i.kind === 'object')
           .map((o) => ({ id: o.id, name: o.name, position: o.position })),
+        ...(stageSenseInFrame.length > 0
+          ? {
+              stageSenseInteractiveObjects: stageSenseInFrame.slice(0, 20).map((t) => ({
+                id: t.id,
+                name: t.name,
+                sourceKind: t.sourceKind,
+                tags: t.tags,
+                contactPin: t.contactPin,
+                ...(t.ledgePin ? { ledgePin: t.ledgePin } : {}),
+                heightMeters: t.size[1],
+                physicsReady: t.physicsReady,
+              })),
+            }
+          : {}),
         cameras: (scene?.cameras ?? []).map((cam) => ({ id: cam.id, name: cam.name })),
       };
     }

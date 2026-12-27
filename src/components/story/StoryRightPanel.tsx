@@ -1,5 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, SlidersHorizontal } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { StoryContactBeatId } from '../../three/story/storyContactBeats';
+import {
+  normalizeSmartSnapSettings,
+  type StoryPosturePresetId,
+} from '../../three/story/storySmartSnap';
+import type { StoryContactAnchorId } from '../../types/story';
+import { ArrowLeft, ArrowRight, CircleDot, Hand, SlidersHorizontal, User } from 'lucide-react';
 import type { MakerStore } from '../../store/useMakerStore';
 import type { FaceParams, MouthShape } from '../../three/animation/voiceDirector';
 import type {
@@ -47,6 +53,7 @@ import type {
   StorySceneState,
   StorySpeechTrackClip,
   StorySpringBoneChain,
+  StoryStageSenseOverride,
   StoryStoryboardShot,
   StoryTransformTool,
   StoryVoiceSourceKind,
@@ -72,13 +79,19 @@ import {
   StoryRightVisemeSection,
 } from './rightPanel/StoryRightMediaAndFaceSection';
 import { StoryRightActionDesignerSection } from './rightPanel/StoryRightActionDesignerSection';
+import { StoryRightGestureDesignerSection } from './rightPanel/StoryRightGestureDesignerSection';
+import { StoryRightHeadPuppeteerSection } from './rightPanel/StoryRightHeadPuppeteerSection';
 import type { StoryActionDesignerId } from './storyActionDesigner';
+import type { StoryGestureId } from './storyGestureDesigner';
 import type { CharacterPinMetrics, TargetPropBounds } from './storyPinPathPlanner';
 import type { StoryPropActionSettings } from '../../types/maker';
 import type { JawCalibrationPreviewState } from './rightPanel/StoryJawCalibrationBar';
 import { StoryRightPuppetPartSection } from './rightPanel/StoryRightPuppetPartSection';
 import { StoryRightRenderSection } from './rightPanel/StoryRightRenderSection';
 import { StoryRightSkyAtmosphereSection } from './rightPanel/StoryRightSkyAtmosphereSection';
+import { StoryRightStageSenseSection } from './rightPanel/StoryRightStageSenseSection';
+import type { StageSenseScannedTarget } from './storyStageSense';
+import type { StageSenseDirectActionId } from './storyStageSenseBridge';
 import type {
   StoryRenderExportSettings,
   StoryRenderProgress,
@@ -86,6 +99,7 @@ import type {
   StoryStillPreviewResult,
 } from '../../three/story/storyCinemaExport';
 import { StoryRightSceneItemSection } from './rightPanel/StoryRightSceneItemSection';
+import { StorySmartSnapCard } from './rightPanel/StorySmartSnapCard';
 import {
   StoryLightShaftSection,
   StoryRightLightShaftInspector,
@@ -107,6 +121,7 @@ import {
   StoryRightKeyframeSection,
   StoryRightMotionClipSection,
 } from './rightPanel/StoryRightTimelineItemsSection';
+import type { StoryMirrorSideScope } from '../../three/story/storyMarionetteRig';
 
 interface StoryRightPanelProps {
   store: MakerStore;
@@ -153,6 +168,11 @@ interface StoryRightPanelProps {
     targetPropId?: string | null;
     returnToPinPath?: boolean;
   }) => void;
+  onOpenGestureDesigner?: (opts?: {
+    gestureId?: StoryGestureId;
+    characterId?: string;
+  }) => void;
+  onOpenHeadPuppeteer?: (characterId?: string) => void;
   onOpenPinPath?: () => void;
   onReturnToPinPath?: () => void;
   onApplyActionToPinPath?: (payload: {
@@ -175,6 +195,11 @@ interface StoryRightPanelProps {
     patch: Partial<StoryPuppetJointPose>,
     mirrorToOpposite?: boolean
   ) => void;
+  onCopyPuppetPoseSide?: (
+    charId: string,
+    fromSide: 'left' | 'right',
+    scope?: StoryMirrorSideScope
+  ) => void;
   onResetPuppetJoint: (itemId: string, part: StoryPuppetPartId) => void;
   onResetCharacterToNeutral?: (itemId: string) => void;
   onSaveCharacterDefaults?: (itemId: string) => void;
@@ -195,6 +220,25 @@ interface StoryRightPanelProps {
   onKeyLimbPins?: (charId: string) => void;
   onUnpinAllLimbs?: (charId: string) => void;
   onCaptureRagdollPose?: (charId: string) => void;
+  marionetteMode?: boolean;
+  onSetMarionetteMode?: (next: boolean) => void;
+  onInsertContactBeat?: (charId: string, beatId: StoryContactBeatId, autoPreview?: boolean) => void;
+  onJoinSmartSnapAnchor?: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+  ) => boolean;
+  onSaveCustomSmartSnapJoin?: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
+  ) => boolean;
+  onMirrorCustomSmartSnapJoin?: (
+    charId: string,
+    anchorId: StoryContactAnchorId,
+    limbChoice: 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot'
+  ) => { anchorId: StoryContactAnchorId; limbId: StoryLimbPinId } | null;
+  onApplyPosturePreset?: (charId: string, preset: StoryPosturePresetId) => void;
   onUpdateVisemeOverride: (visemeId: string, patch: Partial<MouthShape>) => void;
   onResetVisemeOverride: (visemeId: string) => void;
   onChangeVisemeStrength: (strength: number) => void;
@@ -408,6 +452,20 @@ interface StoryRightPanelProps {
   onAddMixedToTimeline?: (charId: string, preset: CustomMotionPreset) => void;
   onOpenFullVisualBrowser?: () => void;
   onOpenCinemaRender?: () => void;
+  stageSenseTargets?: StageSenseScannedTarget[];
+  onSelectStageSenseTarget?: (targetId: string) => void;
+  onUpdateStageSenseOverride?: (
+    targetId: string,
+    patch: Partial<StoryStageSenseOverride>
+  ) => void;
+  onResetStageSenseOverride?: (targetId: string) => void;
+  onPromoteStageSenseTarget?: (target: StageSenseScannedTarget) => void;
+  onSelectSceneItemFromStageSense?: (itemId: string) => void;
+  onRescanStageSense?: () => void;
+  onDirectStageSenseAction?: (
+    target: StageSenseScannedTarget,
+    actionId: StageSenseDirectActionId
+  ) => void;
 }
 
 export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
@@ -442,6 +500,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onSelectCharacterForActionDesigner,
   onOpenWalkDesigner,
   onOpenActionDesigner,
+  onOpenGestureDesigner,
+  onOpenHeadPuppeteer,
   onOpenPinPath,
   onReturnToPinPath,
   onApplyActionToPinPath,
@@ -449,6 +509,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   measureItemBounds,
   onSelectPuppetPart,
   onUpdatePuppetJoint,
+  onCopyPuppetPoseSide,
   onResetPuppetJoint,
   onResetCharacterToNeutral,
   onSaveCharacterDefaults,
@@ -460,6 +521,13 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onKeyLimbPins,
   onUnpinAllLimbs,
   onCaptureRagdollPose,
+  marionetteMode = false,
+  onSetMarionetteMode,
+  onInsertContactBeat,
+  onJoinSmartSnapAnchor,
+  onSaveCustomSmartSnapJoin,
+  onMirrorCustomSmartSnapJoin,
+  onApplyPosturePreset,
   onUpdateVisemeOverride,
   onResetVisemeOverride,
   onChangeVisemeStrength,
@@ -578,6 +646,14 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onBakeMixedMotion,
   onSavedMixedMotion,
   onAddMixedToTimeline,
+  stageSenseTargets = [],
+  onSelectStageSenseTarget,
+  onUpdateStageSenseOverride,
+  onResetStageSenseOverride,
+  onPromoteStageSenseTarget,
+  onSelectSceneItemFromStageSense,
+  onRescanStageSense,
+  onDirectStageSenseAction,
 }) => {
   const { clips: audioClips } = useAudioLibrary();
   const [smoothStrength, setSmoothStrength] = useState(
@@ -677,7 +753,102 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
     resolvedContext?.kind !== 'viseme' &&
     resolvedContext?.kind !== 'voiceStudio' &&
     resolvedContext?.kind !== 'skyAtmosphere' &&
-    resolvedContext?.kind !== 'renderSettings';
+    resolvedContext?.kind !== 'renderSettings' &&
+    resolvedContext?.kind !== 'stageSenseTarget';
+
+  const inspectorChar = useMemo<StorySceneItem | null>(() => {
+    if (faceStudioActive) return null;
+    if (resolvedContext?.kind === 'sceneItem' && sceneItem?.kind === 'character') {
+      return sceneItem;
+    }
+    if (resolvedContext?.kind === 'puppetPart') {
+      const found = sceneState.items.find(
+        (i) => i.id === resolvedContext.itemId && i.kind === 'character'
+      );
+      return found ?? (activeCharacter?.kind === 'character' ? activeCharacter : null);
+    }
+    return null;
+  }, [faceStudioActive, resolvedContext, sceneItem, sceneState.items, activeCharacter]);
+
+  type CharacterInspectorTab = 'character' | 'livePoser' | 'joint';
+  const [charInspectorTab, setCharInspectorTab] = useState<CharacterInspectorTab>('character');
+  const lastPuppetPartRef = useRef<StoryPuppetPartId>('hips');
+  const prevMarionetteRef = useRef<boolean>(Boolean(marionetteMode));
+
+  const activePuppetPart: StoryPuppetPartId =
+    resolvedContext?.kind === 'puppetPart'
+      ? resolvedContext.part
+      : lastPuppetPartRef.current;
+
+  useEffect(() => {
+    if (resolvedContext?.kind === 'puppetPart') {
+      lastPuppetPartRef.current = resolvedContext.part;
+    }
+  }, [resolvedContext]);
+
+  useEffect(() => {
+    const nextMarionette = Boolean(marionetteMode);
+    const prevMarionette = prevMarionetteRef.current;
+    prevMarionetteRef.current = nextMarionette;
+    if (!inspectorChar) return;
+    if (nextMarionette && !prevMarionette) {
+      setCharInspectorTab('livePoser');
+    } else if (!nextMarionette && prevMarionette) {
+      setCharInspectorTab((cur) =>
+        cur === 'livePoser'
+          ? resolvedContext?.kind === 'puppetPart'
+            ? 'joint'
+            : 'character'
+          : cur
+      );
+    }
+  }, [marionetteMode, inspectorChar, resolvedContext?.kind]);
+
+  useEffect(() => {
+    if (!inspectorChar) return;
+    if (resolvedContext?.kind === 'puppetPart') {
+      if (!marionetteMode) {
+        setCharInspectorTab('joint');
+      } else {
+        setCharInspectorTab((cur) => (cur === 'character' ? 'livePoser' : cur));
+      }
+    } else if (resolvedContext?.kind === 'sceneItem') {
+      setCharInspectorTab((cur) =>
+        cur === 'joint' ? (marionetteMode ? 'livePoser' : 'character') : cur
+      );
+    }
+  }, [resolvedContext, inspectorChar, marionetteMode]);
+
+  const handleSwitchCharTab = (nextTab: CharacterInspectorTab) => {
+    if (!inspectorChar) return;
+    setCharInspectorTab(nextTab);
+    if (nextTab === 'character') {
+      if (marionetteMode) onSetMarionetteMode?.(false);
+      onSelectPuppetPart(null);
+      return;
+    }
+    if (nextTab === 'livePoser') {
+      if (!marionetteMode) onSetMarionetteMode?.(true);
+      if (!inspectorChar.poseAssist?.smartSnap?.enabled) {
+        onUpdateSceneItem(inspectorChar.id, {
+          poseAssist: {
+            ...(inspectorChar.poseAssist ?? {}),
+            smartSnap: {
+              ...normalizeSmartSnapSettings(inspectorChar.poseAssist?.smartSnap),
+              enabled: true,
+            },
+          },
+        });
+      }
+      return;
+    }
+    if (nextTab === 'joint') {
+      if (marionetteMode) onSetMarionetteMode?.(false);
+      if (resolvedContext?.kind !== 'puppetPart') {
+        onSelectPuppetPart(lastPuppetPartRef.current);
+      }
+    }
+  };
 
   const contextHeaderLabel = useMemo((): { name: string; type: string } => {
     if (faceStudioActive) {
@@ -687,6 +858,16 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
           : activeCharacter?.name ?? 'Character Face',
         type: 'Face Rig',
       };
+    }
+    if (inspectorChar) {
+      if (charInspectorTab === 'livePoser') {
+        return { name: inspectorChar.name, type: 'Live Poser' };
+      }
+      if (charInspectorTab === 'joint') {
+        const pDef = STORY_PUPPET_PARTS.find((p) => p.id === activePuppetPart);
+        return { name: pDef?.label ?? 'Joint', type: 'Joint Rig' };
+      }
+      return { name: inspectorChar.name, type: 'Character' };
     }
     if (!resolvedContext) return { name: 'Nothing Selected', type: 'Ready' };
     switch (resolvedContext.kind) {
@@ -724,6 +905,10 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
           : { name: resolvedContext.preset.label, type: 'Motion Clip' };
       case 'actionDesigner':
         return { name: 'Action Designer', type: 'Interactions & Obstacles' };
+      case 'gestureDesigner':
+        return { name: 'Gesture Designer', type: 'Acting & Hand Gestures' };
+      case 'headPuppeteer':
+        return { name: 'Head Puppeteer', type: 'Mouse Head Recording' };
       case 'viseme': {
         const vDef = STORY_VISEME_CHART.find((v) => v.id === resolvedContext.visemeId);
         return { name: vDef?.label ?? 'Mouth Shape', type: 'Phoneme / Viseme' };
@@ -779,10 +964,14 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
         return { name: 'Sky & Atmosphere', type: 'Environment' };
       case 'renderSettings':
         return { name: 'Render Studio', type: 'Cinema Render' };
+      case 'stageSenseTarget': {
+        const found = stageSenseTargets.find((t) => t.id === resolvedContext.targetId);
+        return { name: found?.name ?? 'Interactive Object', type: 'Stage Sense' };
+      }
       default:
         return { name: 'Properties', type: 'Inspector' };
     }
-  }, [faceStudioActive, selectedFaceRegion, activeCharacter?.name, resolvedContext, sceneItem, sceneLight, sceneLightShaft, sceneCamera, sceneState.items, sceneState.cameraLookCues, sceneState.beats, storyboardShots]);
+  }, [faceStudioActive, selectedFaceRegion, activeCharacter?.name, inspectorChar, charInspectorTab, activePuppetPart, resolvedContext, sceneItem, sceneLight, sceneLightShaft, sceneCamera, sceneState.items, sceneState.cameraLookCues, sceneState.beats, storyboardShots, stageSenseTargets]);
 
   return (
     <aside
@@ -842,6 +1031,101 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                   )}
                 </div>
               )}
+            {!faceStudioActive &&
+              resolvedContext?.kind === 'motionPreset' &&
+              (resolvedContext.preset.slot === 'walk' || resolvedContext.preset.slot === 'run') &&
+              (resolvedContext.returnToPinPath || onOpenPinPath || onOpenActionDesigner) && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {resolvedContext.returnToPinPath && onReturnToPinPath ? (
+                    <button
+                      type="button"
+                      onClick={onReturnToPinPath}
+                      title="Back to Pin & Path"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-400/50 transition-colors"
+                    >
+                      <ArrowLeft size={9.5} />
+                      <span>Pin &amp; Path</span>
+                    </button>
+                  ) : onOpenPinPath ? (
+                    <button
+                      type="button"
+                      onClick={onOpenPinPath}
+                      title="Open Pin & Path"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Pin &amp; Path</span>
+                      <ArrowRight size={9.5} />
+                    </button>
+                  ) : null}
+                  {onOpenActionDesigner && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenActionDesigner({
+                          characterId: activeCharacter?.id,
+                          returnToPinPath: resolvedContext.returnToPinPath,
+                        })
+                      }
+                      title="Open Action Designer"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Action Designer</span>
+                      <ArrowRight size={9.5} />
+                    </button>
+                  )}
+                </div>
+              )}
+            {!faceStudioActive &&
+              resolvedContext?.kind === 'gestureDesigner' &&
+              (onOpenActionDesigner || onOpenHeadPuppeteer) && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {onOpenActionDesigner && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenActionDesigner({
+                          characterId: activeCharacter?.id,
+                        })
+                      }
+                      title="Open Action Designer"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Actions</span>
+                      <ArrowRight size={9.5} />
+                    </button>
+                  )}
+                  {onOpenHeadPuppeteer && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenHeadPuppeteer(activeCharacter?.id)}
+                      title="Open Head Puppeteer"
+                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Head Puppet</span>
+                      <ArrowRight size={9.5} />
+                    </button>
+                  )}
+                </div>
+              )}
+            {!faceStudioActive &&
+              resolvedContext?.kind === 'headPuppeteer' &&
+              onOpenGestureDesigner && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenGestureDesigner({
+                        characterId: activeCharacter?.id,
+                      })
+                    }
+                    title="Open Gesture Designer"
+                    className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                  >
+                    <span>Gestures</span>
+                    <ArrowRight size={9.5} />
+                  </button>
+                </div>
+              )}
           </div>
         </div>
         {selectedIds.length > 1 && resolvedContext?.kind === 'sceneItem' && (
@@ -851,11 +1135,49 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
         )}
       </div>
 
+      {/* Contextual Character Inspector Switcher — jump directly between Character, Live Poser, and Joint */}
+      {inspectorChar && (
+        <div
+          role="tablist"
+          aria-label="Character Modify Mode"
+          className="px-2.5 py-1.5 border-b border-[#365B43]/80 bg-[#D1E2CE]/70 dark:bg-[#0A150E] grid grid-cols-3 gap-1 shrink-0"
+        >
+          {(
+            [
+              { id: 'character', label: 'Character', icon: User },
+              { id: 'livePoser', label: 'Live Poser', icon: Hand },
+              { id: 'joint', label: 'Joint', icon: CircleDot },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const isActive = charInspectorTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => handleSwitchCharTab(id)}
+                className={`px-2 py-1.5 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1 border transition-colors whitespace-nowrap ${
+                  isActive
+                    ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/70 shadow-sm'
+                    : 'bg-[#E6F0E4]/80 dark:bg-[#13241A] text-slate-700 dark:text-[#A4BFA9] border-[#365B43]/70 hover:border-[#F3C454]/70 hover:text-slate-900 dark:hover:text-[#F4EFE4]'
+                }`}
+              >
+                <Icon size={11} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div
         className={
           !faceStudioActive &&
           (resolvedContext?.kind === 'motionPreset' ||
-            resolvedContext?.kind === 'actionDesigner')
+            resolvedContext?.kind === 'actionDesigner' ||
+            resolvedContext?.kind === 'gestureDesigner' ||
+            (resolvedContext?.kind === 'asset' && resolvedContext.asset.kind === 'animation'))
             ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
             : 'flex-1 min-h-0 overflow-y-auto maker-scroll p-3 space-y-3'
         }
@@ -904,11 +1226,11 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
               </div>
             )}
 
-            {resolvedContext?.kind === 'sceneItem' && sceneItem && (
+            {inspectorChar && charInspectorTab === 'character' && (
               <>
                 <StoryRightSceneItemSection
                   sceneState={sceneState}
-                  sceneItem={sceneItem}
+                  sceneItem={inspectorChar}
                   playhead={playhead}
                   characters={characters}
                   nonAudioTargets={nonAudioTargets}
@@ -931,8 +1253,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                   onSaveCharacterDefaults={onSaveCharacterDefaults}
                   onRevertCharacterToZero={onRevertCharacterToZero}
                   savedCharacterDefaultInfo={
-                    sceneItem.kind === 'character' && getSavedCharacterDefaultInfo
-                      ? getSavedCharacterDefaultInfo(sceneItem)
+                    getSavedCharacterDefaultInfo
+                      ? getSavedCharacterDefaultInfo(inspectorChar)
                       : undefined
                   }
                   onUpdateHandPose={onUpdateHandPose}
@@ -955,12 +1277,11 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                   inspectItemPbrChannels={inspectItemPbrChannels}
                   inspectItemPbrMaterials={inspectItemPbrMaterials}
                 />
-                {sceneItem.kind === 'character' &&
-                  onAddLightShaftForCharacter &&
+                {onAddLightShaftForCharacter &&
                   onUpdateLightShaft &&
                   onDeleteLightShaft && (
                     <StoryLightShaftSection
-                      characterItem={sceneItem}
+                      characterItem={inspectorChar}
                       shafts={sceneState.lightShafts ?? []}
                       onAddShaftForCharacter={onAddLightShaftForCharacter}
                       onUpdateShaft={onUpdateLightShaft}
@@ -969,6 +1290,120 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                     />
                   )}
               </>
+            )}
+
+            {inspectorChar && charInspectorTab === 'livePoser' && (() => {
+              const activePartDef =
+                resolvedContext?.kind === 'puppetPart'
+                  ? STORY_PUPPET_PARTS.find((p) => p.id === activePuppetPart) ?? null
+                  : null;
+              return (
+                <div className="space-y-2.5">
+                  {activePartDef && (
+                    <div className="px-2.5 py-1.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border border-[#365B43] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+                          Active Dot
+                        </div>
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-[#F4EFE4] truncate">
+                          {activePartDef.label}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchCharTab('joint')}
+                        className="px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-extrabold text-slate-800 dark:text-[#F3C454] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                        title="Open exact rotation sliders for the active joint"
+                      >
+                        <span>Fine-tune</span>
+                        <ArrowRight size={10} />
+                      </button>
+                    </div>
+                  )}
+                  <StorySmartSnapCard
+                    standaloneTab
+                    character={inspectorChar}
+                    onUpdateSceneItem={onUpdateSceneItem}
+                    marionetteMode={marionetteMode}
+                    onSetMarionetteMode={onSetMarionetteMode}
+                    onInsertContactBeat={onInsertContactBeat}
+                    onJoinSmartSnapAnchor={onJoinSmartSnapAnchor}
+                    onSaveCustomSmartSnapJoin={onSaveCustomSmartSnapJoin}
+                    onMirrorCustomSmartSnapJoin={onMirrorCustomSmartSnapJoin}
+                    onApplyPosturePreset={onApplyPosturePreset}
+                  />
+                </div>
+              );
+            })()}
+
+            {inspectorChar && charInspectorTab === 'joint' && (
+              <StoryRightPuppetPartSection
+                sceneState={sceneState}
+                itemId={inspectorChar.id}
+                part={activePuppetPart}
+                playhead={playhead}
+                activeCharacter={inspectorChar}
+                onUpdateSceneItem={onUpdateSceneItem}
+                onSelectPuppetPart={onSelectPuppetPart}
+                onUpdatePuppetJoint={onUpdatePuppetJoint}
+                onCopyPuppetPoseSide={onCopyPuppetPoseSide}
+                onResetPuppetJoint={onResetPuppetJoint}
+                onResetCharacterToNeutral={onResetCharacterToNeutral}
+                onUpdateHandPose={onUpdateHandPose}
+                transformTool={transformTool}
+                onChangeTransformTool={onChangeTransformTool}
+                onToggleLimbPin={onToggleLimbPin}
+                onSetLimbPinsBatch={onSetLimbPinsBatch}
+                hideBackLink
+              />
+            )}
+
+            {!inspectorChar && resolvedContext?.kind === 'sceneItem' && sceneItem && (
+              <StoryRightSceneItemSection
+                sceneState={sceneState}
+                sceneItem={sceneItem}
+                playhead={playhead}
+                characters={characters}
+                nonAudioTargets={nonAudioTargets}
+                audioClips={audioClips}
+                smoothStrength={smoothStrength}
+                onChangeSmoothStrength={setSmoothStrength}
+                onUpdateSceneItem={onUpdateSceneItem}
+                onKeyAttachObject={onKeyAttachObject}
+                onDetachObjectAtPlayhead={onDetachObjectAtPlayhead}
+                onUpdateAttachmentOffset={onUpdateAttachmentOffset}
+                onDeleteAttachmentKey={onDeleteAttachmentKey}
+                onKeyItemTransform={onKeyItemTransform}
+                onJumpToTime={onJumpToTime}
+                onSelectCharacterExpression={onSelectCharacterExpression}
+                onResetFaceToNeutral={onResetFaceToNeutral}
+                onSelectPuppetPart={onSelectPuppetPart}
+                onUpdatePuppetJoint={onUpdatePuppetJoint}
+                onResetPuppetJoint={onResetPuppetJoint}
+                onResetCharacterToNeutral={onResetCharacterToNeutral}
+                onSaveCharacterDefaults={onSaveCharacterDefaults}
+                onRevertCharacterToZero={onRevertCharacterToZero}
+                savedCharacterDefaultInfo={undefined}
+                onUpdateHandPose={onUpdateHandPose}
+                transformTool={transformTool}
+                onChangeTransformTool={onChangeTransformTool}
+                onToggleLimbPin={onToggleLimbPin}
+                onSetLimbPinsBatch={onSetLimbPinsBatch}
+                onKeyLimbPins={onKeyLimbPins}
+                onUnpinAllLimbs={onUnpinAllLimbs}
+                onCaptureRagdollPose={onCaptureRagdollPose}
+                onUpdateMotionStep={onUpdateMotionStep}
+                onApplyPoseToClip={onApplyPoseToClip}
+                onBakePropPhysics={onBakePropPhysics}
+                onSmoothItemPath={onSmoothItemPath}
+                onDropItemToSurface={onDropItemToSurface}
+                onQuickWalkToTarget={onQuickWalkToTarget}
+                onQuickSitOnProp={onQuickSitOnProp}
+                onQuickConverseOverlay={onQuickConverseOverlay}
+                onOpenPinPathPlanner={onOpenPinPathPlanner}
+                inspectItemPbrChannels={inspectItemPbrChannels}
+                inspectItemPbrMaterials={inspectItemPbrMaterials}
+              />
             )}
           </>
         )}
@@ -1024,6 +1459,33 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
           />
         )}
 
+        {!faceStudioActive && resolvedContext?.kind === 'gestureDesigner' && (
+          <StoryRightGestureDesignerSection
+            store={store}
+            sceneState={sceneState}
+            initialGestureId={resolvedContext.gestureId}
+            initialCharacterId={resolvedContext.characterId ?? activeCharacter?.id}
+            previewTargetForCharacter={buildPreviewTargetForCharacter}
+            onSelectCharacter={onSelectCharacterForActionDesigner}
+            onAddAssetToScene={onAddAssetToScene}
+            onAddMotionToChain={onAddMotionToChain}
+          />
+        )}
+
+        {!faceStudioActive && resolvedContext?.kind === 'headPuppeteer' && (
+          <StoryRightHeadPuppeteerSection
+            sceneState={sceneState}
+            activeCharacter={activeCharacter}
+            initialCharacterId={resolvedContext.characterId ?? activeCharacter?.id}
+            headPuppet={headPuppet}
+            onSelectCharacter={onSelectCharacterForActionDesigner}
+            onChangeHeadPuppet={onChangeHeadPuppet}
+            onToggleRecordHeadPuppet={onToggleRecordHeadPuppet}
+            onClearHeadPuppetLayer={onClearHeadPuppetLayer}
+            onUpdateSceneItem={onUpdateSceneItem}
+          />
+        )}
+
         {!faceStudioActive && resolvedContext?.kind === 'asset' && (
           resolvedContext.asset.kind === 'animation' ? (
             <StoryAnimationImportInspector
@@ -1046,6 +1508,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
               }
               onPresetDeleted={onAnimPresetDeleted}
               onOpenMixer={onOpenMixer}
+              previewTargetForCharacter={buildPreviewTargetForCharacter}
+              onAddAssetToScene={onAddAssetToScene}
             />
           ) : (
             <StoryRightAssetPreviewSection
@@ -1110,7 +1574,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
           />
         )}
 
-        {!faceStudioActive && resolvedContext?.kind === 'puppetPart' && (
+        {!faceStudioActive && !inspectorChar && resolvedContext?.kind === 'puppetPart' && (
           <StoryRightPuppetPartSection
             sceneState={sceneState}
             itemId={resolvedContext.itemId}
@@ -1120,6 +1584,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onUpdateSceneItem={onUpdateSceneItem}
             onSelectPuppetPart={onSelectPuppetPart}
             onUpdatePuppetJoint={onUpdatePuppetJoint}
+            onCopyPuppetPoseSide={onCopyPuppetPoseSide}
             onResetPuppetJoint={onResetPuppetJoint}
             onResetCharacterToNeutral={onResetCharacterToNeutral}
             onUpdateHandPose={onUpdateHandPose}
@@ -1321,6 +1786,27 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
               onStartVideoRender={onStartVideoRender}
               onCancelVideoRender={onCancelVideoRender}
               onClearRenderResult={onClearRenderResult}
+            />
+          )}
+        {!faceStudioActive &&
+          resolvedContext?.kind === 'stageSenseTarget' &&
+          onSelectStageSenseTarget &&
+          onUpdateStageSenseOverride &&
+          onResetStageSenseOverride && (
+            <StoryRightStageSenseSection
+              target={
+                stageSenseTargets.find((t) => t.id === resolvedContext.targetId) ?? null
+              }
+              override={sceneState.stageSense?.overrides?.[resolvedContext.targetId]}
+              allTargets={stageSenseTargets}
+              onSelectTarget={onSelectStageSenseTarget}
+              onUpdateOverride={onUpdateStageSenseOverride}
+              onResetOverride={onResetStageSenseOverride}
+              onPromoteToSceneProp={onPromoteStageSenseTarget}
+              onSelectSceneItem={onSelectSceneItemFromStageSense}
+              onRescanFrame={onRescanStageSense}
+              activeCharacterName={activeCharacter?.name ?? null}
+              onDirectAction={onDirectStageSenseAction}
             />
           )}
       </div>

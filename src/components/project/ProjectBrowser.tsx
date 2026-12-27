@@ -13,6 +13,7 @@ import {
   Plus,
   Trash2,
   Upload,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { TemplateLibrary } from '../../data/registries';
@@ -37,6 +38,7 @@ import { SavePresetsModal } from './SavePresetsModal';
 
 export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const charFileInputRef = useRef<HTMLInputElement | null>(null);
   const presetsBtnRef = useRef<HTMLButtonElement | null>(null);
   const [presetsMenuOpen, setPresetsMenuOpen] = useState(false);
   const [presetsMenuPos, setPresetsMenuPos] = useState<{ top: number; right: number }>({
@@ -44,6 +46,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
     right: 24,
   });
   const [importError, setImportError] = useState<string | null>(null);
+  const [loadingChar, setLoadingChar] = useState(false);
   const [openModalVisible, setOpenModalVisible] = useState(false);
   const [exportModalProjectId, setExportModalProjectId] = useState<string | null>(null);
   const [exportIncludeAssets, setExportIncludeAssets] = useState(true);
@@ -63,10 +66,52 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
     setLastExportResult(null);
   };
 
+  const loadCharacterDirect = async (file: File) => {
+    setLoadingChar(true);
+    setImportError(null);
+    try {
+      const imported = await store.importSavedCharacterZip(file, { replaceExisting: true });
+      setOpenModalVisible(false);
+      let targetProjectId: string | undefined;
+      if (store.projects.length > 0) {
+        const target = store.currentProject ?? store.projects[0];
+        targetProjectId = target.id;
+        store.openProject(target.id);
+      } else {
+        const blankTpl = TemplateLibrary.find((t) => t.id === 'blank') ?? TemplateLibrary[0];
+        if (blankTpl) store.createProject('New Story Project', blankTpl);
+      }
+      store.placeOrSwapCharacterInStory(imported, {
+        projectId: targetProjectId,
+        setAsDefaultHero: true,
+        signature: `${file.name}:${file.size}`,
+      });
+      store.setSelectedTab('story');
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : 'Could not load that character file.'
+      );
+    } finally {
+      setLoadingChar(false);
+    }
+  };
+
+  const handleCharacterFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await loadCharacterDirect(file);
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.character.zip') || lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+      await loadCharacterDirect(file);
+      return;
+    }
     const res = await store.importProjectFile(file);
     if (!res.ok) {
       setImportError(res.error ?? 'Could not open that file.');
@@ -141,7 +186,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".maker,.zip,.json,.txt"
+              accept=".maker,.zip,.json,.txt,.glb,.gltf"
               className="hidden"
               onChange={(e) => void handleFileChange(e)}
             />
@@ -179,7 +224,24 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
               Your Projects &amp; Story Studio
             </h2>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={charFileInputRef}
+                type="file"
+                accept=".zip,.glb,.gltf"
+                className="hidden"
+                onChange={(e) => void handleCharacterFileChange(e)}
+              />
+              <button
+                type="button"
+                disabled={loadingChar}
+                onClick={() => charFileInputRef.current?.click()}
+                title="Load a saved .character.zip or .glb directly into Story Studio"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs disabled:opacity-50 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+              >
+                <UserCheck size={14} className="text-[#2BB673]" />
+                <span>{loadingChar ? 'Loading Character…' : 'Load Character'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

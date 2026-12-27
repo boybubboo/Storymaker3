@@ -47,10 +47,14 @@ import { StoryLeftAnimateTab, type StoryAnimateSubTab } from './leftPanel/StoryL
 import type { StoryFaceRegion } from './leftPanel/StoryFaceMannequinPicker';
 import type { CharacterPinMetrics, TargetPropBounds } from './storyPinPathPlanner';
 import type { StoryActionDesignerId } from './storyActionDesigner';
+import type { StoryGestureId } from './storyGestureDesigner';
+import type { HeadPuppetSettings } from './rightPanel/StoryRightFaceStudio';
 import { StoryLeftLookTab } from './leftPanel/StoryLeftLookTab';
 import { StoryLeftStoryboardTab } from './leftPanel/StoryLeftStoryboardTab';
+import type { StageSenseScannedTarget } from './storyStageSense';
 import { useStoryToolHelp } from './StoryToolHelpContext';
 import type { StoryHelpId } from './storyToolHelp';
+import type { StoryMirrorSideScope } from '../../three/story/storyMarionetteRig';
 
 interface StoryLeftPanelProps {
   store: MakerStore;
@@ -94,6 +98,12 @@ interface StoryLeftPanelProps {
     targetPropId?: string | null;
     returnToPinPath?: boolean;
   }) => void;
+  onOpenGestureDesigner?: (opts?: {
+    gestureId?: StoryGestureId;
+    characterId?: string;
+  }) => void;
+  onOpenHeadPuppeteer?: (characterId?: string) => void;
+  headPuppet?: HeadPuppetSettings;
   onOpenWalkDesignerFromPinPath?: (charId: string) => void;
   onOpenActionDesignerFromPinPath?: (
     charId: string,
@@ -129,6 +139,11 @@ interface StoryLeftPanelProps {
     partId: StoryPuppetPartId,
     pose: Partial<StoryPuppetJointPose>,
     mirrorOpposite?: boolean
+  ) => void;
+  onCopyPuppetPoseSide?: (
+    charId: string,
+    fromSide: 'left' | 'right',
+    scope?: StoryMirrorSideScope
   ) => void;
   onResetPuppetJoint?: (charId: string, partId: StoryPuppetPartId) => void;
   onUpdateHandPose?: (
@@ -212,6 +227,7 @@ interface StoryLeftPanelProps {
   ) => void;
   onOverwriteSavedCharacterPose?: (charId: string, poseId: string) => SavedPosePreset | null;
   onDeleteSavedPoseByTarget?: (actorTarget: MotionActorTarget, poseId: string) => void;
+  stageSenseTargets?: StageSenseScannedTarget[];
 }
 
 const LEFT_TABS: { id: StoryLeftTab; label: string; helpId: StoryHelpId }[] = [
@@ -252,6 +268,9 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onStartDragAsset,
   onSelectMotionPreset,
   onOpenActionDesigner,
+  onOpenGestureDesigner,
+  onOpenHeadPuppeteer,
+  headPuppet,
   onOpenWalkDesignerFromPinPath,
   onOpenActionDesignerFromPinPath,
   onReorderMotionChain,
@@ -280,6 +299,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onToggleAutoBalance,
   onResetPuppetPose,
   onUpdatePuppetJoint,
+  onCopyPuppetPoseSide,
   onResetPuppetJoint,
   onUpdateHandPose,
   onToggleLimbPin,
@@ -342,6 +362,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   isPickingMixSlotB = false,
   onPickAnimForMixSlotB,
   onOpenSkyAtmosphere,
+  stageSenseTargets = [],
   openPosesInAssetsNonce = 0,
   savedPoseVersion = 0,
   onSaveCharacterPose,
@@ -517,6 +538,9 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onImportFiles={handleImportFiles}
             onSelectMotionPreset={onSelectMotionPreset}
             onOpenActionDesigner={onOpenActionDesigner}
+            onOpenGestureDesigner={onOpenGestureDesigner}
+            onOpenHeadPuppeteer={onOpenHeadPuppeteer}
+            headPuppet={headPuppet}
             onOpenWalkDesignerFromPinPath={onOpenWalkDesignerFromPinPath}
             onOpenActionDesignerFromPinPath={onOpenActionDesignerFromPinPath}
             onReorderMotionChain={onReorderMotionChain}
@@ -546,6 +570,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onToggleAutoBalance={onToggleAutoBalance}
             onResetPuppetPose={onResetPuppetPose}
             onUpdatePuppetJoint={onUpdatePuppetJoint}
+            onCopyPuppetPoseSide={onCopyPuppetPoseSide}
             onResetPuppetJoint={onResetPuppetJoint}
             onUpdateHandPose={onUpdateHandPose}
             onToggleLimbPin={onToggleLimbPin}
@@ -570,6 +595,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             onToggleSpringBoneVisibility={onToggleSpringBoneVisibility}
             onDeleteSpringBoneChain={onDeleteSpringBoneChain}
             onCloseSpringBonesSection={onCloseSpringBonesSection}
+            stageSenseTargets={stageSenseTargets}
           />
         )}
 
@@ -623,6 +649,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
             coreMotionBindings={store.currentProject?.coreMotionBindings}
             customMotionLibrary={store.currentProject?.customMotionLibrary}
             onOpenMotionChart={onOpenMotionChart}
+            stageSenseTargets={stageSenseTargets}
           />
         )}
       </div>

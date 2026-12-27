@@ -23,7 +23,24 @@ export const HAND_GESTURE_PRESETS: HandGesturePresetDef[] = [
       middleBend: 0,
       ringBend: 0,
       pinkyBend: 0,
+      splay: 0.15,
       preset: 'open',
+    },
+  },
+  {
+    id: 'together',
+    label: 'Fingers Together',
+    shortLabel: 'Together',
+    description: 'Flat hand with fingers pressed tightly together (no gaps)',
+    pose: {
+      fingerBend: 0.04,
+      thumbBend: 0.08,
+      indexBend: 0.04,
+      middleBend: 0.04,
+      ringBend: 0.04,
+      pinkyBend: 0.04,
+      splay: -0.5,
+      preset: 'together',
     },
   },
   {
@@ -120,6 +137,7 @@ export function cloneHandGesturePresets(
       middleBend: n.middleBend,
       ringBend: n.ringBend,
       pinkyBend: n.pinkyBend,
+      ...(typeof n.splay === 'number' ? { splay: n.splay } : {}),
       preset: def.id,
     };
     count++;
@@ -141,6 +159,7 @@ export function getHandGesturePresetPose(
       middleBend: n.middleBend,
       ringBend: n.ringBend,
       pinkyBend: n.pinkyBend,
+      ...(typeof n.splay === 'number' ? { splay: n.splay } : {}),
       preset: id,
     };
   }
@@ -224,8 +243,15 @@ export function detectHandGesturePreset(
   const n = normalizeHandPoseState(pose);
   for (const def of HAND_GESTURE_PRESETS) {
     const p = normalizeHandPoseState(getHandGesturePresetPose(def.id, overrides));
+    const splayMatch =
+      def.id === 'together'
+        ? (n.splay ?? 0) <= -0.25
+        : def.id === 'open'
+        ? (n.splay ?? 0) >= -0.15
+        : true;
     if (
-      Math.abs(n.thumbBend - p.thumbBend) < 0.04 &&
+      splayMatch &&
+      Math.abs(n.thumbBend - p.thumbBend) < 0.05 &&
       Math.abs(n.indexBend - p.indexBend) < 0.04 &&
       Math.abs(n.middleBend - p.middleBend) < 0.04 &&
       Math.abs(n.ringBend - p.ringBend) < 0.04 &&
@@ -2766,6 +2792,10 @@ export function applySideHandGrip(
     effectiveFingerProxCurl.push(fProx);
   }
 
+  const explicitSplayFactor =
+    typeof pose.splay === 'number' && Number.isFinite(pose.splay)
+      ? THREE.MathUtils.clamp(pose.splay * 2.0, -1.0, 1.0)
+      : 0;
   const proxCount = side.fingersProximals.length;
   for (let i = 0; i < proxCount; i++) {
     const proxObj = side.fingersProximals[i];
@@ -2777,7 +2807,11 @@ export function applySideHandGrip(
     const isIndependent = Math.abs(effBend - fBend) > 0.005;
     const ext = effBend < 0 ? THREE.MathUtils.clamp(-effBend / Math.abs(HAND_BEND_MIN), 0, 1) : 0;
     const frac = proxCount <= 1 ? 0 : (i / (proxCount - 1)) * 2 - 1;
-    const extraSplayZ = thumbSign * (-frac) * ext * 0.22;
+    const effectiveSplay =
+      explicitSplayFactor < -0.01
+        ? explicitSplayFactor * 1.45
+        : Math.min(1.4, ext + explicitSplayFactor);
+    const extraSplayZ = thumbSign * (-frac) * effectiveSplay * 0.22;
     const targetSplayZ =
       isIndependent && i === 0 && effBend < 0.2 && fBend > 0.55
         ? baseSplayZ * 0.25 + extraSplayZ
@@ -2859,6 +2893,18 @@ export function applySideHandGrip(
           THREE.MathUtils.lerp(_vProx.x, 0.22, tExt),
           THREE.MathUtils.lerp(_vProx.y, thumbSign * 0.96, tExt),
           THREE.MathUtils.lerp(_vProx.z, -0.16, tExt)
+        )
+        .normalize();
+    }
+
+    if (explicitSplayFactor < -0.01 && tBend < 0.5) {
+      const thumbAdduct =
+        (-explicitSplayFactor) * (1 - smoothStep01((tBend - 0.12) / 0.38)) * 0.92;
+      _vProx
+        .set(
+          THREE.MathUtils.lerp(_vProx.x, 0.98, thumbAdduct),
+          THREE.MathUtils.lerp(_vProx.y, thumbSign * 0.06, thumbAdduct),
+          THREE.MathUtils.lerp(_vProx.z, 0.12, thumbAdduct)
         )
         .normalize();
     }

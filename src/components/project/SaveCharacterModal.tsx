@@ -14,10 +14,18 @@ import {
   buildCharacterArchive,
   characterToGlbFilename,
   characterToZipFilename,
+  isZipArchiveFile,
+  parseCharacterArchiveZip,
   saveBlobToDesktop,
 } from '../../utils/storage/makerArchive';
 import { enrichCustomAssetVoiceMeta } from '../../three/animation/voiceDirector';
-import { mergeLiveStoryCharacterTweaksIntoAssetMeta } from '../story/storyCharacterDefaults';
+import {
+  crossHydrateCharacterMetaVisemes,
+  mergeLiveStoryCharacterTweaksIntoAssetMeta,
+} from '../story/storyCharacterDefaults';
+import type { CustomAssetMeta } from '../../types/maker';
+import { CharacterLoadCompareCard } from './CharacterLoadCompareCard';
+import { CharacterPackageChecklist } from './CharacterPackageChecklist';
 
 interface SaveCharacterModalProps {
   store: MakerStore;
@@ -55,6 +63,15 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [lastLoadedId, setLastLoadedId] = useState<string | null>(null);
+  const [lastLoadedResult, setLastLoadedResult] = useState<{
+    meta: CustomAssetMeta;
+    isRawGlb: boolean;
+  } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    file: File;
+    currentMeta: CustomAssetMeta;
+    incomingMeta: CustomAssetMeta;
+  } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -67,6 +84,21 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
 
   const zipPreviewName = characterToZipFilename(filenameBase || selectedAsset?.name || 'character');
   const glbPreviewName = characterToGlbFilename(filenameBase || selectedAsset?.name || 'character');
+
+  const exportMetaPreview = useMemo(() => {
+    if (!selectedAsset) return null;
+    return mergeLiveStoryCharacterTweaksIntoAssetMeta(
+      enrichCustomAssetVoiceMeta(selectedAsset),
+      currentProject?.storyScene,
+      currentProject?.heroCustomAssetId,
+      store.currentLevel?.entities
+    );
+  }, [
+    selectedAsset,
+    currentProject?.storyScene,
+    currentProject?.heroCustomAssetId,
+    store.currentLevel?.entities,
+  ]);
 
   const handleSavePackageZip = async () => {
     if (!selectedAsset) return;
@@ -127,19 +159,18 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
     }
   };
 
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const finalizeImport = async (file: File, replaceExisting: boolean) => {
     setBusyMode('import');
     setError(null);
     setStatusMessage(null);
     try {
       const isRawGlb = /\.(glb|gltf)$/i.test(file.name);
-      const imported = await store.importSavedCharacterZip(file, { replaceExisting: true });
+      const imported = await store.importSavedCharacterZip(file, { replaceExisting });
+      setPendingImport(null);
       setSelectedId(imported.id);
       setFilenameBase(imported.name);
       setLastLoadedId(imported.id);
+      setLastLoadedResult({ meta: imported, isRawGlb });
       store.setMotionAssetId(imported.id);
       store.setMotionActorTarget({
         kind: 'customAsset',
@@ -153,17 +184,47 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
         return;
       }
       setStatusMessage(
-        `Loaded ${imported.name} with ${
-          imported.rigSettings?.proceduralFaceRig?.enabled
-            ? 'eyes, eyelids, socket fill, teeth, tongue, face pins & visemes restored'
-            : 'rig & voice metadata restored'
-        }.`
+        `Loaded ${imported.name}${replaceExisting ? '' : ' as a new copy'}. Review the verified contents below.`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load character file.');
     } finally {
       setBusyMode(null);
     }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    setStatusMessage(null);
+    const isRawGlb = /\.(glb|gltf)$/i.test(file.name);
+    if (!isRawGlb && (await isZipArchiveFile(file))) {
+      try {
+        const parsed = await parseCharacterArchiveZip(file);
+        const existingMatch = customAssets.find((a) => a.id === parsed.meta.id);
+        if (existingMatch) {
+          const liveCurrent = mergeLiveStoryCharacterTweaksIntoAssetMeta(
+            enrichCustomAssetVoiceMeta(existingMatch),
+            currentProject?.storyScene,
+            currentProject?.heroCustomAssetId,
+            store.currentLevel?.entities
+          );
+          setPendingImport({
+            file,
+            currentMeta: liveCurrent,
+            incomingMeta: crossHydrateCharacterMetaVisemes(parsed.meta),
+          });
+          setLastLoadedResult(null);
+          return;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not read character archive.');
+        return;
+      }
+    }
+    await finalizeImport(file, true);
   };
 
   return (
@@ -299,17 +360,15 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
                 </div>
               )}
 
-              {selectedAsset?.rigSettings?.proceduralFaceRig?.enabled && (
-                <div className="rounded-xl bg-[#20B46A]/10 border border-[#20B46A]/25 px-3 py-2 text-[11px] text-slate-700 dark:text-[#D9E2F2] space-y-1.5">
-                  <div className="font-bold text-[#20B46A]">
-                    Included in .character.zip package:
-                  </div>
-                  <div className="leading-relaxed">
-                    3D model + all facial changes: eyeballs, eyelids, eye socket fill transforms,
-                    teeth/fangs, tongue shape, expression pins, and saved closed-mouth rest pose.
-                  </div>
-                  {selectedAsset.rigSettings.proceduralFaceRig.showEyeballs === false && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#20B46A]/20 text-amber-600 dark:text-amber-300 font-semibold">
+              {exportMetaPreview && (
+                <div className="space-y-2">
+                  <CharacterPackageChecklist
+                    meta={exportMetaPreview}
+                    mode="save"
+                    defaultExpanded
+                  />
+                  {selectedAsset?.rigSettings?.proceduralFaceRig?.showEyeballs === false && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
                       <span>Note: Eyeballs are currently hidden from socket editing.</span>
                       <button
                         type="button"
@@ -410,6 +469,26 @@ export const SaveCharacterModal: React.FC<SaveCharacterModalProps> = ({ store, o
                 </button>
               )}
             </div>
+          )}
+
+          {pendingImport && (
+            <CharacterLoadCompareCard
+              fileName={pendingImport.file.name}
+              currentMeta={pendingImport.currentMeta}
+              incomingMeta={pendingImport.incomingMeta}
+              busy={busyMode === 'import'}
+              onConfirmOverwrite={() => void finalizeImport(pendingImport.file, true)}
+              onConfirmAsNewCopy={() => void finalizeImport(pendingImport.file, false)}
+              onCancel={() => setPendingImport(null)}
+            />
+          )}
+
+          {lastLoadedResult && !pendingImport && (
+            <CharacterPackageChecklist
+              meta={lastLoadedResult.meta}
+              mode={lastLoadedResult.isRawGlb ? 'rawGlb' : 'load'}
+              defaultExpanded
+            />
           )}
 
           {/* Footer: Load Back From Desktop + Close */}

@@ -244,7 +244,7 @@ export type StoryPuppetPartId =
   | 'leftFoot'
   | 'rightFoot';
 
-export type StoryHandGesturePresetId = 'open' | 'relaxed' | 'grip' | 'fist' | 'thumbsUp' | 'point';
+export type StoryHandGesturePresetId = 'open' | 'together' | 'relaxed' | 'grip' | 'fist' | 'thumbsUp' | 'point';
 
 export interface StoryHandPose {
   preset?: StoryHandGesturePresetId;
@@ -252,13 +252,15 @@ export interface StoryHandPose {
   wristBendDeg?: number;
   /** Wrist axial rotation / twist in degrees (-120..120) */
   wristRotateDeg?: number;
+  /** Wrist side tilt / wave (radial <-> ulnar) in degrees (-60..60) */
+  wristTiltDeg?: number;
   fingerBend: number; // -0.5 (extended/open)..1 (curled/closed)
   thumbBend: number;  // -0.5 (extended/open)..1 (curled/closed)
   indexBend: number;  // -0.5 (extended/open)..1 (curled/closed)
   middleBend: number; // -0.5 (extended/open)..1 (curled/closed)
   ringBend: number;   // -0.5 (extended/open)..1 (curled/closed)
   pinkyBend: number;  // -0.5 (extended/open)..1 (curled/closed)
-  splay?: number;     // -0.5..0.5
+  splay?: number;     // -0.5 (fingers pressed together) .. 0 (neutral) .. 0.5 (wide spread)
 }
 
 export interface StoryPuppetJointPose {
@@ -825,6 +827,94 @@ export type StoryPoseIntentId = 'neutral' | 'walk' | 'action' | 'seated' | 'soci
 
 export type StoryRagdollMode = 'off' | 'settle' | 'ragdoll';
 
+export type StoryContactAnchorId =
+  | 'leftPalm'
+  | 'rightPalm'
+  | 'leftCheek'
+  | 'rightCheek'
+  | 'mouth'
+  | 'nose'
+  | 'chin'
+  | 'leftEye'
+  | 'rightEye'
+  | 'leftEar'
+  | 'rightEar'
+  | 'crown'
+  | 'backOfHead'
+  | 'leftShoulder'
+  | 'rightShoulder'
+  | 'chest'
+  | 'belly'
+  | 'back'
+  | 'butt'
+  | 'leftFootSole'
+  | 'rightFootSole'
+  | 'propSurface';
+
+export type StoryPostureStage = 'stand' | 'squat' | 'sit' | 'lie' | 'roll';
+
+export interface StoryCustomSmartSnapJoin {
+  /** Target contact anchor ID (e.g. 'chin', 'rightCheek', 'chest') */
+  anchorId: StoryContactAnchorId;
+  /** Extremity limb ID (e.g. 'rightHand', 'leftHand', 'rightFoot', 'leftFoot') */
+  limbId: StoryLimbPinId;
+  /**
+   * Offset from the anchor's default resolved world position to the user's manually posed
+   * palm/foot position, stored in character basis [right(+X), up(+Y), forward(+Z)] and
+   * normalized by character scale so it tracks movement, rotation, and scale cleanly.
+   */
+  offsetCharLocal: [number, number, number];
+  /**
+   * Offset from the anchor's default resolved world position to the exact wrist/ankle joint
+   * (so IK solves directly to the wrist pivot instead of stretching across a bent hand).
+   */
+  wristOffsetCharLocal?: [number, number, number];
+  /**
+   * Unit elbow/knee bend pole direction in the limb's ancestor frame, captured from the
+   * user's manual pose (upper -> lower -> wrist/ankle) so both Auto Join and Hover Snap
+   * reproduce the exact limb arc.
+   */
+  poleAncestorLocal: [number, number, number];
+  /** Exact manual wrist/ankle rotation saved with the join */
+  wristPose: { rxDeg: number; ryDeg: number; rzDeg: number };
+  /**
+   * Full captured limb chain rotations (shoulder/clavicle, upper arm/leg, lower arm/leg,
+   * and hand/foot) so Join, Hover Snap, and Mirror reproduce humeral & forearm axial twist,
+   * shoulder lift, and palm cup 1:1 without 2-bone IK holonomy flip.
+   */
+  savedLimbJoints?: {
+    shoulder?: { rxDeg: number; ryDeg: number; rzDeg: number };
+    upper: { rxDeg: number; ryDeg: number; rzDeg: number };
+    lower: { rxDeg: number; ryDeg: number; rzDeg: number };
+    end: { rxDeg: number; ryDeg: number; rzDeg: number };
+  };
+  /**
+   * Captured Hand Poser state (anatomical wristBendDeg / wristRotateDeg / wristTiltDeg plus
+   * finger curls & splay) for hand joins so Join, Mirror, and Hover Snap reproduce the exact
+   * cupped/rotated hand pose 1:1.
+   */
+  savedHandPose?: StoryHandPose;
+  /** Optional save timestamp */
+  savedAt?: number;
+}
+
+export interface StorySmartSnapSettings {
+  /** Live Poser / Smart Snap active inside Puppet mode */
+  enabled: boolean;
+  /** Isolated target anchor, 'auto' for nearest compatible anchor, or null for free drag */
+  targetAnchor: StoryContactAnchorId | 'auto' | null;
+  /** 0..1 magnetic pull & surface-normal wrist/ankle auto-orientation strength */
+  strength: number;
+  /** Scoped counterbalance on torso/opposite shoulder & standing leg stability while Live Poser drags */
+  autoCounterbalance: boolean;
+  /** Single-drag posture continuum (Stand -> Squat -> Sit -> Lie Down -> Shoulder Roll) */
+  postureFlow?: boolean;
+  /** Show a subtle resting guide ring on the isolated target anchor */
+  showTargetGuide?: boolean;
+  /** User-saved manual contact joins keyed by `${anchorId}:${limbId}` */
+  customJoins?: Record<string, StoryCustomSmartSnapJoin>;
+}
+
 export interface StoryPoseAssistSettings {
   /** Per-extremity world-space IK anchors (feet and hands) */
   pins?: Partial<Record<StoryLimbPinId, StoryLimbPinState>>;
@@ -846,6 +936,8 @@ export interface StoryPoseAssistSettings {
   motionArc?: boolean;
   /** Optional per-limb knee/elbow pole aim twist in degrees (-90..90) */
   poleTwistDeg?: Partial<Record<StoryLimbPinId, number>>;
+  /** Live Poser / Smart Snap semantic contact magnets inside Puppet mode */
+  smartSnap?: StorySmartSnapSettings;
 }
 
 export interface StoryBodyCollisionSettings {
@@ -1326,6 +1418,32 @@ export interface StoryStudioCameraPose {
   fov?: number;
 }
 
+export type StoryStageSenseTag = 'pickup' | 'sit' | 'climb' | 'stepOver';
+
+export type StoryStageSenseFilterMode = 'off' | 'all' | StoryStageSenseTag;
+
+export interface StoryStageSenseOverride {
+  tags?: StoryStageSenseTag[];
+  disabled?: boolean;
+  customName?: string;
+  /** World-space offset applied to the auto-computed primary contact pin (seat / grip / step top / climb base) */
+  contactPinOffset?: [number, number, number];
+  /** World-space offset applied to the auto-computed top ledge pin for climbable surfaces */
+  ledgePinOffset?: [number, number, number];
+  /** Whether this object should use throw/drop physics when interacted with */
+  physicsReady?: boolean;
+}
+
+export interface StoryStageSenseConfig {
+  filterMode: StoryStageSenseFilterMode;
+  /** Maximum distance from camera (meters) included in frame scan (8..45, default 22) */
+  scanRadiusMeters: number;
+  /** Enable per-foot ground IK & slope posture on uneven terrain (default true) */
+  terrainAwarenessEnabled?: boolean;
+  /** Per-object manual overrides keyed by Stage Sense target ID */
+  overrides?: Record<string, StoryStageSenseOverride>;
+}
+
 export interface StorySceneState {
   cameras: StoryCameraItem[];
   lights: StoryLightItem[];
@@ -1355,6 +1473,8 @@ export interface StorySceneState {
   storyboardDraft?: StoryStoryboardDraft;
   /** Custom shaped volumetric light shafts attached to characters or drawn in 3D */
   lightShafts?: StoryLightShaft[];
+  /** Stage Sense interactive world object scanner, filter, contact pin overrides & terrain awareness */
+  stageSense?: StoryStageSenseConfig;
 }
 
 export interface StoryLightShaft {

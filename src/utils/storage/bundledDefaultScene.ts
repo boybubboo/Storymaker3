@@ -1,4 +1,9 @@
 import { readMakerZipAsBundleText } from './makerArchive';
+import {
+  parseBundledCharacterPayload,
+  type LoadedBundledDefaultCharacter,
+} from './bundledDefaultCharacter';
+import { isLocalCharacterFilename, isLocalSceneFilename } from './startupDefaults';
 
 export const BUNDLED_DEFAULT_SCENE_SIG_KEY = 'maker.bundledDefaultSceneSig.v1';
 export const DEFAULT_SCENE_ARCHIVE_FILENAME = 'default-scene.storymaker.zip';
@@ -14,21 +19,30 @@ interface FsWritableStream {
 }
 
 interface FsFileHandle {
+  kind?: 'file';
   name: string;
   getFile: () => Promise<File>;
   createWritable: () => Promise<FsWritableStream>;
 }
 
 interface FsDirectoryHandle {
+  kind?: 'directory';
   name: string;
   getFileHandle: (name: string, options?: { create?: boolean }) => Promise<FsFileHandle>;
   queryPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
   requestPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
+  values?: () => AsyncIterable<FsFileHandle | { kind?: string; name: string }>;
 }
 
 type FsWindow = Window & {
   showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FsDirectoryHandle>;
 };
+
+export interface LocalFolderFileEntry {
+  name: string;
+  bytes: number;
+  updatedAt: string | null;
+}
 
 export interface BundledDefaultSceneStatus {
   writable: boolean;
@@ -47,6 +61,8 @@ export interface LocalDefaultFolderInfo {
   fileExists: boolean;
   fileBytes: number;
   fileUpdatedAt: string | null;
+  characterFiles: LocalFolderFileEntry[];
+  sceneFiles: LocalFolderFileEntry[];
 }
 
 function isZipMagic(bytes: Uint8Array): boolean {
@@ -147,6 +163,48 @@ async function ensureFolderPermission(
   }
 }
 
+async function scanFolderFiles(
+  handle: FsDirectoryHandle
+): Promise<{ characterFiles: LocalFolderFileEntry[]; sceneFiles: LocalFolderFileEntry[] }> {
+  const characterFiles: LocalFolderFileEntry[] = [];
+  const sceneFiles: LocalFolderFileEntry[] = [];
+  if (typeof handle.values !== 'function') {
+    return { characterFiles, sceneFiles };
+  }
+  try {
+    for await (const entry of handle.values()) {
+      if (entry.kind && entry.kind !== 'file') continue;
+      const name = entry.name;
+      if (!name || name.startsWith('.')) continue;
+      const isChar = isLocalCharacterFilename(name);
+      const isScene = isLocalSceneFilename(name);
+      if (!isChar && !isScene) continue;
+      let bytes = 0;
+      let updatedAt: string | null = null;
+      try {
+        const fh = entry as FsFileHandle;
+        if (typeof fh.getFile === 'function') {
+          const file = await fh.getFile();
+          bytes = file.size;
+          updatedAt = file.lastModified ? new Date(file.lastModified).toISOString() : null;
+        }
+      } catch {
+        // Leave size/date empty if unreadable
+      }
+      if (isChar) {
+        characterFiles.push({ name, bytes, updatedAt });
+      } else if (isScene) {
+        sceneFiles.push({ name, bytes, updatedAt });
+      }
+    }
+  } catch {
+    // Best effort scan
+  }
+  characterFiles.sort((a, b) => a.name.localeCompare(b.name));
+  sceneFiles.sort((a, b) => a.name.localeCompare(b.name));
+  return { characterFiles, sceneFiles };
+}
+
 export async function getLocalDefaultFolderInfo(): Promise<LocalDefaultFolderInfo> {
   const supported = supportsLocalDefaultFolder();
   if (!supported) {
@@ -157,6 +215,8 @@ export async function getLocalDefaultFolderInfo(): Promise<LocalDefaultFolderInf
       fileExists: false,
       fileBytes: 0,
       fileUpdatedAt: null,
+      characterFiles: [],
+      sceneFiles: [],
     };
   }
   const handle = await getSavedFolderHandle();
@@ -168,6 +228,8 @@ export async function getLocalDefaultFolderInfo(): Promise<LocalDefaultFolderInf
       fileExists: false,
       fileBytes: 0,
       fileUpdatedAt: null,
+      characterFiles: [],
+      sceneFiles: [],
     };
   }
   const granted = await ensureFolderPermission(handle, 'read', false);
@@ -179,8 +241,11 @@ export async function getLocalDefaultFolderInfo(): Promise<LocalDefaultFolderInf
       fileExists: false,
       fileBytes: 0,
       fileUpdatedAt: null,
+      characterFiles: [],
+      sceneFiles: [],
     };
   }
+  const { characterFiles, sceneFiles } = await scanFolderFiles(handle);
   try {
     const fileHandle = await handle.getFileHandle(DEFAULT_SCENE_ARCHIVE_FILENAME, { create: false });
     const file = await fileHandle.getFile();
@@ -191,21 +256,86 @@ export async function getLocalDefaultFolderInfo(): Promise<LocalDefaultFolderInf
       fileExists: file.size > 0,
       fileBytes: file.size,
       fileUpdatedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+      characterFiles,
+      sceneFiles,
     };
   } catch {
+    const fallbackScene = sceneFiles[0] ?? null;
     return {
       supported: true,
       folderName: handle.name,
       hasPermission: true,
-      fileExists: false,
-      fileBytes: 0,
-      fileUpdatedAt: null,
+      fileExists: Boolean(fallbackScene && fallbackScene.bytes > 0),
+      fileBytes: fallbackScene?.bytes ?? 0,
+      fileUpdatedAt: fallbackScene?.updatedAt ?? null,
+      characterFiles,
+      sceneFiles,
     };
   }
 }
 
+export async function pickLocalDefaultFolder(): Promise<{
+  ok: boolean;
+  cancelled?: boolean;
+  folderName?: string;
+  error?: string;
+}> {
+  const win = window as FsWindow;
+  if (!supportsLocalDefaultFolder() || typeof win.showDirectoryPicker !== 'function') {
+    return {
+      ok: false,
+      error: 'Direct local folder access requires standalone Chrome, Edge, or Brave.',
+    };
+  }
+  let dirHandle: FsDirectoryHandle;
+  try {
+    dirHandle = await win.showDirectoryPicker({ mode: 'readwrite' });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, cancelled: true };
+    }
+    try {
+      dirHandle = await win.showDirectoryPicker({ mode: 'read' });
+    } catch (innerErr) {
+      if (innerErr instanceof DOMException && innerErr.name === 'AbortError') {
+        return { ok: false, cancelled: true };
+      }
+      return { ok: false, error: 'Could not open folder picker.' };
+    }
+  }
+  try {
+    await putSavedFolderHandle(dirHandle);
+    return { ok: true, folderName: dirHandle.name };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not remember that folder.',
+    };
+  }
+}
+
+export async function requestLocalFolderPermission(): Promise<{
+  ok: boolean;
+  folderName?: string;
+  error?: string;
+}> {
+  if (!supportsLocalDefaultFolder()) {
+    return { ok: false, error: 'Local folder access requires standalone Chrome, Edge, or Brave.' };
+  }
+  const handle = await getSavedFolderHandle();
+  if (!handle) {
+    return { ok: false, error: 'No local folder linked yet.' };
+  }
+  const granted = await ensureFolderPermission(handle, 'read', true);
+  if (!granted) {
+    return { ok: false, folderName: handle.name, error: 'Folder read permission was denied.' };
+  }
+  return { ok: true, folderName: handle.name };
+}
+
 export async function assignLocalDefaultFolderAndSave(
-  blob: Blob
+  blob: Blob,
+  filename: string = DEFAULT_SCENE_ARCHIVE_FILENAME
 ): Promise<{ ok: boolean; cancelled?: boolean; folderName?: string; error?: string }> {
   const win = window as FsWindow;
   if (!supportsLocalDefaultFolder() || typeof win.showDirectoryPicker !== 'function') {
@@ -224,7 +354,7 @@ export async function assignLocalDefaultFolderAndSave(
     return { ok: false, error: 'Could not open folder picker.' };
   }
   try {
-    const fileHandle = await dirHandle.getFileHandle(DEFAULT_SCENE_ARCHIVE_FILENAME, {
+    const fileHandle = await dirHandle.getFileHandle(filename, {
       create: true,
     });
     const writable = await fileHandle.createWritable();
@@ -242,7 +372,8 @@ export async function assignLocalDefaultFolderAndSave(
 
 export async function saveDefaultSceneToLinkedFolder(
   blob: Blob,
-  allowPrompt = true
+  allowPrompt = true,
+  filename: string = DEFAULT_SCENE_ARCHIVE_FILENAME
 ): Promise<{ ok: boolean; folderName?: string; needsFolder?: boolean; error?: string }> {
   if (!supportsLocalDefaultFolder()) {
     return { ok: false, needsFolder: true };
@@ -256,7 +387,7 @@ export async function saveDefaultSceneToLinkedFolder(
     return { ok: false, error: 'Permission to write to the default folder was denied.' };
   }
   try {
-    const fileHandle = await dirHandle.getFileHandle(DEFAULT_SCENE_ARCHIVE_FILENAME, {
+    const fileHandle = await dirHandle.getFileHandle(filename, {
       create: true,
     });
     const writable = await fileHandle.createWritable();
@@ -271,8 +402,44 @@ export async function saveDefaultSceneToLinkedFolder(
   }
 }
 
-export async function readDefaultSceneFromLinkedFolder(
+export async function readCharacterFromLinkedFolder(
+  filename: string,
   allowPrompt = false
+): Promise<{
+  status: 'none' | 'loaded' | 'no-permission';
+  data?: LoadedBundledDefaultCharacter;
+  folderName?: string;
+}> {
+  if (!filename || !supportsLocalDefaultFolder()) return { status: 'none' };
+  const dirHandle = await getSavedFolderHandle();
+  if (!dirHandle) return { status: 'none' };
+  const granted = await ensureFolderPermission(dirHandle, 'read', allowPrompt);
+  if (!granted) {
+    return { status: 'no-permission', folderName: dirHandle.name };
+  }
+  try {
+    const fileHandle = await dirHandle.getFileHandle(filename, { create: false });
+    const file = await fileHandle.getFile();
+    if (file.size < 16) return { status: 'none' };
+    const buf = await file.arrayBuffer();
+    const parsed = await parseBundledCharacterPayload(filename, buf);
+    if (!parsed) return { status: 'none' };
+    return {
+      status: 'loaded',
+      data: {
+        ...parsed,
+        signature: `local:${dirHandle.name}:${filename}:${file.size}:${file.lastModified}`,
+      },
+      folderName: dirHandle.name,
+    };
+  } catch {
+    return { status: 'none' };
+  }
+}
+
+export async function readDefaultSceneFromLinkedFolder(
+  allowPrompt = false,
+  preferredFilename?: string | null
 ): Promise<{
   status: 'none' | 'loaded' | 'no-permission';
   bundleText?: string;
@@ -287,8 +454,9 @@ export async function readDefaultSceneFromLinkedFolder(
   if (!granted) {
     return { status: 'no-permission', folderName: dirHandle.name };
   }
+  const targetName = (preferredFilename && preferredFilename.trim()) || DEFAULT_SCENE_ARCHIVE_FILENAME;
   try {
-    const fileHandle = await dirHandle.getFileHandle(DEFAULT_SCENE_ARCHIVE_FILENAME, {
+    const fileHandle = await dirHandle.getFileHandle(targetName, {
       create: false,
     });
     const file = await fileHandle.getFile();
@@ -299,8 +467,8 @@ export async function readDefaultSceneFromLinkedFolder(
     return {
       status: 'loaded',
       bundleText,
-      filename: DEFAULT_SCENE_ARCHIVE_FILENAME,
-      signature: `local:${dirHandle.name}:${file.size}:${file.lastModified}`,
+      filename: targetName,
+      signature: `local:${dirHandle.name}:${targetName}:${file.size}:${file.lastModified}`,
       folderName: dirHandle.name,
     };
   } catch {

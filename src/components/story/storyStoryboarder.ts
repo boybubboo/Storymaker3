@@ -31,6 +31,8 @@ import {
   compileStoryboardStateMachine,
   type StoryboardCompileOptions,
 } from './storyStoryboardCompiler';
+import type { StageSenseScannedTarget } from './storyStageSense';
+import { buildStageSenseAiManifestLines } from './storyStageSenseBridge';
 
 const VALID_FRAMINGS = new Set([
   'establishing',
@@ -154,7 +156,8 @@ function buildStoryboardValidationNote(
 export function buildSceneManifestForAi(
   sceneState: StorySceneState,
   coreMotionBindings?: Record<string, CoreMotionSlotBinding>,
-  customMotionLibrary?: CustomMotionPreset[]
+  customMotionLibrary?: CustomMotionPreset[],
+  stageSenseTargets?: StageSenseScannedTarget[]
 ): string {
   const chars = sceneState.items.filter((i) => i.kind === 'character');
   const props = sceneState.items.filter((i) => i.kind === 'object' && i.visible);
@@ -181,6 +184,8 @@ export function buildSceneManifestForAi(
         })
       : ['- None'];
 
+  const stageSenseLines = buildStageSenseAiManifestLines(stageSenseTargets ?? []);
+
   const camLines =
     cameras.length > 0
       ? cameras.map(
@@ -206,6 +211,13 @@ export function buildSceneManifestForAi(
     '',
     'SCENE PROPS (exact world positions):',
     ...propLines,
+    ...(stageSenseLines.length > 0
+      ? [
+          '',
+          'STAGE SENSE INTERACTIVE OBJECTS IN CAMERA FRAME (World rocks, logs, boulders, cliffs & props with verified contact pins):',
+          ...stageSenseLines,
+        ]
+      : []),
     '',
     'EXISTING SCENE CAMERAS (optional: reuse cameraId when one matches the shot):',
     ...camLines,
@@ -1310,6 +1322,7 @@ export async function generateStoryboardFromScript(
     selectedCharacterIds?: string[];
     selectedPropIds?: string[];
     actionOverrides?: Record<number, StoryScriptActionOverride>;
+    stageSenseTargets?: StageSenseScannedTarget[];
   }
 ): Promise<{ shots: StoryStoryboardShot[]; usedAi: boolean; note?: string }> {
   const prefs = loadAiPreferences();
@@ -1347,7 +1360,8 @@ export async function generateStoryboardFromScript(
   const manifest = buildSceneManifestForAi(
     filteredSceneState,
     coreMotionBindings,
-    customMotionLibrary
+    customMotionLibrary,
+    options?.stageSenseTargets
   );
   const systemPrompt = `You are a 3D Film Director & Storyboarder. Break the user's narrative/dialogue script into a clear, executable sequence of camera & acting shots grounded in the EXACT scene manifest.
 
@@ -1367,7 +1381,9 @@ Rules:
 - If the script says "in the distance" on Shot 1, set startInDistance: true.
 - For walks without a destination prop (e.g. "walk forward 10 steps" or "walk another 10 steps"), set motionPresetId: "mot_walk", travelMode: "forward" (or "towardCamera" / "awayFromCamera" ONLY when camera/us is mentioned), walkDirection: "forward" (NEVER "walk_backward" unless the script explicitly says "walk backward" or "back up"!), and distanceSteps (e.g. 10) with realistic durationSec (~0.45s per step, clamped 2.5..14).
 - When turning in place by an angle or direction (e.g. "turn around", "turn around 180°", "turn left 90°", "turn right 90°", "turn around 270°", "spin 360°"): emit a shot with motionPresetId: "mot_idle", travelMode: "none", coreMotionSlotId: "turn_180" (or "turn_90_left" / "turn_90_right"), and turnDeltaDeg set to the EXACT signed rotation in degrees (positive = left/counter-clockwise, negative = right/clockwise; e.g. 180, 270, 90, -90, 360). After turning, the next "walk another 10 steps" shot uses travelMode: "forward" so the character walks forward in their new facing direction!
-- When sitting down: if a sittable prop (log, bench, chair, stump, stool, crate) exists in SCENE PROPS, set motionPresetId: "mot_sit", targetPropName to that EXACT prop name, and propSide: "onTop". If NO sittable prop exists in SCENE PROPS, still set motionPresetId: "mot_sit" and coreMotionSlotId: "sit_on_ground". Preserve seated continuity until the character explicitly stands up or walks away.
+- When sitting down: if a sittable prop (log, bench, chair, stump, stool, crate) exists in SCENE PROPS or STAGE SENSE INTERACTIVE OBJECTS (tagged "sit on"), set motionPresetId: "mot_sit", targetPropName to that EXACT object name, and propSide: "onTop". If NO sittable prop exists, still set motionPresetId: "mot_sit" and coreMotionSlotId: "sit_on_ground". Preserve seated continuity until the character explicitly stands up or walks away.
+- When picking up or throwing a small rock, stone, stick, or portable object listed in SCENE PROPS or STAGE SENSE INTERACTIVE OBJECTS (tagged "pick up"): emit a walk shot to targetPropName (propSide: "front") followed by a pickup/throw shot with targetPropName set to that exact object name so the compiler auto-promotes it with gravity physics and attaches/throws it cleanly.
+- When climbing a boulder, ledge, or angled rock wall listed in STAGE SENSE INTERACTIVE OBJECTS (tagged "climb"): set targetPropName to that exact object name and use motionPresetId: "mot_jump" or coreMotionSlotId: "climb_ledge" / "step_over_obstacle".
 - When standing up: set motionPresetId: "mot_idle" and coreMotionSlotId: "sit_to_stand" (if coming from a seated beat) or "idle_neutral_breathing".
 - When stepping over, stepping up and over, climbing over, walking over, or crossing over a prop (e.g. "step over log", "walk to the log and step over it and keep walking"): ALWAYS set motionPresetId: "mot_walk" (or "mot_jump" only for an explicit jump/leap/hop/vault over), coreMotionSlotId: "step_over_obstacle" (or "hop_vault_low" for jump/hop/vault), stepOverLeft: 0.9, stepOverRight: 0.9, and targetPropName to that exact prop. NEVER use "mot_action" (that is a sword/attack lunge!) and NEVER stop standing in front of the prop if the beat crosses over it.
 - ONLY set turnToLook: true when the script explicitly mentions "camera", "us", "lens", or "viewer" (e.g. "turns to camera", "waves to us"). Do NOT set turnToLook: true on a generic "wave" after an explicit degree turn like "turn around 270° and wave".

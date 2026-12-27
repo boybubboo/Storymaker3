@@ -1,9 +1,12 @@
 import {
   createDefaultLivingLife,
+  createDefaultStoryScene,
   type CustomRigSettings,
   type MotionActorTarget,
+  type SavedPosePreset,
   type StoryCharacterDefaults,
   type StoryMotionChainStep,
+  type StoryPoseAssistSettings,
   type StorySceneItem,
   type StorySceneState,
   type StorySpringBoneChain,
@@ -15,6 +18,7 @@ import {
   type MouthShape,
 } from '../../three/animation/voiceDirector';
 import { cloneSpringBoneChains } from './springBones/SpringBoneManager';
+import { loadLocalStorySavedPoses, mergeSavedPosesList } from './storySavedPoses';
 
 type StoryActorTarget = MotionActorTarget;
 
@@ -60,6 +64,21 @@ export function resolveLinkedCustomAssetId(
   return undefined;
 }
 
+/**
+ * Removes scene-specific world-space IK limb pins (`pins`) from Pose Assist when saving
+ * or loading a reusable character default so characters never spawn with legs/arms yanked
+ * toward stale world coordinates. Preserves preferences like naturalize, autoClavicle,
+ * intent, physicsMode, and pole twist.
+ */
+export function sanitizePoseAssistForDefault(
+  poseAssist: StoryPoseAssistSettings | undefined
+): StoryPoseAssistSettings | undefined {
+  if (!poseAssist) return undefined;
+  const cloned = deepClone(poseAssist);
+  delete cloned.pins;
+  return cloned;
+}
+
 export function extractStoryCharacterDefaults(item: StorySceneItem): StoryCharacterDefaults {
   const defaults: StoryCharacterDefaults = {
     scale: [...item.scale] as [number, number, number],
@@ -99,7 +118,7 @@ export function extractStoryCharacterDefaults(item: StorySceneItem): StoryCharac
     defaults.lipSyncProfile = deepClone(item.lipSyncProfile);
   }
   if (item.poseAssist) {
-    defaults.poseAssist = deepClone(item.poseAssist);
+    defaults.poseAssist = sanitizePoseAssistForDefault(item.poseAssist);
   }
   if (item.bodyCollision) {
     defaults.bodyCollision = deepClone(item.bodyCollision);
@@ -197,7 +216,9 @@ export function buildStoryCharacterDefaultsPatch(
     patch.keepFeetPlanted = defaults.keepFeetPlanted;
   }
   if (typeof defaults.autoBalance === 'boolean') patch.autoBalance = defaults.autoBalance;
-  if (defaults.poseAssist) patch.poseAssist = deepClone(defaults.poseAssist);
+  if (defaults.poseAssist) {
+    patch.poseAssist = sanitizePoseAssistForDefault(defaults.poseAssist);
+  }
   if (defaults.bodyCollision) patch.bodyCollision = deepClone(defaults.bodyCollision);
   if (defaults.puppetPose) patch.puppetPose = deepClone(defaults.puppetPose);
   if (defaults.handPoses) patch.handPoses = deepClone(defaults.handPoses);
@@ -433,6 +454,8 @@ export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
     name: string;
     storyDefaults?: StoryCharacterDefaults;
     rigSettings?: CustomRigSettings;
+    savedPoses?: SavedPosePreset[];
+    springBoneChains?: StorySpringBoneChain[];
   }
 >(
   meta: TMeta,
@@ -444,12 +467,13 @@ export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
   heroCustomAssetId?: string | null,
   entities?: ReadonlyArray<{ id: string; customAssetId?: string | null }>
 ): TMeta {
-  const localFallback = loadLocalStoryCharacterDefaults({
+  const actorTarget: MotionActorTarget = {
     kind: 'customAsset',
     category: 'hero',
     assetId: meta.id,
     label: meta.name,
-  });
+  };
+  const localFallback = loadLocalStoryCharacterDefaults(actorTarget);
   let mergedDefaults: StoryCharacterDefaults | undefined =
     meta.storyDefaults ?? localFallback ?? undefined;
 
@@ -481,6 +505,43 @@ export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
     );
     if (hasCalibrationTweaks || mergedDefaults) {
       mergedDefaults = mergeCharacterCalibrationIntoDefaults(mergedDefaults, charWithPending);
+    }
+
+    // Backfill non-calibration Story defaults (default pose, hands, head pose, physics,
+    // expression, motion chain) if they aren't already saved on storyDefaults, without
+    // overwriting an explicit "Save as Default" pose with a mid-animation keyframe.
+    if (mergedDefaults) {
+      const liveExtracted = extractStoryCharacterDefaults(liveChar);
+      const backfilled: StoryCharacterDefaults = { ...mergedDefaults };
+      if (!backfilled.puppetPose && liveExtracted.puppetPose) {
+        backfilled.puppetPose = liveExtracted.puppetPose;
+      }
+      if (!backfilled.handPoses && liveExtracted.handPoses) {
+        backfilled.handPoses = liveExtracted.handPoses;
+      }
+      if (!backfilled.faceHeadPose && liveExtracted.faceHeadPose) {
+        backfilled.faceHeadPose = liveExtracted.faceHeadPose;
+      }
+      if (!backfilled.poseAssist && liveExtracted.poseAssist) {
+        backfilled.poseAssist = liveExtracted.poseAssist;
+      }
+      if (!backfilled.bodyCollision && liveExtracted.bodyCollision) {
+        backfilled.bodyCollision = liveExtracted.bodyCollision;
+      }
+      if (!backfilled.livingLife && liveExtracted.livingLife) {
+        backfilled.livingLife = liveExtracted.livingLife;
+      }
+      if (!backfilled.secondaryMotion && liveExtracted.secondaryMotion) {
+        backfilled.secondaryMotion = liveExtracted.secondaryMotion;
+      }
+      if (!backfilled.springBoneChains?.length && liveExtracted.springBoneChains?.length) {
+        backfilled.springBoneChains = liveExtracted.springBoneChains;
+      }
+      if (!backfilled.motionChain?.length && liveExtracted.motionChain?.length) {
+        backfilled.motionChain = liveExtracted.motionChain;
+        backfilled.motionChainLoop = liveExtracted.motionChainLoop;
+      }
+      mergedDefaults = backfilled;
     }
   }
 
@@ -545,11 +606,33 @@ export function mergeLiveStoryCharacterTweaksIntoAssetMeta<
     };
   }
 
-  if (!mergedDefaults && nextRigSettings === meta.rigSettings) return meta;
+  // Merge any localStorage-only saved poses from Story Stage into savedPoses
+  const localPoses = loadLocalStorySavedPoses(actorTarget);
+  const mergedPoses =
+    localPoses.length > 0 ? mergeSavedPosesList(meta.savedPoses, localPoses) : meta.savedPoses;
+
+  // Backfill spring chains from live Story character if the asset doesn't already have them
+  const nextSpringChains =
+    meta.springBoneChains?.length
+      ? meta.springBoneChains
+      : liveChar?.springBoneChains?.length
+      ? cloneSpringBoneChains(liveChar.springBoneChains)
+      : meta.springBoneChains;
+
+  if (
+    !mergedDefaults &&
+    nextRigSettings === meta.rigSettings &&
+    mergedPoses === meta.savedPoses &&
+    nextSpringChains === meta.springBoneChains
+  ) {
+    return meta;
+  }
   return {
     ...meta,
     ...(mergedDefaults ? { storyDefaults: mergedDefaults } : {}),
     ...(nextRigSettings ? { rigSettings: nextRigSettings } : {}),
+    ...(mergedPoses ? { savedPoses: mergedPoses } : {}),
+    ...(nextSpringChains ? { springBoneChains: nextSpringChains } : {}),
   };
 }
 
@@ -650,5 +733,114 @@ export function applyImportedCharacterToStoryScene(
     ...(nextOverrides !== scene.customVisemeOverrides
       ? { customVisemeOverrides: nextOverrides }
       : {}),
+  };
+}
+
+/**
+ * Ensures an explicitly loaded character (from Desktop `.character.zip`, Local Default Folder,
+ * or the "Already Saved in This Studio" list) is visibly placed or swapped onto the Story stage
+ * with its full saved face rig defaults, visemes, Mouth Fit, poses, and spring chains.
+ */
+export function placeCharacterMetaInStoryScene(
+  scene: StorySceneState | undefined,
+  characterMeta: {
+    id: string;
+    name: string;
+    storyDefaults?: StoryCharacterDefaults;
+    springBoneChains?: StorySpringBoneChain[];
+  },
+  heroCustomAssetId?: string | null,
+  entities?: ReadonlyArray<{ id: string; customAssetId?: string | null }>
+): StorySceneState {
+  const baseScene = scene ?? createDefaultStoryScene();
+
+  // 1. If the character is already on stage, refresh its saved face/viseme/rig defaults in place.
+  const hasMatch = baseScene.items.some((item) => {
+    if (item.kind !== 'character') return false;
+    const linkedId =
+      item.customAssetId ??
+      resolveLinkedCustomAssetId(item.actorTarget, heroCustomAssetId, entities);
+    return linkedId === characterMeta.id;
+  });
+  if (hasMatch) {
+    const refreshed = applyImportedCharacterToStoryScene(
+      baseScene,
+      characterMeta,
+      heroCustomAssetId,
+      entities
+    );
+    return {
+      ...refreshed,
+      items: refreshed.items.map((item) => {
+        if (item.kind !== 'character' || !item.poseAssist?.pins) return item;
+        const linkedId =
+          item.customAssetId ??
+          resolveLinkedCustomAssetId(item.actorTarget, heroCustomAssetId, entities);
+        if (linkedId !== characterMeta.id) return item;
+        return {
+          ...item,
+          poseAssist: sanitizePoseAssistForDefault(item.poseAssist),
+        };
+      }),
+    };
+  }
+
+  const defaultsPatch = characterMeta.storyDefaults
+    ? buildStoryCharacterDefaultsPatch(characterMeta.storyDefaults)
+    : {};
+  const clonedSpringChains = cloneSpringBoneChains(characterMeta.springBoneChains);
+  const actorTarget: MotionActorTarget = {
+    kind: 'customAsset',
+    category: 'hero',
+    assetId: characterMeta.id,
+    label: characterMeta.name,
+  };
+
+  // 2. Otherwise replace the primary hero slot (`story_hero_1`) or untouched Standard Humanoid.
+  const swapIndex = baseScene.items.findIndex(
+    (item) =>
+      item.kind === 'character' &&
+      (item.id === 'story_hero_1' ||
+        item.actorTarget?.kind === 'standardHumanoid' ||
+        item.actorTarget?.kind === 'builtInHero')
+  );
+
+  if (swapIndex >= 0) {
+    const existing = baseScene.items[swapIndex];
+    const nextItem: StorySceneItem = {
+      ...existing,
+      ...defaultsPatch,
+      name: characterMeta.name,
+      subtitle: 'Custom studio character',
+      actorTarget,
+      customAssetId: characterMeta.id,
+      visible: true,
+      poseAssist: sanitizePoseAssistForDefault(defaultsPatch.poseAssist ?? existing.poseAssist),
+      ...(clonedSpringChains.length > 0 ? { springBoneChains: clonedSpringChains } : {}),
+    };
+    const nextItems = baseScene.items.map((it, idx) => (idx === swapIndex ? nextItem : it));
+    return {
+      ...baseScene,
+      items: nextItems,
+    };
+  }
+
+  // 3. Fallback: add the character cleanly at world origin without disturbing unrelated actors.
+  const starterHero = createDefaultStoryScene().items[0];
+  const spawned: StorySceneItem = {
+    ...starterHero,
+    ...defaultsPatch,
+    id: 'story_hero_1',
+    name: characterMeta.name,
+    subtitle: 'Custom studio character',
+    actorTarget,
+    customAssetId: characterMeta.id,
+    visible: true,
+    poseAssist: sanitizePoseAssistForDefault(defaultsPatch.poseAssist ?? starterHero.poseAssist),
+    ...(clonedSpringChains.length > 0 ? { springBoneChains: clonedSpringChains } : {}),
+  };
+  return {
+    ...baseScene,
+    items: [spawned, ...baseScene.items],
   };
 }

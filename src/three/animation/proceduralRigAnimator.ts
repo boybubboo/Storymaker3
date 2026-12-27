@@ -2389,13 +2389,25 @@ export class ProceduralRigController {
       pinky: [],
     };
     const radialSign = side === 'left' ? 1 : -1;
+    const activeNonThumb = (['index', 'middle', 'ring', 'pinky'] as FingerKey[]).filter(
+      (fk) => sortedBuckets[fk].length > 0
+    );
     const splayByFinger: Record<FingerKey, number> = {
-      thumb: radialSign * 0.24,
+      thumb: radialSign * 0.26,
       index: radialSign * 0.18,
       middle: radialSign * 0.05,
       ring: radialSign * -0.07,
       pinky: radialSign * -0.2,
     };
+    if (activeNonThumb.length === 3) {
+      // 4-finger cartoon rig (thumb + 3 fingers): symmetric fan around the center finger
+      splayByFinger[activeNonThumb[0]] = radialSign * 0.19;
+      splayByFinger[activeNonThumb[1]] = 0;
+      splayByFinger[activeNonThumb[2]] = radialSign * -0.19;
+    } else if (activeNonThumb.length === 2) {
+      splayByFinger[activeNonThumb[0]] = radialSign * 0.16;
+      splayByFinger[activeNonThumb[1]] = radialSign * -0.16;
+    }
 
     const boneCharMat = new THREE.Matrix4();
     const mapCharAxisToBoneLocal = (cap: CapturedBone, axisChar: THREE.Vector3): THREE.Vector3 => {
@@ -2694,17 +2706,20 @@ export class ProceduralRigController {
   }
 
   /**
-   * Additively bends the hand forward (+) or backward (-) around the wrist's knuckle hinge
-   * and then rotates it axially (`rotateDeg`) around the forearm/hand centerline.
+   * Additively bends the hand forward (+) or backward (-) around the wrist's knuckle hinge,
+   * rotates it axially (`rotateDeg`) around the forearm/hand centerline, and optionally
+   * tilts it sideways (`tiltDeg`, + = radial/thumb side, - = ulnar/pinky side).
    */
   public applyAdditiveAnatomicalWristPose(
     side: 'left' | 'right',
     bendDeg: number,
-    rotateDeg: number
+    rotateDeg: number,
+    tiltDeg = 0
   ): void {
     const bRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(bendDeg, -110, 110));
     const rRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(rotateDeg, -150, 150));
-    if (Math.abs(bRad) < 1e-4 && Math.abs(rRad) < 1e-4) return;
+    const tRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(tiltDeg, -75, 75));
+    if (Math.abs(bRad) < 1e-4 && Math.abs(rRad) < 1e-4 && Math.abs(tRad) < 1e-4) return;
 
     const hb = this.handBases[side];
     if (!hb) {
@@ -2712,15 +2727,15 @@ export class ProceduralRigController {
       this.applyCharSpaceAdditiveBoneAngles(role, [
         -bendDeg,
         side === 'left' ? rotateDeg : -rotateDeg,
-        0,
+        side === 'left' ? tiltDeg : -tiltDeg,
       ]);
       return;
     }
     const cap = this.allBones.get(hb.boneName);
     if (!cap) return;
 
-    // Euler 'XYZ' applies Y (-bRad = palmar forward bend) first, then X (axial wrist rotation).
-    _handBasisEuler.set(hb.sideSign * rRad, -bRad, 0, 'XYZ');
+    // Euler 'XYZ' applies Y (-bRad = palmar forward bend) first, then X (axial wrist rotation), then Z (radial/ulnar tilt).
+    _handBasisEuler.set(hb.sideSign * rRad, -bRad, -hb.sideSign * tRad, 'XYZ');
     _qHandAnat.setFromEuler(_handBasisEuler);
     _qHandLocalDelta.copy(hb.basisQuat).multiply(_qHandAnat).multiply(hb.basisQuatInv);
     cap.node.quaternion.multiply(_qHandLocalDelta);
@@ -4799,17 +4814,29 @@ export class ProceduralRigController {
         !this.handTestOverride?.left &&
         l &&
         ((l.wristBendDeg && Math.abs(l.wristBendDeg) > 0.05) ||
-          (l.wristRotateDeg && Math.abs(l.wristRotateDeg) > 0.05))
+          (l.wristRotateDeg && Math.abs(l.wristRotateDeg) > 0.05) ||
+          (l.wristTiltDeg && Math.abs(l.wristTiltDeg) > 0.05))
       ) {
-        this.applyAdditiveAnatomicalWristPose('left', l.wristBendDeg ?? 0, l.wristRotateDeg ?? 0);
+        this.applyAdditiveAnatomicalWristPose(
+          'left',
+          l.wristBendDeg ?? 0,
+          l.wristRotateDeg ?? 0,
+          l.wristTiltDeg ?? 0
+        );
       }
       if (
         !this.handTestOverride?.right &&
         r &&
         ((r.wristBendDeg && Math.abs(r.wristBendDeg) > 0.05) ||
-          (r.wristRotateDeg && Math.abs(r.wristRotateDeg) > 0.05))
+          (r.wristRotateDeg && Math.abs(r.wristRotateDeg) > 0.05) ||
+          (r.wristTiltDeg && Math.abs(r.wristTiltDeg) > 0.05))
       ) {
-        this.applyAdditiveAnatomicalWristPose('right', r.wristBendDeg ?? 0, r.wristRotateDeg ?? 0);
+        this.applyAdditiveAnatomicalWristPose(
+          'right',
+          r.wristBendDeg ?? 0,
+          r.wristRotateDeg ?? 0,
+          r.wristTiltDeg ?? 0
+        );
       }
       this.activePresetHandPoses = {
         left: l ? { ...l } : this.activePresetHandPoses?.left,
@@ -6004,7 +6031,10 @@ export class ProceduralRigController {
           typeof norm.splay === 'number' && Number.isFinite(norm.splay)
             ? THREE.MathUtils.clamp(norm.splay * 2.0, -1.0, 1.0)
             : 0;
-        const combinedSplayFactor = THREE.MathUtils.clamp(ext + explicitSplayFactor, -1.0, 1.4);
+        const combinedSplayFactor =
+          explicitSplayFactor < -0.01
+            ? explicitSplayFactor * 1.85
+            : THREE.MathUtils.clamp(ext + explicitSplayFactor, -1.0, 1.4);
         if (Math.abs(combinedSplayFactor) > 0.001 && Math.abs(entry.splayRadMax) > 1e-4) {
           _qSplay.setFromAxisAngle(entry.localSplayAxis, entry.splayRadMax * combinedSplayFactor);
           entry.capture.node.quaternion
@@ -6413,6 +6443,41 @@ export class ProceduralRigController {
   }
 
   /**
+   * Computes the character-space Z conjugation angle (radians) that converts a T-pose/A-pose
+   * rig's bind-pose forearm/hand parent frame into its canonical hanging-arm idle frame.
+   * Ensures human-intuitive Euler angles (e.g. lowerArm rxDeg = -90° bends elbow forward)
+   * work identically on T-pose GLB rigs and hanging-arm rigs across sliders, posture presets,
+   * quick beats, naturalize, and exact 2-bone IK.
+   */
+  private getAdditiveChildArmConjRad(cap: CapturedBone, boneName: string): number {
+    if (this.measuredBindArmAngleDeg < 12) return 0;
+    const leftLowerName = this.settings.boneMap.leftLowerArm;
+    const rightLowerName = this.settings.boneMap.rightLowerArm;
+    const leftHandName = this.settings.boneMap.leftHand;
+    const rightHandName = this.settings.boneMap.rightHand;
+    const lowerReq = boneName.toLowerCase();
+    const side: 'left' | 'right' | null =
+      cap.node.name === leftLowerName ||
+      cap.node.name === leftHandName ||
+      lowerReq === 'leftlowerarm' ||
+      lowerReq === 'lefthand'
+        ? 'left'
+        : cap.node.name === rightLowerName ||
+          cap.node.name === rightHandName ||
+          lowerReq === 'rightlowerarm' ||
+          lowerReq === 'righthand'
+        ? 'right'
+        : null;
+    if (!side) return 0;
+    return this.computeCanonicalArmAdaptRad(
+      side === 'left' ? 'leftUpperArm' : 'rightUpperArm',
+      0,
+      false,
+      'idle'
+    );
+  }
+
+  /**
    * Layers a character-space Euler delta [rxDeg, ryDeg, rzDeg] additively on top of
    * a bone's current live animated pose without resetting the rest of the skeleton.
    */
@@ -6430,11 +6495,35 @@ export class ProceduralRigController {
       'XYZ'
     );
     _qDeltaChar.setFromEuler(_euler);
+    const childConjRad = this.getAdditiveChildArmConjRad(cap, boneName);
+    if (Math.abs(childConjRad) > 0.002) {
+      _qArmConj.setFromAxisAngle(CHAR_Z, childConjRad);
+      _qArmConjInv.setFromAxisAngle(CHAR_Z, -childConjRad);
+      _qDeltaChar.premultiply(_qArmConjInv).multiply(_qArmConj);
+    }
     _qDeltaLocal
       .copy(cap.parentCharQuatInv)
       .multiply(_qDeltaChar)
       .multiply(cap.parentCharQuat);
     cap.node.quaternion.premultiply(_qDeltaLocal);
+  }
+
+  /**
+   * Copies the effective character-space parent orientation (`R_eff`) used by
+   * `applyCharSpaceAdditiveBoneAngles` for a bone role/name so 2-bone IK and single-bone
+   * aim solvers conjugate character-space deltas with zero error on both T-pose GLB rigs
+   * and animated idle postures.
+   */
+  public getBoneParentCharQuat(boneName: string, out: THREE.Quaternion): boolean {
+    const cap = this.resolvePresetBoneTarget(boneName);
+    if (!cap) return false;
+    out.copy(cap.parentCharQuat);
+    const childConjRad = this.getAdditiveChildArmConjRad(cap, boneName);
+    if (Math.abs(childConjRad) > 0.002) {
+      _qArmConj.setFromAxisAngle(CHAR_Z, childConjRad);
+      out.premultiply(_qArmConj);
+    }
+    return true;
   }
 
   private resolvePresetBoneTarget(presetBoneName: string): CapturedBone | undefined {

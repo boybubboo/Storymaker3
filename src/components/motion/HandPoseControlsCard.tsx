@@ -122,6 +122,9 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
       middleBend: clampRoundBend(nextPose.middleBend ?? fb),
       ringBend: clampRoundBend(nextPose.ringBend ?? fb),
       pinkyBend: clampRoundBend(nextPose.pinkyBend ?? fb),
+      ...(typeof nextPose.splay === 'number' && Number.isFinite(nextPose.splay)
+        ? { splay: Math.max(-0.5, Math.min(0.5, Math.round(nextPose.splay * 100) / 100)) }
+        : {}),
     };
     const matched = nextPose.preset ?? detectHandGesturePreset(clean, presetOverrides);
     if (matched) clean.preset = matched;
@@ -151,6 +154,20 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
       middleBend: v,
       ringBend: v,
       pinkyBend: v,
+      ...(typeof displayPose.splay === 'number' ? { splay: displayPose.splay } : {}),
+    });
+  };
+
+  const handleSplayChange = (val: number) => {
+    const s = Math.max(-0.5, Math.min(0.5, Math.round(val * 100) / 100));
+    applyPoseToTarget({
+      fingerBend: displayPose.fingerBend,
+      thumbBend: displayPose.thumbBend,
+      indexBend: displayPose.indexBend,
+      middleBend: displayPose.middleBend,
+      ringBend: displayPose.ringBend,
+      pinkyBend: displayPose.pinkyBend,
+      splay: s,
     });
   };
 
@@ -163,6 +180,7 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
       middleBend: displayPose.middleBend,
       ringBend: displayPose.ringBend,
       pinkyBend: displayPose.pinkyBend,
+      ...(typeof displayPose.splay === 'number' ? { splay: displayPose.splay } : {}),
       [field]: v,
     };
     if (field !== 'thumbBend') {
@@ -186,6 +204,7 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
       middleBend: clampRoundBend(displayPose.middleBend),
       ringBend: clampRoundBend(displayPose.ringBend),
       pinkyBend: clampRoundBend(displayPose.pinkyBend),
+      ...(typeof displayPose.splay === 'number' ? { splay: displayPose.splay } : {}),
       preset: saveTargetId,
     };
     onSavePreset(saveTargetId, savedPose);
@@ -282,8 +301,8 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
         )}
       </div>
 
-      {/* 6 One-Click Hand Gesture Presets */}
-      <div className="grid grid-cols-3 gap-1.5">
+      {/* Hand Gesture Presets */}
+      <div className="flex flex-wrap gap-1.5">
         {HAND_GESTURE_PRESETS.map((preset) => {
           const isActive = activePresetId === preset.id;
           const isCustomized = Boolean(presetOverrides?.[preset.id]);
@@ -297,7 +316,7 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
                   : preset.description
               }
               onClick={() => handleSelectPreset(preset.id)}
-              className={`relative px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap truncate inline-flex items-center justify-center gap-1 ${
+              className={`relative flex-[1_1_29%] min-w-0 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap truncate inline-flex items-center justify-center gap-1 ${
                 isActive
                   ? 'bg-[#F59E0B] text-slate-950 shadow-xs'
                   : 'bg-white dark:bg-[#1F2430] border border-slate-200/80 dark:border-white/[0.08] text-slate-800 dark:text-[#D9E0F2] hover:border-[#F59E0B]/70 hover:text-[#D97706] dark:hover:text-[#FBBF24]'
@@ -343,10 +362,59 @@ export const HandPoseControlsCard: React.FC<HandPoseControlsCardProps> = ({
             aria-label="Entire Hand Grip"
             className="w-full accent-[#F59E0B]"
           />
-          <div className="flex items-center justify-between text-[9px] font-semibold text-slate-400 dark:text-[#6F7891]">
+          <div className="flex justify-between text-[9px] font-semibold text-slate-400 dark:text-[#6F7891]">
             <span>-50% Wide Open</span>
             <span>0% Bind</span>
             <span>100% Fist</span>
+          </div>
+        </div>
+
+        {/* Finger Spacing: Together <-> Spread */}
+        <div className="space-y-0.5 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-extrabold text-slate-800 dark:text-white">
+            <span>Finger Spacing</span>
+            <div className="flex items-center gap-1">
+              <span className="font-mono text-[10px] tabular-nums text-[#D97706] dark:text-[#FBBF24]">
+                {(displayPose.splay ?? 0) <= -0.05
+                  ? `Together ${Math.round(Math.abs(displayPose.splay ?? 0) * 200)}%`
+                  : (displayPose.splay ?? 0) >= 0.05
+                  ? `Spread ${Math.round((displayPose.splay ?? 0) * 200)}%`
+                  : 'Neutral'}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSplayChange(-0.5)}
+                className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors ${
+                  (displayPose.splay ?? 0) <= -0.4
+                    ? 'bg-[#F59E0B] text-slate-950 border-[#F59E0B]'
+                    : 'bg-white dark:bg-[#1F2430] border-slate-200/80 dark:border-white/[0.1] text-slate-700 dark:text-[#D5DCEB]'
+                }`}
+              >
+                Together
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSplayChange(0)}
+                className="px-1 py-0.5 rounded text-[9px] bg-white dark:bg-[#1F2430] border border-slate-200/80 dark:border-white/[0.1] text-slate-700 dark:text-[#D5DCEB]"
+              >
+                0
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            min={-0.5}
+            max={0.5}
+            step={0.01}
+            value={displayPose.splay ?? 0}
+            onChange={(e) => handleSplayChange(Number(e.target.value))}
+            aria-label="Finger Spacing Together to Spread"
+            className="w-full accent-[#F59E0B]"
+          />
+          <div className="flex items-center justify-between text-[9px] font-semibold text-slate-400 dark:text-[#6F7891]">
+            <span>Fingers Together</span>
+            <span>0% Neutral</span>
+            <span>Spread Wide</span>
           </div>
         </div>
       </div>

@@ -13,6 +13,7 @@ import {
   GripVertical,
   Hand,
   Mic,
+  MousePointer2,
   PenTool,
   Play,
   RotateCcw,
@@ -41,11 +42,16 @@ import type {
 import { StoryMannequinPoser } from '../StoryMannequinPoser';
 import type { CharacterPinMetrics, TargetPropBounds } from '../storyPinPathPlanner';
 import { StoryLeftPinPathTab } from './StoryLeftPinPathTab';
+import type { StageSenseScannedTarget } from '../storyStageSense';
 import {
   StoryFaceMannequinPicker,
   type StoryFaceRegion,
 } from './StoryFaceMannequinPicker';
 import { getActiveTargetLayer } from '../storyLayerCurveHelpers';
+import {
+  detectPreferredMirrorSourceSide,
+  type StoryMirrorSideScope,
+} from '../../../three/story/storyMarionetteRig';
 import {
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
@@ -65,6 +71,12 @@ import {
   STORY_ACTION_DESIGNER_PRESETS,
   type StoryActionDesignerId,
 } from '../storyActionDesigner';
+import {
+  STORY_GESTURE_CATEGORIES,
+  STORY_GESTURE_PRESETS,
+  type StoryGestureId,
+} from '../storyGestureDesigner';
+import type { HeadPuppetSettings } from '../rightPanel/StoryRightFaceStudio';
 import { PlantedFeetIcon, VisemeMouthGlyph } from './StoryLeftShared';
 
 export type StoryAnimateSubTab = 'mannequin' | 'motion' | 'pinPath' | 'face';
@@ -84,6 +96,12 @@ export interface StoryLeftAnimateTabProps {
     targetPropId?: string | null;
     returnToPinPath?: boolean;
   }) => void;
+  onOpenGestureDesigner?: (opts?: {
+    gestureId?: StoryGestureId;
+    characterId?: string;
+  }) => void;
+  onOpenHeadPuppeteer?: (characterId?: string) => void;
+  headPuppet?: HeadPuppetSettings;
   onOpenWalkDesignerFromPinPath?: (charId: string) => void;
   onOpenActionDesignerFromPinPath?: (
     charId: string,
@@ -121,6 +139,11 @@ export interface StoryLeftAnimateTabProps {
     pose: Partial<StoryPuppetJointPose>,
     mirrorOpposite?: boolean
   ) => void;
+  onCopyPuppetPoseSide?: (
+    charId: string,
+    fromSide: 'left' | 'right',
+    scope?: StoryMirrorSideScope
+  ) => void;
   onResetPuppetJoint?: (charId: string, partId: StoryPuppetPartId) => void;
   onUpdateHandPose?: (
     charId: string,
@@ -151,6 +174,7 @@ export interface StoryLeftAnimateTabProps {
   onToggleSpringBoneVisibility?: (charId: string, chainId: string) => void;
   onDeleteSpringBoneChain?: (charId: string, chainId: string) => void;
   onCloseSpringBonesSection?: () => void;
+  stageSenseTargets?: StageSenseScannedTarget[];
 }
 
 export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
@@ -163,6 +187,9 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onImportFiles,
   onSelectMotionPreset,
   onOpenActionDesigner,
+  onOpenGestureDesigner,
+  onOpenHeadPuppeteer,
+  headPuppet,
   onOpenWalkDesignerFromPinPath,
   onOpenActionDesignerFromPinPath,
   onReorderMotionChain,
@@ -192,6 +219,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onToggleAutoBalance,
   onResetPuppetPose,
   onUpdatePuppetJoint,
+  onCopyPuppetPoseSide,
   onResetPuppetJoint,
   onUpdateHandPose,
   onToggleLimbPin,
@@ -216,6 +244,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   onToggleSpringBoneVisibility,
   onDeleteSpringBoneChain,
   onCloseSpringBonesSection,
+  stageSenseTargets = [],
 }) => {
   const [localSubTab, setLocalSubTab] = useState<StoryAnimateSubTab>('mannequin');
   const [springAccordionOpen, setSpringAccordionOpen] = useState<boolean>(false);
@@ -233,7 +262,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
     setLocalSubTab(sub);
     onChangeAnimateSubTab?.(sub);
   };
-  const [otherMotionsOpen, setOtherMotionsOpen] = useState(false);
+  const [motionChainOpen, setMotionChainOpen] = useState(false);
   const [dragChainIdx, setDragChainIdx] = useState<number | null>(null);
   const visemeTileRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const sceneCharacters = useMemo(
@@ -252,14 +281,6 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
 
   const walkDesignerPreset = useMemo(
     () => STORY_MOTION_PRESETS.find((p) => p.id === 'mot_walk') ?? STORY_MOTION_PRESETS[0],
-    []
-  );
-
-  const otherMotionPresets = useMemo(
-    () =>
-      STORY_MOTION_PRESETS.filter(
-        (p) => !p.hiddenInMotionPicker && p.id !== 'mot_walk'
-      ),
     []
   );
 
@@ -370,14 +391,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 onClick={onToggleMarionetteMode}
                 title={
                   marionetteMode
-                    ? 'Exit 3D Puppet Mode (restore Move/Rotate gizmos)'
-                    : '3D Puppet Mode — drag floating joint dots directly on the character with full-body reach'
+                    ? 'Exit Live Poser (restore Move/Rotate 3D controllers)'
+                    : 'Live Poser — drag floating joint dots directly on the character with full-body reach'
                 }
                 className={`px-2 py-1 rounded-lg text-[10px] font-black whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
                   marionetteMode ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                 }`}
               >
-                {marionetteMode ? 'Puppet On' : 'Puppet'}
+                {marionetteMode ? 'Live Poser On' : 'Live Poser'}
               </button>
             )}
 
@@ -428,14 +449,38 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               <button
                 type="button"
                 onClick={onTogglePuppetSymmetry}
-                title="Mirror pose changes to opposite limb"
-                aria-label="Mirror"
-                className={`p-1.5 rounded-lg inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${
+                title={
+                  activeCharacter?.puppetSymmetry
+                    ? 'Live Symmetry ON — dragging mirrors the opposite side in real time'
+                    : 'Live Symmetry OFF — turn on to mirror both sides as you pose'
+                }
+                aria-label="Live Symmetry"
+                aria-pressed={Boolean(activeCharacter?.puppetSymmetry)}
+                className={`px-1.5 py-1 rounded-lg text-[9.5px] font-black inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${
                   activeCharacter?.puppetSymmetry ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                 }`}
               >
-                <FlipHorizontal2 size={13} />
+                Sym
               </button>
+
+              {onCopyPuppetPoseSide && activeCharacter && (() => {
+                const preferredFrom = detectPreferredMirrorSourceSide(
+                  activeCharacterForLayer?.puppetPose,
+                  activeCharacterForLayer?.handPoses,
+                  activePuppetPart
+                );
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onCopyPuppetPoseSide(activeCharacter.id, preferredFrom)}
+                    title={`Mirror posed ${preferredFrom === 'left' ? 'Left' : 'Right'} arm, hand & leg to the ${preferredFrom === 'left' ? 'Right' : 'Left'} side`}
+                    aria-label="Mirror Pose"
+                    className={`p-1.5 rounded-lg inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:text-[#F3C454]`}
+                  >
+                    <FlipHorizontal2 size={13} />
+                  </button>
+                );
+              })()}
 
               <button
                 type="button"
@@ -465,6 +510,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 onUpdatePuppetJoint(charId, partId, pose, mirror);
               }
             }}
+            onCopyPuppetPoseSide={onCopyPuppetPoseSide}
             onResetPuppetJoint={(charId, partId) => {
               if (onResetPuppetJoint) {
                 onResetPuppetJoint(charId, partId);
@@ -591,7 +637,77 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             );
           })()}
 
-          {/* Pillar 3: Pin & Path (Journey blocking & obstacle triggers) */}
+          {/* Pillar 3: Gesture Designer (Acting, reactions, social & thinking gestures) */}
+          {(() => {
+            const gestureActive = modifyContext?.kind === 'gestureDesigner';
+            return (
+              <div
+                className={`rounded-xl border-2 overflow-hidden transition-all ${
+                  gestureActive
+                    ? 'bg-[#F3C454]/15 border-[#F3C454]'
+                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenGestureDesigner?.({
+                      characterId: activeCharacter?.id,
+                    })
+                  }
+                  className="w-full p-2.5 text-left flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                      <Hand size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                        Gesture Designer
+                      </div>
+                      <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                        Acting, reactions, hands &amp; upper-body beats
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight
+                    size={14}
+                    className={`shrink-0 transition-transform ${
+                      gestureActive
+                        ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
+                        : 'text-slate-500 dark:text-[#9CB0A3]'
+                    }`}
+                  />
+                </button>
+
+                <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 grid grid-cols-4 gap-1">
+                  {STORY_GESTURE_CATEGORIES.map((cat) => {
+                    const firstPreset = STORY_GESTURE_PRESETS.find(
+                      (p) => p.category === cat.id
+                    );
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() =>
+                          onOpenGestureDesigner?.({
+                            gestureId: firstPreset?.id,
+                            characterId: activeCharacter?.id,
+                          })
+                        }
+                        title={cat.hint}
+                        className="py-1 px-1 rounded-lg text-[9.5px] font-black text-center whitespace-nowrap bg-[#D1E2CE]/80 dark:bg-[#0B1710] border border-[#365B43]/70 text-slate-800 dark:text-[#DCE8DC] hover:border-[#F3C454] hover:text-emerald-950 dark:hover:text-[#F3C454] transition-colors"
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Pillar 4: Pin & Path (Journey blocking & obstacle triggers) */}
           <button
             type="button"
             onClick={() => setAnimateSubTab('pinPath')}
@@ -613,149 +729,176 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             <ArrowRight size={14} className="shrink-0 text-slate-500 dark:text-[#9CB0A3]" />
           </button>
 
-          {/* Compact Collapsible Other Motions (Idles, Reactions, Gestures) */}
-          <div className="rounded-xl bg-[#E6F0E4]/55 dark:bg-[#0B1710]/70 border border-[#365B43]/70 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setOtherMotionsOpen((v) => !v)}
-              aria-expanded={otherMotionsOpen}
-              className="w-full px-2.5 py-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-[#F4EFE4]"
-            >
-              <span className="inline-flex items-center gap-1">
-                {otherMotionsOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                <span>Idles, Reactions &amp; Gestures</span>
-              </span>
-              <span className="font-mono tabular-nums text-[9.5px] opacity-80">
-                {otherMotionPresets.length}
-              </span>
-            </button>
-            {otherMotionsOpen && (
-              <div className="p-2 pt-1 border-t border-[#365B43]/40 grid grid-cols-2 gap-1.5">
-                {otherMotionPresets.map((preset) => {
-                  const active =
-                    modifyContext?.kind === 'motionPreset' &&
-                    modifyContext.preset.id === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => onSelectMotionPreset(preset)}
-                      className={`p-1.5 rounded-lg border text-left transition-colors ${
-                        active
-                          ? 'bg-[#F3C454]/20 border-[#F3C454]'
-                          : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] border-[#365B43]/75 hover:border-[#F3C454]/70'
-                      }`}
-                    >
-                      <div className="text-[11px] font-extrabold truncate">{preset.label}</div>
-                      <div className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] truncate">
-                        {preset.category}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Motion Chaining Queue */}
-          <div className="pt-2 border-t border-[#365B43]/60 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-[#DCE8DC]">
-                Motion Chain ({activeChain.length})
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={onToggleMotionChainLoop}
-                  className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
-                    activeCharacter?.motionChainLoop !== false
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                      : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+          {/* Pillar 5: Head Puppeteer (Live mouse head performance on a separate layer) */}
+          {(() => {
+            const headActive = modifyContext?.kind === 'headPuppeteer';
+            const isRecording = headPuppet?.mode === 'record';
+            const isArmed = headPuppet?.mode === 'armed';
+            const headKeyCount =
+              (activeCharacter?.animationLayers ?? []).find(
+                (l) => l.id === 'layer_head_puppet'
+              )?.keyframes?.length ?? 0;
+            return (
+              <button
+                type="button"
+                onClick={() => onOpenHeadPuppeteer?.(activeCharacter?.id)}
+                className={`w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2.5 ${
+                  isRecording
+                    ? 'bg-[#EF4444]/15 border-[#EF4444]'
+                    : headActive || isArmed
+                    ? 'bg-[#F3C454]/20 border-[#F3C454]'
+                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                    <MousePointer2 size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                        Head Puppeteer
+                      </span>
+                      {isRecording ? (
+                        <span className="text-[9px] font-black uppercase text-[#F87171]">
+                          REC
+                        </span>
+                      ) : isArmed ? (
+                        <span className="text-[9px] font-black uppercase text-[#F3C454]">
+                          ARMED
+                        </span>
+                      ) : headKeyCount > 0 ? (
+                        <span className="text-[9px] font-mono font-bold text-emerald-700 dark:text-[#4ADE80]">
+                          {headKeyCount}k
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                      Record head turns &amp; nods live with cursor
+                    </div>
+                  </div>
+                </div>
+                <ArrowRight
+                  size={14}
+                  className={`shrink-0 transition-transform ${
+                    headActive
+                      ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
+                      : 'text-slate-500 dark:text-[#9CB0A3]'
                   }`}
-                >
-                  Loop
-                </button>
+                />
+              </button>
+            );
+          })()}
+
+          {/* Quiet 1-line Collapsed Motion Chain Drawer */}
+          <div className="rounded-xl bg-[#E6F0E4]/55 dark:bg-[#0B1710]/70 border border-[#365B43]/70 overflow-hidden">
+            <div className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setMotionChainOpen((v) => !v)}
+                aria-expanded={motionChainOpen}
+                className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-[#F4EFE4] min-w-0"
+              >
+                {motionChainOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                <span className="truncate">Motion Chain ({activeChain.length})</span>
+              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {activeChain.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onToggleMotionChainLoop}
+                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border ${
+                      activeCharacter?.motionChainLoop !== false
+                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
+                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    }`}
+                  >
+                    Loop
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={activeChain.length === 0}
                   onClick={onTogglePlayMotionChain}
-                  className={`px-2 py-0.5 rounded text-[10px] font-black inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${
+                  className={`px-2 py-0.5 rounded text-[9.5px] font-black inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${
                     isPlayingChain ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
                   }`}
                 >
-                  {isPlayingChain ? <Square size={9} /> : <Play size={9} />}
+                  {isPlayingChain ? <Square size={8.5} /> : <Play size={8.5} />}
                   <span>{isPlayingChain ? 'Stop' : 'Play'}</span>
                 </button>
               </div>
             </div>
 
-            {activeChain.length === 0 ? (
-              <div className="text-[11px] text-slate-600 dark:text-[#9CB0A3] px-1">
-                Click a preset above, then click Add to Motion Chain in MODIFY.
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {activeChain.map((step, idx) => (
-                  <div
-                    key={step.id}
-                    draggable
-                    onDragStart={() => setDragChainIdx(idx)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
-                      if (dragChainIdx !== null && dragChainIdx !== idx) {
-                        onReorderMotionChain(dragChainIdx, idx);
-                      }
-                      setDragChainIdx(null);
-                    }}
-                    className="px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] flex items-center gap-1.5 text-xs"
-                  >
-                    <GripVertical size={12} className="text-slate-500 cursor-grab shrink-0" />
-                    <span className="font-mono text-[10px] text-[#D99B26] dark:text-[#F3C454] shrink-0">
-                      {idx + 1}.
-                    </span>
-                    <span className="font-bold truncate flex-1">{step.label}</span>
-                    {step.bodyMask && step.bodyMask !== 'fullBody' && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#0EA5E9]/20 border border-[#38BDF8]/50 text-[9px] font-black text-[#7DD3FC] uppercase shrink-0">
-                        {step.bodyMask === 'upperBody'
-                          ? 'Upper'
-                          : step.bodyMask === 'armsOnly'
-                          ? 'Arms'
-                          : step.bodyMask === 'headFace'
-                          ? 'Head'
-                          : 'Legs'}
-                      </span>
-                    )}
-                    <span className="text-[10px] font-mono text-slate-500 dark:text-[#9CB0A3]">
-                      {step.speed.toFixed(1)}x
-                    </span>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => onReorderMotionChain(idx, idx - 1)}
-                      className="p-0.5 disabled:opacity-30 hover:text-[#F3C454]"
-                      title="Move up"
-                    >
-                      <ArrowUp size={11} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === activeChain.length - 1}
-                      onClick={() => onReorderMotionChain(idx, idx + 1)}
-                      className="p-0.5 disabled:opacity-30 hover:text-[#F3C454]"
-                      title="Move down"
-                    >
-                      <ArrowDown size={11} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveMotionChainStep(step.id)}
-                      className="p-0.5 hover:text-[#F2545B]"
-                      title="Remove from chain"
-                    >
-                      <Trash2 size={11} />
-                    </button>
+            {motionChainOpen && (
+              <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 space-y-1">
+                {activeChain.length === 0 ? (
+                  <div className="text-[10.5px] text-slate-600 dark:text-[#9CB0A3] px-1 py-0.5">
+                    Committed clips from Walk, Action, or Gesture Designer appear here in sequence.
                   </div>
-                ))}
+                ) : (
+                  activeChain.map((step, idx) => (
+                    <div
+                      key={step.id}
+                      draggable
+                      onDragStart={() => setDragChainIdx(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragChainIdx !== null && dragChainIdx !== idx) {
+                          onReorderMotionChain(dragChainIdx, idx);
+                        }
+                        setDragChainIdx(null);
+                      }}
+                      className="px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] flex items-center gap-1.5 text-xs"
+                    >
+                      <GripVertical size={12} className="text-slate-500 cursor-grab shrink-0" />
+                      <span className="font-mono text-[10px] text-[#D99B26] dark:text-[#F3C454] shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <span className="font-bold truncate flex-1">{step.label}</span>
+                      {step.bodyMask && step.bodyMask !== 'fullBody' && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#0EA5E9]/20 border border-[#38BDF8]/50 text-[9px] font-black text-[#7DD3FC] uppercase shrink-0">
+                          {step.bodyMask === 'upperBody'
+                            ? 'Upper'
+                            : step.bodyMask === 'armsOnly'
+                            ? 'Arms'
+                            : step.bodyMask === 'headFace'
+                            ? 'Head'
+                            : 'Legs'}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono text-slate-500 dark:text-[#9CB0A3]">
+                        {step.speed.toFixed(1)}x
+                      </span>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => onReorderMotionChain(idx, idx - 1)}
+                        className="p-0.5 disabled:opacity-30 hover:text-[#F3C454]"
+                        title="Move up"
+                      >
+                        <ArrowUp size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === activeChain.length - 1}
+                        onClick={() => onReorderMotionChain(idx, idx + 1)}
+                        className="p-0.5 disabled:opacity-30 hover:text-[#F3C454]"
+                        title="Move down"
+                      >
+                        <ArrowDown size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveMotionChainStep(step.id)}
+                        className="p-0.5 hover:text-[#F2545B]"
+                        title="Remove from chain"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>
@@ -798,6 +941,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             getSurfaceHeightBelow={getSurfaceHeightBelow}
             onOpenWalkDesigner={onOpenWalkDesignerFromPinPath}
             onOpenActionDesigner={onOpenActionDesignerFromPinPath}
+            stageSenseTargets={stageSenseTargets}
           />
         </div>
       )}

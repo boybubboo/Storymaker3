@@ -28,6 +28,8 @@ export const STUDIO_EXTRAS_STORAGE_KEYS = [
   'maker_custom_fx_library_v1',
   'story_quick_limb_presets',
   'story_walk_gait_preset_overrides',
+  'story_gesture_designer_vault_v2',
+  'story_gesture_designer_overrides_v1',
 ] as const;
 
 export function collectStudioExtrasLocalStorage(): Record<string, string> {

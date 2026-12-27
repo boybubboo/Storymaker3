@@ -23,6 +23,7 @@ import {
 import { useStoryToolHelp } from './StoryToolHelpContext';
 import { getActiveTargetLayer } from './storyLayerCurveHelpers';
 import { puppetPartToLimbPin } from '../../three/story/storyFullBodyIK';
+import type { StoryMirrorSideScope } from '../../three/story/storyMarionetteRig';
 
 export interface StoryMannequinPoserProps {
   character: StorySceneItem | null;
@@ -36,6 +37,11 @@ export interface StoryMannequinPoserProps {
   ) => void;
   onResetPuppetJoint?: (charId: string, partId: StoryPuppetPartId) => void;
   onResetAllPuppetJoints?: () => void;
+  onCopyPuppetPoseSide?: (
+    charId: string,
+    fromSide: 'left' | 'right',
+    scope?: StoryMirrorSideScope
+  ) => void;
   onUpdateHandPose?: (
     charId: string,
     side: 'left' | 'right' | 'both',
@@ -84,6 +90,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
   activePartId,
   onSelectPart,
   onUpdatePuppetJoint,
+  onCopyPuppetPoseSide,
   onUpdateHandPose,
   onToggleLimbPin,
   activeTab: controlledTab,
@@ -478,21 +485,42 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
             })}
           </div>
 
-          {currentPartDef?.oppositeId && (
-            <button
-              type="button"
-              onClick={() =>
-                onUpdatePuppetJoint(character.id, currentPartDef.id, currentJointPose, true)
-              }
-              title={`Mirror ${currentPartDef.label} rotation & position symmetrically to the ${currentPartDef.id.startsWith('left') ? 'Right' : 'Left'} side`}
-              className="w-full py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454] inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <FlipHorizontal2 size={11} />
-              <span>
-                Apply Mirror ({currentPartDef.shortLabel} → {currentPartDef.id.startsWith('left') ? 'R' : 'L'})
-              </span>
-            </button>
-          )}
+          {currentPartDef?.oppositeId && (() => {
+            const fromSide: 'left' | 'right' = currentPartDef.id.startsWith('left')
+              ? 'left'
+              : 'right';
+            const oppLabel = fromSide === 'left' ? 'R' : 'L';
+            const isArmPart = /Shoulder|Arm|Hand/.test(currentPartDef.id);
+            const isLegPart = /Leg|Foot/.test(currentPartDef.id);
+            const canMirrorFullLimb = Boolean(onCopyPuppetPoseSide && (isArmPart || isLegPart));
+            const scope: StoryMirrorSideScope = isArmPart ? 'arms' : isLegPart ? 'legs' : 'all';
+            const scopeNoun = isArmPart ? 'Arm & Hand' : isLegPart ? 'Leg' : currentPartDef.shortLabel;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (canMirrorFullLimb && onCopyPuppetPoseSide) {
+                    onCopyPuppetPoseSide(character.id, fromSide, scope);
+                  } else {
+                    onUpdatePuppetJoint(character.id, currentPartDef.id, currentJointPose, true);
+                  }
+                }}
+                title={
+                  canMirrorFullLimb
+                    ? `Mirror full ${fromSide === 'left' ? 'Left' : 'Right'} ${scopeNoun.toLowerCase()} pose symmetrically to the ${fromSide === 'left' ? 'Right' : 'Left'} side`
+                    : `Mirror ${currentPartDef.label} rotation & position symmetrically to the ${fromSide === 'left' ? 'Right' : 'Left'} side`
+                }
+                className="w-full py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454] inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <FlipHorizontal2 size={11} />
+                <span>
+                  {canMirrorFullLimb
+                    ? `Apply Mirror (${fromSide === 'left' ? 'L' : 'R'} ${isArmPart ? 'Arm' : 'Leg'} → ${oppLabel})`
+                    : `Apply Mirror (${currentPartDef.shortLabel} → ${oppLabel})`}
+                </span>
+              </button>
+            );
+          })()}
         </>
       )}
 
@@ -581,7 +609,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                 <span>Gesture Presets</span>
                 <span className="text-[9px] text-slate-500">1-Click</span>
               </div>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="flex flex-wrap gap-1">
                 {STORY_HAND_GESTURE_PRESETS.map((gp) => {
                   const active = handPose.preset === gp.id;
                   return (
@@ -599,7 +627,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                         }
                       }}
                       title={gp.description}
-                      className={`p-1.5 rounded-lg text-left border transition-colors ${
+                      className={`flex-[1_1_29%] min-w-0 p-1.5 rounded-lg text-left border transition-colors ${
                         active
                           ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
                           : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
@@ -654,27 +682,47 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                 />
               </div>
 
-              {/* Splay */}
+              {/* Splay / Together <-> Spread */}
               <div className="space-y-0.5 pt-1.5 border-t border-[#365B43]/50">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span>Finger Splay / Spread</span>
+                <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                  <span>Fingers Together / Spread</span>
                   <div className="flex items-center gap-1">
-                    <span className="font-mono text-[11px] text-[#D99B26] dark:text-[#F3C454]">
-                      {Math.round((handPose.splay ?? 0) * 100)}%
+                    <span className="font-mono text-[10px] text-[#D99B26] dark:text-[#F3C454]">
+                      {(handPose.splay ?? 0) <= -0.05
+                        ? `Together ${Math.round(Math.abs(handPose.splay ?? 0) * 200)}%`
+                        : `${Math.round((handPose.splay ?? 0) * 200)}%`}
                     </span>
                     <button
                       type="button"
                       onClick={() => {
-                        if (onUpdateHandPose) {
-                          onUpdateHandPose(
-                            character.id,
-                            side,
-                            { splay: 0 },
-                            character.puppetSymmetry
-                          );
-                        }
+                        onUpdateHandPose?.(
+                          character.id,
+                          side,
+                          { splay: -0.5 },
+                          character.puppetSymmetry
+                        );
                       }}
-                      className="px-1 py-0.2 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                      title="Press fingers close together (no gaps)"
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition-colors ${
+                        (handPose.splay ?? 0) <= -0.4
+                          ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
+                          : 'bg-[#C3D7C0]/60 dark:bg-[#13241A] border-[#365B43] hover:border-[#F3C454]'
+                      }`}
+                    >
+                      Together
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateHandPose?.(
+                          character.id,
+                          side,
+                          { splay: 0 },
+                          character.puppetSymmetry
+                        );
+                      }}
+                      title="Reset finger spacing to 0"
+                      className="px-1 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:border-[#F3C454]"
                     >
                       0
                     </button>
@@ -698,6 +746,10 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                   }}
                   className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
                 />
+                <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+                  <span>Together</span>
+                  <span>Spread Wide</span>
+                </div>
               </div>
             </div>
 

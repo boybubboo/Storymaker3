@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RigBoneRole } from '../../types/maker';
 import type {
+  StoryHandPose,
   StoryLimbPinId,
   StoryLimbPinState,
   StoryPuppetJointPose,
@@ -38,23 +39,31 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'head',
     label: 'Head',
     group: 'core',
-    baseRadius: 0.036,
-    chainHighlight: ['hips', 'chest', 'head'],
+    baseRadius: 0.024,
+    chainHighlight: ['hips', 'chest', 'neck', 'head'],
+  },
+  {
+    partId: 'neck',
+    role: 'neck',
+    label: 'Neck',
+    group: 'core',
+    baseRadius: 0.018,
+    chainHighlight: ['hips', 'chest', 'neck', 'head'],
   },
   {
     partId: 'chest',
     role: 'chest',
     label: 'Chest',
     group: 'core',
-    baseRadius: 0.038,
-    chainHighlight: ['hips', 'chest', 'head'],
+    baseRadius: 0.025,
+    chainHighlight: ['hips', 'chest', 'neck', 'head'],
   },
   {
     partId: 'hips',
     role: 'hips',
     label: 'Hips (Body)',
     group: 'core',
-    baseRadius: 0.044,
+    baseRadius: 0.029,
     chainHighlight: ['hips', 'chest', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot'],
   },
   {
@@ -62,7 +71,7 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'leftShoulder',
     label: 'Left Shoulder',
     group: 'shoulder',
-    baseRadius: 0.028,
+    baseRadius: 0.019,
     chainHighlight: ['chest', 'leftShoulder', 'leftLowerArm', 'leftHand'],
   },
   {
@@ -70,7 +79,7 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'rightShoulder',
     label: 'Right Shoulder',
     group: 'shoulder',
-    baseRadius: 0.028,
+    baseRadius: 0.019,
     chainHighlight: ['chest', 'rightShoulder', 'rightLowerArm', 'rightHand'],
   },
   {
@@ -78,7 +87,7 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'leftLowerArm',
     label: 'Left Elbow',
     group: 'limbMid',
-    baseRadius: 0.028,
+    baseRadius: 0.019,
     chainHighlight: ['leftShoulder', 'leftLowerArm', 'leftHand'],
   },
   {
@@ -86,25 +95,25 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'rightLowerArm',
     label: 'Right Elbow',
     group: 'limbMid',
-    baseRadius: 0.028,
+    baseRadius: 0.019,
     chainHighlight: ['rightShoulder', 'rightLowerArm', 'rightHand'],
   },
   {
     partId: 'leftHand',
     role: 'leftHand',
-    label: 'Left Hand',
+    label: 'Left Palm',
     group: 'limbEnd',
     pinId: 'leftHand',
-    baseRadius: 0.036,
+    baseRadius: 0.024,
     chainHighlight: ['hips', 'chest', 'leftShoulder', 'leftLowerArm', 'leftHand'],
   },
   {
     partId: 'rightHand',
     role: 'rightHand',
-    label: 'Right Hand',
+    label: 'Right Palm',
     group: 'limbEnd',
     pinId: 'rightHand',
-    baseRadius: 0.036,
+    baseRadius: 0.024,
     chainHighlight: ['hips', 'chest', 'rightShoulder', 'rightLowerArm', 'rightHand'],
   },
   {
@@ -112,7 +121,7 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'leftLowerLeg',
     label: 'Left Knee',
     group: 'limbMid',
-    baseRadius: 0.03,
+    baseRadius: 0.02,
     chainHighlight: ['hips', 'leftLowerLeg', 'leftFoot'],
   },
   {
@@ -120,7 +129,7 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     role: 'rightLowerLeg',
     label: 'Right Knee',
     group: 'limbMid',
-    baseRadius: 0.03,
+    baseRadius: 0.02,
     chainHighlight: ['hips', 'rightLowerLeg', 'rightFoot'],
   },
   {
@@ -129,7 +138,7 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     label: 'Left Foot',
     group: 'limbEnd',
     pinId: 'leftFoot',
-    baseRadius: 0.038,
+    baseRadius: 0.025,
     chainHighlight: ['hips', 'leftLowerLeg', 'leftFoot'],
   },
   {
@@ -138,14 +147,22 @@ export const MARIONETTE_DOT_DEFS: readonly MarionetteDotDef[] = [
     label: 'Right Foot',
     group: 'limbEnd',
     pinId: 'rightFoot',
-    baseRadius: 0.038,
+    baseRadius: 0.025,
     chainHighlight: ['hips', 'rightLowerLeg', 'rightFoot'],
   },
 ];
 
+function getMarionetteDotBaseColor(def: MarionetteDotDef): string {
+  if (def.group === 'core') return '#F3C454';
+  if (def.pinId === 'leftHand' || def.pinId === 'rightHand') return '#5EC8F2';
+  if (def.pinId === 'leftFoot' || def.pinId === 'rightFoot') return '#34D399';
+  return '#9CC7AA';
+}
+
 const MARIONETTE_BONE_LINKS: readonly [StoryPuppetPartId, StoryPuppetPartId][] = [
   ['hips', 'chest'],
-  ['chest', 'head'],
+  ['chest', 'neck'],
+  ['neck', 'head'],
   ['chest', 'leftShoulder'],
   ['leftShoulder', 'leftLowerArm'],
   ['leftLowerArm', 'leftHand'],
@@ -183,6 +200,16 @@ export interface MarionetteOverlayRig {
   trailPosAttr: THREE.BufferAttribute;
   trailBeads: THREE.InstancedMesh;
   maxTrailBeads: number;
+  snapHaloGroup: THREE.Group;
+  snapOuterRing: THREE.Mesh;
+  snapOuterRingMat: THREE.MeshBasicMaterial;
+  snapInnerRing: THREE.Mesh;
+  snapInnerRingMat: THREE.MeshBasicMaterial;
+  snapCenterDot: THREE.Mesh;
+  snapCenterDotMat: THREE.MeshBasicMaterial;
+  snapTetherLine: THREE.Line;
+  snapTetherPosAttr: THREE.BufferAttribute;
+  snapTetherMat: THREE.LineBasicMaterial;
   dispose: () => void;
 }
 
@@ -196,9 +223,10 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
   root.visible = false;
 
   const sphereGeo = new THREE.SphereGeometry(1, 18, 14);
-  const hitGeo = new THREE.SphereGeometry(2.15, 10, 8);
-  const outerRingGeo = new THREE.RingGeometry(1.22, 1.5, 24);
-  const pinRingGeo = new THREE.RingGeometry(1.62, 2.02, 28);
+  // Generous invisible hit sphere so compact visible dots remain effortless to grab
+  const hitGeo = new THREE.SphereGeometry(3.0, 10, 8);
+  const outerRingGeo = new THREE.RingGeometry(1.22, 1.54, 24);
+  const pinRingGeo = new THREE.RingGeometry(1.66, 2.08, 28);
   const hitMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
     transparent: true,
@@ -214,17 +242,12 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
     const group = new THREE.Group();
     group.name = `MarionetteDot_${def.partId}`;
 
-    const baseColor =
-      def.group === 'core'
-        ? '#F3C454'
-        : def.group === 'limbEnd'
-        ? '#E2F2E6'
-        : '#9CC7AA';
+    const baseColor = getMarionetteDotBaseColor(def);
 
     const dotMat = new THREE.MeshBasicMaterial({
       color: baseColor,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
       depthTest: false,
       depthWrite: false,
     });
@@ -334,6 +357,66 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
   trailBeads.visible = false;
   root.add(trailBeads);
 
+  // Smart Snap surface-normal magnetic target halo + tether line
+  const snapHaloGroup = new THREE.Group();
+  snapHaloGroup.name = 'SmartSnapHalo';
+  snapHaloGroup.visible = false;
+
+  const snapOuterGeo = new THREE.RingGeometry(0.052, 0.068, 36);
+  const snapOuterRingMat = new THREE.MeshBasicMaterial({
+    color: '#5EC8F2',
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const snapOuterRing = new THREE.Mesh(snapOuterGeo, snapOuterRingMat);
+  snapOuterRing.renderOrder = 1006;
+
+  const snapInnerGeo = new THREE.RingGeometry(0.022, 0.032, 28);
+  const snapInnerRingMat = new THREE.MeshBasicMaterial({
+    color: '#F3C454',
+    transparent: true,
+    opacity: 0.8,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const snapInnerRing = new THREE.Mesh(snapInnerGeo, snapInnerRingMat);
+  snapInnerRing.renderOrder = 1007;
+
+  const snapDotGeo = new THREE.SphereGeometry(0.011, 12, 10);
+  const snapCenterDotMat = new THREE.MeshBasicMaterial({
+    color: '#F3C454',
+    transparent: true,
+    opacity: 0.92,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const snapCenterDot = new THREE.Mesh(snapDotGeo, snapCenterDotMat);
+  snapCenterDot.renderOrder = 1008;
+
+  snapHaloGroup.add(snapOuterRing, snapInnerRing, snapCenterDot);
+  root.add(snapHaloGroup);
+
+  const snapTetherPositions = new Float32Array(6);
+  const snapTetherPosAttr = new THREE.BufferAttribute(snapTetherPositions, 3);
+  const snapTetherGeo = new THREE.BufferGeometry();
+  snapTetherGeo.setAttribute('position', snapTetherPosAttr);
+  const snapTetherMat = new THREE.LineBasicMaterial({
+    color: '#F3C454',
+    transparent: true,
+    opacity: 0.72,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const snapTetherLine = new THREE.Line(snapTetherGeo, snapTetherMat);
+  snapTetherLine.frustumCulled = false;
+  snapTetherLine.renderOrder = 1005;
+  snapTetherLine.visible = false;
+  root.add(snapTetherLine);
+
   const dispose = () => {
     sphereGeo.dispose();
     hitGeo.dispose();
@@ -346,6 +429,14 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
     trailMat.dispose();
     beadGeo.dispose();
     beadMat.dispose();
+    snapOuterGeo.dispose();
+    snapOuterRingMat.dispose();
+    snapInnerGeo.dispose();
+    snapInnerRingMat.dispose();
+    snapDotGeo.dispose();
+    snapCenterDotMat.dispose();
+    snapTetherGeo.dispose();
+    snapTetherMat.dispose();
     dots.forEach((d) => {
       d.dotMat.dispose();
       d.outerRingMat.dispose();
@@ -364,6 +455,16 @@ export function createMarionetteOverlayRig(): MarionetteOverlayRig {
     trailPosAttr,
     trailBeads,
     maxTrailBeads: MAX_TRAIL_BEADS,
+    snapHaloGroup,
+    snapOuterRing,
+    snapOuterRingMat,
+    snapInnerRing,
+    snapInnerRingMat,
+    snapCenterDot,
+    snapCenterDotMat,
+    snapTetherLine,
+    snapTetherPosAttr,
+    snapTetherMat,
     dispose,
   };
 }
@@ -394,6 +495,7 @@ export function syncMarionetteOverlayRig(options: {
   selectedPart: StoryPuppetPartId | null;
   draggingPart: StoryPuppetPartId | null;
   pinnedLimbs: Partial<Record<StoryLimbPinId, StoryLimbPinState>>;
+  visualStyle?: 'livePoser' | 'controllerFaint';
 }): void {
   const {
     rig,
@@ -404,11 +506,13 @@ export function syncMarionetteOverlayRig(options: {
     selectedPart,
     draggingPart,
     pinnedLimbs,
+    visualStyle = 'livePoser',
   } = options;
 
   rig.root.visible = visible;
   if (!visible) return;
 
+  const isFaint = visualStyle === 'controllerFaint';
   camera.getWorldQuaternion(_camQuat);
 
   const focusPart = draggingPart ?? hoveredPart ?? selectedPart;
@@ -437,14 +541,32 @@ export function syncMarionetteOverlayRig(options: {
     const isInChain = Boolean(highlightSet && highlightSet.includes(dot.def.partId));
     const isPinned = Boolean(dot.def.pinId && pinnedLimbs[dot.def.pinId]?.pinned);
 
+    const styleScale = isFaint ? (isHovered ? 0.92 : isSelected ? 0.85 : 0.62) : 1.0;
     const radiusBoost = isDragging ? 1.38 : isHovered ? 1.24 : isSelected ? 1.15 : 1.0;
-    dot.group.scale.setScalar(dot.def.baseRadius * camScale * radiusBoost);
+    dot.group.scale.setScalar(dot.def.baseRadius * camScale * radiusBoost * styleScale);
 
     // Pin anchor halo ring
-    dot.pinRing.visible = isPinned;
+    dot.pinRing.visible = isPinned && (!isFaint || isHovered || isSelected);
 
     // Color & opacity signaling
-    if (isDragging) {
+    if (isFaint) {
+      if (isHovered) {
+        dot.dotMat.color.set('#F3C454');
+        dot.dotMat.opacity = 0.88;
+        dot.outerRingMat.color.set('#FFFFFF');
+        dot.outerRingMat.opacity = 0.72;
+      } else if (isSelected) {
+        dot.dotMat.color.set('#F3C454');
+        dot.dotMat.opacity = 0.72;
+        dot.outerRingMat.color.set('#F3C454');
+        dot.outerRingMat.opacity = 0.45;
+      } else {
+        dot.dotMat.color.set(getMarionetteDotBaseColor(dot.def));
+        dot.dotMat.opacity = 0.24;
+        dot.outerRingMat.color.set('#0B1A11');
+        dot.outerRingMat.opacity = 0.18;
+      }
+    } else if (isDragging) {
       dot.dotMat.color.set('#FFE082');
       dot.dotMat.opacity = 1.0;
       dot.outerRingMat.color.set('#F3C454');
@@ -466,20 +588,17 @@ export function syncMarionetteOverlayRig(options: {
       dot.outerRingMat.color.set('#2A4E38');
       dot.outerRingMat.opacity = 0.75;
     } else {
-      const baseColor =
-        dot.def.group === 'core'
-          ? '#F3C454'
-          : dot.def.group === 'limbEnd'
-          ? '#DCECE1'
-          : '#8EB89D';
-      dot.dotMat.color.set(baseColor);
-      dot.dotMat.opacity = draggingPart ? 0.42 : 0.85;
+      dot.dotMat.color.set(getMarionetteDotBaseColor(dot.def));
+      dot.dotMat.opacity = draggingPart ? 0.36 : 0.88;
       dot.outerRingMat.color.set('#0B1A11');
-      dot.outerRingMat.opacity = draggingPart ? 0.35 : 0.72;
+      dot.outerRingMat.opacity = draggingPart ? 0.3 : 0.74;
     }
   });
 
-  // Update subtle skeleton link lines
+  // Update subtle skeleton link lines (whisper-faint in controller mode so character stays unobstructed)
+  const linkMat = rig.linkLines.material as THREE.LineBasicMaterial;
+  linkMat.opacity = isFaint ? 0.1 : 0.42;
+
   let vertIdx = 0;
   for (let i = 0; i < MARIONETTE_BONE_LINKS.length; i++) {
     const [aId, bId] = MARIONETTE_BONE_LINKS[i];
@@ -489,7 +608,7 @@ export function syncMarionetteOverlayRig(options: {
       rig.linkPosAttr.setXYZ(vertIdx, dotA.worldPos.x, dotA.worldPos.y, dotA.worldPos.z);
       rig.linkPosAttr.setXYZ(vertIdx + 1, dotB.worldPos.x, dotB.worldPos.y, dotB.worldPos.z);
       const isHi = Boolean(
-        highlightSet && highlightSet.includes(aId) && highlightSet.includes(bId)
+        !isFaint && highlightSet && highlightSet.includes(aId) && highlightSet.includes(bId)
       );
       const col = isHi ? _hiLinkCol : _baseLinkCol;
       rig.linkColorAttr.setXYZ(vertIdx, col.r, col.g, col.b);
@@ -502,6 +621,110 @@ export function syncMarionetteOverlayRig(options: {
   }
   rig.linkPosAttr.needsUpdate = true;
   rig.linkColorAttr.needsUpdate = true;
+}
+
+const _pickProj = new THREE.Vector3();
+
+/**
+ * Picks the exact visible Marionette/Controller dot closest to the pointer in 2D screen pixels.
+ * Prevents large overlapping 3D hit spheres from stealing clicks based on Z-depth.
+ */
+export function pickClosestMarionetteDotScreenSpace(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  camera: THREE.Camera,
+  rig: MarionetteOverlayRig,
+  maxRadiusPx = 22
+): StoryPuppetPartId | null {
+  if (!rig.root.visible || rect.width <= 1 || rect.height <= 1) return null;
+  const maxDistSq = maxRadiusPx * maxRadiusPx;
+  let bestPart: StoryPuppetPartId | null = null;
+  let bestScore = Infinity;
+
+  rig.dots.forEach((dot) => {
+    if (!dot.visible || !dot.group.visible) return;
+    _pickProj.copy(dot.worldPos).project(camera);
+    // Skip dots behind the camera clip plane
+    if (_pickProj.z < -1 || _pickProj.z > 1) return;
+    const sx = rect.left + (_pickProj.x * 0.5 + 0.5) * rect.width;
+    const sy = rect.top + (-_pickProj.y * 0.5 + 0.5) * rect.height;
+    const dx = sx - clientX;
+    const dy = sy - clientY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > maxDistSq) return;
+    // Slight preference for dots closer to camera only when screen-space pixels are nearly identical
+    const score = distSq + _pickProj.z * 2.5;
+    if (score < bestScore) {
+      bestScore = score;
+      bestPart = dot.def.partId;
+    }
+  });
+
+  return bestPart;
+}
+
+const _snapZAxis = new THREE.Vector3(0, 0, 1);
+const _snapQuat = new THREE.Quaternion();
+const _snapNormSafe = new THREE.Vector3();
+
+/**
+ * Updates the calm static Smart Snap target halo ring flush to the target's surface normal
+ * and shows a subtle magnetic tether while dragging inside capture range (zero allocations).
+ */
+export function syncSmartSnapPreview(
+  rig: MarionetteOverlayRig,
+  preview: {
+    visible: boolean;
+    position: THREE.Vector3;
+    normal: THREE.Vector3;
+    proximity: number;
+    active: boolean;
+    tetherFrom?: THREE.Vector3 | null;
+    colorHex?: string;
+  } | null
+): void {
+  if (!preview || !preview.visible) {
+    rig.snapHaloGroup.visible = false;
+    rig.snapTetherLine.visible = false;
+    return;
+  }
+
+  rig.snapHaloGroup.visible = true;
+  rig.snapHaloGroup.position.copy(preview.position);
+
+  _snapNormSafe.copy(preview.normal);
+  if (_snapNormSafe.lengthSq() < 1e-5) {
+    _snapNormSafe.set(0, 0, 1);
+  } else {
+    _snapNormSafe.normalize();
+  }
+  _snapQuat.setFromUnitVectors(_snapZAxis, _snapNormSafe);
+  rig.snapHaloGroup.quaternion.copy(_snapQuat);
+
+  const p = THREE.MathUtils.clamp(preview.proximity, 0, 1);
+  const scale = preview.active ? 0.85 + (1 - p) * 0.45 : 0.92;
+  rig.snapOuterRing.scale.setScalar(scale);
+  rig.snapInnerRing.scale.setScalar(preview.active ? 1.0 + p * 0.18 : 0.82);
+
+  const ringColor = preview.colorHex ?? (preview.active ? '#F3C454' : '#5EC8F2');
+  rig.snapOuterRingMat.color.set(ringColor);
+  rig.snapOuterRingMat.opacity = preview.active ? 0.45 + p * 0.5 : 0.34;
+  rig.snapInnerRingMat.color.set(preview.active ? '#FFE082' : ringColor);
+  rig.snapInnerRingMat.opacity = preview.active ? 0.65 + p * 0.35 : 0.5;
+  rig.snapCenterDotMat.color.set(preview.active ? '#FFE082' : ringColor);
+  rig.snapCenterDotMat.opacity = preview.active ? 0.96 : 0.72;
+
+  if (preview.active && preview.tetherFrom) {
+    rig.snapTetherPosAttr.setXYZ(0, preview.tetherFrom.x, preview.tetherFrom.y, preview.tetherFrom.z);
+    rig.snapTetherPosAttr.setXYZ(1, preview.position.x, preview.position.y, preview.position.z);
+    rig.snapTetherPosAttr.needsUpdate = true;
+    rig.snapTetherMat.color.set(ringColor);
+    rig.snapTetherMat.opacity = 0.25 + p * 0.55;
+    rig.snapTetherLine.visible = true;
+  } else {
+    rig.snapTetherLine.visible = false;
+  }
 }
 
 /**
@@ -732,6 +955,9 @@ export function computeMarionetteFullBodyReachPatch(
 
   // 1) Hand pull -> natural clavicle, chest twist/lean, torso follow, and gentle hip shift on overreach
   if ((draggedPart === 'leftHand' || draggedPart === 'rightHand') && shoulderCharPos) {
+    const hipsBase = baseOf('hips');
+    const isLyingOrReclined =
+      Math.abs(hipsBase.rxDeg) >= 32 || Math.abs(hipsBase.rzDeg) >= 32;
     const isLeft = draggedPart === 'leftHand';
     const sideSign = isLeft ? 1 : -1;
     const toTargetX = targetCharPos.x - shoulderCharPos.x;
@@ -739,6 +965,12 @@ export function computeMarionetteFullBodyReachPatch(
     const toTargetZ = targetCharPos.z - shoulderCharPos.z;
     const dist = Math.hypot(toTargetX, toTargetY, toTargetZ);
     const reachRatio = dist / Math.max(0.25, maxArmReach);
+
+    // When lying on the back/stomach/side, the pelvis and spine rest grounded on the floor:
+    // never clamp hips back into standing limits or shift the torso upward off the ground.
+    if (isLyingOrReclined) {
+      return { patch, shoulderShiftChar };
+    }
 
     // Smooth engagement ramp: subtle follow above 45% reach, full spine pull above 82% reach
     const softFollow = THREE.MathUtils.clamp((reachRatio - 0.45) / 0.55, 0, 1);
@@ -814,7 +1046,6 @@ export function computeMarionetteFullBodyReachPatch(
 
     // Overreach weight shift into Hips when pulling far past arm's length
     if (overFactor > 0.08) {
-      const hipsBase = baseOf('hips');
       const shiftX = THREE.MathUtils.clamp(deltaX * 0.36 * overFactor, -0.24, 0.24);
       const shiftY = THREE.MathUtils.clamp(deltaY * 0.28 * overFactor, -0.24, 0.2);
       const shiftZ = THREE.MathUtils.clamp(deltaZ * 0.36 * overFactor, -0.24, 0.24);
@@ -827,7 +1058,7 @@ export function computeMarionetteFullBodyReachPatch(
           clamped
         ),
         offsetX: r3(THREE.MathUtils.clamp(hipsBase.offsetX + shiftX, -1.0, 1.0)),
-        offsetY: r3(THREE.MathUtils.clamp(hipsBase.offsetY + shiftY, -0.78, 1.0)),
+        offsetY: r3(THREE.MathUtils.clamp(hipsBase.offsetY + shiftY, Math.min(-0.92, hipsBase.offsetY), 1.0)),
         offsetZ: r3(THREE.MathUtils.clamp(hipsBase.offsetZ + shiftZ, -1.0, 1.0)),
       };
       shoulderShiftChar.x += shiftX;
@@ -838,8 +1069,8 @@ export function computeMarionetteFullBodyReachPatch(
     return { patch, shoulderShiftChar };
   }
 
-  // 2) Head drag -> smooth distributed Head (65%) + Neck (35%) + gentle Chest follow (15%)
-  if (draggedPart === 'head') {
+  // 2) Head / Neck drag -> smooth distributed Head + Neck + gentle Chest follow
+  if (draggedPart === 'head' || draggedPart === 'neck') {
     const headBase = baseOf('head');
     const neckBase = baseOf('neck');
     const chestBase = baseOf('chest');
@@ -910,12 +1141,12 @@ export function mirrorFullPuppetPose(
   const out: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {};
 
   const mirrorJoint = (j: StoryPuppetJointPose): StoryPuppetJointPose => ({
-    rxDeg: r1(j.rxDeg),
-    ryDeg: r1(-j.ryDeg),
-    rzDeg: r1(-j.rzDeg),
-    offsetX: r3(-j.offsetX),
-    offsetY: r3(j.offsetY),
-    offsetZ: r3(j.offsetZ),
+    rxDeg: r1(j.rxDeg) || 0,
+    ryDeg: r1(-j.ryDeg) || 0,
+    rzDeg: r1(-j.rzDeg) || 0,
+    offsetX: r3(-j.offsetX) || 0,
+    offsetY: r3(j.offsetY) || 0,
+    offsetZ: r3(j.offsetZ) || 0,
   });
 
   for (const partDef of STORY_PUPPET_PARTS) {
@@ -925,6 +1156,121 @@ export function mirrorFullPuppetPose(
     out[targetId] = mirrorJoint(src);
   }
   return out;
+}
+
+export type StoryMirrorSideScope = 'all' | 'arms' | 'legs';
+
+const ARM_PART_SET = new Set<StoryPuppetPartId>([
+  'leftShoulder',
+  'rightShoulder',
+  'leftArm',
+  'rightArm',
+  'leftLowerArm',
+  'rightLowerArm',
+  'leftHand',
+  'rightHand',
+]);
+
+const LEG_PART_SET = new Set<StoryPuppetPartId>([
+  'leftLeg',
+  'rightLeg',
+  'leftLowerLeg',
+  'rightLowerLeg',
+  'leftFoot',
+  'rightFoot',
+]);
+
+/**
+ * Copies paired joints from one side (`left` or `right`) onto the opposite side,
+ * mirroring ryDeg, rzDeg, and offsetX while keeping the source side and midline joints intact.
+ * Supports copying full side (`'all'`) or strictly `'arms'` / `'legs'` limb chains.
+ */
+export function copyPuppetPoseSideToOpposite(
+  pose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
+  fromSide: 'left' | 'right',
+  scope: StoryMirrorSideScope = 'all'
+): Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> {
+  const out: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {};
+  if (pose) {
+    for (const [k, v] of Object.entries(pose) as [
+      StoryPuppetPartId,
+      StoryPuppetJointPose | undefined,
+    ][]) {
+      if (v) out[k] = { ...v };
+    }
+  }
+
+  for (const partDef of STORY_PUPPET_PARTS) {
+    if (!partDef.oppositeId || !partDef.id.startsWith(fromSide)) continue;
+    if (scope === 'arms' && !ARM_PART_SET.has(partDef.id)) continue;
+    if (scope === 'legs' && !LEG_PART_SET.has(partDef.id)) continue;
+    const src = pose?.[partDef.id];
+    if (src) {
+      out[partDef.oppositeId] = {
+        rxDeg: r1(src.rxDeg) || 0,
+        ryDeg: r1(-src.ryDeg) || 0,
+        rzDeg: r1(-src.rzDeg) || 0,
+        offsetX: r3(-src.offsetX) || 0,
+        offsetY: r3(src.offsetY) || 0,
+        offsetZ: r3(src.offsetZ) || 0,
+      };
+    } else {
+      delete out[partDef.oppositeId];
+    }
+  }
+  return out;
+}
+
+const handEditScore = (hp?: Partial<StoryHandPose> | null): number => {
+  if (!hp) return 0;
+  return (
+    Math.abs(hp.wristBendDeg ?? 0) +
+    Math.abs(hp.wristRotateDeg ?? 0) +
+    Math.abs(hp.wristTiltDeg ?? 0) +
+    (Math.abs((hp.fingerBend ?? 0.15) - 0.15) +
+      Math.abs((hp.thumbBend ?? 0.15) - 0.15) +
+      Math.abs((hp.indexBend ?? 0.15) - 0.15) +
+      Math.abs((hp.middleBend ?? 0.15) - 0.15) +
+      Math.abs((hp.ringBend ?? 0.15) - 0.15) +
+      Math.abs((hp.pinkyBend ?? 0.15) - 0.15) +
+      Math.abs(hp.splay ?? 0)) *
+      30
+  );
+};
+
+/**
+ * Picks which side (`left` vs `right`) a one-click Mirror button should copy FROM:
+ * prefers the side that actually has pose/hand edits if the other side is unposed,
+ * then respects explicit selected side, then falls back to the side with larger edit magnitude.
+ */
+export function detectPreferredMirrorSourceSide(
+  pose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
+  handPoses: { left?: StoryHandPose; right?: StoryHandPose } | undefined,
+  selectedPart?: StoryPuppetPartId | null
+): 'left' | 'right' {
+  const sideScore = (side: 'left' | 'right'): number => {
+    let score = handEditScore(handPoses?.[side]);
+    if (!pose) return score;
+    for (const partDef of STORY_PUPPET_PARTS) {
+      if (!partDef.id.startsWith(side)) continue;
+      const j = pose[partDef.id];
+      if (!j) continue;
+      score +=
+        Math.abs(j.rxDeg) +
+        Math.abs(j.ryDeg) +
+        Math.abs(j.rzDeg) +
+        (Math.abs(j.offsetX) + Math.abs(j.offsetY) + Math.abs(j.offsetZ)) * 100;
+    }
+    return score;
+  };
+
+  const leftScore = sideScore('left');
+  const rightScore = sideScore('right');
+  if (leftScore > 0.5 && rightScore <= 0.5) return 'left';
+  if (rightScore > 0.5 && leftScore <= 0.5) return 'right';
+  if (selectedPart?.startsWith('left')) return 'left';
+  if (selectedPart?.startsWith('right')) return 'right';
+  return leftScore >= rightScore ? 'left' : 'right';
 }
 
 /**

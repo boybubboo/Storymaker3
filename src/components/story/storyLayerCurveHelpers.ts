@@ -693,6 +693,7 @@ function interpolateHandSidePose(
     preset: alpha < 0.5 ? pa.preset : pb.preset,
     wristBendDeg: lerp(pa.wristBendDeg ?? 0, pb.wristBendDeg ?? 0),
     wristRotateDeg: lerp(pa.wristRotateDeg ?? 0, pb.wristRotateDeg ?? 0),
+    wristTiltDeg: lerp(pa.wristTiltDeg ?? 0, pb.wristTiltDeg ?? 0),
     fingerBend: lerp(pa.fingerBend, pb.fingerBend),
     thumbBend: lerp(pa.thumbBend, pb.thumbBend),
     indexBend: lerp(pa.indexBend, pb.indexBend),

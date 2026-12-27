@@ -71,7 +71,6 @@ import {
 import { SliderNumericPair } from './StoryRightShared';
 
 const KEY_SNAP_EPS = 0.02;
-const SPEED_PRESETS = [0.25, 0.5, 1, 1.5, 2] as const;
 
 function sanitizeSculptDelta(delta: ActionPoseSculptDelta): ActionPoseSculptDelta {
   const clean: ActionPoseSculptDelta = {};
@@ -781,12 +780,6 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     });
   };
 
-  const handleCycleSpeed = () => {
-    const idx = SPEED_PRESETS.findIndex((s) => Math.abs(s - playbackSpeed) < 0.04);
-    const next = SPEED_PRESETS[(idx + 1) % SPEED_PRESETS.length];
-    setPlaybackSpeed(next);
-  };
-
   const hasSavedOverride = Boolean(savedOverrides[activeActionId]);
   const showHandPlantSlider =
     activeActionId === 'vaultOver' ||
@@ -812,6 +805,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
           hideInlineControls
           hideHeader
           showCameraAngleButtons
+          showSlowMoControls
           defaultCameraAngle="side"
           actionPreview={actionPreview}
           viewportClassName="h-[176px] xl:h-[194px]"
@@ -859,11 +853,20 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
               <button
                 type="button"
-                onClick={handleCycleSpeed}
-                title="Cycle preview speed"
-                className="px-1 py-0.5 rounded text-[9.5px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#C5D8CB] hover:bg-[#365B43]/20 whitespace-nowrap shrink-0"
+                onClick={() => handleScrubTo(Math.max(0, timeNorm - 0.02))}
+                title="Step back 1 frame (←)"
+                className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
               >
-                {speedLabel}
+                <ChevronLeft size={11} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleScrubTo(Math.min(1, timeNorm + 0.02))}
+                title="Step forward 1 frame (→)"
+                className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
+              >
+                <ChevronRight size={11} />
               </button>
 
               <span className="h-3 w-[1px] bg-[#365B43]/40 mx-0.5 shrink-0" aria-hidden="true" />

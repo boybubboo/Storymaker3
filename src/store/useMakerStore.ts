@@ -59,9 +59,18 @@ import {
   BUNDLED_DEFAULT_SCENE_SIG_KEY,
   clearDefaultSceneOnServer,
   fetchBundledDefaultScene,
+  readCharacterFromLinkedFolder,
   readDefaultSceneFromLinkedFolder,
   saveDefaultSceneToServer,
 } from '../utils/storage/bundledDefaultScene';
+import {
+  loadStartupDefaultsPrefs,
+  revertDefaultHeroToNative,
+  saveStartupDefaultsPrefs,
+  stripProjectToWorldOnlyScene,
+  toDefaultSceneFilename,
+  type StartupDefaultsPrefs,
+} from '../utils/storage/startupDefaults';
 import { recordQuickSaveMeta } from '../utils/storage/quickSaveManager';
 import {
   regroundStoryItemsForWorldToggle,
@@ -310,9 +319,11 @@ import {
 } from '../three/animation/voiceDirector';
 import {
   applyImportedCharacterToStoryScene,
+  placeCharacterMetaInStoryScene,
   crossHydrateCharacterMetaVisemes,
   saveLocalStoryCharacterDefaults,
 } from '../components/story/storyCharacterDefaults';
+import { saveLocalStorySavedPoses } from '../components/story/storySavedPoses';
 import { cloneProceduralFaceRigSettings } from '../three/facialRig/proceduralFaceRig';
 
 import {
@@ -370,6 +381,11 @@ export function useMakerStore() {
       return null;
     }
   });
+  const [startupDefaultsPrefs, setStartupDefaultsPrefs] = useState<StartupDefaultsPrefs>(
+    loadStartupDefaultsPrefs
+  );
+  const startupDefaultsPrefsRef = useRef<StartupDefaultsPrefs>(startupDefaultsPrefs);
+  startupDefaultsPrefsRef.current = startupDefaultsPrefs;
   const [theme, setTheme] = useState<StudioTheme>(loadInitialTheme);
   const [viewportResolutionScale, setViewportResolutionScale] = useState<ViewportResolutionScale>(
     () => loadInitialViewportQuality().resolutionScale
@@ -1190,15 +1206,26 @@ export function useMakerStore() {
         savedMeta.storyDefaults
       );
     }
+    if (Array.isArray(savedMeta.savedPoses) && savedMeta.savedPoses.length > 0) {
+      saveLocalStorySavedPoses(
+        {
+          kind: 'customAsset',
+          category: 'hero',
+          assetId: savedMeta.id,
+          label: savedMeta.name,
+        },
+        savedMeta.savedPoses
+      );
+    }
     if (savedMeta.thumbnailDataUrl) {
       setCustomAssetThumbnailCache(savedMeta.id, savedMeta.thumbnailDataUrl);
     }
   }, []);
 
-  // Auto-load any permanent bundled default character placed in `public/defaults/`
-  // (for example `public/defaults/nigel.character.zip`) so it travels cleanly with GitHub repos.
+  // Auto-load the active default character from the linked Local Default Folder (if picked)
+  // or from `public/defaults/` — skipped whenever "Use native character" is enabled.
   useEffect(() => {
-    if (!customAssetsLoaded) return;
+    if (!customAssetsLoaded || startupDefaultsPrefs.useNativeCharacter) return;
     let active = true;
     void (async () => {
       let existingId: string | null = null;
@@ -1212,6 +1239,45 @@ export function useMakerStore() {
       const hasExistingInLibrary = Boolean(
         existingId && customAssetsRef.current.some((a) => a.id === existingId)
       );
+
+      // 1. Prefer user-picked character inside their linked Local Default Folder
+      if (startupDefaultsPrefs.localCharacterFile) {
+        const localChar = await readCharacterFromLinkedFolder(
+          startupDefaultsPrefs.localCharacterFile,
+          false
+        );
+        if (!active) return;
+        if (localChar.status === 'loaded' && localChar.data) {
+          if (hasExistingInLibrary && existingId && existingSig === localChar.data.signature) {
+            setBundledDefaultCharacterId(existingId);
+            return;
+          }
+          const { meta, buffer, signature } = localChar.data;
+          const savedMeta: CustomAssetMeta = {
+            ...meta,
+            createdAt: meta.createdAt || new Date().toISOString(),
+          };
+          evictCachedAsset(savedMeta.id);
+          await saveAssetRecord(savedMeta, buffer);
+          syncImportedCharacterRuntime(savedMeta);
+          try {
+            localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_ID_KEY, savedMeta.id);
+            localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_SIG_KEY, signature);
+          } catch {
+            // ignore
+          }
+          if (!active) return;
+          setCustomAssets((prev) => {
+            const next = [savedMeta, ...prev.filter((a) => a.id !== savedMeta.id)];
+            customAssetsRef.current = next;
+            return next;
+          });
+          setBundledDefaultCharacterId(savedMeta.id);
+          return;
+        }
+      }
+
+      // 2. Otherwise fall back to repo-bundled default character in `public/defaults/`
       const result = await fetchBundledDefaultCharacter(
         hasExistingInLibrary ? existingSig : null
       );
@@ -1248,12 +1314,19 @@ export function useMakerStore() {
     return () => {
       active = false;
     };
-  }, [customAssetsLoaded, syncImportedCharacterRuntime]);
+  }, [
+    customAssetsLoaded,
+    startupDefaultsPrefs.localCharacterFile,
+    startupDefaultsPrefs.useNativeCharacter,
+    syncImportedCharacterRuntime,
+  ]);
 
-  // Promote the bundled default character into any untouched starter Story scene
-  // (replaces the generic "Standard Humanoid" placeholder without touching user-edited scenes).
+  // Promote the active default character into any untouched starter Story scene
+  // (replaces the generic "Standard Humanoid" placeholder unless "Use native character" is on).
   useEffect(() => {
-    if (!idbHydrated || !bundledDefaultCharacterId) return;
+    if (!idbHydrated || startupDefaultsPrefs.useNativeCharacter || !bundledDefaultCharacterId) {
+      return;
+    }
     const bundledMeta = customAssets.find((a) => a.id === bundledDefaultCharacterId);
     if (!bundledMeta) return;
     applyProjectsState((prev) => {
@@ -1272,7 +1345,246 @@ export function useMakerStore() {
       });
       return changed ? next : prev;
     });
-  }, [applyProjectsState, bundledDefaultCharacterId, customAssets, idbHydrated]);
+  }, [
+    applyProjectsState,
+    bundledDefaultCharacterId,
+    customAssets,
+    idbHydrated,
+    startupDefaultsPrefs.useNativeCharacter,
+  ]);
+
+  const updateStartupDefaultsPrefs = useCallback(
+    (patch: Partial<StartupDefaultsPrefs>) => {
+      setStartupDefaultsPrefs((prev) => {
+        const next: StartupDefaultsPrefs = { ...prev, ...patch };
+        startupDefaultsPrefsRef.current = next;
+        saveStartupDefaultsPrefs(next);
+        if (patch.useNativeCharacter === true) {
+          applyProjectsState((projectsList) => {
+            let changed = false;
+            const updated = projectsList.map((proj) => {
+              if (!proj.storyScene) return proj;
+              const reverted = revertDefaultHeroToNative(proj.storyScene);
+              if (reverted === proj.storyScene) return proj;
+              changed = true;
+              return { ...proj, storyScene: reverted };
+            });
+            return changed ? updated : projectsList;
+          });
+        }
+        return next;
+      });
+    },
+    [applyProjectsState]
+  );
+
+  const loadStartupCharacterNow = useCallback(
+    async (opts?: {
+      filename?: string | null;
+      allowPermissionPrompt?: boolean;
+    }): Promise<{
+      ok: boolean;
+      source?: 'local' | 'bundled';
+      name?: string;
+      filename?: string;
+      error?: string;
+    }> => {
+      try {
+        const targetFile =
+          opts?.filename !== undefined
+            ? opts.filename
+            : startupDefaultsPrefsRef.current.localCharacterFile;
+
+        if (targetFile) {
+          const localRes = await readCharacterFromLinkedFolder(
+            targetFile,
+            opts?.allowPermissionPrompt ?? true
+          );
+          if (localRes.status === 'no-permission') {
+            return {
+              ok: false,
+              error: `Permission needed to read "${localRes.folderName ?? 'your folder'}". Click Grant Access.`,
+            };
+          }
+          if (localRes.status === 'loaded' && localRes.data) {
+            const { meta, buffer, filename, signature } = localRes.data;
+            const savedMeta: CustomAssetMeta = {
+              ...meta,
+              createdAt: meta.createdAt || new Date().toISOString(),
+            };
+            evictCachedAsset(savedMeta.id);
+            await saveAssetRecord(savedMeta, buffer);
+            syncImportedCharacterRuntime(savedMeta);
+            try {
+              localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_ID_KEY, savedMeta.id);
+              localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_SIG_KEY, signature);
+            } catch {
+              // ignore
+            }
+            setCustomAssets((prev) => {
+              const next = [savedMeta, ...prev.filter((a) => a.id !== savedMeta.id)];
+              customAssetsRef.current = next;
+              return next;
+            });
+            setBundledDefaultCharacterId(savedMeta.id);
+            applyProjectsState((prev) =>
+              prev.map((proj) => {
+                if (proj.id !== currentProjectID) return proj;
+                const lvl =
+                  proj.levels.find((l) => l.id === selectedLevelIDRef.current) ??
+                  proj.levels[0] ??
+                  null;
+                const nextScene = placeCharacterMetaInStoryScene(
+                  proj.storyScene,
+                  savedMeta,
+                  proj.heroCustomAssetId,
+                  lvl?.entities
+                );
+                return {
+                  ...proj,
+                  heroCustomAssetId: savedMeta.id,
+                  heroName: savedMeta.name,
+                  storyScene: nextScene,
+                };
+              })
+            );
+            setMotionAssetId(savedMeta.id);
+            setMotionActorTarget({
+              kind: 'customAsset',
+              category: 'hero',
+              assetId: savedMeta.id,
+              label: savedMeta.name,
+            });
+            setStorySyncNonce((n) => n + 1);
+            return { ok: true, source: 'local', name: savedMeta.name, filename };
+          }
+        }
+
+        const bundledRes = await fetchBundledDefaultCharacter(null);
+        if (bundledRes.status === 'loaded') {
+          const { meta, buffer, filename, signature } = bundledRes.data;
+          const savedMeta: CustomAssetMeta = {
+            ...meta,
+            createdAt: meta.createdAt || new Date().toISOString(),
+          };
+          evictCachedAsset(savedMeta.id);
+          await saveAssetRecord(savedMeta, buffer);
+          syncImportedCharacterRuntime(savedMeta);
+          try {
+            localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_ID_KEY, savedMeta.id);
+            localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_SIG_KEY, signature);
+          } catch {
+            // ignore
+          }
+          setCustomAssets((prev) => {
+            const next = [savedMeta, ...prev.filter((a) => a.id !== savedMeta.id)];
+            customAssetsRef.current = next;
+            return next;
+          });
+          setBundledDefaultCharacterId(savedMeta.id);
+          applyProjectsState((prev) =>
+            prev.map((proj) => {
+              if (proj.id !== currentProjectID) return proj;
+              const lvl =
+                proj.levels.find((l) => l.id === selectedLevelIDRef.current) ??
+                proj.levels[0] ??
+                null;
+              const nextScene = placeCharacterMetaInStoryScene(
+                proj.storyScene,
+                savedMeta,
+                proj.heroCustomAssetId,
+                lvl?.entities
+              );
+              return {
+                ...proj,
+                heroCustomAssetId: savedMeta.id,
+                heroName: savedMeta.name,
+                storyScene: nextScene,
+              };
+            })
+          );
+          setMotionAssetId(savedMeta.id);
+          setMotionActorTarget({
+            kind: 'customAsset',
+            category: 'hero',
+            assetId: savedMeta.id,
+            label: savedMeta.name,
+          });
+          setStorySyncNonce((n) => n + 1);
+          return { ok: true, source: 'bundled', name: savedMeta.name, filename };
+        }
+
+        return { ok: false, error: 'No default character file found yet.' };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not load default character.',
+        };
+      }
+    },
+    [applyProjectsState, currentProjectID, syncImportedCharacterRuntime]
+  );
+
+  const placeOrSwapCharacterInStory = useCallback(
+    (
+      assetMeta: CustomAssetMeta,
+      opts?: { projectId?: string; setAsDefaultHero?: boolean; signature?: string }
+    ) => {
+      const hydrated = crossHydrateCharacterMetaVisemes(assetMeta);
+      const targetProjId =
+        opts?.projectId ?? currentProjectIDRef.current ?? latestProjectsRef.current[0]?.id ?? null;
+      if (targetProjId) {
+        applyProjectsState((prev) =>
+          prev.map((proj) => {
+            if (proj.id !== targetProjId) return proj;
+            const lvl =
+              proj.levels.find((l) => l.id === selectedLevelIDRef.current) ??
+              proj.levels[0] ??
+              null;
+            const nextScene = placeCharacterMetaInStoryScene(
+              proj.storyScene,
+              hydrated,
+              proj.heroCustomAssetId,
+              lvl?.entities
+            );
+            return {
+              ...proj,
+              heroCustomAssetId: hydrated.id,
+              heroName: hydrated.name,
+              storyScene: nextScene,
+              updatedAt: new Date().toISOString(),
+            };
+          })
+        );
+      }
+      setMotionAssetId(hydrated.id);
+      setMotionActorTarget({
+        kind: 'customAsset',
+        category: 'hero',
+        assetId: hydrated.id,
+        label: hydrated.name,
+      });
+      if (opts?.setAsDefaultHero) {
+        setBundledDefaultCharacterId(hydrated.id);
+        try {
+          localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_ID_KEY, hydrated.id);
+          if (opts.signature) {
+            localStorage.setItem(BUNDLED_DEFAULT_CHARACTER_SIG_KEY, opts.signature);
+          }
+        } catch {
+          // ignore
+        }
+        setStartupDefaultsPrefs((prev) => {
+          const next = { ...prev, useNativeCharacter: false };
+          startupDefaultsPrefsRef.current = next;
+          saveStartupDefaultsPrefs(next);
+          return next;
+        });
+      }
+      setStorySyncNonce((n) => n + 1);
+    },
+    [applyProjectsState]
+  );
 
   const markBundledDefaultCharacter = useCallback((assetId: string, signature: string) => {
     setBundledDefaultCharacterId(assetId);
@@ -1337,6 +1649,7 @@ export function useMakerStore() {
         ...(normalizedRigSettings ? { rigSettings: normalizedRigSettings } : {}),
         createdAt: new Date().toISOString(),
       });
+      evictCachedAsset(savedMeta.id);
       await saveAssetRecord(savedMeta, buffer);
       syncImportedCharacterRuntime(savedMeta);
       setCustomAssets((prev) => {
@@ -5136,6 +5449,15 @@ export function useMakerStore() {
             }
           : proj.storyScene;
 
+        const defaultHeroMeta =
+          !startupDefaultsPrefsRef.current.useNativeCharacter && fallbackCharId
+            ? assetById.get(fallbackCharId) ?? null
+            : null;
+        const heroReadyStoryScene =
+          reconciledStoryScene && defaultHeroMeta
+            ? upgradeDefaultStorySceneWithCharacter(reconciledStoryScene, defaultHeroMeta)
+            : reconciledStoryScene;
+
         const reconciledHeroAssetId = proj.heroCustomAssetId
           ? resolveAssetId(proj.heroCustomAssetId, [proj.heroName])
           : proj.heroCustomAssetId;
@@ -5143,7 +5465,7 @@ export function useMakerStore() {
         const imported: GameProject = migrateProject({
           ...proj,
           ...(reconciledHeroAssetId ? { heroCustomAssetId: reconciledHeroAssetId } : {}),
-          ...(reconciledStoryScene ? { storyScene: reconciledStoryScene } : {}),
+          ...(heroReadyStoryScene ? { storyScene: heroReadyStoryScene } : {}),
           id: uid(),
           updatedAt: new Date().toISOString(),
           sharedBy: parsed.sharedBy || proj.sharedBy || 'Imported',
@@ -5198,10 +5520,16 @@ export function useMakerStore() {
   const buildProjectZipArchiveResult = useCallback(
     async (
       project: GameProject,
-      opts?: { includeAssets?: boolean; sharedBy?: string; includeAllVaults?: boolean }
+      opts?: {
+        includeAssets?: boolean;
+        sharedBy?: string;
+        includeAllVaults?: boolean;
+        excludeCharacterAssets?: boolean;
+      }
     ): Promise<ZipProjectExportResult> => {
       const includeAssets = opts?.includeAssets ?? true;
       const includeAllVaults = opts?.includeAllVaults ?? false;
+      const excludeCharacterAssets = opts?.excludeCharacterAssets ?? false;
       const assets: ZipAssetEntry[] = [];
       const textures: ZipTextureEntry[] = [];
       const voiceOvers: ZipVoiceEntry[] = [];
@@ -5218,6 +5546,7 @@ export function useMakerStore() {
         for (const assetId of targetAssetIds) {
           const rawMeta = latestAssets.find((a) => a.id === assetId);
           if (!rawMeta) continue;
+          if (excludeCharacterAssets && rawMeta.category === 'character') continue;
           const meta = enrichCustomAssetVoiceMeta(rawMeta);
           const buffer = await getAssetBlob(assetId);
           if (!buffer) continue;
@@ -5332,6 +5661,8 @@ export function useMakerStore() {
   const saveCurrentAsDefaultScene = useCallback(
     async (opts?: {
       target?: 'app' | 'none';
+      mode?: 'worldOnly' | 'full';
+      filename?: string;
     }): Promise<{
       ok: boolean;
       blob?: Blob;
@@ -5347,15 +5678,24 @@ export function useMakerStore() {
       }
       try {
         flushProjectsToStorage(true);
-        const archive = await buildProjectZipArchiveResult(active, {
+        const mode = opts?.mode ?? 'worldOnly';
+        const targetProject =
+          mode === 'worldOnly' ? stripProjectToWorldOnlyScene(active) : active;
+        const archive = await buildProjectZipArchiveResult(targetProject, {
           includeAssets: true,
-          includeAllVaults: true,
+          includeAllVaults: mode === 'full',
+          excludeCharacterAssets: mode === 'worldOnly',
         });
+        const suggestedFilename =
+          opts?.filename?.trim() ||
+          (opts?.target === 'app'
+            ? 'default-scene.storymaker.zip'
+            : toDefaultSceneFilename(active.name));
         if (opts?.target === 'none') {
           return {
             ok: true,
             blob: archive.blob,
-            filename: 'default-scene.storymaker.zip',
+            filename: suggestedFilename,
             bytes: archive.zipBytes,
           };
         }
@@ -5364,7 +5704,7 @@ export function useMakerStore() {
           return {
             ok: false,
             blob: archive.blob,
-            filename: 'default-scene.storymaker.zip',
+            filename: suggestedFilename,
             bytes: archive.zipBytes,
             error: saved.error,
           };
@@ -5399,11 +5739,18 @@ export function useMakerStore() {
     async (opts?: {
       preferLocalFolder?: boolean;
       allowPermissionPrompt?: boolean;
+      filename?: string | null;
     }): Promise<{ ok: boolean; source?: 'local' | 'bundled'; filename?: string; error?: string }> => {
       try {
+        const preferredFile =
+          opts?.filename !== undefined
+            ? opts.filename
+            : startupDefaultsPrefsRef.current.localSceneFile;
+
         if (opts?.preferLocalFolder !== false) {
           const localRes = await readDefaultSceneFromLinkedFolder(
-            opts?.allowPermissionPrompt ?? true
+            opts?.allowPermissionPrompt ?? true,
+            preferredFile
           );
           if (localRes.status === 'loaded' && localRes.bundleText) {
             const imported = await importProjectJSON(localRes.bundleText, {
@@ -5452,6 +5799,35 @@ export function useMakerStore() {
     [importProjectJSON]
   );
 
+  const loadNativeBlankScene = useCallback(() => {
+    const blankLevel = createBlankLevel('Blank World', 'meadow', 'openWorld');
+    let starterStory = createDefaultStoryScene();
+    if (!startupDefaultsPrefsRef.current.useNativeCharacter && bundledDefaultCharacterId) {
+      const heroMeta = customAssetsRef.current.find((a) => a.id === bundledDefaultCharacterId);
+      if (heroMeta) {
+        starterStory = upgradeDefaultStorySceneWithCharacter(starterStory, heroMeta);
+      }
+    }
+    const baseProj = currentProject;
+    if (!baseProj) return;
+    applyProjectsState((prev) =>
+      prev.map((proj) =>
+        proj.id === baseProj.id
+          ? {
+              ...proj,
+              heroCustomAssetId: undefined,
+              levels: [blankLevel],
+              storyScene: starterStory,
+              updatedAt: new Date().toISOString(),
+            }
+          : proj
+      )
+    );
+    setSelectedLevelID(blankLevel.id);
+    setSelectedEntityID(null);
+    clearHistory();
+  }, [applyProjectsState, bundledDefaultCharacterId, clearHistory, currentProject]);
+
   const clearBundledDefaultScene = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     const res = await clearDefaultSceneOnServer();
     if (res.ok) {
@@ -5464,14 +5840,16 @@ export function useMakerStore() {
     return res;
   }, []);
 
-  // Auto-load the Default Startup Scene on fresh startup (or when a newer default scene is present
-  // and the user has not edited projects yet in this session).
+  // Auto-load the Default Startup World Scene on fresh startup (unless "Use native blank scene" is on)
   useEffect(() => {
     if (!idbHydrated || !customAssetsLoaded || defaultSceneCheckedRef.current) return;
     defaultSceneCheckedRef.current = true;
+    if (startupDefaultsPrefsRef.current.useNativeScene) return;
     let active = true;
     void (async () => {
-      if (hasUserMutatedProjectsRef.current) return;
+      if (hasUserMutatedProjectsRef.current || startupDefaultsPrefsRef.current.useNativeScene) {
+        return;
+      }
       let existingSig: string | null = null;
       try {
         existingSig = localStorage.getItem(BUNDLED_DEFAULT_SCENE_SIG_KEY);
@@ -5480,7 +5858,10 @@ export function useMakerStore() {
       }
 
       // 1. Prefer user's linked local default folder (standalone Chrome/Edge with granted permission)
-      const localRes = await readDefaultSceneFromLinkedFolder(false);
+      const localRes = await readDefaultSceneFromLinkedFolder(
+        false,
+        startupDefaultsPrefsRef.current.localSceneFile
+      );
       if (!active || hasUserMutatedProjectsRef.current) return;
       if (localRes.status === 'loaded' && localRes.bundleText && localRes.signature) {
         if (existingSig !== localRes.signature) {
@@ -6173,10 +6554,10 @@ export function useMakerStore() {
 
   const bundledDefaultMetaForSync = useMemo(
     () =>
-      bundledDefaultCharacterId
+      !startupDefaultsPrefs.useNativeCharacter && bundledDefaultCharacterId
         ? customAssets.find((a) => a.id === bundledDefaultCharacterId) ?? null
         : null,
-    [bundledDefaultCharacterId, customAssets]
+    [bundledDefaultCharacterId, customAssets, startupDefaultsPrefs.useNativeCharacter]
   );
 
   const effectiveStorySceneForSync = useMemo(() => {
@@ -6240,9 +6621,10 @@ export function useMakerStore() {
       }
       const level = proj.levels.find((l) => l.id === selectedLevelID) ?? proj.levels[0] ?? null;
       const assets = customAssetsRef.current;
-      const bundledMeta = bundledDefaultCharacterId
-        ? assets.find((a) => a.id === bundledDefaultCharacterId) ?? null
-        : null;
+      const bundledMeta =
+        !startupDefaultsPrefsRef.current.useNativeCharacter && bundledDefaultCharacterId
+          ? assets.find((a) => a.id === bundledDefaultCharacterId) ?? null
+          : null;
       const rawScene = proj.storyScene ?? createDefaultStoryScene();
       const baseScene = bundledMeta
         ? upgradeDefaultStorySceneWithCharacter(rawScene, bundledMeta)
@@ -7035,10 +7417,15 @@ export function useMakerStore() {
     importProjectFile,
     saveCurrentAsDefaultScene,
     loadDefaultSceneNow,
+    loadNativeBlankScene,
     clearBundledDefaultScene,
     importSavedCharacterZip,
     bundledDefaultCharacterId,
     markBundledDefaultCharacter,
+    placeOrSwapCharacterInStory,
+    startupDefaultsPrefs,
+    updateStartupDefaultsPrefs,
+    loadStartupCharacterNow,
     saveProjectStateNow: flushProjectsToStorage,
     issues,
     suggestions,

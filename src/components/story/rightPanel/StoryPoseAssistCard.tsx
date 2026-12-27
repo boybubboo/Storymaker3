@@ -27,7 +27,9 @@ import { useStoryToolHelp } from '../StoryToolHelpContext';
 import {
   countLimbPinKeyframes,
   evaluateLimbPinsAtTime,
+  getActiveTargetLayer,
 } from '../storyLayerCurveHelpers';
+import { isPuppetPoseSeatedOrReclined } from '../../../three/story/storySmartSnap';
 
 export interface StoryPoseAssistCardProps {
   character: StorySceneItem;
@@ -105,6 +107,9 @@ export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
   const isNaturalLimits = character.puppetClamp !== false;
   const isAutoBalance = character.autoBalance !== false;
   const isFeetPlanted = character.keepFeetPlanted !== false;
+  const isSeatedOrReclined = isPuppetPoseSeatedOrReclined(
+    getActiveTargetLayer(character).puppetPose ?? character.puppetPose
+  );
 
   const hasPolishOverrides =
     !autoClavicle ||
@@ -735,9 +740,15 @@ export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
           onClick={() =>
             onUpdateSceneItem(character.id, { autoBalance: !isAutoBalance })
           }
-          title="Counter-balance upper torso over the character's support base"
+          title={
+            isSeatedOrReclined
+              ? 'Paused automatically while sitting or lying down; resumes when standing'
+              : "Counter-balance upper torso over the character's support base"
+          }
           className={`px-2 py-1.5 rounded-lg text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
-            isAutoBalance
+            isSeatedOrReclined
+              ? 'opacity-55 bg-[#E6F0E4]/55 dark:bg-[#132219] text-slate-500 dark:text-[#8CA896] border-[#365B43]/60'
+              : isAutoBalance
               ? 'bg-[#2BB673]/20 text-[#1A7F4D] dark:text-[#6EE7B7] border-[#2BB673]'
               : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70'
           }`}
@@ -752,15 +763,21 @@ export const StoryPoseAssistCard: React.FC<StoryPoseAssistCardProps> = ({
           onClick={() =>
             onUpdateSceneItem(character.id, { keepFeetPlanted: !isFeetPlanted })
           }
-          title="Keep feet grounded on the floor and fold knees naturally when lowering hips"
+          title={
+            isSeatedOrReclined
+              ? 'Standing foot-lock pauses automatically while sitting or lying down so legs stay relaxed'
+              : 'Keep feet grounded on the floor and fold knees naturally when lowering hips'
+          }
           className={`px-2 py-1.5 rounded-lg text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
-            isFeetPlanted
+            isSeatedOrReclined && isFeetPlanted
+              ? 'bg-[#E6F0E4]/65 dark:bg-[#132219] text-slate-600 dark:text-[#9CC7AA] border-[#365B43]/80'
+              : isFeetPlanted
               ? 'bg-[#2BB673]/20 text-[#1A7F4D] dark:text-[#6EE7B7] border-[#2BB673]'
               : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70'
           }`}
         >
           <Footprints size={11} />
-          <span>Feet Planted</span>
+          <span>{isSeatedOrReclined && isFeetPlanted ? 'Grounded' : 'Feet Planted'}</span>
         </button>
       </div>
 
