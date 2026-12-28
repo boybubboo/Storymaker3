@@ -1,4 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Boxes,
+  Clapperboard,
+  Layers,
+  Package,
+  PersonStanding,
+  Sun,
+} from 'lucide-react';
 import type { MakerStore } from '../../store/useMakerStore';
 import type {
   AudioClipMeta,
@@ -245,13 +253,19 @@ interface StoryLeftPanelProps {
   mobileDrawerMode?: boolean;
 }
 
-const LEFT_TABS: { id: StoryLeftTab; label: string; helpId: StoryHelpId }[] = [
-  { id: 'scene', label: 'SCENE', helpId: 'tabScene' },
-  { id: 'assets', label: 'ASSETS', helpId: 'tabAssets' },
-  { id: 'animate', label: 'ANIMATE', helpId: 'tabAnimate' },
-  { id: 'layers', label: 'LAYERS', helpId: 'tabLayers' },
-  { id: 'look', label: 'LOOK', helpId: 'tabLook' },
-  { id: 'storyboard', label: 'BOARD', helpId: 'tabBoard' },
+const LEFT_TABS: {
+  id: StoryLeftTab;
+  label: string;
+  fullLabel: string;
+  helpId: StoryHelpId;
+  icon: React.FC<{ size?: number; strokeWidth?: number; className?: string }>;
+}[] = [
+  { id: 'scene', label: 'Scene', fullLabel: 'Scene Outliner', helpId: 'tabScene', icon: Boxes },
+  { id: 'assets', label: 'Assets', fullLabel: 'Assets Library', helpId: 'tabAssets', icon: Package },
+  { id: 'animate', label: 'Anim', fullLabel: 'Animate & Pose', helpId: 'tabAnimate', icon: PersonStanding },
+  { id: 'layers', label: 'Layers', fullLabel: 'Animation Layers', helpId: 'tabLayers', icon: Layers },
+  { id: 'look', label: 'Look', fullLabel: 'Lighting & Look', helpId: 'tabLook', icon: Sun },
+  { id: 'storyboard', label: 'Board', fullLabel: 'Storyboard', helpId: 'tabBoard', icon: Clapperboard },
 ];
 
 export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
@@ -386,7 +400,7 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
   onDeleteSavedPoseByTarget,
   mobileDrawerMode = false,
 }) => {
-  const { hoverBind } = useStoryToolHelp();
+  const { showTips, hoverBind } = useStoryToolHelp();
   const { clips: audioClips } = useAudioLibrary();
   const [assetTab, setAssetTab] = useState<AssetCategoryTab>('all');
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -626,21 +640,31 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
           : `w-full lg:w-[310px] xl:w-[336px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
       }
     >
-      {/* 6 Top-Level Tabs in a Bold 3x2 Grid */}
-      <div className="shrink-0 p-2 bg-[#E7ECE5] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] grid grid-cols-3 gap-1.5">
+      {/* 6 Top-Level Tabs in a Streamlined Single-Row Strip */}
+      <div
+        role="tablist"
+        aria-label="Story Studio Sections"
+        className="shrink-0 p-1.5 bg-[#E7ECE5] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] grid grid-cols-6 gap-1"
+      >
         {LEFT_TABS.map((tab) => {
           const active = activeTab === tab.id;
+          const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={tab.fullLabel}
+              title={showTips ? undefined : tab.fullLabel}
               onClick={() => onChangeTab(tab.id)}
               {...hoverBind(tab.helpId)}
-              className={`py-2 px-2 rounded-xl text-[11px] tracking-wide uppercase text-center whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+              className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[9.5px] leading-none tracking-tight uppercase whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
                 active ? `${EMBOSSED_TAB_YELLOW} font-black` : `${EMBOSSED_TAB_DARKER} font-extrabold`
               }`}
             >
-              {tab.label}
+              <Icon size={13} strokeWidth={active ? 2.4 : 2.1} className="shrink-0" />
+              <span>{tab.label}</span>
             </button>
           );
         })}

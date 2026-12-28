@@ -1199,6 +1199,19 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
     </>
   );
 
+  const hasJumpLinks =
+    !faceStudioActive &&
+    Boolean(
+      (resolvedContext?.kind === 'actionDesigner' &&
+        (resolvedContext.returnToPinPath || onOpenPinPath || onOpenWalkDesigner)) ||
+      (resolvedContext?.kind === 'motionPreset' &&
+        (resolvedContext.preset.slot === 'walk' || resolvedContext.preset.slot === 'run') &&
+        (resolvedContext.returnToPinPath || onOpenPinPath || onOpenActionDesigner)) ||
+      (resolvedContext?.kind === 'gestureDesigner' &&
+        (onOpenActionDesigner || onOpenHeadPuppeteer)) ||
+      (resolvedContext?.kind === 'headPuppeteer' && onOpenGestureDesigner)
+    );
+
   return (
     <aside
       aria-label="MODIFY Inspector Panel"
@@ -1215,11 +1228,8 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             <SlidersHorizontal size={12} />
             <span className="truncate">Modify · {contextHeaderLabel.type}</span>
           </div>
-          <div className="flex items-center justify-between gap-1.5 mt-0.5">
-            <div className="text-sm font-display font-extrabold truncate text-slate-900 dark:text-[#ECEFEA]">
-              {contextHeaderLabel.name}
-            </div>
-            {contextualJumpLinks}
+          <div className="text-sm font-display font-extrabold truncate text-slate-900 dark:text-[#ECEFEA] mt-0.5">
+            {contextHeaderLabel.name}
           </div>
         </div>
         {selectedIds.length > 1 && resolvedContext?.kind === 'sceneItem' && (
@@ -1228,6 +1238,16 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
           </span>
         )}
       </div>
+
+      {/* Contextual Sub-tool Breadcrumbs & Designer Jump Links */}
+      {hasJumpLinks && (
+        <div className="px-3 py-1.5 border-b border-[#BAC4BB]/80 dark:border-[#2C352F]/80 bg-[#E0E5DC]/80 dark:bg-[#121614] flex items-center gap-2 overflow-x-auto maker-scroll shrink-0">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 shrink-0">
+            Tools:
+          </span>
+          {contextualJumpLinks}
+        </div>
+      )}
 
       {/* Contextual Character Inspector Switcher — jump directly between Character, Live Poser, and Joint */}
       {inspectorChar && (

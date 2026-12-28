@@ -4,6 +4,7 @@ import {
   CameraOff,
   ChevronDown,
   Clapperboard,
+  Compass,
   Eye,
   EyeOff,
   Footprints,
@@ -157,7 +158,7 @@ const ThickDivider: React.FC = () => (
   <div aria-hidden="true" className="w-px h-4 bg-black/[0.12] dark:bg-white/[0.1] mx-1.5 shrink-0" />
 );
 
-const ViewLetterGlyph: React.FC<{ letter: StoryViewAngle }> = ({ letter }) => (
+const ViewLetterGlyph: React.FC<{ letter: StoryViewAngle | '3D' }> = ({ letter }) => (
   <svg
     width="15"
     height="15"
@@ -178,10 +179,10 @@ const ViewLetterGlyph: React.FC<{ letter: StoryViewAngle }> = ({ letter }) => (
     />
     <text
       x="8"
-      y="11.2"
+      y={letter === '3D' ? '10.9' : '11.2'}
       textAnchor="middle"
       fill="currentColor"
-      fontSize="9.2"
+      fontSize={letter === '3D' ? '7.2' : '9.2'}
       fontWeight="900"
       fontFamily="ui-sans-serif, system-ui, sans-serif"
     >
@@ -261,6 +262,13 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
   const [overlaysPos, setOverlaysPos] = useState<{ top: number; left: number }>({
     top: 120,
     left: 420,
+  });
+
+  const [angleMenuOpen, setAngleMenuOpen] = useState(false);
+  const angleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [angleMenuPos, setAngleMenuPos] = useState<{ top: number; left: number }>({
+    top: 120,
+    left: 190,
   });
 
   const hasCustomOverlayState =
@@ -373,56 +381,62 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
 
         <ThickDivider />
 
-        {/* Orthogonal View Angles: F, B, T, L, R, H (Head Close-Up) + View Lock */}
-        {(
-          [
-            { key: 'F', helpId: 'viewFront', label: 'Front View (F)' },
-            { key: 'B', helpId: 'viewBack', label: 'Back View (B)' },
-            { key: 'T', helpId: 'viewTop', label: 'Top View (T)' },
-            { key: 'L', helpId: 'viewLeft', label: 'Left Side View (L)' },
-            { key: 'R', helpId: 'viewRight', label: 'Right Side View (R)' },
-            { key: 'H', helpId: 'viewHead', label: 'Head Close-Up View (H)' },
-          ] as const
-        ).map((v) => (
-          <SymbolButton
-            key={v.key}
-            helpId={v.helpId}
-            label={v.label}
-            active={activeViewAngle === v.key}
-            onClick={() => onSnapViewAngle(v.key)}
-          >
-            <ViewLetterGlyph letter={v.key} />
-          </SymbolButton>
-        ))}
-
-        <SymbolButton
-          helpId="viewLock"
-          label={
-            viewLocked
-              ? 'View Locked (Click to Unlock Orbit, Zoom & Pan)'
-              : 'Lock View (Prevent Accidental Camera Movement While Posing)'
-          }
-          active={viewLocked}
-          accent="yellow"
-          onClick={onToggleViewLocked}
-        >
-          {viewLocked ? <Lock size={13} strokeWidth={2.5} /> : <Unlock size={13} strokeWidth={2.4} />}
-        </SymbolButton>
-
-        {onToggleOrthoLock && (
-          <SymbolButton
-            label={
-              orthoLockMode !== 'off'
-                ? `Ortho ${orthoLockMode.toUpperCase()} Lock Active (Pan & Zoom Only · Click to Return to 3D)`
-                : 'Orthographic Profile Lock (Exact Front/Side/Top Projection · Locks Rotation, Allows Pan & Zoom)'
+        {/* Compact Camera Angle & Lock Selector */}
+        <div className="relative group shrink-0">
+          <button
+            ref={angleBtnRef}
+            type="button"
+            onClick={() => {
+              const next = !angleMenuOpen;
+              if (next && angleBtnRef.current) {
+                const r = angleBtnRef.current.getBoundingClientRect();
+                setAngleMenuPos({
+                  top: Math.round(r.bottom + 6),
+                  left: Math.min(Math.round(r.left), Math.max(8, window.innerWidth - 268)),
+                });
+              }
+              setSwitcherOpen(false);
+              setOverlaysOpen(false);
+              setStageSenseOpen(false);
+              setAngleMenuOpen(next);
+            }}
+            title={
+              showTips
+                ? undefined
+                : `Camera Angle & Locks (${activeViewAngle ?? '3D'}${
+                    orthoLockMode !== 'off' ? ` · Ortho ${orthoLockMode.toUpperCase()}` : ''
+                  }${viewLocked ? ' · Locked' : ''})`
             }
-            active={orthoLockMode !== 'off'}
-            accent="orange"
-            onClick={onToggleOrthoLock}
+            aria-label="Camera Angle & Locks"
+            aria-expanded={angleMenuOpen}
+            className={`h-8 px-2 rounded-lg border flex items-center gap-1.5 transition-all active:translate-y-[0.5px] ${
+              orthoLockMode !== 'off'
+                ? 'bg-[#CF8B57] text-[#1B1D19] border-[#965F36] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-1.5px_0_rgba(105,60,24,0.32),0_1.5px_2px_rgba(0,0,0,0.22)]'
+                : viewLocked || activeViewAngle || angleMenuOpen
+                ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
+                : 'bg-[#E5EAE3] dark:bg-[#1E2420] border-[#BFC8BF] dark:border-[#323B35] text-slate-700 dark:text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
+            }`}
           >
-            <Scan size={13} strokeWidth={2.5} />
-          </SymbolButton>
-        )}
+            {activeViewAngle ? (
+              <ViewLetterGlyph letter={activeViewAngle} />
+            ) : (
+              <Compass size={14} strokeWidth={2.2} />
+            )}
+            {viewLocked && <Lock size={11} strokeWidth={2.6} />}
+            {orthoLockMode !== 'off' && <Scan size={11} strokeWidth={2.6} />}
+            <ChevronDown size={11} strokeWidth={2.4} />
+          </button>
+          {!showTips && (
+            <span
+              role="tooltip"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2.5 py-1 rounded-lg bg-[#111412] border border-white/10 text-zinc-100 text-[11px] font-semibold whitespace-nowrap shadow-lg"
+            >
+              Angle: {activeViewAngle ?? '3D'}
+              {orthoLockMode !== 'off' ? ` · Ortho ${orthoLockMode.toUpperCase()}` : ''}
+              {viewLocked ? ' · Locked' : ''}
+            </span>
+          )}
+        </div>
 
         <ThickDivider />
 
@@ -462,6 +476,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
               }
               setOverlaysOpen(false);
               setStageSenseOpen(false);
+              setAngleMenuOpen(false);
               setSwitcherOpen(next);
             }}
             title={showTips ? undefined : `Camera Switcher (${activeCameraLabel})`}
@@ -563,6 +578,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
               }
               setSwitcherOpen(false);
               setStageSenseOpen(false);
+              setAngleMenuOpen(false);
               setOverlaysOpen(next);
             }}
             title={showTips ? undefined : 'Viewport Overlays (Grid, Camera Icons, Light Icons)'}
@@ -606,6 +622,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                 }
                 setSwitcherOpen(false);
                 setOverlaysOpen(false);
+                setAngleMenuOpen(false);
                 setStageSenseOpen(next);
               }}
               title={`Stage Sense Interactive Filter (${activeStageSenseLabel})`}
@@ -1054,6 +1071,129 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                 </span>
               </button>
             )}
+          </div>
+        </>
+      )}
+      {/* Fixed Camera Angle & Lock Menu */}
+      {angleMenuOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setAngleMenuOpen(false)} />
+          <div
+            role="menu"
+            aria-label="Camera Angle & Locks"
+            style={{ top: angleMenuPos.top, left: angleMenuPos.left }}
+            className="fixed z-50 w-64 rounded-xl bg-[#F4F6F3] dark:bg-[#161917] border border-black/[0.1] dark:border-white/[0.1] shadow-2xl p-2.5 space-y-2.5"
+          >
+            <div className="px-0.5 flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8C702D] dark:text-[#DEC37E]">
+                Camera Angle
+              </div>
+              <span className="text-[10px] font-mono font-semibold text-slate-500 dark:text-zinc-400">
+                {activeViewAngle ?? '3D'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { key: 'F', short: 'Front', helpId: 'viewFront' },
+                  { key: 'B', short: 'Back', helpId: 'viewBack' },
+                  { key: 'T', short: 'Top', helpId: 'viewTop' },
+                  { key: 'L', short: 'Left', helpId: 'viewLeft' },
+                  { key: 'R', short: 'Right', helpId: 'viewRight' },
+                  { key: 'H', short: 'Head', helpId: 'viewHead' },
+                ] as const
+              ).map((v) => {
+                const active = activeViewAngle === v.key;
+                return (
+                  <button
+                    key={v.key}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => onSnapViewAngle(v.key)}
+                    {...hoverBind(v.helpId)}
+                    className={`px-2 py-2 rounded-lg border flex items-center gap-1.5 text-xs font-semibold transition-all ${
+                      active
+                        ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28)]'
+                        : 'bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-slate-700 dark:text-zinc-200 hover:bg-black/[0.07] dark:hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <ViewLetterGlyph letter={v.key} />
+                    <span className="truncate">{v.short}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-black/[0.08] dark:border-white/[0.08] space-y-1.5">
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={viewLocked}
+                onClick={onToggleViewLocked}
+                {...hoverBind('viewLock')}
+                className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                  viewLocked
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]/60 text-slate-900 dark:text-zinc-100'
+                    : 'bg-black/[0.025] dark:bg-white/[0.03] border-transparent text-slate-700 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {viewLocked ? (
+                    <Lock size={13} strokeWidth={2.4} className="text-[#8C702D] dark:text-[#DEC37E] shrink-0" />
+                  ) : (
+                    <Unlock size={13} strokeWidth={2.2} className="opacity-70 shrink-0" />
+                  )}
+                  <span className="truncate">Lock Camera View</span>
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                    viewLocked
+                      ? 'bg-[#DEC37E] text-[#1B1D19]'
+                      : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {viewLocked ? 'On' : 'Off'}
+                </span>
+              </button>
+
+              {onToggleOrthoLock && (
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={orthoLockMode !== 'off'}
+                  onClick={onToggleOrthoLock}
+                  className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                    orthoLockMode !== 'off'
+                      ? 'bg-[#CF8B57]/18 border-[#CF8B57]/60 text-slate-900 dark:text-zinc-100'
+                      : 'bg-black/[0.025] dark:bg-white/[0.03] border-transparent text-slate-700 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Scan
+                      size={13}
+                      strokeWidth={2.4}
+                      className={
+                        orthoLockMode !== 'off'
+                          ? 'text-[#B56E3A] dark:text-[#CF8B57] shrink-0'
+                          : 'opacity-70 shrink-0'
+                      }
+                    />
+                    <span className="truncate">Ortho Profile Lock</span>
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                      orthoLockMode !== 'off'
+                        ? 'bg-[#CF8B57] text-[#1B1D19]'
+                        : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    {orthoLockMode !== 'off' ? orthoLockMode : 'Off'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}
