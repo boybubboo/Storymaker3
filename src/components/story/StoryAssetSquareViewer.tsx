@@ -60,6 +60,7 @@ import {
 import { isLocomotionSlot } from './storyWalkGait';
 import {
   evaluateActionDesignerFrame,
+  type ActionHandPoses,
   type ActionPoseSculptDelta,
   type ActionPropShapeKind,
   type StoryActionDesignerParams,
@@ -106,6 +107,8 @@ export interface StoryActionPreviewConfig {
   speed: number;
   /** Optional live unsaved pose sculpt delta previewed at the current scrubbed frame */
   draftSculptDelta?: ActionPoseSculptDelta | null;
+  /** Optional live unsaved hand poses previewed at the current scrubbed frame */
+  draftHandPoses?: ActionHandPoses | null;
   onTimeChange?: (u: number, phase: string) => void;
   onPlayStateChange?: (playing: boolean) => void;
 }
@@ -998,12 +1001,15 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               propDepthMeters: ap.propDepth,
               mirror: ap.mirror,
               draftSculptDelta: !ap.isPlaying ? ap.draftSculptDelta : null,
+              draftHandPoses: !ap.isPlaying ? ap.draftHandPoses : null,
             });
             cur.runtime.instance.setTestOverride({
               kind: 'poseSnapshot',
               bones: frame.bones,
               hipsOffsetY: frame.hipsOffsetY,
+              handPoses: frame.handPoses,
             });
+            cur.runtime.instance.proceduralRig?.setHandTestOverride(frame.handPoses);
             cur.runtime.instance.update(0, 1);
             cur.runtime.instance.group.position.set(0, frame.rootOffsetY, frame.rootOffsetZ);
             cur.runtime.instance.group.rotation.y = THREE.MathUtils.degToRad(frame.rootYawDeg);

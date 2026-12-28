@@ -4,7 +4,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardPaste,
+  Copy,
   FlipHorizontal2,
+  Focus,
+  Hand,
   KeyRound,
   Lock,
   Package,
@@ -47,6 +51,7 @@ import {
   STORY_ACTION_DESIGNER_PRESETS,
   analyzeActionFit,
   bakeActionDesignerToCustomPreset,
+  evaluateActionHandPoses,
   evaluateActionSculptDelta,
   getActionPresetById,
   isSculptDeltaNonZero,
@@ -54,6 +59,7 @@ import {
   resolveLimbPinAnchorForSurface,
   saveStoryActionPresetOverrides,
   type ActionDesignerKeyframe,
+  type ActionHandPoses,
   type ActionLimbPinSpan,
   type ActionLimbPinTarget,
   type ActionPinSurfaceMode,
@@ -62,7 +68,11 @@ import {
   type StoryActionDesignerId,
   type StoryActionDesignerParams,
 } from '../storyActionDesigner';
-import { type StoryAssetPreviewTarget } from '../storyHelpers';
+import {
+  DEFAULT_HAND_POSE,
+  STORY_HAND_GESTURE_PRESETS,
+  type StoryAssetPreviewTarget,
+} from '../storyHelpers';
 import { LAYER_MASK_OPTIONS } from '../storyLayerCurveHelpers';
 import {
   DEFAULT_CHARACTER_PIN_METRICS,
@@ -70,9 +80,183 @@ import {
   type TargetPropBounds,
 } from '../storyPinPathPlanner';
 import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
+import {
+  StoryHandGripControllerCard,
+  type StoryHandGripValue,
+} from './StoryHandGripControllerCard';
 import { DesignerMainStageBar, SliderNumericPair } from './StoryRightShared';
 
 const KEY_SNAP_EPS = 0.02;
+
+type ActionSculptRegion = 'hands' | 'arms' | 'head' | 'torso' | 'legs';
+
+const SCULPT_REGIONS: { id: ActionSculptRegion; label: string }[] = [
+  { id: 'hands', label: 'Hands' },
+  { id: 'arms', label: 'Arms' },
+  { id: 'head', label: 'Head' },
+  { id: 'torso', label: 'Torso' },
+  { id: 'legs', label: 'Legs' },
+];
+
+const HAND_PRIMARY_ACTIONS = new Set<StoryActionDesignerId>([
+  'throwObject',
+  'pickUp',
+  'putDown',
+  'reachOpen',
+  'pushPull',
+]);
+
+const ARM_PRIMARY_ACTIONS = new Set<StoryActionDesignerId>(['vaultOver', 'climbOver']);
+
+const LEG_PRIMARY_ACTIONS = new Set<StoryActionDesignerId>([
+  'stepOver',
+  'jumpOver',
+  'runningJump',
+  'dropDown',
+  'kneelCrouch',
+]);
+
+function getDefaultSculptRegion(actionId: StoryActionDesignerId): ActionSculptRegion {
+  if (HAND_PRIMARY_ACTIONS.has(actionId)) return 'hands';
+  if (ARM_PRIMARY_ACTIONS.has(actionId)) return 'arms';
+  if (LEG_PRIMARY_ACTIONS.has(actionId)) return 'legs';
+  return 'torso';
+}
+
+function getDefaultHandSideForAction(
+  actionId: StoryActionDesignerId,
+  leadSide: 'left' | 'right'
+): 'left' | 'right' | 'both' {
+  if (actionId === 'pushPull' || actionId === 'vaultOver' || actionId === 'climbOver') {
+    return 'both';
+  }
+  return leadSide;
+}
+
+const ACTION_EXTRA_HAND_SHAPES: {
+  id: string;
+  label: string;
+  pose: Partial<StoryHandGripValue>;
+}[] = [
+  {
+    id: 'pinch',
+    label: 'Pinch',
+    pose: {
+      fingerBend: 0.25,
+      thumbBend: 0.72,
+      indexBend: 0.75,
+      middleBend: 0.16,
+      ringBend: 0.2,
+      pinkyBend: 0.24,
+      splay: 0.06,
+      preset: undefined,
+    },
+  },
+  {
+    id: 'cupped',
+    label: 'Cupped',
+    pose: {
+      fingerBend: 0.42,
+      thumbBend: 0.36,
+      indexBend: 0.38,
+      middleBend: 0.44,
+      ringBend: 0.48,
+      pinkyBend: 0.52,
+      splay: -0.18,
+      preset: undefined,
+    },
+  },
+  {
+    id: 'claw',
+    label: 'Claw',
+    pose: {
+      fingerBend: 0.62,
+      thumbBend: 0.54,
+      indexBend: 0.62,
+      middleBend: 0.66,
+      ringBend: 0.68,
+      pinkyBend: 0.7,
+      splay: 0.34,
+      preset: undefined,
+    },
+  },
+  {
+    id: 'stop',
+    label: 'Stop',
+    pose: {
+      wristBendDeg: -54,
+      fingerBend: 0,
+      thumbBend: 0.1,
+      indexBend: 0,
+      middleBend: 0,
+      ringBend: 0,
+      pinkyBend: 0,
+      splay: -0.15,
+      preset: 'open',
+    },
+  },
+  {
+    id: 'wave',
+    label: 'Wave',
+    pose: {
+      wristBendDeg: -10,
+      wristTiltDeg: 18,
+      fingerBend: 0.04,
+      thumbBend: 0.08,
+      indexBend: 0.02,
+      middleBend: 0.02,
+      ringBend: 0.05,
+      pinkyBend: 0.08,
+      splay: 0.22,
+      preset: 'open',
+    },
+  },
+];
+
+const ARM_SCULPT_FIELDS = [
+  'ShoulderShrug',
+  'ShoulderFwdBack',
+  'ShoulderTilt',
+  'ArmLift',
+  'ArmSpread',
+  'ArmTwist',
+  'ElbowBend',
+  'ForearmTwist',
+  'ForearmFlare',
+  'WristBend',
+  'WristTwist',
+  'WristTilt',
+] as const;
+
+const LEG_SCULPT_FIELDS = [
+  'ThighLift',
+  'ThighSpread',
+  'ThighTwist',
+  'KneeBend',
+  'FootAngle',
+  'FootTurn',
+  'FootRoll',
+] as const;
+
+const HEAD_SCULPT_KEYS: (keyof ActionPoseSculptDelta)[] = [
+  'headPitch',
+  'headYaw',
+  'headRoll',
+  'neckPitch',
+  'neckYaw',
+  'neckRoll',
+];
+
+const TORSO_SCULPT_KEYS: (keyof ActionPoseSculptDelta)[] = [
+  'hipsY',
+  'rootZ',
+  'bodyYaw',
+  'hipsPitch',
+  'hipsRoll',
+  'torsoLean',
+  'torsoTwist',
+  'torsoSideBend',
+];
 
 const PIN_PATH_SYNCABLE_ACTIONS = new Set<StoryActionDesignerId>([
   'stepOver',
@@ -97,23 +281,48 @@ function sanitizeSculptDelta(delta: ActionPoseSculptDelta): ActionPoseSculptDelt
   return clean;
 }
 
+function cloneActionHandPoses(hp?: ActionHandPoses | null): ActionHandPoses | undefined {
+  if (!hp || (!hp.left && !hp.right)) return undefined;
+  return {
+    ...(hp.left ? { left: { ...hp.left } } : {}),
+    ...(hp.right ? { right: { ...hp.right } } : {}),
+  };
+}
+
 function upsertSculptKeyframe(
   existing: ActionDesignerKeyframe[] | undefined,
   timeNorm: number,
-  delta: ActionPoseSculptDelta
+  delta: ActionPoseSculptDelta,
+  handPoses?: ActionHandPoses | null
 ): ActionDesignerKeyframe[] {
   const list = [...(existing ?? [])];
   const roundedTime = Math.round(Math.max(0, Math.min(1, timeNorm)) * 1000) / 1000;
   const clean = sanitizeSculptDelta(delta);
   const idx = list.findIndex((k) => Math.abs(k.time - roundedTime) <= KEY_SNAP_EPS);
+  const resolvedHandPoses =
+    handPoses === null
+      ? undefined
+      : handPoses !== undefined
+      ? cloneActionHandPoses(handPoses)
+      : idx >= 0
+      ? cloneActionHandPoses(list[idx].handPoses)
+      : undefined;
   if (idx >= 0) {
-    list[idx] = { ...list[idx], delta: clean };
+    const nextKf: ActionDesignerKeyframe = { ...list[idx], delta: clean };
+    if (resolvedHandPoses) {
+      nextKf.handPoses = resolvedHandPoses;
+    } else {
+      delete nextKf.handPoses;
+    }
+    list[idx] = nextKf;
   } else {
-    list.push({
+    const nextKf: ActionDesignerKeyframe = {
       id: `ak_${uid()}`,
       time: roundedTime,
       delta: clean,
-    });
+      ...(resolvedHandPoses ? { handPoses: resolvedHandPoses } : {}),
+    };
+    list.push(nextKf);
   }
   return list.sort((a, b) => a.time - b.time);
 }
@@ -204,7 +413,14 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
         return {
           ...saved,
           actionId: id,
-          customKeys: saved.customKeys ? saved.customKeys.map((k) => ({ ...k, delta: { ...k.delta } })) : undefined,
+          handPoses: cloneActionHandPoses(saved.handPoses),
+          customKeys: saved.customKeys
+            ? saved.customKeys.map((k) => ({
+                ...k,
+                delta: { ...k.delta },
+                ...(k.handPoses ? { handPoses: cloneActionHandPoses(k.handPoses) } : {}),
+              }))
+            : undefined,
           limbPins: saved.limbPins
             ? saved.limbPins.map((p) => ({ ...p, anchor: [...p.anchor] as [number, number, number] }))
             : undefined,
@@ -250,6 +466,32 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [autoKey, setAutoKey] = useState<boolean>(false);
   const [draftDelta, setDraftDelta] = useState<ActionPoseSculptDelta | null>(null);
+  const [draftHandPoses, setDraftHandPoses] = useState<ActionHandPoses | null>(null);
+
+  // Contextual Full-Body & Hand Sculptor region and side selectors
+  const [sculptRegion, setSculptRegion] = useState<ActionSculptRegion>(() =>
+    getDefaultSculptRegion(initialActionId ?? 'stepOver')
+  );
+  const [handSide, setHandSide] = useState<'left' | 'right' | 'both'>(() =>
+    getDefaultHandSideForAction(
+      initialActionId ?? 'stepOver',
+      getActionPresetById(initialActionId ?? 'stepOver').params.leadSide
+    )
+  );
+  const [armSide, setArmSide] = useState<'left' | 'right' | 'both'>(() =>
+    ARM_PRIMARY_ACTIONS.has(initialActionId ?? 'stepOver')
+      ? 'both'
+      : getActionPresetById(initialActionId ?? 'stepOver').params.leadSide
+  );
+  const [legSide, setLegSide] = useState<'left' | 'right' | 'both'>(
+    () => getActionPresetById(initialActionId ?? 'stepOver').params.leadSide
+  );
+  const [copiedPose, setCopiedPose] = useState<{
+    delta: ActionPoseSculptDelta;
+    handPoses?: ActionHandPoses;
+  } | null>(null);
+  const [copyFlash, setCopyFlash] = useState<boolean>(false);
+  const [focusHandCamera, setFocusHandCamera] = useState<boolean>(false);
 
   // Blending / Chain options
   const [blendIn, setBlendIn] = useState(0.2);
@@ -265,10 +507,6 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   const [presetsOpen, setPresetsOpen] = useState(true);
   const [locksOpen, setLocksOpen] = useState(false);
   const [sculptOpen, setSculptOpen] = useState(true);
-  const [leadLegSubOpen, setLeadLegSubOpen] = useState(true);
-  const [trailLegSubOpen, setTrailLegSubOpen] = useState(false);
-  const [hipsTorsoSubOpen, setHipsTorsoSubOpen] = useState(false);
-  const [armsSubOpen, setArmsSubOpen] = useState(false);
   const [targetOpen, setTargetOpen] = useState(true);
   const [controllersOpen, setControllersOpen] = useState(false);
   const [entrySubOpen, setEntrySubOpen] = useState(true);
@@ -300,11 +538,17 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   useEffect(() => {
     if (!initialActionId) return;
     const def = getActionPresetById(initialActionId);
+    const nextParams = resolvePresetParams(def.id);
     setActiveActionId(def.id);
-    setParams(resolvePresetParams(def.id));
+    setParams(nextParams);
     setTimeNorm(0);
     setIsPlaying(false);
     setDraftDelta(null);
+    setDraftHandPoses(null);
+    setSculptRegion(getDefaultSculptRegion(def.id));
+    setHandSide(getDefaultHandSideForAction(def.id, nextParams.leadSide));
+    setArmSide(ARM_PRIMARY_ACTIONS.has(def.id) ? 'both' : nextParams.leadSide);
+    setLegSide(nextParams.leadSide);
     if (!initialTargetPropId) {
       setPropHeight(def.defaultPropHeight);
       setPropDepth(def.defaultPropDepth);
@@ -373,8 +617,45 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     [customKeys, timeNorm]
   );
 
+  const evaluatedHandPosesAtPlayhead = useMemo(
+    () => evaluateActionHandPoses(params, timeNorm, null),
+    [params, timeNorm]
+  );
+
   const displayedSculpt = draftDelta ?? evaluatedSculptAtPlayhead;
-  const hasUnsavedDraft = draftDelta !== null;
+  const displayedHandPoses = useMemo(
+    () => ({
+      left: draftHandPoses?.left ?? evaluatedHandPosesAtPlayhead.left,
+      right: draftHandPoses?.right ?? evaluatedHandPosesAtPlayhead.right,
+    }),
+    [draftHandPoses, evaluatedHandPosesAtPlayhead]
+  );
+  const hasUnsavedDraft = draftDelta !== null || draftHandPoses !== null;
+  const hasHandKeyframes = useMemo(
+    () => customKeys.some((k) => Boolean(k.handPoses?.left || k.handPoses?.right)),
+    [customKeys]
+  );
+  const hasCustomHandPoses = Boolean(
+    draftHandPoses || params.handPoses?.left || params.handPoses?.right || hasHandKeyframes
+  );
+
+  const regionHasEdits = useMemo<Record<ActionSculptRegion, boolean>>(() => {
+    const hasAny = (keys: (keyof ActionPoseSculptDelta)[]) =>
+      keys.some((k) => Math.abs(displayedSculpt[k] ?? 0) > 0.01);
+    const armKeys = ARM_SCULPT_FIELDS.flatMap(
+      (f) => [`lead${f}`, `trail${f}`] as (keyof ActionPoseSculptDelta)[]
+    );
+    const legKeys = LEG_SCULPT_FIELDS.flatMap(
+      (f) => [`lead${f}`, `trail${f}`] as (keyof ActionPoseSculptDelta)[]
+    );
+    return {
+      hands: hasCustomHandPoses,
+      arms: hasAny(armKeys),
+      head: hasAny(HEAD_SCULPT_KEYS),
+      torso: hasAny(TORSO_SCULPT_KEYS),
+      legs: hasAny(legKeys),
+    };
+  }, [displayedSculpt, hasCustomHandPoses]);
 
   const limbPins = useMemo(
     () => [...(params.limbPins ?? [])].sort((a, b) => a.lockTime - b.lockTime),
@@ -511,11 +792,17 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
   const handleSelectPreset = (id: StoryActionDesignerId) => {
     const def = getActionPresetById(id);
+    const nextParams = resolvePresetParams(id);
     setActiveActionId(id);
-    setParams(resolvePresetParams(id));
+    setParams(nextParams);
     setTimeNorm(0);
     setIsPlaying(false);
     setDraftDelta(null);
+    setDraftHandPoses(null);
+    setSculptRegion(getDefaultSculptRegion(id));
+    setHandSide(getDefaultHandSideForAction(id, nextParams.leadSide));
+    setArmSide(ARM_PRIMARY_ACTIONS.has(id) ? 'both' : nextParams.leadSide);
+    setLegSide(nextParams.leadSide);
     setPendingChainRefresh(false);
     setChainUpdatedNotice(null);
     if (!selectedPropItem) {
@@ -535,28 +822,48 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     setStageActive(true);
     setIsPlaying(false);
     setDraftDelta(null);
+    setDraftHandPoses(null);
     setTimeNorm(clamped);
-  }, []);
+  }, [setStageActive]);
 
   const handleTogglePlay = useCallback(() => {
     setStageActive(true);
     setDraftDelta(null);
+    setDraftHandPoses(null);
     setIsPlaying((playing) => {
       if (!playing && timeNorm >= 0.995) {
         setTimeNorm(0);
       }
       return !playing;
     });
-  }, [timeNorm]);
+  }, [setStageActive, timeNorm]);
 
   const handleKeyCurrentPose = useCallback(() => {
     const deltaToCommit = draftDelta ?? evaluatedSculptAtPlayhead;
+    const mergedHandPoses: ActionHandPoses | undefined = draftHandPoses
+      ? {
+          ...(activeKeyAtPlayhead?.handPoses ?? {}),
+          ...draftHandPoses,
+        }
+      : activeKeyAtPlayhead?.handPoses;
     setParams((prev) => ({
       ...prev,
-      customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, deltaToCommit),
+      customKeys: upsertSculptKeyframe(
+        prev.customKeys,
+        timeNorm,
+        deltaToCommit,
+        mergedHandPoses
+      ),
     }));
     setDraftDelta(null);
-  }, [draftDelta, evaluatedSculptAtPlayhead, timeNorm]);
+    setDraftHandPoses(null);
+  }, [
+    draftDelta,
+    draftHandPoses,
+    evaluatedSculptAtPlayhead,
+    activeKeyAtPlayhead?.handPoses,
+    timeNorm,
+  ]);
 
   const handleDeleteCurrentKey = useCallback(() => {
     if (!activeKeyAtPlayhead) return;
@@ -565,6 +872,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
       customKeys: (prev.customKeys ?? []).filter((k) => k.id !== activeKeyAtPlayhead.id),
     }));
     setDraftDelta(null);
+    setDraftHandPoses(null);
   }, [activeKeyAtPlayhead]);
 
   const handleJumpPrevKey = useCallback(() => {
@@ -577,26 +885,203 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     handleScrubTo(next ? next.time : 1);
   }, [customKeys, timeNorm, handleScrubTo]);
 
-  const handleSculptChange = useCallback(
-    (field: keyof ActionPoseSculptDelta, value: number) => {
+  const handleSculptPatch = useCallback(
+    (patch: Partial<ActionPoseSculptDelta>) => {
+      setStageActive(true);
       setIsPlaying(false);
       const base = draftDelta ?? evaluatedSculptAtPlayhead;
       const nextDelta: ActionPoseSculptDelta = {
         ...base,
-        [field]: value,
+        ...patch,
       };
       if (autoKey) {
+        const mergedHands = draftHandPoses
+          ? { ...(activeKeyAtPlayhead?.handPoses ?? {}), ...draftHandPoses }
+          : undefined;
         setParams((prev) => ({
           ...prev,
-          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, nextDelta),
+          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, nextDelta, mergedHands),
         }));
         setDraftDelta(null);
+        if (draftHandPoses) setDraftHandPoses(null);
       } else {
         setDraftDelta(nextDelta);
       }
     },
-    [draftDelta, evaluatedSculptAtPlayhead, autoKey, timeNorm]
+    [
+      setStageActive,
+      draftDelta,
+      draftHandPoses,
+      evaluatedSculptAtPlayhead,
+      activeKeyAtPlayhead?.handPoses,
+      autoKey,
+      timeNorm,
+    ]
   );
+
+  const handleSculptChange = useCallback(
+    (field: keyof ActionPoseSculptDelta, value: number) => {
+      handleSculptPatch({ [field]: value });
+    },
+    [handleSculptPatch]
+  );
+
+  const handleUpdateHandSide = useCallback(
+    (targetSide: 'left' | 'right' | 'both', patch: Partial<StoryHandGripValue>) => {
+      setStageActive(true);
+      setIsPlaying(false);
+      const nextHands: ActionHandPoses = {
+        ...(draftHandPoses ?? {}),
+        ...(targetSide === 'left' || targetSide === 'both'
+          ? {
+              left: {
+                ...DEFAULT_HAND_POSE,
+                ...displayedHandPoses.left,
+                ...patch,
+              },
+            }
+          : {}),
+        ...(targetSide === 'right' || targetSide === 'both'
+          ? {
+              right: {
+                ...DEFAULT_HAND_POSE,
+                ...displayedHandPoses.right,
+                ...patch,
+              },
+            }
+          : {}),
+      };
+      if (autoKey) {
+        const deltaToCommit = draftDelta ?? evaluatedSculptAtPlayhead;
+        const mergedHands: ActionHandPoses = {
+          ...(activeKeyAtPlayhead?.handPoses ?? {}),
+          ...nextHands,
+        };
+        setParams((prev) => ({
+          ...prev,
+          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, deltaToCommit, mergedHands),
+        }));
+        setDraftDelta(null);
+        setDraftHandPoses(null);
+      } else {
+        setDraftHandPoses(nextHands);
+      }
+    },
+    [
+      setStageActive,
+      draftHandPoses,
+      displayedHandPoses,
+      autoKey,
+      draftDelta,
+      evaluatedSculptAtPlayhead,
+      activeKeyAtPlayhead?.handPoses,
+      timeNorm,
+    ]
+  );
+
+  const handleCopyHandToOpposite = useCallback(
+    (fromSide: 'left' | 'right') => {
+      const src = displayedHandPoses[fromSide];
+      const opp: 'left' | 'right' = fromSide === 'left' ? 'right' : 'left';
+      handleUpdateHandSide(opp, { ...src });
+    },
+    [displayedHandPoses, handleUpdateHandSide]
+  );
+
+  const handleResetHandSide = useCallback(
+    (targetSide: 'left' | 'right' | 'both') => {
+      handleUpdateHandSide(targetSide, {
+        ...DEFAULT_HAND_POSE,
+        wristBendDeg: 0,
+        wristRotateDeg: 0,
+        wristTiltDeg: 0,
+        fingerBend: 0.2,
+        thumbBend: 0.22,
+        indexBend: 0.2,
+        middleBend: 0.2,
+        ringBend: 0.2,
+        pinkyBend: 0.2,
+        splay: 0,
+        preset: 'relaxed',
+      });
+    },
+    [handleUpdateHandSide]
+  );
+
+  const handleApplyHandsToWholeAction = useCallback(() => {
+    setStageActive(true);
+    setIsPlaying(false);
+    const wholeHands: ActionHandPoses = {
+      left: { ...DEFAULT_HAND_POSE, ...displayedHandPoses.left },
+      right: { ...DEFAULT_HAND_POSE, ...displayedHandPoses.right },
+    };
+    setParams((prev) => {
+      const cleanedKeys = (prev.customKeys ?? [])
+        .map((k) => {
+          const next = { ...k };
+          delete next.handPoses;
+          return next;
+        })
+        .filter((k) => isSculptDeltaNonZero(k.delta));
+      return {
+        ...prev,
+        handPoses: wholeHands,
+        customKeys: cleanedKeys,
+      };
+    });
+    setDraftHandPoses(null);
+  }, [setStageActive, displayedHandPoses]);
+
+  const handleResetAllHandsToPreset = useCallback(() => {
+    setIsPlaying(false);
+    setDraftHandPoses(null);
+    setParams((prev) => {
+      const cleanedKeys = (prev.customKeys ?? [])
+        .map((k) => {
+          const next = { ...k };
+          delete next.handPoses;
+          return next;
+        })
+        .filter((k) => isSculptDeltaNonZero(k.delta));
+      const next: StoryActionDesignerParams = {
+        ...prev,
+        customKeys: cleanedKeys,
+      };
+      delete next.handPoses;
+      return next;
+    });
+  }, []);
+
+  const handleCopyPose = useCallback(() => {
+    setCopiedPose({
+      delta: sanitizeSculptDelta(displayedSculpt),
+      handPoses: {
+        left: { ...displayedHandPoses.left },
+        right: { ...displayedHandPoses.right },
+      },
+    });
+    setCopyFlash(true);
+    setTimeout(() => setCopyFlash(false), 1100);
+  }, [displayedSculpt, displayedHandPoses]);
+
+  const handlePastePose = useCallback(() => {
+    if (!copiedPose) return;
+    setStageActive(true);
+    setIsPlaying(false);
+    const pastedDelta = { ...copiedPose.delta };
+    const pastedHands = cloneActionHandPoses(copiedPose.handPoses);
+    if (autoKey) {
+      setParams((prev) => ({
+        ...prev,
+        customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, pastedDelta, pastedHands),
+      }));
+      setDraftDelta(null);
+      setDraftHandPoses(null);
+    } else {
+      setDraftDelta(pastedDelta);
+      setDraftHandPoses(pastedHands ?? null);
+    }
+  }, [copiedPose, setStageActive, autoKey, timeNorm]);
 
   const handleResetFrameSculpt = useCallback(() => {
     setIsPlaying(false);
@@ -604,27 +1089,33 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
       if (customKeys.length <= 1) {
         setParams((prev) => ({ ...prev, customKeys: [] }));
         setDraftDelta(null);
+        setDraftHandPoses(null);
       } else if (autoKey) {
         setParams((prev) => ({
           ...prev,
-          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, {}),
+          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, {}, null),
         }));
         setDraftDelta(null);
+        setDraftHandPoses(null);
       } else {
         setDraftDelta({});
+        setDraftHandPoses(null);
       }
     } else if (isSculptDeltaNonZero(evaluatedSculptAtPlayhead)) {
       if (autoKey) {
         setParams((prev) => ({
           ...prev,
-          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, {}),
+          customKeys: upsertSculptKeyframe(prev.customKeys, timeNorm, {}, null),
         }));
         setDraftDelta(null);
+        setDraftHandPoses(null);
       } else {
         setDraftDelta({});
+        setDraftHandPoses(null);
       }
     } else {
       setDraftDelta(null);
+      setDraftHandPoses(null);
     }
   }, [activeKeyAtPlayhead, customKeys.length, autoKey, timeNorm, evaluatedSculptAtPlayhead]);
 
@@ -756,6 +1247,8 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
       slowMo: designerSlowMo,
       soloStage: designerSoloStage,
       draftSculptDelta: draftDelta,
+      draftHandPoses,
+      focusHandSide: sculptRegion === 'hands' && focusHandCamera ? handSide : null,
       onTimeChange: handleViewerTimeChange,
       onPlayStateChange: handleViewerPlayStateChange,
     });
@@ -779,6 +1272,10 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     designerSlowMo,
     designerSoloStage,
     draftDelta,
+    draftHandPoses,
+    sculptRegion,
+    focusHandCamera,
+    handSide,
     handleViewerTimeChange,
     handleViewerPlayStateChange,
   ]);
@@ -789,13 +1286,21 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     };
   }, [onChangeDesignerPreview]);
 
-  // Flush any unsaved draft pose into params before baking or saving over preset
+  // Flush any unsaved draft pose & hand pose into params before baking or saving over preset
   const resolveFinalParams = (): StoryActionDesignerParams => {
-    if (!draftDelta) return params;
-    const mergedKeys = upsertSculptKeyframe(params.customKeys, timeNorm, draftDelta);
+    if (!draftDelta && !draftHandPoses) return params;
+    const mergedDelta = draftDelta ?? evaluatedSculptAtPlayhead;
+    const mergedHands: ActionHandPoses | undefined = draftHandPoses
+      ? {
+          ...(activeKeyAtPlayhead?.handPoses ?? {}),
+          ...draftHandPoses,
+        }
+      : activeKeyAtPlayhead?.handPoses;
+    const mergedKeys = upsertSculptKeyframe(params.customKeys, timeNorm, mergedDelta, mergedHands);
     const nextParams: StoryActionDesignerParams = { ...params, customKeys: mergedKeys };
     setParams(nextParams);
     setDraftDelta(null);
+    setDraftHandPoses(null);
     return nextParams;
   };
 
@@ -989,7 +1494,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
               <button
                 type="button"
                 onClick={handleKeyCurrentPose}
-                title="Key current pose at playhead (Shortcut: K)"
+                title="Key current body & hand pose at playhead (Shortcut: K)"
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold inline-flex items-center gap-0.5 whitespace-nowrap transition-colors shrink-0 ${
                   hasUnsavedDraft
                     ? 'bg-[#F3C454] text-[#0E2417]'
@@ -1021,6 +1526,30 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                   className="p-0.5 rounded text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white shrink-0"
                 >
                   <ChevronRight size={11} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCopyPose}
+                title="Copy full body & hand pose at current playhead"
+                className={`p-0.5 rounded transition-colors shrink-0 ${
+                  copyFlash
+                    ? 'bg-emerald-600/25 text-emerald-900 dark:text-[#4ADE80]'
+                    : 'text-slate-600 dark:text-[#9CB0A3] hover:bg-[#365B43]/20 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {copyFlash ? <Check size={9.5} /> : <Copy size={9.5} />}
+              </button>
+
+              {copiedPose && (
+                <button
+                  type="button"
+                  onClick={handlePastePose}
+                  title="Paste copied body & hand pose onto current playhead"
+                  className="p-0.5 rounded text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/20 transition-colors shrink-0"
+                >
+                  <ClipboardPaste size={9.5} />
                 </button>
               )}
 
@@ -1129,12 +1658,23 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
               ariaLabel="Action mini timeline scrubber"
               hasUnsavedDraft={hasUnsavedDraft}
               phaseMarkers={[params.phaseEntryEnd, params.phasePeakEnd]}
-              keyframes={customKeys.map((ck) => ({
-                id: ck.id,
-                timeNorm: ck.time,
-                selected: activeKeyAtPlayhead?.id === ck.id,
-                title: `Keyframe at ${Math.round(ck.time * 100)}% (${(ck.time * params.durationSec).toFixed(2)}s)`,
-              }))}
+              keyframes={customKeys.map((ck) => {
+                const hasHandPose = Boolean(ck.handPoses?.left || ck.handPoses?.right);
+                const hasBodyDelta = isSculptDeltaNonZero(ck.delta);
+                const kindLabel =
+                  hasHandPose && hasBodyDelta
+                    ? 'Body + Hand keyframe'
+                    : hasHandPose
+                    ? 'Hand pose keyframe'
+                    : 'Body keyframe';
+                return {
+                  id: ck.id,
+                  timeNorm: ck.time,
+                  selected: activeKeyAtPlayhead?.id === ck.id,
+                  hasHandPose,
+                  title: `${kindLabel} at ${Math.round(ck.time * 100)}% (${(ck.time * params.durationSec).toFixed(2)}s)`,
+                };
+              })}
               onSelectKeyframe={(kf) => handleScrubTo(kf.timeNorm)}
               keyframeLayout="below"
             />
@@ -1208,6 +1748,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                     type="button"
                     onClick={() => {
                       setDraftDelta(null);
+                      setDraftHandPoses(null);
                       setParams((prev) => ({ ...prev, customKeys: [] }));
                     }}
                     title="Clear all manual pose keyframes and unkeyed edits (keeps preset sliders & limb locks)"
@@ -1237,9 +1778,19 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                     type="button"
                     onClick={() => {
                       setDraftDelta(null);
-                      setParams((prev) => ({ ...prev, customKeys: [], limbPins: [], propCarry: null }));
+                      setDraftHandPoses(null);
+                      setParams((prev) => {
+                        const next: StoryActionDesignerParams = {
+                          ...prev,
+                          customKeys: [],
+                          limbPins: [],
+                          propCarry: null,
+                        };
+                        delete next.handPoses;
+                        return next;
+                      });
                     }}
-                    title="Clear all keyframes and limb locks at once (keeps preset sliders)"
+                    title="Clear all keyframes, hand poses, and limb locks at once (keeps preset sliders)"
                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 transition-colors whitespace-nowrap"
                   >
                     <Trash2 size={8.5} />
@@ -1296,7 +1847,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                 <Save size={9.5} />
                 <span>{saveNotice ?? 'Save Default'}</span>
               </button>
-              {(hasSavedOverride || customKeys.length > 0 || limbPins.length > 0) && (
+              {(hasSavedOverride || customKeys.length > 0 || limbPins.length > 0 || hasCustomHandPoses) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1309,6 +1860,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                     }
                     setParams({ ...activePresetDef.params });
                     setDraftDelta(null);
+                    setDraftHandPoses(null);
                     setTimeNorm(0);
                     setIsPlaying(false);
                     if (!selectedPropItem) {
@@ -1321,7 +1873,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                       setPendingChainRefresh(true);
                     }
                   }}
-                  title="Reset preset, keyframes, and limb locks to factory default"
+                  title="Reset preset, keyframes, hand poses, and limb locks to factory default"
                   className="p-1 rounded-md text-slate-600 dark:text-[#9CB0A3] hover:text-rose-700 dark:hover:text-rose-300 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70"
                 >
                   <RotateCcw size={9.5} />
@@ -1739,7 +2291,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
           )}
         </div>
 
-        {/* 3. Pose Sculpt at Playhead (Manual Frame-by-Frame Joint Authoring) */}
+        {/* 3. Contextual Full-Body & Hand Sculptor at Playhead */}
         <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
           <button
             type="button"
@@ -1749,7 +2301,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
           >
             <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-slate-900 dark:text-[#F3C454] min-w-0">
               {sculptOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
-              <span className="truncate">Pose Sculpt at Playhead</span>
+              <span className="truncate">Body &amp; Hand Sculpt</span>
             </span>
             <span
               className={`text-[10px] font-mono tabular-nums font-bold shrink-0 ${
@@ -1764,271 +2316,902 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
             </span>
           </button>
 
-          {sculptOpen && (
-            <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/50 space-y-1.5">
-              {customKeys.length === 0 && !hasUnsavedDraft && (
-                <div className="px-1 text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
-                  Scrub to any moment above, lift or bend limbs to clear the apex, then click <strong className="text-slate-800 dark:text-[#F3C454]">Key Pose</strong>.
+          {sculptOpen && (() => {
+            const readLimbVal = (
+              sideSel: 'left' | 'right' | 'both',
+              suffix: (typeof ARM_SCULPT_FIELDS)[number] | (typeof LEG_SCULPT_FIELDS)[number]
+            ): number => {
+              const leadKey = `lead${suffix}` as keyof ActionPoseSculptDelta;
+              const trailKey = `trail${suffix}` as keyof ActionPoseSculptDelta;
+              if (sideSel === 'both') {
+                return Math.round((((displayedSculpt[leadKey] ?? 0) + (displayedSculpt[trailKey] ?? 0)) * 0.5) * 10) / 10;
+              }
+              const isLead = sideSel === params.leadSide;
+              return displayedSculpt[isLead ? leadKey : trailKey] ?? 0;
+            };
+
+            const writeLimbVal = (
+              sideSel: 'left' | 'right' | 'both',
+              suffix: (typeof ARM_SCULPT_FIELDS)[number] | (typeof LEG_SCULPT_FIELDS)[number],
+              val: number
+            ) => {
+              const leadKey = `lead${suffix}` as keyof ActionPoseSculptDelta;
+              const trailKey = `trail${suffix}` as keyof ActionPoseSculptDelta;
+              if (sideSel === 'both') {
+                handleSculptPatch({ [leadKey]: val, [trailKey]: val });
+              } else {
+                const isLead = sideSel === params.leadSide;
+                handleSculptPatch({ [isLead ? leadKey : trailKey]: val });
+              }
+            };
+
+            const resetLimbFields = (
+              sideSel: 'left' | 'right' | 'both',
+              suffixes: readonly ((typeof ARM_SCULPT_FIELDS)[number] | (typeof LEG_SCULPT_FIELDS)[number])[]
+            ) => {
+              const patch: Partial<ActionPoseSculptDelta> = {};
+              for (const suffix of suffixes) {
+                const leadKey = `lead${suffix}` as keyof ActionPoseSculptDelta;
+                const trailKey = `trail${suffix}` as keyof ActionPoseSculptDelta;
+                if (sideSel === 'both') {
+                  patch[leadKey] = 0;
+                  patch[trailKey] = 0;
+                } else {
+                  const isLead = sideSel === params.leadSide;
+                  patch[isLead ? leadKey : trailKey] = 0;
+                }
+              }
+              handleSculptPatch(patch);
+            };
+
+            const mirrorLimbFields = (
+              fromSide: 'left' | 'right',
+              suffixes: readonly ((typeof ARM_SCULPT_FIELDS)[number] | (typeof LEG_SCULPT_FIELDS)[number])[]
+            ) => {
+              const fromIsLead = fromSide === params.leadSide;
+              const patch: Partial<ActionPoseSculptDelta> = {};
+              for (const suffix of suffixes) {
+                const srcKey = `${fromIsLead ? 'lead' : 'trail'}${suffix}` as keyof ActionPoseSculptDelta;
+                const dstKey = `${fromIsLead ? 'trail' : 'lead'}${suffix}` as keyof ActionPoseSculptDelta;
+                patch[dstKey] = displayedSculpt[srcKey] ?? 0;
+              }
+              handleSculptPatch(patch);
+            };
+
+            const activeHandCur =
+              handSide === 'left'
+                ? displayedHandPoses.left
+                : handSide === 'right'
+                ? displayedHandPoses.right
+                : displayedHandPoses[params.leadSide];
+            const cascadeVal = Math.max(
+              -0.4,
+              Math.min(0.5, (activeHandCur.pinkyBend ?? 0.2) - (activeHandCur.indexBend ?? 0.2))
+            );
+            const handScopeSummary = draftHandPoses
+              ? `Unkeyed hand edit at ${playheadPct}%`
+              : activeKeyAtPlayhead?.handPoses?.left || activeKeyAtPlayhead?.handPoses?.right
+              ? `Hand keyframed at ${playheadPct}%`
+              : hasHandKeyframes
+              ? 'Interpolating hand keyframes'
+              : params.handPoses?.left || params.handPoses?.right
+              ? 'Custom whole-action hands'
+              : activeActionId === 'throwObject'
+              ? 'Auto throw grip → open release'
+              : 'Preset default hands';
+
+            return (
+              <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/50 space-y-2">
+                {/* Contextual 5-Region Body Bar */}
+                <div
+                  role="tablist"
+                  aria-label="Body and hand sculpt regions"
+                  className="grid grid-cols-5 gap-0.5 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0A140E] border border-[#365B43]/80 p-0.5"
+                >
+                  {SCULPT_REGIONS.map((reg) => {
+                    const active = sculptRegion === reg.id;
+                    const edited = regionHasEdits[reg.id];
+                    return (
+                      <button
+                        key={reg.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setSculptRegion(reg.id);
+                          if (reg.id !== 'hands' && focusHandCamera) {
+                            setFocusHandCamera(false);
+                          }
+                        }}
+                        className={`relative px-1 py-1 rounded-md text-[9.5px] font-black whitespace-nowrap transition-colors inline-flex items-center justify-center gap-1 ${
+                          active
+                            ? 'bg-[#F3C454] text-[#0D1A12] shadow-sm'
+                            : 'text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-[#F4EFE4]'
+                        }`}
+                      >
+                        <span>{reg.label}</span>
+                        {edited && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              active ? 'bg-[#0E2417]' : 'bg-emerald-500 dark:bg-[#4ADE80]'
+                            }`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
 
-              {/* Lead Leg & Foot (Open by default) */}
-              <div className="rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setLeadLegSubOpen((v) => !v)}
-                  aria-expanded={leadLegSubOpen}
-                  className="w-full px-2 py-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    {leadLegSubOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <span>Lead Leg &amp; Foot</span>
-                  </span>
-                  <span className="font-mono tabular-nums text-[9.5px] opacity-80 capitalize">
-                    {params.leadSide}
-                  </span>
-                </button>
-                {leadLegSubOpen && (
-                  <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 space-y-2">
-                    <SliderNumericPair
-                      label="Lead Thigh Lift"
-                      value={displayedSculpt.leadThighLift ?? 0}
-                      min={-60}
-                      max={95}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('leadThighLift', v)}
+                {/* REGION 1: HANDS (Full Wrist, Grip, Pinch, Splay, 5 Fingers, Presets & Cascade) */}
+                {sculptRegion === 'hands' && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-1.5 px-1 text-[9.5px]">
+                      <span className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-[#9CB0A3] truncate">
+                        <Hand size={10} className="shrink-0 text-amber-800 dark:text-[#F3C454]" />
+                        <span className="truncate">{handScopeSummary}</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStageActive(true);
+                            setFocusHandCamera((v) => !v);
+                          }}
+                          aria-pressed={focusHandCamera}
+                          title={
+                            focusHandCamera
+                              ? 'Exit close-up hand camera and return to 3/4 view'
+                              : `Focus camera close-up on ${handSide === 'both' ? 'both hands' : `${handSide} hand`}`
+                          }
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                            focusHandCamera
+                              ? 'bg-[#F3C454] text-[#0E2417] border-[#0E2417]/40 shadow-sm'
+                              : 'bg-[#E6F0E4] dark:bg-[#15251B] border-[#365B43]/80 hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC]'
+                          }`}
+                        >
+                          <Focus size={9.5} className="shrink-0" />
+                          <span>{focusHandCamera ? 'Focused' : 'Focus'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleApplyHandsToWholeAction}
+                          title="Hold the current left & right hand pose across the entire action clip"
+                          className="px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/80 hover:border-[#F3C454] text-[9px] font-extrabold text-slate-700 dark:text-[#DCE8DC] whitespace-nowrap"
+                        >
+                          Hold All
+                        </button>
+                        {hasCustomHandPoses && (
+                          <button
+                            type="button"
+                            onClick={handleResetAllHandsToPreset}
+                            title="Revert both hands back to preset automatic hand animation"
+                            className="px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70 hover:border-rose-400 text-[9px] font-extrabold text-rose-700 dark:text-rose-300 whitespace-nowrap"
+                          >
+                            Auto
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <StoryHandGripControllerCard
+                      left={displayedHandPoses.left}
+                      right={displayedHandPoses.right}
+                      activeSide={handSide}
+                      onChangeActiveSide={setHandSide}
+                      onUpdateSide={handleUpdateHandSide}
+                      onCopyToOpposite={handleCopyHandToOpposite}
+                      onResetSide={handleResetHandSide}
+                      subtitle={
+                        handSide === params.leadSide
+                          ? `Lead (${params.leadSide === 'left' ? 'L' : 'R'})`
+                          : handSide === 'both'
+                          ? 'Synced L+R'
+                          : 'Off-hand'
+                      }
                     />
-                    <SliderNumericPair
-                      label="Lead Knee Bend"
-                      value={displayedSculpt.leadKneeBend ?? 0}
-                      min={-60}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('leadKneeBend', v)}
-                    />
-                    <SliderNumericPair
-                      label="Lead Foot Angle"
-                      value={displayedSculpt.leadFootAngle ?? 0}
-                      min={-50}
-                      max={50}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('leadFootAngle', v)}
-                    />
+
+                    {/* Quick Hand Shapes + Natural Finger Cascade / Taper */}
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/65 dark:bg-[#15251B]/90 border border-[#365B43]/80 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3]">
+                        <span>Hand Shapes</span>
+                        <span className="font-mono normal-case tracking-normal opacity-80">
+                          {handSide === 'both' ? 'Both' : handSide === 'left' ? 'Left' : 'Right'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {STORY_HAND_GESTURE_PRESETS.map((gp) => {
+                          const isMatch = activeHandCur.preset === gp.id;
+                          return (
+                            <button
+                              key={gp.id}
+                              type="button"
+                              onClick={() => handleUpdateHandSide(handSide, { ...gp.pose })}
+                              title={gp.description}
+                              className={`px-1 py-1 rounded-md text-[9.5px] font-extrabold truncate border transition-colors ${
+                                isMatch
+                                  ? 'bg-[#F3C454] text-[#0E2417] border-[#0E2417]/40'
+                                  : 'bg-[#D1E2CE]/70 dark:bg-[#0F1C14] border-[#365B43]/70 text-slate-800 dark:text-[#DCE8DC] hover:border-[#F3C454]'
+                              }`}
+                            >
+                              {gp.shortLabel}
+                            </button>
+                          );
+                        })}
+                        {ACTION_EXTRA_HAND_SHAPES.map((extra) => (
+                          <button
+                            key={extra.id}
+                            type="button"
+                            onClick={() => handleUpdateHandSide(handSide, { ...extra.pose })}
+                            className="px-1 py-1 rounded-md text-[9.5px] font-extrabold truncate border bg-[#D1E2CE]/70 dark:bg-[#0F1C14] border-[#365B43]/70 text-slate-800 dark:text-[#DCE8DC] hover:border-[#F3C454] transition-colors"
+                          >
+                            {extra.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Finger Cascade / Natural Taper */}
+                      <div className="pt-1.5 border-t border-[#365B43]/40 space-y-0.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold">
+                          <span>Finger Cascade (Index → Pinky)</span>
+                          <div className="flex items-center gap-1">
+                            <span className="font-mono tabular-nums text-[9.5px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+                              {cascadeVal > 0 ? `+${Math.round(cascadeVal * 100)}` : Math.round(cascadeVal * 100)}%
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const avg =
+                                  ((activeHandCur.indexBend ?? 0.2) +
+                                    (activeHandCur.middleBend ?? 0.2) +
+                                    (activeHandCur.ringBend ?? 0.2) +
+                                    (activeHandCur.pinkyBend ?? 0.2)) *
+                                  0.25;
+                                handleUpdateHandSide(handSide, {
+                                  indexBend: avg,
+                                  middleBend: avg,
+                                  ringBend: avg,
+                                  pinkyBend: avg,
+                                  preset: undefined,
+                                });
+                              }}
+                              className="px-1 rounded text-[8.5px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                            >
+                              0
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={-0.4}
+                          max={0.5}
+                          step={0.01}
+                          value={cascadeVal}
+                          onChange={(e) => {
+                            const c = Number(e.target.value);
+                            const base = activeHandCur.fingerBend ?? 0.2;
+                            const clampF = (v: number) => Math.max(-0.5, Math.min(1, Math.round(v * 100) / 100));
+                            handleUpdateHandSide(handSide, {
+                              indexBend: clampF(base - c * 0.35),
+                              middleBend: clampF(base - c * 0.05),
+                              ringBend: clampF(base + c * 0.3),
+                              pinkyBend: clampF(base + c * 0.65),
+                              preset: undefined,
+                            });
+                          }}
+                          className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+                        />
+                      </div>
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Trail Leg & Foot */}
-              <div className="rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setTrailLegSubOpen((v) => !v)}
-                  aria-expanded={trailLegSubOpen}
-                  className="w-full px-2 py-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    {trailLegSubOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <span>Trail Leg &amp; Foot</span>
-                  </span>
-                  <span className="font-mono tabular-nums text-[9.5px] opacity-80 capitalize">
-                    {params.leadSide === 'left' ? 'right' : 'left'}
-                  </span>
-                </button>
-                {trailLegSubOpen && (
-                  <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 space-y-2">
-                    <SliderNumericPair
-                      label="Trail Thigh Lift"
-                      value={displayedSculpt.trailThighLift ?? 0}
-                      min={-60}
-                      max={95}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('trailThighLift', v)}
-                    />
-                    <SliderNumericPair
-                      label="Trail Knee Bend"
-                      value={displayedSculpt.trailKneeBend ?? 0}
-                      min={-60}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('trailKneeBend', v)}
-                    />
-                    <SliderNumericPair
-                      label="Trail Foot Angle"
-                      value={displayedSculpt.trailFootAngle ?? 0}
-                      min={-50}
-                      max={50}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('trailFootAngle', v)}
-                    />
+                {/* REGION 2: ARMS (Shoulders/Clavicles, Upper Arms, Elbows/Forearms, Keyed Wrists) */}
+                {sculptRegion === 'arms' && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['left', 'right', 'both'] as const).map((opt) => {
+                        const active = armSide === opt;
+                        const isLead = opt === params.leadSide;
+                        const label =
+                          opt === 'left'
+                            ? `Left${isLead ? ' · Lead' : ''}`
+                            : opt === 'right'
+                            ? `Right${isLead ? ' · Lead' : ''}`
+                            : 'Both Arms';
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => setArmSide(opt)}
+                            className={`py-1 px-1.5 rounded-lg text-[9.5px] font-extrabold whitespace-nowrap transition-colors ${EMBOSSED_TAB_BASE} ${
+                              active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Upper Arm & Shoulder */}
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Upper Arm &amp; Shoulder</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resetLimbFields(armSide, [
+                              'ArmLift',
+                              'ArmSpread',
+                              'ArmTwist',
+                              'ShoulderShrug',
+                              'ShoulderFwdBack',
+                              'ShoulderTilt',
+                            ])
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Arm Lift (Fwd / Up)"
+                        value={readLimbVal(armSide, 'ArmLift')}
+                        min={-110}
+                        max={120}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ArmLift', v)}
+                      />
+                      <SliderNumericPair
+                        label="Arm Spread (Out / In)"
+                        value={readLimbVal(armSide, 'ArmSpread')}
+                        min={-60}
+                        max={110}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ArmSpread', v)}
+                      />
+                      <SliderNumericPair
+                        label="Arm Twist"
+                        value={readLimbVal(armSide, 'ArmTwist')}
+                        min={-90}
+                        max={90}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ArmTwist', v)}
+                      />
+                      <SliderNumericPair
+                        label="Shoulder Shrug"
+                        value={readLimbVal(armSide, 'ShoulderShrug')}
+                        min={-30}
+                        max={35}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ShoulderShrug', v)}
+                      />
+                      <SliderNumericPair
+                        label="Shoulder Fwd / Back"
+                        value={readLimbVal(armSide, 'ShoulderFwdBack')}
+                        min={-35}
+                        max={35}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ShoulderFwdBack', v)}
+                      />
+                      <SliderNumericPair
+                        label="Shoulder Tilt"
+                        value={readLimbVal(armSide, 'ShoulderTilt')}
+                        min={-25}
+                        max={25}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ShoulderTilt', v)}
+                      />
+                    </div>
+
+                    {/* Elbow & Forearm */}
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Elbow &amp; Forearm</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resetLimbFields(armSide, ['ElbowBend', 'ForearmTwist', 'ForearmFlare'])
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Elbow Bend"
+                        value={readLimbVal(armSide, 'ElbowBend')}
+                        min={-40}
+                        max={130}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ElbowBend', v)}
+                      />
+                      <SliderNumericPair
+                        label="Forearm Twist (Palm)"
+                        value={readLimbVal(armSide, 'ForearmTwist')}
+                        min={-110}
+                        max={110}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ForearmTwist', v)}
+                      />
+                      <SliderNumericPair
+                        label="Forearm Flare"
+                        value={readLimbVal(armSide, 'ForearmFlare')}
+                        min={-65}
+                        max={65}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'ForearmFlare', v)}
+                      />
+                    </div>
+
+                    {/* Wrist Offset */}
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Wrist Offset</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resetLimbFields(armSide, ['WristBend', 'WristTwist', 'WristTilt'])
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Wrist Bend"
+                        value={readLimbVal(armSide, 'WristBend')}
+                        min={-90}
+                        max={90}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'WristBend', v)}
+                      />
+                      <SliderNumericPair
+                        label="Wrist Twist"
+                        value={readLimbVal(armSide, 'WristTwist')}
+                        min={-110}
+                        max={110}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'WristTwist', v)}
+                      />
+                      <SliderNumericPair
+                        label="Wrist Side Tilt"
+                        value={readLimbVal(armSide, 'WristTilt')}
+                        min={-60}
+                        max={60}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(armSide, 'WristTilt', v)}
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {armSide !== 'both' && (
+                        <button
+                          type="button"
+                          onClick={() => mirrorLimbFields(armSide, ARM_SCULPT_FIELDS)}
+                          className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                        >
+                          <FlipHorizontal2 size={10} />
+                          <span>Mirror → {armSide === 'left' ? 'Right' : 'Left'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => resetLimbFields(armSide, ARM_SCULPT_FIELDS)}
+                        className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      >
+                        <RotateCcw size={10} />
+                        <span>Reset {armSide === 'both' ? 'Arms' : 'Arm'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Hips & Torso */}
-              <div className="rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setHipsTorsoSubOpen((v) => !v)}
-                  aria-expanded={hipsTorsoSubOpen}
-                  className="w-full px-2 py-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    {hipsTorsoSubOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <span>Hips &amp; Torso</span>
-                  </span>
-                </button>
-                {hipsTorsoSubOpen && (
-                  <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 space-y-2">
-                    <SliderNumericPair
-                      label="Hips Height (Y)"
-                      value={displayedSculpt.hipsY ?? 0}
-                      min={-0.6}
-                      max={0.8}
-                      step={0.01}
-                      unit="m"
-                      onChange={(v) => handleSculptChange('hipsY', v)}
-                    />
-                    <SliderNumericPair
-                      label="Forward / Back (Z)"
-                      value={displayedSculpt.rootZ ?? 0}
-                      min={-0.8}
-                      max={0.8}
-                      step={0.01}
-                      unit="m"
-                      onChange={(v) => handleSculptChange('rootZ', v)}
-                    />
-                    <SliderNumericPair
-                      label="Torso Lean"
-                      value={displayedSculpt.torsoLean ?? 0}
-                      min={-60}
-                      max={80}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('torsoLean', v)}
-                    />
-                    <SliderNumericPair
-                      label="Torso Twist"
-                      value={displayedSculpt.torsoTwist ?? 0}
-                      min={-60}
-                      max={60}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('torsoTwist', v)}
-                    />
-                    <SliderNumericPair
-                      label="Body Yaw"
-                      value={displayedSculpt.bodyYaw ?? 0}
-                      min={-180}
-                      max={180}
-                      step={2}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('bodyYaw', v)}
-                    />
+                {/* REGION 3: HEAD & NECK */}
+                {sculptRegion === 'head' && (
+                  <div className="space-y-2">
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Head</span>
+                        <button
+                          type="button"
+                          onClick={() => handleSculptPatch({ headPitch: 0, headYaw: 0, headRoll: 0 })}
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Head Nod (Pitch)"
+                        value={displayedSculpt.headPitch ?? 0}
+                        min={-55}
+                        max={55}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('headPitch', v)}
+                      />
+                      <SliderNumericPair
+                        label="Head Turn (Yaw)"
+                        value={displayedSculpt.headYaw ?? 0}
+                        min={-80}
+                        max={80}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('headYaw', v)}
+                      />
+                      <SliderNumericPair
+                        label="Head Side Tilt"
+                        value={displayedSculpt.headRoll ?? 0}
+                        min={-45}
+                        max={45}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('headRoll', v)}
+                      />
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Neck</span>
+                        <button
+                          type="button"
+                          onClick={() => handleSculptPatch({ neckPitch: 0, neckYaw: 0, neckRoll: 0 })}
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Neck Pitch"
+                        value={displayedSculpt.neckPitch ?? 0}
+                        min={-35}
+                        max={35}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('neckPitch', v)}
+                      />
+                      <SliderNumericPair
+                        label="Neck Turn"
+                        value={displayedSculpt.neckYaw ?? 0}
+                        min={-45}
+                        max={45}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('neckYaw', v)}
+                      />
+                      <SliderNumericPair
+                        label="Neck Side Tilt"
+                        value={displayedSculpt.neckRoll ?? 0}
+                        min={-30}
+                        max={30}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('neckRoll', v)}
+                      />
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Arms & Hands */}
-              <div className="rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setArmsSubOpen((v) => !v)}
-                  aria-expanded={armsSubOpen}
-                  className="w-full px-2 py-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    {armsSubOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <span>Arms &amp; Hands</span>
-                  </span>
-                </button>
-                {armsSubOpen && (
-                  <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 space-y-2">
-                    <SliderNumericPair
-                      label="Lead Arm Lift"
-                      value={displayedSculpt.leadArmLift ?? 0}
-                      min={-80}
-                      max={120}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('leadArmLift', v)}
-                    />
-                    <SliderNumericPair
-                      label="Lead Elbow Bend"
-                      value={displayedSculpt.leadElbowBend ?? 0}
-                      min={-40}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('leadElbowBend', v)}
-                    />
-                    <SliderNumericPair
-                      label="Trail Arm Lift"
-                      value={displayedSculpt.trailArmLift ?? 0}
-                      min={-80}
-                      max={120}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('trailArmLift', v)}
-                    />
-                    <SliderNumericPair
-                      label="Trail Elbow Bend"
-                      value={displayedSculpt.trailElbowBend ?? 0}
-                      min={-40}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => handleSculptChange('trailElbowBend', v)}
-                    />
+                {/* REGION 4: TORSO & HIPS */}
+                {sculptRegion === 'torso' && (
+                  <div className="space-y-2">
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Hips &amp; Root</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSculptPatch({
+                              hipsY: 0,
+                              rootZ: 0,
+                              bodyYaw: 0,
+                              hipsPitch: 0,
+                              hipsRoll: 0,
+                            })
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Hips Height (Y)"
+                        value={displayedSculpt.hipsY ?? 0}
+                        min={-0.6}
+                        max={0.8}
+                        step={0.01}
+                        unit="m"
+                        onChange={(v) => handleSculptChange('hipsY', v)}
+                      />
+                      <SliderNumericPair
+                        label="Forward / Back (Z)"
+                        value={displayedSculpt.rootZ ?? 0}
+                        min={-0.8}
+                        max={0.8}
+                        step={0.01}
+                        unit="m"
+                        onChange={(v) => handleSculptChange('rootZ', v)}
+                      />
+                      <SliderNumericPair
+                        label="Body Yaw"
+                        value={displayedSculpt.bodyYaw ?? 0}
+                        min={-180}
+                        max={180}
+                        step={2}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('bodyYaw', v)}
+                      />
+                      <SliderNumericPair
+                        label="Hips Tilt (Pitch)"
+                        value={displayedSculpt.hipsPitch ?? 0}
+                        min={-50}
+                        max={50}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('hipsPitch', v)}
+                      />
+                      <SliderNumericPair
+                        label="Hips Side Roll"
+                        value={displayedSculpt.hipsRoll ?? 0}
+                        min={-40}
+                        max={40}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('hipsRoll', v)}
+                      />
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Spine &amp; Chest</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSculptPatch({
+                              torsoLean: 0,
+                              torsoTwist: 0,
+                              torsoSideBend: 0,
+                            })
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Torso Lean"
+                        value={displayedSculpt.torsoLean ?? 0}
+                        min={-60}
+                        max={80}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('torsoLean', v)}
+                      />
+                      <SliderNumericPair
+                        label="Torso Twist"
+                        value={displayedSculpt.torsoTwist ?? 0}
+                        min={-60}
+                        max={60}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('torsoTwist', v)}
+                      />
+                      <SliderNumericPair
+                        label="Torso Side Bend"
+                        value={displayedSculpt.torsoSideBend ?? 0}
+                        min={-45}
+                        max={45}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => handleSculptChange('torsoSideBend', v)}
+                      />
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Frame Utility Row */}
-              <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={handleResetFrameSculpt}
-                    disabled={!hasUnsavedDraft && !isSculptDeltaNonZero(evaluatedSculptAtPlayhead)}
-                    className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70 text-slate-700 dark:text-[#DCE8DC] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-                  >
-                    <RotateCcw size={10} />
-                    <span>Reset Frame</span>
-                  </button>
-                  {customKeys.length > 0 && (
+                {/* REGION 5: LEGS & FEET */}
+                {sculptRegion === 'legs' && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['left', 'right', 'both'] as const).map((opt) => {
+                        const active = legSide === opt;
+                        const isLead = opt === params.leadSide;
+                        const label =
+                          opt === 'left'
+                            ? `Left${isLead ? ' · Lead' : ''}`
+                            : opt === 'right'
+                            ? `Right${isLead ? ' · Lead' : ''}`
+                            : 'Both Legs';
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => setLegSide(opt)}
+                            className={`py-1 px-1.5 rounded-lg text-[9.5px] font-extrabold whitespace-nowrap transition-colors ${EMBOSSED_TAB_BASE} ${
+                              active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Thigh &amp; Knee</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resetLimbFields(legSide, [
+                              'ThighLift',
+                              'ThighSpread',
+                              'ThighTwist',
+                              'KneeBend',
+                            ])
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Thigh Lift"
+                        value={readLimbVal(legSide, 'ThighLift')}
+                        min={-60}
+                        max={95}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'ThighLift', v)}
+                      />
+                      <SliderNumericPair
+                        label="Thigh Spread"
+                        value={readLimbVal(legSide, 'ThighSpread')}
+                        min={-40}
+                        max={75}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'ThighSpread', v)}
+                      />
+                      <SliderNumericPair
+                        label="Thigh Twist"
+                        value={readLimbVal(legSide, 'ThighTwist')}
+                        min={-55}
+                        max={55}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'ThighTwist', v)}
+                      />
+                      <SliderNumericPair
+                        label="Knee Bend"
+                        value={readLimbVal(legSide, 'KneeBend')}
+                        min={-60}
+                        max={110}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'KneeBend', v)}
+                      />
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/65 space-y-2">
+                      <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#A4BFA9]">
+                        <span>Foot &amp; Ankle</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resetLimbFields(legSide, ['FootAngle', 'FootTurn', 'FootRoll'])
+                          }
+                          className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+                        >
+                          0°
+                        </button>
+                      </div>
+                      <SliderNumericPair
+                        label="Foot Pitch (Toes)"
+                        value={readLimbVal(legSide, 'FootAngle')}
+                        min={-50}
+                        max={50}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'FootAngle', v)}
+                      />
+                      <SliderNumericPair
+                        label="Foot Turn (Yaw)"
+                        value={readLimbVal(legSide, 'FootTurn')}
+                        min={-45}
+                        max={45}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'FootTurn', v)}
+                      />
+                      <SliderNumericPair
+                        label="Foot Side Roll"
+                        value={readLimbVal(legSide, 'FootRoll')}
+                        min={-35}
+                        max={35}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => writeLimbVal(legSide, 'FootRoll', v)}
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {legSide !== 'both' && (
+                        <button
+                          type="button"
+                          onClick={() => mirrorLimbFields(legSide, LEG_SCULPT_FIELDS)}
+                          className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                        >
+                          <FlipHorizontal2 size={10} />
+                          <span>Mirror → {legSide === 'left' ? 'Right' : 'Left'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => resetLimbFields(legSide, LEG_SCULPT_FIELDS)}
+                        className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      >
+                        <RotateCcw size={10} />
+                        <span>Reset {legSide === 'both' ? 'Legs' : 'Leg'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Frame Utility Row */}
+                <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        setDraftDelta(null);
-                        setParams((prev) => ({ ...prev, customKeys: [] }));
-                      }}
-                      title="Remove all manual pose keyframes"
-                      className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 whitespace-nowrap"
+                      onClick={handleResetFrameSculpt}
+                      disabled={!hasUnsavedDraft && !isSculptDeltaNonZero(evaluatedSculptAtPlayhead)}
+                      className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70 text-slate-700 dark:text-[#DCE8DC] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                     >
-                      <Trash2 size={10} />
-                      <span>Clear Keys ({customKeys.length})</span>
+                      <RotateCcw size={10} />
+                      <span>Reset Frame</span>
+                    </button>
+                    {customKeys.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftDelta(null);
+                          setDraftHandPoses(null);
+                          setParams((prev) => ({ ...prev, customKeys: [] }));
+                        }}
+                        title="Remove all manual pose and hand keyframes"
+                        className="px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 whitespace-nowrap"
+                      >
+                        <Trash2 size={10} />
+                        <span>Clear Keys ({customKeys.length})</span>
+                      </button>
+                    )}
+                  </div>
+                  {hasUnsavedDraft && (
+                    <button
+                      type="button"
+                      onClick={handleKeyCurrentPose}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                    >
+                      <KeyRound size={10} />
+                      <span>Key {playheadPct}%</span>
                     </button>
                   )}
                 </div>
-                {hasUnsavedDraft && (
-                  <button
-                    type="button"
-                    onClick={handleKeyCurrentPose}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
-                  >
-                    <KeyRound size={10} />
-                    <span>Key {playheadPct}%</span>
-                  </button>
-                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* 3. Target & Measurements (Collapsible) */}

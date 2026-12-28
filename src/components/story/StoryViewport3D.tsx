@@ -696,6 +696,15 @@ const _camTargetVec = new THREE.Vector3();
 const _liveCamPosVec = new THREE.Vector3();
 const _camHeadWorldPos = new THREE.Vector3();
 const _footLWorld = new THREE.Vector3();
+const _handLFocusWorld = new THREE.Vector3();
+const _handRFocusWorld = new THREE.Vector3();
+const _handFocusForeWorld = new THREE.Vector3();
+const _handFocusTarget = new THREE.Vector3();
+const _handFocusDir = new THREE.Vector3();
+const _handFocusRight = new THREE.Vector3();
+const _handFocusFwd = new THREE.Vector3();
+const _handFocusQuat = new THREE.Quaternion();
+const _handFocusScale = new THREE.Vector3();
 const _footRWorld = new THREE.Vector3();
 const _charForward = new THREE.Vector3();
 const _terrainIkEuler = new THREE.Euler();
@@ -2391,6 +2400,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     pinSig: string;
     pinSnapshot: GestureRigPinSnapshot | null;
     lastNotifiedPinSig: string;
+    lastHandFocusSide: 'left' | 'right' | 'both' | null;
+    lastHandFocusSig: string;
   }>({
     activeCharId: null,
     sig: '',
@@ -2405,6 +2416,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     pinSig: '',
     pinSnapshot: null,
     lastNotifiedPinSig: '',
+    lastHandFocusSide: null,
+    lastHandFocusSig: '',
   });
 
   const stageRef = useRef<{
@@ -9379,6 +9392,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           designerClockRef.current.pinSig = '';
           designerClockRef.current.pinSnapshot = null;
           designerClockRef.current.lastNotifiedPinSig = '';
+          designerClockRef.current.lastHandFocusSide = null;
+          designerClockRef.current.lastHandFocusSig = '';
           designerStageVisuals.hideAll();
         }
         let designerActionVisualsUpdated = false;
@@ -10684,15 +10699,17 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   propDepthMeters: ap.propDepth,
                   mirror: ap.mirror,
                   draftSculptDelta: !ap.playing ? ap.draftSculptDelta : null,
+                  draftHandPoses: !ap.playing ? ap.draftHandPoses : null,
                 });
                 entry.group.scale.x = Math.abs(entry.group.scale.x);
                 inst.setWalkGaitOverride?.(null);
-                inst.proceduralRig?.setHandTestOverride(null);
                 inst.setTestOverride({
                   kind: 'poseSnapshot',
                   bones: frame.bones,
                   hipsOffsetY: frame.hipsOffsetY,
+                  handPoses: frame.handPoses,
                 });
+                inst.proceduralRig?.setHandTestOverride(frame.handPoses);
                 inst.update(0, 1);
                 inst.applyStoryPostPoseFaceAndLook?.(realStepDt, {
                   allowHeadLookAt: false,
@@ -10712,6 +10729,144 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 designerStageVisuals.syncActionPropProxy(ap, baseX, baseY, baseZ, baseYaw);
                 designerStageVisuals.updateActionOverlays(frame, baseX, baseY, baseZ, baseYaw);
                 designerActionVisualsUpdated = true;
+
+                // Contextual close-up hand camera tracking for the Action Designer Hands tab
+                const requestedHandFocus =
+                  ap.active && !cur.viewLocked ? (ap.focusHandSide ?? null) : null;
+                if (requestedHandFocus) {
+                  const handFocusSig = `${ap.characterId}|${requestedHandFocus}|${Math.round(clk.u * 100)}`;
+                  if (clk.lastHandFocusSig !== handFocusSig) {
+                    clk.lastHandFocusSig = handFocusSig;
+                    clk.lastHandFocusSide = requestedHandFocus;
+                    entry.group.updateMatrixWorld(true);
+                    entry.group.getWorldQuaternion(_handFocusQuat);
+                    entry.group.getWorldScale(_handFocusScale);
+                    const scaleY = Math.max(0.3, Math.abs(_handFocusScale.y) || 1);
+                    _handFocusRight.set(1, 0, 0).applyQuaternion(_handFocusQuat).setY(0);
+                    if (_handFocusRight.lengthSq() < 1e-4) _handFocusRight.set(1, 0, 0);
+                    else _handFocusRight.normalize();
+                    _handFocusFwd.set(0, 0, 1).applyQuaternion(_handFocusQuat).setY(0);
+                    if (_handFocusFwd.lengthSq() < 1e-4) _handFocusFwd.set(0, 0, 1);
+                    else _handFocusFwd.normalize();
+
+                    const lHandNode = resolvePuppetPartBoneNode(entry, 'leftHand', true);
+                    const rHandNode = resolvePuppetPartBoneNode(entry, 'rightHand', true);
+                    const lForeNode = resolvePuppetPartBoneNode(entry, 'leftLowerArm', true);
+                    const rForeNode = resolvePuppetPartBoneNode(entry, 'rightLowerArm', true);
+
+                    let hasL = false;
+                    let hasR = false;
+                    if (lHandNode) {
+                      lHandNode.getWorldPosition(_handLFocusWorld);
+                      if (lForeNode) {
+                        lForeNode.getWorldPosition(_handFocusForeWorld);
+                        _handFocusDir.subVectors(_handLFocusWorld, _handFocusForeWorld);
+                        if (_handFocusDir.lengthSq() > 1e-5) {
+                          _handFocusDir.normalize();
+                          _handLFocusWorld.addScaledVector(_handFocusDir, 0.055 * scaleY);
+                        }
+                      }
+                      hasL = true;
+                    }
+                    if (rHandNode) {
+                      rHandNode.getWorldPosition(_handRFocusWorld);
+                      if (rForeNode) {
+                        rForeNode.getWorldPosition(_handFocusForeWorld);
+                        _handFocusDir.subVectors(_handRFocusWorld, _handFocusForeWorld);
+                        if (_handFocusDir.lengthSq() > 1e-5) {
+                          _handFocusDir.normalize();
+                          _handRFocusWorld.addScaledVector(_handFocusDir, 0.055 * scaleY);
+                        }
+                      }
+                      hasR = true;
+                    }
+
+                    let focusDist = 0.48 * scaleY;
+                    let targetValid = false;
+                    if (requestedHandFocus === 'both' && hasL && hasR) {
+                      _handFocusTarget.addVectors(_handLFocusWorld, _handRFocusWorld).multiplyScalar(0.5);
+                      const handSpan = _handLFocusWorld.distanceTo(_handRFocusWorld);
+                      focusDist = THREE.MathUtils.clamp(Math.max(0.75 * scaleY, handSpan * 1.9 + 0.36), 0.62, 1.9);
+                      _handFocusDir
+                        .copy(_handFocusFwd)
+                        .multiplyScalar(0.92)
+                        .addScaledVector(new THREE.Vector3(0, 1, 0), 0.24)
+                        .normalize();
+                      targetValid = true;
+                    } else if (requestedHandFocus === 'left' && hasL) {
+                      _handFocusTarget.copy(_handLFocusWorld);
+                      _handFocusDir
+                        .copy(_handFocusFwd)
+                        .multiplyScalar(0.76)
+                        .addScaledVector(_handFocusRight, -0.58)
+                        .addScaledVector(new THREE.Vector3(0, 1, 0), 0.18)
+                        .normalize();
+                      targetValid = true;
+                    } else if (requestedHandFocus === 'right' && hasR) {
+                      _handFocusTarget.copy(_handRFocusWorld);
+                      _handFocusDir
+                        .copy(_handFocusFwd)
+                        .multiplyScalar(0.76)
+                        .addScaledVector(_handFocusRight, 0.58)
+                        .addScaledVector(new THREE.Vector3(0, 1, 0), 0.18)
+                        .normalize();
+                      targetValid = true;
+                    } else if (hasL || hasR) {
+                      _handFocusTarget.copy(hasR ? _handRFocusWorld : _handLFocusWorld);
+                      _handFocusDir
+                        .copy(_handFocusFwd)
+                        .multiplyScalar(0.76)
+                        .addScaledVector(_handFocusRight, hasR ? 0.58 : -0.58)
+                        .addScaledVector(new THREE.Vector3(0, 1, 0), 0.18)
+                        .normalize();
+                      targetValid = true;
+                    }
+
+                    if (targetValid) {
+                      if (refs.orthoAppliedMode !== 'off') {
+                        cur.onChangeOrthoLockMode?.('off');
+                        refs.applyOrthoMode('off');
+                      }
+                      refs.camGoalTarget = _handFocusTarget.clone();
+                      refs.camGoalPos = _handFocusTarget.clone().addScaledVector(_handFocusDir, focusDist);
+                      refs.camGoalDist = focusDist;
+                    }
+                  }
+                } else if (clk.lastHandFocusSide !== null) {
+                  clk.lastHandFocusSide = null;
+                  clk.lastHandFocusSig = '';
+                  if (!cur.viewLocked) {
+                    entry.group.updateMatrixWorld(true);
+                    entry.group.getWorldQuaternion(_handFocusQuat);
+                    entry.group.getWorldScale(_handFocusScale);
+                    const scaleY = Math.max(0.3, Math.abs(_handFocusScale.y) || 1);
+                    _handFocusRight.set(1, 0, 0).applyQuaternion(_handFocusQuat).setY(0);
+                    if (_handFocusRight.lengthSq() < 1e-4) _handFocusRight.set(1, 0, 0);
+                    else _handFocusRight.normalize();
+                    _handFocusFwd.set(0, 0, 1).applyQuaternion(_handFocusQuat).setY(0);
+                    if (_handFocusFwd.lengthSq() < 1e-4) _handFocusFwd.set(0, 0, 1);
+                    else _handFocusFwd.normalize();
+                    _box.setFromObject(entry.group);
+                    let focusDist = 2.65 * scaleY;
+                    if (!_box.isEmpty()) {
+                      _box.getCenter(_handFocusTarget);
+                      _box.getSize(_boxSize);
+                      focusDist = THREE.MathUtils.clamp(_boxSize.y * 1.65, 2.1, 4.8);
+                    } else {
+                      _handFocusTarget.copy(entry.group.position);
+                      _handFocusTarget.y += 0.9 * scaleY;
+                    }
+                    _handFocusDir
+                      .copy(_handFocusFwd)
+                      .multiplyScalar(0.82)
+                      .addScaledVector(_handFocusRight, 0.56)
+                      .addScaledVector(new THREE.Vector3(0, 1, 0), 0.28)
+                      .normalize();
+                    refs.camGoalTarget = _handFocusTarget.clone();
+                    refs.camGoalPos = _handFocusTarget.clone().addScaledVector(_handFocusDir, focusDist);
+                    refs.camGoalDist = focusDist;
+                  }
+                }
 
                 if (ap.playing && now - clk.lastEmitMs > 40) {
                   clk.lastEmitMs = now;

@@ -5,6 +5,7 @@ import type {
 } from '../../types/maker';
 import type { StoryContactAnchorId } from '../../types/story';
 import type {
+  ActionHandPoses,
   ActionPoseSculptDelta,
   ActionPropShapeKind,
   StoryActionDesignerParams,
@@ -62,6 +63,9 @@ export interface StoryActionDesignerPreviewConfig {
   slowMo: number;
   soloStage: boolean;
   draftSculptDelta?: ActionPoseSculptDelta | null;
+  draftHandPoses?: ActionHandPoses | null;
+  /** When set while in the Action Designer Hands tab, smoothly frames the active hand(s) up close */
+  focusHandSide?: 'left' | 'right' | 'both' | null;
   onTimeChange?: (u: number, phase: string) => void;
   onPlayStateChange?: (playing: boolean) => void;
 }

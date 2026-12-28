@@ -491,4 +491,218 @@ test('computeSpringLandingImpulse produces damped compression, phase-lagged uppe
   assert.ok(Math.abs(late.torsoWhipDeg) < 0.05, `expected spring torso pitch to settle to 0 at u=1, got ${late.torsoWhipDeg}`);
 });
 
+test('full-body sculpt deltas drive Head, Neck, Hips, Torso, Shoulders, Arms, Forearms, Wrists, Thighs, and Feet cleanly', () => {
+  const throwPreset = getActionPresetById('throwObject');
+  const base = evaluateActionDesignerFrame({
+    action: throwPreset.params,
+    u: 0.45,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+  });
+
+  const sculpted = evaluateActionDesignerFrame({
+    action: throwPreset.params,
+    u: 0.45,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+    draftSculptDelta: {
+      headPitch: 20,
+      headYaw: -30,
+      headRoll: 15,
+      neckPitch: 10,
+      neckYaw: 12,
+      neckRoll: -8,
+      hipsPitch: 14,
+      hipsRoll: 11,
+      torsoSideBend: 18,
+      leadShoulderShrug: 22,
+      leadShoulderFwdBack: 15,
+      leadShoulderTilt: 9,
+      leadArmSpread: 40,
+      leadArmTwist: 35,
+      leadForearmTwist: 50,
+      leadForearmFlare: 25,
+      leadWristBend: 30,
+      leadWristTwist: -40,
+      leadWristTilt: 20,
+      trailThighSpread: 28,
+      trailThighTwist: 18,
+      trailFootTurn: 24,
+      trailFootRoll: 16,
+    },
+  });
+
+  // Head & Neck
+  assert.ok(Math.abs(sculpted.bones.head[0] - base.bones.head[0] - 20) < 0.01);
+  assert.ok(Math.abs(sculpted.bones.head[1] - base.bones.head[1] - -30) < 0.01);
+  assert.ok(Math.abs(sculpted.bones.head[2] - base.bones.head[2] - 15) < 0.01);
+  assert.ok(Math.abs(sculpted.bones.neck[0] - base.bones.neck[0] - 10) < 0.01);
+  assert.ok(Math.abs(sculpted.bones.neck[1] - base.bones.neck[1] - 12) < 0.01);
+  assert.ok(Math.abs(sculpted.bones.neck[2] - base.bones.neck[2] - -8) < 0.01);
+
+  // Hips & Spine/Chest side bend
+  assert.ok(Math.abs(sculpted.bones.hips[0] - base.bones.hips[0] - 14) < 0.01);
+  assert.ok(Math.abs(sculpted.bones.hips[2] - base.bones.hips[2] - 11) < 0.01);
+  const sideBendTotal =
+    (sculpted.bones.spine[2] - base.bones.spine[2]) +
+    (sculpted.bones.chest[2] - base.bones.chest[2]);
+  assert.ok(Math.abs(sideBendTotal - 18) < 0.05, `expected total torsoSideBend ~18, got ${sideBendTotal}`);
+
+  // Throw leadSide is 'right'
+  assert.equal(throwPreset.params.leadSide, 'right');
+  assert.ok(Math.abs(sculpted.bones.rightShoulder[2] - base.bones.rightShoulder[2]) >= 21.9);
+  assert.ok(Math.abs(sculpted.bones.rightShoulder[1] - base.bones.rightShoulder[1]) >= 14.9);
+  assert.ok(Math.abs(sculpted.bones.rightUpperArm[2] - base.bones.rightUpperArm[2]) >= 39.9);
+  assert.ok(Math.abs(sculpted.bones.rightUpperArm[1] - base.bones.rightUpperArm[1]) >= 34.9);
+  assert.ok(Math.abs(sculpted.bones.rightLowerArm[1] - base.bones.rightLowerArm[1]) >= 49.9);
+  assert.ok(Math.abs(sculpted.bones.rightLowerArm[2] - base.bones.rightLowerArm[2]) >= 24.9);
+  assert.ok(Math.abs(sculpted.bones.rightHand[0] - base.bones.rightHand[0] - 30) < 0.05);
+  assert.ok(Math.abs(sculpted.bones.rightHand[1] - base.bones.rightHand[1]) >= 39.9);
+  assert.ok(Math.abs(sculpted.bones.rightHand[2] - base.bones.rightHand[2]) >= 19.9);
+
+  // Trail leg (left for right-handed throw)
+  assert.ok(Math.abs(sculpted.bones.leftUpperLeg[2] - base.bones.leftUpperLeg[2]) >= 27.9);
+  assert.ok(Math.abs(sculpted.bones.leftUpperLeg[1] - base.bones.leftUpperLeg[1]) >= 17.9);
+  assert.ok(Math.abs(sculpted.bones.leftFoot[1] - base.bones.leftFoot[1]) >= 23.9);
+  assert.ok(Math.abs(sculpted.bones.leftFoot[2] - base.bones.leftFoot[2]) >= 15.9);
+});
+
+test('throwObject animates hand grip-to-open by default and supports keyframed, draft, and baked hand poses', () => {
+  const throwPreset = getActionPresetById('throwObject');
+
+  // Default throw: right throwing hand grips tightly during wind-up (u=0.25) and opens wide at release (u=0.65)
+  const windUp = evaluateActionDesignerFrame({
+    action: throwPreset.params,
+    u: 0.25,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+  });
+  const release = evaluateActionDesignerFrame({
+    action: throwPreset.params,
+    u: 0.65,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+  });
+
+  assert.ok(
+    (windUp.resolvedHandPoses.right.fingerBend ?? 0) > 0.75,
+    `expected tight grip during throw wind-up, got ${windUp.resolvedHandPoses.right.fingerBend}`
+  );
+  assert.ok(
+    (release.resolvedHandPoses.right.fingerBend ?? 1) < 0.12,
+    `expected open release hand after throw release, got ${release.resolvedHandPoses.right.fingerBend}`
+  );
+
+  // Keyframed hand poses interpolate smoothly between customKeys
+  const keyedThrow = {
+    ...throwPreset.params,
+    customKeys: [
+      {
+        id: 'hk1',
+        time: 0.2,
+        delta: {},
+        handPoses: {
+          right: {
+            wristBendDeg: -35,
+            wristRotateDeg: 20,
+            fingerBend: 0.95,
+            thumbBend: 0.9,
+            indexBend: 0.95,
+            middleBend: 0.95,
+            ringBend: 0.95,
+            pinkyBend: 0.95,
+            splay: -0.2,
+          },
+        },
+      },
+      {
+        id: 'hk2',
+        time: 0.6,
+        delta: {},
+        handPoses: {
+          right: {
+            wristBendDeg: 45,
+            wristRotateDeg: -20,
+            fingerBend: 0,
+            thumbBend: 0,
+            indexBend: 0,
+            middleBend: 0,
+            ringBend: 0,
+            pinkyBend: 0,
+            splay: 0.35,
+          },
+        },
+      },
+    ],
+  };
+
+  const mid = evaluateActionDesignerFrame({
+    action: keyedThrow,
+    u: 0.4,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+  });
+  assert.ok(
+    mid.resolvedHandPoses.right.fingerBend > 0.35 && mid.resolvedHandPoses.right.fingerBend < 0.6,
+    `expected midpoint fingerBend ~0.475, got ${mid.resolvedHandPoses.right.fingerBend}`
+  );
+  assert.ok(
+    Math.abs((mid.resolvedHandPoses.right.wristBendDeg ?? 0) - 5) < 3,
+    `expected midpoint wristBendDeg ~5, got ${mid.resolvedHandPoses.right.wristBendDeg}`
+  );
+
+  // Live draftHandPoses overrides at playhead
+  const drafted = evaluateActionDesignerFrame({
+    action: keyedThrow,
+    u: 0.4,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+    draftHandPoses: {
+      left: {
+        wristBendDeg: 22,
+        wristRotateDeg: 15,
+        fingerBend: 0.88,
+        thumbBend: 0.1,
+        indexBend: 0.9,
+        middleBend: 0.9,
+        ringBend: 0.9,
+        pinkyBend: 0.9,
+        splay: -0.3,
+      },
+    },
+  });
+  assert.ok(Math.abs((drafted.resolvedHandPoses.left.thumbBend ?? 0) - 0.1) < 0.01);
+  assert.ok(Math.abs((drafted.resolvedHandPoses.left.indexBend ?? 0) - 0.9) < 0.01);
+  assert.ok(Math.abs((drafted.handPoses.left?.splay ?? 0) - -0.3) < 0.01);
+
+  // Baking preserves per-keyframe handPoses on CustomPoseKeyframes
+  const baked = bakeActionDesignerToCustomPreset({
+    id: 'act_throw_hand_test',
+    name: 'Throw With Hands',
+    action: keyedThrow,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+  });
+  const kfAt20 = baked.preset.keyframes.find((kf) => Math.abs(kf.time - 0.2) < 0.005);
+  const kfAt60 = baked.preset.keyframes.find((kf) => Math.abs(kf.time - 0.6) < 0.005);
+  assert.ok(kfAt20?.handPoses?.right, 'baked keyframe at 20% preserves right handPoses');
+  assert.ok(kfAt60?.handPoses?.right, 'baked keyframe at 60% preserves right handPoses');
+  assert.ok(
+    (kfAt20!.handPoses!.right!.indexBend ?? 0) > 0.85,
+    `expected curled index at 20%, got ${kfAt20!.handPoses!.right!.indexBend}`
+  );
+  assert.ok(
+    (kfAt60!.handPoses!.right!.indexBend ?? 1) < 0.1,
+    `expected open index at 60%, got ${kfAt60!.handPoses!.right!.indexBend}`
+  );
+});
+
+
 

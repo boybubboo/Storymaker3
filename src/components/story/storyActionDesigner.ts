@@ -2,6 +2,9 @@ import type {
   BonePoseAngles,
   CustomClipSlot,
   CustomMotionPreset,
+  HandPoseState,
+  KeyframeHandPoses,
+  StoryHandPose,
   StoryPinObstacleActionMode,
   StoryPropActionSettings,
   StoryPropPickupHeight,
@@ -46,6 +49,11 @@ export type ActionPropShapeKind =
   | 'pushCrate'
   | 'none';
 
+export interface ActionHandPoses {
+  left?: StoryHandPose;
+  right?: StoryHandPose;
+}
+
 export interface ActionPoseSculptDelta {
   /** Vertical hips offset in meters (-0.6..+0.8) */
   hipsY?: number;
@@ -53,30 +61,104 @@ export interface ActionPoseSculptDelta {
   rootZ?: number;
   /** Body yaw turn offset in degrees (-180..+180) */
   bodyYaw?: number;
+  /** Hips forward/back tilt pitch offset in degrees (-50..+50) */
+  hipsPitch?: number;
+  /** Hips side tilt roll offset in degrees (-40..+40) */
+  hipsRoll?: number;
   /** Torso forward lean offset in degrees (-60..+80) */
   torsoLean?: number;
   /** Torso twist yaw offset in degrees (-60..+60) */
   torsoTwist?: number;
+  /** Torso side bend roll offset in degrees (-45..+45) */
+  torsoSideBend?: number;
+  /** Head nod pitch offset in degrees (-55..+55) */
+  headPitch?: number;
+  /** Head turn yaw offset in degrees (-80..+80) */
+  headYaw?: number;
+  /** Head side tilt roll offset in degrees (-45..+45) */
+  headRoll?: number;
+  /** Neck pitch offset in degrees (-35..+35) */
+  neckPitch?: number;
+  /** Neck turn yaw offset in degrees (-45..+45) */
+  neckYaw?: number;
+  /** Neck side tilt roll offset in degrees (-30..+30) */
+  neckRoll?: number;
   /** Lead thigh lift offset in degrees (-60..+95, positive = lifts knee higher) */
   leadThighLift?: number;
+  /** Lead thigh outward spread offset in degrees (-40..+75, positive = spreads outward) */
+  leadThighSpread?: number;
+  /** Lead thigh axial twist offset in degrees (-55..+55) */
+  leadThighTwist?: number;
   /** Lead knee bend offset in degrees (-60..+110, positive = tucks shin higher) */
   leadKneeBend?: number;
   /** Lead foot ankle pitch in degrees (-50..+50, positive = toes up) */
   leadFootAngle?: number;
+  /** Lead foot turn yaw in degrees (-45..+45) */
+  leadFootTurn?: number;
+  /** Lead foot side roll in degrees (-35..+35) */
+  leadFootRoll?: number;
   /** Trail thigh lift offset in degrees (-60..+95) */
   trailThighLift?: number;
+  /** Trail thigh outward spread offset in degrees (-40..+75) */
+  trailThighSpread?: number;
+  /** Trail thigh axial twist offset in degrees (-55..+55) */
+  trailThighTwist?: number;
   /** Trail knee bend offset in degrees (-60..+110) */
   trailKneeBend?: number;
   /** Trail foot ankle pitch in degrees (-50..+50) */
   trailFootAngle?: number;
-  /** Lead arm forward/up lift in degrees (-80..+120) */
+  /** Trail foot turn yaw in degrees (-45..+45) */
+  trailFootTurn?: number;
+  /** Trail foot side roll in degrees (-35..+35) */
+  trailFootRoll?: number;
+  /** Lead shoulder shrug up/down in degrees (-30..+35) */
+  leadShoulderShrug?: number;
+  /** Lead shoulder roll forward/back in degrees (-35..+35) */
+  leadShoulderFwdBack?: number;
+  /** Lead shoulder tilt in degrees (-25..+25) */
+  leadShoulderTilt?: number;
+  /** Lead arm forward/up lift in degrees (-110..+120) */
   leadArmLift?: number;
-  /** Lead elbow bend in degrees (-40..+110) */
+  /** Lead arm outward spread in degrees (-60..+110) */
+  leadArmSpread?: number;
+  /** Lead arm axial twist in degrees (-90..+90) */
+  leadArmTwist?: number;
+  /** Lead elbow bend in degrees (-40..+130) */
   leadElbowBend?: number;
-  /** Trail arm forward/up lift in degrees (-80..+120) */
+  /** Lead forearm axial twist (palm turn) in degrees (-110..+110) */
+  leadForearmTwist?: number;
+  /** Lead forearm flare / side swing in degrees (-65..+65) */
+  leadForearmFlare?: number;
+  /** Lead wrist bend back/forward in degrees (-90..+90) */
+  leadWristBend?: number;
+  /** Lead wrist axial twist in degrees (-110..+110) */
+  leadWristTwist?: number;
+  /** Lead wrist side tilt / wave in degrees (-60..+60) */
+  leadWristTilt?: number;
+  /** Trail shoulder shrug up/down in degrees (-30..+35) */
+  trailShoulderShrug?: number;
+  /** Trail shoulder roll forward/back in degrees (-35..+35) */
+  trailShoulderFwdBack?: number;
+  /** Trail shoulder tilt in degrees (-25..+25) */
+  trailShoulderTilt?: number;
+  /** Trail arm forward/up lift in degrees (-110..+120) */
   trailArmLift?: number;
-  /** Trail elbow bend in degrees (-40..+110) */
+  /** Trail arm outward spread in degrees (-60..+110) */
+  trailArmSpread?: number;
+  /** Trail arm axial twist in degrees (-90..+90) */
+  trailArmTwist?: number;
+  /** Trail elbow bend in degrees (-40..+130) */
   trailElbowBend?: number;
+  /** Trail forearm axial twist (palm turn) in degrees (-110..+110) */
+  trailForearmTwist?: number;
+  /** Trail forearm flare / side swing in degrees (-65..+65) */
+  trailForearmFlare?: number;
+  /** Trail wrist bend back/forward in degrees (-90..+90) */
+  trailWristBend?: number;
+  /** Trail wrist axial twist in degrees (-110..+110) */
+  trailWristTwist?: number;
+  /** Trail wrist side tilt / wave in degrees (-60..+60) */
+  trailWristTilt?: number;
 }
 
 export interface ActionDesignerKeyframe {
@@ -84,6 +166,8 @@ export interface ActionDesignerKeyframe {
   /** Normalized mini-timeline time (0..1) */
   time: number;
   delta: ActionPoseSculptDelta;
+  /** Optional per-keyframe hand & finger grip poses (smoothly interpolated across action timeline) */
+  handPoses?: ActionHandPoses;
 }
 
 export type ActionLimbPinTarget = 'leftFoot' | 'rightFoot' | 'leftHand' | 'rightHand';
@@ -115,18 +199,55 @@ export const ACTION_SCULPT_KEYS: (keyof ActionPoseSculptDelta)[] = [
   'hipsY',
   'rootZ',
   'bodyYaw',
+  'hipsPitch',
+  'hipsRoll',
   'torsoLean',
   'torsoTwist',
+  'torsoSideBend',
+  'headPitch',
+  'headYaw',
+  'headRoll',
+  'neckPitch',
+  'neckYaw',
+  'neckRoll',
   'leadThighLift',
+  'leadThighSpread',
+  'leadThighTwist',
   'leadKneeBend',
   'leadFootAngle',
+  'leadFootTurn',
+  'leadFootRoll',
   'trailThighLift',
+  'trailThighSpread',
+  'trailThighTwist',
   'trailKneeBend',
   'trailFootAngle',
+  'trailFootTurn',
+  'trailFootRoll',
+  'leadShoulderShrug',
+  'leadShoulderFwdBack',
+  'leadShoulderTilt',
   'leadArmLift',
+  'leadArmSpread',
+  'leadArmTwist',
   'leadElbowBend',
+  'leadForearmTwist',
+  'leadForearmFlare',
+  'leadWristBend',
+  'leadWristTwist',
+  'leadWristTilt',
+  'trailShoulderShrug',
+  'trailShoulderFwdBack',
+  'trailShoulderTilt',
   'trailArmLift',
+  'trailArmSpread',
+  'trailArmTwist',
   'trailElbowBend',
+  'trailForearmTwist',
+  'trailForearmFlare',
+  'trailWristBend',
+  'trailWristTwist',
+  'trailWristTilt',
 ];
 
 export interface StoryActionDesignerParams {
@@ -156,6 +277,8 @@ export interface StoryActionDesignerParams {
   phasePeakEnd: number;
   /** Optional hand-keyed pose sculpt keyframes authored on the Action Designer mini timeline */
   customKeys?: ActionDesignerKeyframe[];
+  /** Optional whole-action base hand poses (left/right wrist, fingers, thumb, splay) */
+  handPoses?: ActionHandPoses;
   /** Optional limb lock & release contact pins (2-bone IK pinned to floor, current pos, or prop apex) */
   limbPins?: ActionLimbPinSpan[];
   /** Optional prop carry span (attaches preview prop to hand(s) for Pick Up / Put Down) */
@@ -1004,6 +1127,13 @@ export interface EvaluatedActionFrame {
   rootOffsetY: number;
   rootYawDeg: number;
   phaseLabel: 'Approach' | 'Anticipation' | 'Contact / Peak' | 'Recovery';
+  /** Sculpted finger & grip hand poses applied directly to the 3D hand rig */
+  handPoses: KeyframeHandPoses;
+  /** Full resolved hand pose state (including wrist & fingers) for UI inspection at playhead u */
+  resolvedHandPoses: {
+    left: StoryHandPose;
+    right: StoryHandPose;
+  };
   /** Active locked contact pins at this frame (for 3D contact ring markers) */
   activeLimbPins: ActiveLimbPinVisual[];
   /** Automatic preset ground-locked foot contacts (for subtle floor rings in 3D preview) */
@@ -1371,6 +1501,236 @@ export function evaluateActionSculptDelta(
   return out;
 }
 
+const RELAXED_ACTION_HAND_POSE: StoryHandPose = {
+  preset: 'relaxed',
+  wristBendDeg: 0,
+  wristRotateDeg: 0,
+  wristTiltDeg: 0,
+  fingerBend: 0.16,
+  thumbBend: 0.14,
+  indexBend: 0.12,
+  middleBend: 0.16,
+  ringBend: 0.2,
+  pinkyBend: 0.24,
+  splay: 0.04,
+};
+
+const GRIP_ACTION_HAND_POSE: StoryHandPose = {
+  preset: 'grip',
+  wristBendDeg: -10,
+  wristRotateDeg: 0,
+  wristTiltDeg: 0,
+  fingerBend: 0.78,
+  thumbBend: 0.68,
+  indexBend: 0.76,
+  middleBend: 0.8,
+  ringBend: 0.82,
+  pinkyBend: 0.82,
+  splay: -0.08,
+};
+
+const RELEASE_OPEN_HAND_POSE: StoryHandPose = {
+  preset: 'open',
+  wristBendDeg: 22,
+  wristRotateDeg: 0,
+  wristTiltDeg: 0,
+  fingerBend: -0.06,
+  thumbBend: -0.04,
+  indexBend: -0.06,
+  middleBend: -0.06,
+  ringBend: -0.04,
+  pinkyBend: -0.02,
+  splay: 0.24,
+};
+
+const BRACED_PALM_HAND_POSE: StoryHandPose = {
+  preset: 'open',
+  wristBendDeg: -36,
+  wristRotateDeg: 0,
+  wristTiltDeg: 0,
+  fingerBend: 0.04,
+  thumbBend: 0.08,
+  indexBend: 0.04,
+  middleBend: 0.04,
+  ringBend: 0.04,
+  pinkyBend: 0.06,
+  splay: -0.1,
+};
+
+function normalizeActionHandPose(pose?: Partial<StoryHandPose> | null): StoryHandPose {
+  const fb = pose?.fingerBend ?? RELAXED_ACTION_HAND_POSE.fingerBend;
+  return {
+    preset: pose?.preset,
+    wristBendDeg: pose?.wristBendDeg ?? 0,
+    wristRotateDeg: pose?.wristRotateDeg ?? 0,
+    wristTiltDeg: pose?.wristTiltDeg ?? 0,
+    fingerBend: fb,
+    thumbBend: pose?.thumbBend ?? fb,
+    indexBend: pose?.indexBend ?? fb,
+    middleBend: pose?.middleBend ?? fb,
+    ringBend: pose?.ringBend ?? fb,
+    pinkyBend: pose?.pinkyBend ?? fb,
+    splay: pose?.splay ?? 0,
+  };
+}
+
+function lerpActionHandPose(a: StoryHandPose, bPose: StoryHandPose, t: number): StoryHandPose {
+  const w = clampNum(t, 0, 1);
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  return {
+    preset: w <= 0.02 ? a.preset : w >= 0.98 ? bPose.preset : undefined,
+    wristBendDeg: r1(lerp(a.wristBendDeg ?? 0, bPose.wristBendDeg ?? 0, w)),
+    wristRotateDeg: r1(lerp(a.wristRotateDeg ?? 0, bPose.wristRotateDeg ?? 0, w)),
+    wristTiltDeg: r1(lerp(a.wristTiltDeg ?? 0, bPose.wristTiltDeg ?? 0, w)),
+    fingerBend: r3(lerp(a.fingerBend, bPose.fingerBend, w)),
+    thumbBend: r3(lerp(a.thumbBend, bPose.thumbBend, w)),
+    indexBend: r3(lerp(a.indexBend, bPose.indexBend, w)),
+    middleBend: r3(lerp(a.middleBend, bPose.middleBend, w)),
+    ringBend: r3(lerp(a.ringBend, bPose.ringBend, w)),
+    pinkyBend: r3(lerp(a.pinkyBend, bPose.pinkyBend, w)),
+    splay: r3(lerp(a.splay ?? 0, bPose.splay ?? 0, w)),
+  };
+}
+
+function toActionKeyframeHandPoseState(pose: StoryHandPose): HandPoseState {
+  return {
+    fingerBend: pose.fingerBend,
+    thumbBend: pose.thumbBend,
+    indexBend: pose.indexBend,
+    middleBend: pose.middleBend,
+    ringBend: pose.ringBend,
+    pinkyBend: pose.pinkyBend,
+    splay: pose.splay,
+    preset: pose.preset,
+  };
+}
+
+/**
+ * Evaluates natural biomechanical default hand & finger poses for each action preset at time u.
+ * User overrides (`action.handPoses`) or per-keyframe `customKeys[i].handPoses` replace these cleanly.
+ */
+export function evaluateDefaultActionHandPoses(
+  action: StoryActionDesignerParams,
+  u: number
+): { left: StoryHandPose; right: StoryHandPose } {
+  const t = clampNum(u, 0, 1);
+  const p1 = clampNum(action.phaseEntryEnd, 0.14, 0.46);
+  const p2 = clampNum(action.phasePeakEnd, p1 + 0.18, 0.88);
+  const leadSide = action.leadSide;
+
+  let leadPose: StoryHandPose = { ...RELAXED_ACTION_HAND_POSE };
+  let trailPose: StoryHandPose = { ...RELAXED_ACTION_HAND_POSE };
+
+  if (action.actionId === 'throwObject') {
+    const relU = clampNum(action.propCarry?.releaseTime ?? p2, 0.2, 0.9);
+    if (t <= relU - 0.04) {
+      leadPose = { ...GRIP_ACTION_HAND_POSE };
+    } else if (t <= relU + 0.04) {
+      const openAlpha = smoothstep((t - (relU - 0.04)) / 0.08);
+      leadPose = lerpActionHandPose(GRIP_ACTION_HAND_POSE, RELEASE_OPEN_HAND_POSE, openAlpha);
+    } else if (t <= Math.min(0.95, relU + 0.24)) {
+      leadPose = { ...RELEASE_OPEN_HAND_POSE };
+    } else {
+      const settleAlpha = smoothstep((t - Math.min(0.95, relU + 0.24)) / Math.max(0.05, 1 - Math.min(0.95, relU + 0.24)));
+      leadPose = lerpActionHandPose(RELEASE_OPEN_HAND_POSE, RELAXED_ACTION_HAND_POSE, settleAlpha);
+    }
+  } else if (action.actionId === 'pickUp') {
+    const grabU = clampNum(action.propCarry?.grabTime ?? p1, 0.15, 0.75);
+    const graspAlpha = smoothstep((t - (grabU - 0.06)) / 0.12);
+    leadPose = lerpActionHandPose(RELAXED_ACTION_HAND_POSE, { ...GRIP_ACTION_HAND_POSE, wristBendDeg: 0 }, graspAlpha);
+  } else if (action.actionId === 'putDown') {
+    const relU = clampNum(action.propCarry?.releaseTime ?? p2, 0.25, 0.88);
+    const openAlpha = smoothstep((t - (relU - 0.05)) / 0.12);
+    leadPose = lerpActionHandPose({ ...GRIP_ACTION_HAND_POSE, wristBendDeg: 0 }, RELAXED_ACTION_HAND_POSE, openAlpha);
+  } else if (action.actionId === 'reachOpen') {
+    const gripEnv = bell(clampNum((t - p1 * 0.5) / Math.max(0.15, p2 - p1 * 0.2), 0, 1));
+    leadPose = lerpActionHandPose(RELAXED_ACTION_HAND_POSE, { ...GRIP_ACTION_HAND_POSE, wristBendDeg: 0 }, gripEnv);
+  } else if (
+    action.actionId === 'pushPull' ||
+    action.actionId === 'vaultOver' ||
+    action.actionId === 'climbOver'
+  ) {
+    const contactEnv =
+      smoothstep(clampNum(t / Math.max(0.08, p1), 0, 1)) *
+      (1 - smoothstep(clampNum((t - p2) / Math.max(0.08, 1 - p2), 0, 1)));
+    leadPose = lerpActionHandPose(RELAXED_ACTION_HAND_POSE, BRACED_PALM_HAND_POSE, contactEnv);
+    trailPose = lerpActionHandPose(RELAXED_ACTION_HAND_POSE, BRACED_PALM_HAND_POSE, contactEnv);
+  }
+
+  return leadSide === 'left'
+    ? { left: leadPose, right: trailPose }
+    : { left: trailPose, right: leadPose };
+}
+
+/**
+ * Evaluates full left & right hand poses (wrist + all 5 fingers + splay) at normalized time u,
+ * blending smoothly across any hand-pose keyframes and respecting live draft edits.
+ */
+export function evaluateActionHandPoses(
+  action: StoryActionDesignerParams,
+  u: number,
+  draftHandPoses?: ActionHandPoses | null
+): { left: StoryHandPose; right: StoryHandPose } {
+  const clampedU = clampNum(u, 0, 1);
+  const defaults = evaluateDefaultActionHandPoses(action, clampedU);
+
+  const evalSide = (side: 'left' | 'right'): StoryHandPose => {
+    if (draftHandPoses?.[side]) {
+      return normalizeActionHandPose(draftHandPoses[side]);
+    }
+    const basePose = action.handPoses?.[side]
+      ? normalizeActionHandPose(action.handPoses[side])
+      : defaults[side];
+
+    const keyed = (action.customKeys ?? [])
+      .filter((k) => Boolean(k.handPoses?.[side]))
+      .sort((a, bK) => a.time - bK.time);
+
+    if (keyed.length === 0) {
+      return basePose;
+    }
+
+    const anchors: { time: number; pose: StoryHandPose }[] = [];
+    if (keyed[0].time > 0.015) {
+      const startDef = action.handPoses?.[side]
+        ? normalizeActionHandPose(action.handPoses[side])
+        : evaluateDefaultActionHandPoses(action, 0)[side];
+      anchors.push({ time: 0, pose: startDef });
+    }
+    for (const k of keyed) {
+      anchors.push({
+        time: clampNum(k.time, 0, 1),
+        pose: normalizeActionHandPose(k.handPoses?.[side]),
+      });
+    }
+    if (keyed[keyed.length - 1].time < 0.985) {
+      const endDef = action.handPoses?.[side]
+        ? normalizeActionHandPose(action.handPoses[side])
+        : evaluateDefaultActionHandPoses(action, 1)[side];
+      anchors.push({ time: 1, pose: endDef });
+    }
+
+    let leftAnchor = anchors[0];
+    let rightAnchor = anchors[anchors.length - 1];
+    for (let i = 0; i < anchors.length - 1; i++) {
+      if (clampedU >= anchors[i].time && clampedU <= anchors[i + 1].time) {
+        leftAnchor = anchors[i];
+        rightAnchor = anchors[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(0.0001, rightAnchor.time - leftAnchor.time);
+    const alpha = smoothstep((clampedU - leftAnchor.time) / span);
+    return lerpActionHandPose(leftAnchor.pose, rightAnchor.pose, alpha);
+  };
+
+  return {
+    left: evalSide('left'),
+    right: evalSide('right'),
+  };
+}
+
 /**
  * Evaluates a continuous, anatomically scaled pose + root trajectory at normalized progress u (0..1)
  * for any Action Designer interaction. Used by BOTH the live locked 3D preview and the timeline baker.
@@ -1384,6 +1744,8 @@ export function evaluateActionDesignerFrame(params: {
   mirror?: boolean;
   /** Optional live unsaved sculpt delta previewed at the current playhead */
   draftSculptDelta?: ActionPoseSculptDelta | null;
+  /** Optional live unsaved hand poses previewed at the current playhead */
+  draftHandPoses?: ActionHandPoses | null;
 }): EvaluatedActionFrame {
   const { action, metrics } = params;
   const u = clampNum(params.u, 0, 1);
@@ -1415,10 +1777,14 @@ export function evaluateActionDesignerFrame(params: {
     chest: b(0, 0, 0),
     neck: b(0, 0, 0),
     head: b(0, 0, 0),
+    leftShoulder: b(0, 0, 0),
     leftUpperArm: b(0, 0, 0),
     leftLowerArm: b(0, 0, 0),
+    leftHand: b(0, 0, 0),
+    rightShoulder: b(0, 0, 0),
     rightUpperArm: b(0, 0, 0),
     rightLowerArm: b(0, 0, 0),
+    rightHand: b(0, 0, 0),
     leftUpperLeg: b(0, 0, 0),
     leftLowerLeg: b(0, 0, 0),
     leftFoot: b(0, 0, 0),
@@ -2504,15 +2870,44 @@ export function evaluateActionDesignerFrame(params: {
       : evaluateActionSculptDelta(action.customKeys, u);
 
   if (isSculptDeltaNonZero(sculpt)) {
+    const mirrorSign = params.mirror ? -1 : 1;
     hipsOffsetY += sculpt.hipsY ?? 0;
     rootOffsetZ += sculpt.rootZ ?? 0;
-    rootYawDeg += (sculpt.bodyYaw ?? 0) * (params.mirror ? -1 : 1);
+    rootYawDeg += (sculpt.bodyYaw ?? 0) * mirrorSign;
+
+    if (sculpt.hipsPitch || sculpt.hipsRoll) {
+      bones.hips = addBone(
+        bones.hips,
+        sculpt.hipsPitch ?? 0,
+        0,
+        (sculpt.hipsRoll ?? 0) * mirrorSign
+      );
+    }
 
     const leanD = sculpt.torsoLean ?? 0;
-    const twistD = (sculpt.torsoTwist ?? 0) * (params.mirror ? -1 : 1);
-    if (Math.abs(leanD) > 0.01 || Math.abs(twistD) > 0.01) {
-      bones.spine = addBone(bones.spine, leanD * 0.6, twistD * 0.55, 0);
-      bones.chest = addBone(bones.chest, leanD * 0.4, twistD * 0.45, 0);
+    const twistD = (sculpt.torsoTwist ?? 0) * mirrorSign;
+    const sideBendD = (sculpt.torsoSideBend ?? 0) * mirrorSign;
+    if (Math.abs(leanD) > 0.01 || Math.abs(twistD) > 0.01 || Math.abs(sideBendD) > 0.01) {
+      bones.spine = addBone(bones.spine, leanD * 0.6, twistD * 0.55, sideBendD * 0.55);
+      bones.chest = addBone(bones.chest, leanD * 0.4, twistD * 0.45, sideBendD * 0.45);
+    }
+
+    if (sculpt.neckPitch || sculpt.neckYaw || sculpt.neckRoll) {
+      bones.neck = addBone(
+        bones.neck,
+        sculpt.neckPitch ?? 0,
+        (sculpt.neckYaw ?? 0) * mirrorSign,
+        (sculpt.neckRoll ?? 0) * mirrorSign
+      );
+    }
+
+    if (sculpt.headPitch || sculpt.headYaw || sculpt.headRoll) {
+      bones.head = addBone(
+        bones.head,
+        sculpt.headPitch ?? 0,
+        (sculpt.headYaw ?? 0) * mirrorSign,
+        (sculpt.headRoll ?? 0) * mirrorSign
+      );
     }
 
     const leadThigh = leadLeft ? 'leftUpperLeg' : 'rightUpperLeg';
@@ -2522,24 +2917,121 @@ export function evaluateActionDesignerFrame(params: {
     const trailKnee = leadLeft ? 'rightLowerLeg' : 'leftLowerLeg';
     const trailFoot = leadLeft ? 'rightFoot' : 'leftFoot';
 
+    const leadShoulder = leadLeft ? 'leftShoulder' : 'rightShoulder';
     const leadArm = leadLeft ? 'leftUpperArm' : 'rightUpperArm';
     const leadElbow = leadLeft ? 'leftLowerArm' : 'rightLowerArm';
+    const leadHandBone = leadLeft ? 'leftHand' : 'rightHand';
+    const trailShoulder = leadLeft ? 'rightShoulder' : 'leftShoulder';
     const trailArm = leadLeft ? 'rightUpperArm' : 'leftUpperArm';
     const trailElbow = leadLeft ? 'rightLowerArm' : 'leftLowerArm';
+    const trailHandBone = leadLeft ? 'rightHand' : 'leftHand';
 
-    if (sculpt.leadThighLift) bones[leadThigh] = addBone(bones[leadThigh], -sculpt.leadThighLift, 0, 0);
+    const leadSign = sideSign; // +1 when left, -1 when right
+    const trailSign = -sideSign;
+
+    // Legs & Feet (Lead & Trail)
+    if (sculpt.leadThighLift || sculpt.leadThighTwist || sculpt.leadThighSpread) {
+      bones[leadThigh] = addBone(
+        bones[leadThigh],
+        -(sculpt.leadThighLift ?? 0),
+        -leadSign * (sculpt.leadThighTwist ?? 0),
+        leadSign * (sculpt.leadThighSpread ?? 0)
+      );
+    }
     if (sculpt.leadKneeBend) bones[leadKnee] = addBone(bones[leadKnee], sculpt.leadKneeBend, 0, 0);
-    if (sculpt.leadFootAngle) bones[leadFoot] = addBone(bones[leadFoot], -sculpt.leadFootAngle, 0, 0);
+    if (sculpt.leadFootAngle || sculpt.leadFootTurn || sculpt.leadFootRoll) {
+      bones[leadFoot] = addBone(
+        bones[leadFoot],
+        -(sculpt.leadFootAngle ?? 0),
+        -leadSign * (sculpt.leadFootTurn ?? 0),
+        leadSign * (sculpt.leadFootRoll ?? 0)
+      );
+    }
 
-    if (sculpt.trailThighLift) bones[trailThigh] = addBone(bones[trailThigh], -sculpt.trailThighLift, 0, 0);
+    if (sculpt.trailThighLift || sculpt.trailThighTwist || sculpt.trailThighSpread) {
+      bones[trailThigh] = addBone(
+        bones[trailThigh],
+        -(sculpt.trailThighLift ?? 0),
+        -trailSign * (sculpt.trailThighTwist ?? 0),
+        trailSign * (sculpt.trailThighSpread ?? 0)
+      );
+    }
     if (sculpt.trailKneeBend) bones[trailKnee] = addBone(bones[trailKnee], sculpt.trailKneeBend, 0, 0);
-    if (sculpt.trailFootAngle) bones[trailFoot] = addBone(bones[trailFoot], -sculpt.trailFootAngle, 0, 0);
+    if (sculpt.trailFootAngle || sculpt.trailFootTurn || sculpt.trailFootRoll) {
+      bones[trailFoot] = addBone(
+        bones[trailFoot],
+        -(sculpt.trailFootAngle ?? 0),
+        -trailSign * (sculpt.trailFootTurn ?? 0),
+        trailSign * (sculpt.trailFootRoll ?? 0)
+      );
+    }
 
-    if (sculpt.leadArmLift) bones[leadArm] = addBone(bones[leadArm], -sculpt.leadArmLift, 0, 0);
-    if (sculpt.leadElbowBend) bones[leadElbow] = addBone(bones[leadElbow], -sculpt.leadElbowBend, 0, 0);
+    // Shoulders, Upper Arms, Forearms & Wrists (Lead & Trail)
+    if (sculpt.leadShoulderTilt || sculpt.leadShoulderFwdBack || sculpt.leadShoulderShrug) {
+      bones[leadShoulder] = addBone(
+        bones[leadShoulder],
+        sculpt.leadShoulderTilt ?? 0,
+        -leadSign * (sculpt.leadShoulderFwdBack ?? 0),
+        leadSign * (sculpt.leadShoulderShrug ?? 0)
+      );
+    }
+    if (sculpt.leadArmLift || sculpt.leadArmTwist || sculpt.leadArmSpread) {
+      bones[leadArm] = addBone(
+        bones[leadArm],
+        -(sculpt.leadArmLift ?? 0),
+        -leadSign * (sculpt.leadArmTwist ?? 0),
+        leadSign * (sculpt.leadArmSpread ?? 0)
+      );
+    }
+    if (sculpt.leadElbowBend || sculpt.leadForearmTwist || sculpt.leadForearmFlare) {
+      bones[leadElbow] = addBone(
+        bones[leadElbow],
+        -(sculpt.leadElbowBend ?? 0),
+        -leadSign * (sculpt.leadForearmTwist ?? 0),
+        leadSign * (sculpt.leadForearmFlare ?? 0)
+      );
+    }
+    if (sculpt.leadWristBend || sculpt.leadWristTwist || sculpt.leadWristTilt) {
+      bones[leadHandBone] = addBone(
+        bones[leadHandBone],
+        sculpt.leadWristBend ?? 0,
+        -leadSign * (sculpt.leadWristTwist ?? 0),
+        leadSign * (sculpt.leadWristTilt ?? 0)
+      );
+    }
 
-    if (sculpt.trailArmLift) bones[trailArm] = addBone(bones[trailArm], -sculpt.trailArmLift, 0, 0);
-    if (sculpt.trailElbowBend) bones[trailElbow] = addBone(bones[trailElbow], -sculpt.trailElbowBend, 0, 0);
+    if (sculpt.trailShoulderTilt || sculpt.trailShoulderFwdBack || sculpt.trailShoulderShrug) {
+      bones[trailShoulder] = addBone(
+        bones[trailShoulder],
+        sculpt.trailShoulderTilt ?? 0,
+        -trailSign * (sculpt.trailShoulderFwdBack ?? 0),
+        trailSign * (sculpt.trailShoulderShrug ?? 0)
+      );
+    }
+    if (sculpt.trailArmLift || sculpt.trailArmTwist || sculpt.trailArmSpread) {
+      bones[trailArm] = addBone(
+        bones[trailArm],
+        -(sculpt.trailArmLift ?? 0),
+        -trailSign * (sculpt.trailArmTwist ?? 0),
+        trailSign * (sculpt.trailArmSpread ?? 0)
+      );
+    }
+    if (sculpt.trailElbowBend || sculpt.trailForearmTwist || sculpt.trailForearmFlare) {
+      bones[trailElbow] = addBone(
+        bones[trailElbow],
+        -(sculpt.trailElbowBend ?? 0),
+        -trailSign * (sculpt.trailForearmTwist ?? 0),
+        trailSign * (sculpt.trailForearmFlare ?? 0)
+      );
+    }
+    if (sculpt.trailWristBend || sculpt.trailWristTwist || sculpt.trailWristTilt) {
+      bones[trailHandBone] = addBone(
+        bones[trailHandBone],
+        sculpt.trailWristBend ?? 0,
+        -trailSign * (sculpt.trailWristTwist ?? 0),
+        trailSign * (sculpt.trailWristTilt ?? 0)
+      );
+    }
   }
 
   // Apply analytical 2-bone IK Limb Lock & Release pins (keeps feet planted behind log or hands planted on wall/ledge)
@@ -2716,6 +3208,42 @@ export function evaluateActionDesignerFrame(params: {
     }
   }
 
+  // Resolve full hand poses (wrist bend/rotate/tilt + individual finger curls & splay)
+  const rawHandPoses = evaluateActionHandPoses(action, u, params.draftHandPoses);
+  const resolvedHandPoses = params.mirror
+    ? { left: rawHandPoses.right, right: rawHandPoses.left }
+    : rawHandPoses;
+
+  if (
+    Math.abs(resolvedHandPoses.left.wristBendDeg ?? 0) > 0.1 ||
+    Math.abs(resolvedHandPoses.left.wristRotateDeg ?? 0) > 0.1 ||
+    Math.abs(resolvedHandPoses.left.wristTiltDeg ?? 0) > 0.1
+  ) {
+    bones.leftHand = addBone(
+      bones.leftHand,
+      resolvedHandPoses.left.wristBendDeg ?? 0,
+      resolvedHandPoses.left.wristRotateDeg ?? 0,
+      resolvedHandPoses.left.wristTiltDeg ?? 0
+    );
+  }
+  if (
+    Math.abs(resolvedHandPoses.right.wristBendDeg ?? 0) > 0.1 ||
+    Math.abs(resolvedHandPoses.right.wristRotateDeg ?? 0) > 0.1 ||
+    Math.abs(resolvedHandPoses.right.wristTiltDeg ?? 0) > 0.1
+  ) {
+    bones.rightHand = addBone(
+      bones.rightHand,
+      resolvedHandPoses.right.wristBendDeg ?? 0,
+      resolvedHandPoses.right.wristRotateDeg ?? 0,
+      -(resolvedHandPoses.right.wristTiltDeg ?? 0)
+    );
+  }
+
+  const handPoses: KeyframeHandPoses = {
+    left: toActionKeyframeHandPoseState(resolvedHandPoses.left),
+    right: toActionKeyframeHandPoseState(resolvedHandPoses.right),
+  };
+
   return {
     bones,
     hipsOffsetY,
@@ -2723,6 +3251,8 @@ export function evaluateActionDesignerFrame(params: {
     rootOffsetY,
     rootYawDeg,
     phaseLabel,
+    handPoses,
+    resolvedHandPoses,
     activeLimbPins,
     autoGroundContacts,
     propCarryPos,
@@ -2799,6 +3329,7 @@ export function bakeActionDesignerToCustomPreset(params: {
       time: Math.round(u * 1000) / 1000,
       bones: bonesWithHips,
       hipsOffsetY: Math.round((frame.hipsOffsetY + frame.rootOffsetY) * 1000) / 1000,
+      handPoses: frame.handPoses,
     });
   }
 
@@ -2952,11 +3483,16 @@ export function buildTimedPuppetFramesFromActionDesigner(params: {
       puppetPose: {
         hips: toJoint([hipsAng[0], hipsAng[1] + ev.rootYawDeg, hipsAng[2]], 0, hipsY, hipsZ),
         torso: toJoint(combinedTorso),
+        neck: toJoint(ev.bones.neck),
         head: toJoint(ev.bones.head),
+        leftShoulder: toJoint(ev.bones.leftShoulder),
+        rightShoulder: toJoint(ev.bones.rightShoulder),
         leftArm: toJoint(ev.bones.leftUpperArm),
         rightArm: toJoint(ev.bones.rightUpperArm),
         leftLowerArm: toJoint(ev.bones.leftLowerArm),
         rightLowerArm: toJoint(ev.bones.rightLowerArm),
+        leftHand: toJoint(ev.bones.leftHand),
+        rightHand: toJoint(ev.bones.rightHand),
         leftLeg: toJoint(ev.bones.leftUpperLeg),
         leftLowerLeg: toJoint(ev.bones.leftLowerLeg),
         leftFoot: toJoint(ev.bones.leftFoot),

@@ -1,9 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react';
+import { Hand } from 'lucide-react';
 
 export interface DesignerMiniTimelineKeyMarker {
   id: string;
   timeNorm: number;
   selected?: boolean;
+  hasHandPose?: boolean;
   title?: string;
 }
 
@@ -116,6 +118,7 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
   const activeFillLeftPct = clampedStart * 100;
   const activeFillWidthPct = Math.max(0, Math.min(clampedEnd, clampedValue) - clampedStart) * 100;
   const showBelowKeyLane = keyframeLayout === 'below' && keyframes.length > 0;
+  const hasAnyHandKeyMarker = keyframes.some((kf) => kf.hasHandPose);
   const showInlineKeys = keyframeLayout === 'inline' && keyframes.length > 0;
 
   return (
@@ -223,8 +226,12 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 }}
                 style={{ left: `${clamp01(kf.timeNorm) * 100}%` }}
                 title={kf.title ?? `Jump to keyframe (${Math.round(kf.timeNorm * 100)}%)`}
-                className={`absolute -translate-x-1/2 w-3 h-3 rotate-45 border-2 border-[#0B1B12] shadow-sm transition-transform hover:scale-125 z-20 ${
-                  kf.selected ? 'bg-[#FFF5CC] ring-2 ring-[#F3C454]' : 'bg-[#F3C454]'
+                className={`absolute -translate-x-1/2 w-3 h-3 rotate-45 border-2 shadow-sm transition-transform hover:scale-125 z-20 ${
+                  kf.selected
+                    ? 'bg-[#FFF5CC] border-[#0B1B12] ring-2 ring-[#F3C454]'
+                    : kf.hasHandPose
+                    ? 'bg-[#F3C454] border-[#0B1B12] ring-1 ring-[#38BDF8]'
+                    : 'bg-[#F3C454] border-[#0B1B12]'
                 }`}
               />
             ))}
@@ -328,12 +335,20 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
 
         {/* Dedicated Keyframe Diamond Lane Below (Action & Animation Inspector) */}
         {showBelowKeyLane && (
-          <div className="relative h-5 flex items-center mt-0.5">
-            <div className="w-full h-[2px] rounded-full bg-[#365B43]/35" />
+          <div
+            className={`relative mt-0.5 ${hasAnyHandKeyMarker ? 'h-7 pt-0.5' : 'h-5 flex items-center'}`}
+          >
+            <div
+              className={`w-full h-[2px] rounded-full bg-[#365B43]/35 ${
+                hasAnyHandKeyMarker ? 'mt-2' : ''
+              }`}
+            />
             <span
               aria-hidden="true"
               style={{ left: `${clampedValue * 100}%` }}
-              className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 w-[2px] bg-[#F3C454]/80"
+              className={`pointer-events-none absolute top-0 -translate-x-1/2 w-[2px] bg-[#F3C454]/80 ${
+                hasAnyHandKeyMarker ? 'h-5' : 'bottom-0'
+              }`}
             />
             {keyframes.map((kf) => (
               <button
@@ -342,12 +357,31 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 onClick={() => onSelectKeyframe?.(kf)}
                 title={kf.title ?? `Keyframe at ${Math.round(kf.timeNorm * 100)}%`}
                 style={{ left: `${clamp01(kf.timeNorm) * 100}%` }}
-                className={`absolute -translate-x-1/2 w-3 h-3 rotate-45 border-2 transition-transform hover:scale-125 ${
-                  kf.selected
-                    ? 'bg-[#FFE082] border-[#0B1B12] ring-2 ring-[#F3C454]/75 z-10 scale-110'
-                    : 'bg-[#F3C454] border-[#0B1B12]/90 opacity-95'
-                }`}
-              />
+                className={`group/kf absolute -translate-x-1/2 flex flex-col items-center focus:outline-none ${
+                  hasAnyHandKeyMarker ? 'top-0.5' : ''
+                } ${kf.selected ? 'z-10' : 'z-[1]'}`}
+              >
+                <span
+                  className={`block w-3 h-3 rotate-45 border-2 transition-transform group-hover/kf:scale-125 ${
+                    kf.selected
+                      ? 'bg-[#FFE082] border-[#0B1B12] ring-2 ring-[#F3C454]/75 scale-110'
+                      : kf.hasHandPose
+                      ? 'bg-[#F3C454] border-[#0B1B12]/90 ring-1 ring-sky-500 dark:ring-[#38BDF8]'
+                      : 'bg-[#F3C454] border-[#0B1B12]/90 opacity-95'
+                  }`}
+                />
+                {kf.hasHandPose && (
+                  <Hand
+                    size={9}
+                    aria-hidden="true"
+                    className={`mt-0.5 shrink-0 transition-colors ${
+                      kf.selected
+                        ? 'text-sky-700 dark:text-[#7DD3FC]'
+                        : 'text-sky-700/90 dark:text-[#38BDF8]'
+                    }`}
+                  />
+                )}
+              </button>
             ))}
           </div>
         )}
