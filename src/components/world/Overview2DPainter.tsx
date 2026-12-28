@@ -679,15 +679,15 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
       const r = minimalChrome ? 21 : 18;
       ctx.save();
       ctx.translate(compX, compY);
-      ctx.fillStyle = 'rgba(13, 33, 21, 0.82)';
-      ctx.strokeStyle = 'rgba(243, 196, 84, 0.65)';
+      ctx.fillStyle = 'rgba(17, 20, 18, 0.85)';
+      ctx.strokeStyle = 'rgba(222, 195, 126, 0.65)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       // North needle
-      ctx.fillStyle = '#F3C454';
+      ctx.fillStyle = '#DEC37E';
       ctx.beginPath();
       ctx.moveTo(0, -r + 3);
       ctx.lineTo(4, 0);
@@ -702,7 +702,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
       ctx.lineTo(-3.5, 0);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = 'rgba(243, 196, 84, 0.92)';
+      ctx.fillStyle = 'rgba(222, 195, 126, 0.92)';
       ctx.font = '800 8px ui-sans-serif, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1780,24 +1780,24 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
             <div className="pointer-events-none absolute left-4 bottom-3 z-10 flex flex-col items-start gap-2">
               {(isPanning || shiftHeld) && (
                 <div
-                  className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#162C1E] border-[3px] border-[#F3C454] text-xs font-extrabold text-white shadow-[0_4px_0_rgba(10,20,14,0.5)]"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#111412] border-[3px] border-[#DEC37E] text-xs font-extrabold text-[#EEF0EC] shadow-[0_4px_0_rgba(0,0,0,0.45)]"
                   data-testid="pan-hand-indicator"
                 >
                   <Hand
                     size={13}
-                    className={isPanning ? 'text-[#2BB673] shrink-0' : 'text-[#F3C454] shrink-0'}
+                    className={isPanning ? 'text-[#5A8770] shrink-0' : 'text-[#DEC37E] shrink-0'}
                   />
                   <span>{isPanning ? 'Panning' : 'Shift · Pan'}</span>
                 </div>
               )}
-              <div className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#162C1E] border-[3px] border-[#365B43] shadow-[inset_0_2px_0_rgba(255,255,255,0.18),inset_0_-3px_0_rgba(0,0,0,0.4),0_5px_0_rgba(10,20,14,0.55)] text-white">
+              <div className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#111412] border-[3px] border-[#2C352F] shadow-[inset_0_2px_0_rgba(255,255,255,0.12),inset_0_-3px_0_rgba(0,0,0,0.45),0_5px_0_rgba(0,0,0,0.45)] text-[#EEF0EC]">
                 <button
                   type="button"
                   onClick={() => {
                     userAdjustedViewRef.current = true;
                     setZoom((z) => Math.max(0.65, z * 0.85));
                   }}
-                  className="w-7 h-7 rounded-xl inline-flex items-center justify-center text-[#C8D6CD] hover:text-white hover:bg-white/10 transition-colors"
+                  className="w-7 h-7 rounded-xl inline-flex items-center justify-center text-[#CBD4CC] hover:text-white hover:bg-white/10 transition-colors"
                   title="Zoom Out"
                   aria-label="Zoom Out"
                 >
@@ -1811,7 +1811,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                     setZoom(fitted.zoom);
                     setPan(fitted.pan);
                   }}
-                  className="px-2 h-7 rounded-xl inline-flex items-center gap-1 text-[11px] font-bold tabular-nums text-[#F3C454] hover:bg-white/10 transition-colors whitespace-nowrap"
+                  className="px-2 h-7 rounded-xl inline-flex items-center gap-1 text-[11px] font-bold tabular-nums text-[#DEC37E] hover:bg-white/10 transition-colors whitespace-nowrap"
                   title="Fit & Center Atlas"
                   aria-label="Reset Pan & Zoom"
                 >
@@ -1864,8 +1864,8 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                   }}
                   className={`h-7 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-extrabold transition-all ${
                     isLocalView
-                      ? 'bg-[#EFD170] text-[#17281E] border border-[#17281E] shadow-[0_2px_0_rgba(0,0,0,0.45)]'
-                      : 'text-[#C8D6CD] hover:text-white hover:bg-white/10'
+                      ? 'bg-[#DEC37E] text-[#1B1D19] border border-[#1B1D19] shadow-[0_2px_0_rgba(0,0,0,0.45)]'
+                      : 'text-[#CBD4CC] hover:text-white hover:bg-white/10'
                   }`}
                   title="LOCAL VIEW: Zoom in close to your active painting area and smoothly follow your brush!"
                 >
@@ -1890,18 +1890,18 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
         {/* Outside Right Rail (only in legacy non-minimal mode) */}
         {!minimalChrome && (
         <aside
-          className={`w-[126px] shrink-0 flex flex-col justify-between p-2.5 gap-3 overflow-y-auto maker-scroll text-white ${
+          className={`w-[126px] shrink-0 flex flex-col justify-between p-2.5 gap-3 overflow-y-auto maker-scroll text-[#EEF0EC] ${
             isWorldMapMode
-              ? 'bg-[#15251B] border-l-[3px] border-[#365B43]'
-              : 'bg-[#101522] border-l border-white/[0.1]'
+              ? 'bg-[#111412] border-l-[3px] border-[#2C352F]'
+              : 'bg-[#111412] border-l border-white/[0.1]'
           }`}
         >
           <div className="space-y-3">
             {/* Zoom Controls */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-extrabold">
-                <span className="text-[#9CB0A3]">Zoom</span>
-                <span className="tabular-nums text-[#F3C454]">{zoomPercent}%</span>
+                <span className="text-[#9CA69D]">Zoom</span>
+                <span className="tabular-nums text-[#DEC37E]">{zoomPercent}%</span>
               </div>
               <div className="grid grid-cols-1 gap-2">
                 <button
@@ -1914,7 +1914,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                   title="Zoom In"
                   aria-label="Zoom In"
                 >
-                  <ZoomIn size={14} className="text-[#F3C454]" />
+                  <ZoomIn size={14} className="text-[#DEC37E]" />
                   <span>Closer</span>
                 </button>
                 <button
@@ -1927,7 +1927,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                   title="Zoom Out"
                   aria-label="Zoom Out"
                 >
-                  <ZoomOut size={14} className="text-[#9CB0A3]" />
+                  <ZoomOut size={14} className="text-[#9CA69D]" />
                   <span>Farther</span>
                 </button>
                 <button
@@ -1942,19 +1942,19 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                   title="Fit & Center View"
                   aria-label="Reset Pan & Zoom"
                 >
-                  <RotateCcw size={13} className="text-[#2BB673]" />
+                  <RotateCcw size={13} className="text-[#7FA992]" />
                   <span>Center</span>
                 </button>
               </div>
             </div>
 
-            <div className="border-t-2 border-[#293B30]" />
+            <div className="border-t-2 border-[#2C352F]" />
 
             {/* Brush Size */}
             <label className="block space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-extrabold">
-                <span className="text-[#9CB0A3]">Brush</span>
-                <span className="tabular-nums text-[#F3C454]">{activeBrushRadius}m</span>
+                <span className="text-[#9CA69D]">Brush</span>
+                <span className="tabular-nums text-[#DEC37E]">{activeBrushRadius}m</span>
               </div>
               <input
                 type="range"
@@ -1963,7 +1963,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                 step={isWorldMapMode ? 2 : 1}
                 value={activeBrushRadius}
                 onChange={(e) => setActiveBrushRadius(Number(e.target.value))}
-                className="w-full accent-[#F3C454]"
+                className="w-full accent-[#DEC37E]"
               />
             </label>
 
@@ -1971,8 +1971,8 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
             {!isWorldMapMode && (
               <label className="block space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="text-slate-400">Density</span>
-                  <span className="tabular-nums text-[#20B46A]">
+                  <span className="text-[#9CA69D]">Density</span>
+                  <span className="tabular-nums text-[#7FA992]">
                     {Math.round(density * 100)}%
                   </span>
                 </div>
@@ -1983,19 +1983,19 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                   step={0.05}
                   value={density}
                   onChange={(e) => setDensity(Number(e.target.value))}
-                  className="w-full accent-[#20B46A]"
+                  className="w-full accent-[#5A8770]"
                 />
               </label>
             )}
 
             {(isPanning || shiftHeld) && (
               <div
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#18261E] border-2 border-[#F3C454]/60 text-[10px] font-extrabold"
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#161A17] border-2 border-[#DEC37E]/60 text-[10px] font-extrabold"
                 data-testid="pan-hand-indicator"
               >
                 <Hand
                   size={12}
-                  className={isPanning ? 'text-[#2BB673] shrink-0' : 'text-[#F3C454] shrink-0'}
+                  className={isPanning ? 'text-[#5A8770] shrink-0' : 'text-[#DEC37E] shrink-0'}
                 />
                 <span className="truncate">{isPanning ? 'Panning' : 'Shift · Pan'}</span>
               </div>
@@ -2003,7 +2003,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
           </div>
 
           {/* Live Coordinates / World Extent */}
-          <div className="pt-2 border-t-2 border-[#2E4D39] text-[10px] font-mono tabular-nums text-[#C8D6CD] space-y-0.5">
+          <div className="pt-2 border-t-2 border-[#2C352F] text-[10px] font-mono tabular-nums text-[#CBD4CC] space-y-0.5">
             {hoverWorld ? (
               <>
                 <div className="flex justify-between">
@@ -2037,7 +2037,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
 
       {/* Flush Bottom Toolbar Under the Map Border (Hidden in minimalChrome or when Left Panel handles brushes) */}
       {!minimalChrome && !(isWorldMapMode && hideWorldMapToolbar) && (
-      <div className="shrink-0 bg-[#121725] border-t border-white/[0.1] px-2.5 py-2">
+      <div className="shrink-0 bg-[#111412] border-t border-white/[0.1] px-2.5 py-2">
         {isWorldMapMode && worldMap ? (
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1">
@@ -2046,8 +2046,8 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                 onClick={() => setWorldMapSelectMode(true)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                   worldMapSelectMode
-                    ? 'bg-[#7C5CFF] text-white'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#DEC37E] text-[#1B1D19]'
+                    : 'text-[#CBD4CC] hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <MousePointer2 size={12} />
@@ -2061,8 +2061,8 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                   !worldMapSelectMode && store.worldMapBrushMode === 'terrain'
-                    ? 'bg-[#E5C67E] text-slate-900 shadow-xs'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#DEC37E] text-[#1B1D19] shadow-xs'
+                    : 'text-[#CBD4CC] hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <span
@@ -2079,8 +2079,8 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                 }}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                   !worldMapSelectMode && store.worldMapBrushMode === 'eraseTerrain'
-                    ? 'bg-[#F2545B] text-white'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#C95E5E] text-white'
+                    : 'text-[#CBD4CC] hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Eraser size={12} />
@@ -2094,8 +2094,8 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                 }}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                   !worldMapSelectMode && store.worldMapBrushMode === 'clearLand'
-                    ? 'bg-slate-500 text-white'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#2C352F] text-white'
+                    : 'text-[#CBD4CC] hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <span>Unassign</span>
@@ -2122,7 +2122,7 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                       paintingThisLand
                         ? 'text-white shadow-xs ring-2 ring-white/70'
-                        : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                        : 'bg-white/10 text-[#CBD4CC] hover:bg-white/20'
                     }`}
                     style={paintingThisLand ? { backgroundColor: region.colorHex } : undefined}
                   >
@@ -2141,19 +2141,19 @@ export const Overview2DPainter: React.FC<Overview2DPainterProps> = ({
                   setWorldMapSelectMode(false);
                   store.addWorldLandRegion();
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7C5CFF] hover:bg-[#6A48F5] text-white text-[11px] font-extrabold whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#5A8770] hover:bg-[#4F7963] text-[#F4F7F4] text-[11px] font-extrabold whitespace-nowrap"
               >
                 <Plus size={12} />
                 <span>New Land</span>
               </button>
             </div>
 
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.06] text-slate-300 text-[11px] font-bold cursor-pointer shrink-0">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.06] text-[#CBD4CC] text-[11px] font-bold cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={store.worldMapAutoLand}
                 onChange={(e) => store.setWorldMapAutoLand(e.target.checked)}
-                className="accent-[#20B46A]"
+                className="accent-[#5A8770]"
               />
               <span>Auto-Land</span>
             </label>

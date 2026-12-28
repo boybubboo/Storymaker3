@@ -1,36 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  buildContactBeatKeyframes,
-  CONTACT_BEAT_BY_ID,
-  extractBeatPeakActingDelta,
-  resolveBeatContactRequest,
-  type StoryContactBeatId,
-} from '../../three/story/storyContactBeats';
-import {
-  buildPosturePosePatch,
-  buildUpdatedAnchorOffsetsMap,
-  clearCustomJoinsForAnchor,
-  getCustomJoinKey,
-  isFacialContactAnchorId,
-  mirrorCustomSmartSnapJoin,
-  normalizeAnchorOffsetsMap,
-  normalizeSmartSnapSettings,
-  type StoryPosturePresetId,
-} from '../../three/story/storySmartSnap';
-import type {
-  StoryBodyMapZoneId,
-  StoryContactAnchorId,
-  StoryCustomSmartSnapJoin,
-  StoryOrthoViewLockMode,
-} from '../../types/story';
-import {
-  BODY_MAP_ZONE_BY_ID,
-  buildUpdatedCharacterBodyMap,
-  resetCharacterBodyMapZone,
-  resolveEffectiveCharacterBodyMap,
-} from '../../three/story/storyBodyMap';
-import type { CharacterBodyMapUIContext } from '../story/rightPanel/StorySmartSnapCard';
-import JSZip from 'jszip';
+import type { StoryOrthoViewLockMode } from '../../types/story';
 import { Pause, Play, X } from 'lucide-react';
 import {
   requestOpenContextualAiModal,
@@ -40,30 +9,15 @@ import { sanitizeAndApplyStoryDirectorResult } from '../../ai/appliers/storyDire
 import { isLocomotionSlot } from '../story/storyWalkGait';
 import type { MakerStore } from '../../store/useMakerStore';
 import {
-  computeEnvelope,
   saveLibraryAsDefault,
   serializePhonemeLibrary,
-  type DialogueWord,
   type MouthShape,
 } from '../../three/animation/voiceDirector';
-import {
-  buildNativeStoryAnimationLibrary,
-  inferMotionCategory,
-} from '../../data/motionLibrary';
+import { buildNativeStoryAnimationLibrary } from '../../data/motionLibrary';
 import { cloneStoryFxLayers } from '../../data/storyFxCatalog';
 import {
   createDefaultLivingLife,
-  createDefaultStoryLightShaft,
-  createDefaultStoryLights,
-  createDefaultStoryLook,
-  createDefaultStoryScene,
-  type CustomMotionPreset,
-  type MotionImportCalibration,
-  type MotionLibraryCategory,
-  type MotionMixConfig,
-  type StoryAnimationFormatBadge,
   type StoryAnimationLayer,
-  type StoryAnimLayerMask,
   type StoryAttachJoint,
   type StoryAttachmentKeyframe,
   type StoryBeatMarker,
@@ -71,40 +25,25 @@ import {
   type StoryCameraLookCue,
   type StoryCinemaPresetId,
   type StoryFps,
-  type StoryHandPose,
   type StoryLeftTab,
   type StoryLightItem,
-  type StoryLimbPinId,
-  type StoryLightShaft,
   type StoryLookSettings,
   type StoryMotionChainStep,
-  type StoryPinPathPlan,
-  type StoryPuppetJointPose,
-  type StoryPuppetPartId,
-  type StorySavedSetPreset,
   type StorySceneItem,
   type StorySceneKeyframe,
   type StorySceneState,
-  type StorySpeechTrackClip,
   type StoryTransformTool,
   type StoryViewAngle,
   type StoryViewportStats,
-  type StoryVoiceSourceKind,
 } from '../../types/maker';
 import { AudioEngine } from '../../utils/audio/audio';
-import { upgradeDefaultStorySceneWithCharacter } from '../../utils/storage/bundledDefaultCharacter';
 import { resolveStoryItemLinkedAssetId } from '../../utils/storySync';
 import { uid } from '../../utils/terrain';
 import { hasOpenWorldLandMass } from '../../utils/world/worldMap';
 import { StoryLeftPanel } from '../story/StoryLeftPanel';
 import type { StoryDesignerPreviewConfig } from '../story/storyDesignerPreview';
-import {
-  cloneSpringBoneChains,
-  suggestSpringChainName,
-  type AnchorBoneBinding,
-} from '../story/springBones/SpringBoneManager';
+import { cloneSpringBoneChains } from '../story/springBones/SpringBoneManager';
 import type { StoryAnimateSubTab } from '../story/leftPanel/StoryLeftAnimateTab';
-import type { StoryFaceRegion } from '../story/leftPanel/StoryFaceMannequinPicker';
 import type { HeadPuppetSettings } from '../story/rightPanel/StoryRightFaceStudio';
 import type {
   RecordedLiveFaceFrame,
@@ -119,11 +58,7 @@ import {
   type LiveFaceCaptureFrame,
   type LiveFaceRigTuning,
 } from '../../three/facialRig/gnmFaceTracker';
-import type { StoryAnimPreviewState } from '../story/rightPanel/StoryAnimationImportInspector';
-import type {
-  StoryMixPreviewState,
-  StoryMotionMixerCatalogItem,
-} from '../story/rightPanel/StoryMotionMixerPanel';
+import type { StoryMixPreviewState } from '../story/rightPanel/StoryMotionMixerPanel';
 import { compileStoryboardToScene } from '../story/storyStoryboarder';
 import { MotionBrowserPanel } from '../motion/MotionBrowserPanel';
 import {
@@ -138,42 +73,20 @@ import {
   stageCharacterForFirstStoryboardShot,
 } from '../story/storyStoryboardCompiler';
 import {
-  createDefaultPinPathPlan,
-  synthesizePinPathAnimation,
-  type TargetPropBounds,
-} from '../story/storyPinPathPlanner';
-import {
-  resolveEffectivePropSetup,
-  resolveSeatSpotLocalX,
-} from '../story/storyPropDefaults';
-import {
   regroundStoryItemsForWorldToggle,
   resolvePlantedWorldY,
   sampleStoryWorldGroundY,
   shiftStoryCamerasForWorldToggle,
   type StoryWorldBridgeItem,
 } from '../story/storyTerrainGround';
-import {
-  DEFAULT_STAGE_SENSE_CONFIG,
-  type StageSenseScannedTarget,
-} from '../story/storyStageSense';
+import { DEFAULT_STAGE_SENSE_CONFIG } from '../story/storyStageSense';
 import {
   buildPromotedSceneItemFromStageSense,
-  findStageSenseObstaclesAlongPath,
   findStageSenseTargetByName,
-  resolveStageSenseDirectActionPlan,
-  setLatestStageSenseSnapshot,
-  stageSenseTargetToBounds,
-  type StageSenseDirectActionId,
 } from '../story/storyStageSenseBridge';
-import type {
-  StoryStageSenseConfig,
-  StoryStageSenseOverride,
-} from '../../types/story';
+import type { StoryStageSenseOverride } from '../../types/story';
 import {
-  buildRevertCharacterToZeroPatch,
   buildStoryCharacterDefaultsPatch,
-  extractStoryCharacterDefaults,
   formatSavedDefaultDate,
   mergeCharacterCalibrationIntoDefaults,
   resolveLinkedCustomAssetId,
@@ -211,51 +124,14 @@ import {
   StoryViewport3D,
   type StoryViewportActions,
 } from '../story/StoryViewport3D';
-import {
-  buildStoryExportFilename,
-  createDefaultStoryRenderExport,
-  downloadBlobUrl,
-  getVideoBitrate,
-  pickSupportedVideoMime,
-  resolveExportRange,
-  type StoryRenderExportSettings,
-  type StoryRenderProgress,
-  type StoryRenderResult,
-  type StoryStillPreviewResult,
-} from '../../three/story/storyCinemaExport';
-import { puppetPartToLimbPin } from '../../three/story/storyFullBodyIK';
-import {
-  copyPuppetPoseSideToOpposite,
-  mirrorFullPuppetPose,
-  smoothPuppetKeyframes,
-  type MarionetteOnionMode,
-  type StoryMirrorSideScope,
-} from '../../three/story/storyMarionetteRig';
-import {
-  buildStorySavedPosePreset,
-  cloneStoryHandPoses,
-  cloneStoryPuppetPose,
-  extractLiveStoryPoseForSave,
-  mirrorStorySavedPose,
-  removeSavedPoseFromList,
-  resolveCharacterSavedPoses,
-  saveLocalStorySavedPoses,
-  upsertSavedPoseInList,
-} from '../story/storySavedPoses';
-import type { MotionActorTarget, SavedPosePreset } from '../../types/maker';
+import type { MarionetteOnionMode } from '../../three/story/storyMarionetteRig';
 import {
   bakePropPhysicsKeyframes,
   buildCharacterPhonemeLibrary,
-  buildDialoguePerformanceTrack,
   clampNum,
-  DEFAULT_HAND_POSE,
-  EMPTY_PUPPET_JOINT_POSE,
-  estimateDialogueDurationSec,
-  evaluateDialoguePerformanceAtSec,
   evaluateItemAttachmentAtTime,
   formatFrameTimecode,
   getStoryCharacterVoiceKey,
-  getStoryMotionPresetDefault,
   hasActiveCinemaPostEffects,
   resolveAnimationFormatBadge,
   resolveBaseClipInsertWindow,
@@ -268,68 +144,36 @@ import {
   STORY_CINEMA_PRESETS,
   STORY_LOOK_PRESETS,
   STORY_MOTION_PRESETS,
-  STORY_PUPPET_PARTS,
   type StoryAssetPreviewTarget,
   type StoryCameraFramingPreset,
-  type StoryLightShaftHandleMode,
   type StoryModifyContext,
-  type StoryMotionPresetDef,
 } from '../story/storyHelpers';
 import {
   bakeAllLayersToBase,
   BASE_LAYER_ID,
   commitLayerPatchToItem,
-  countLimbPinKeyframes,
   createDefaultBaseLayerMeta,
   evaluateLayeredCharacterMotionAndFace,
-  evaluateLayeredCharacterPoseAndFace,
   evaluateLayeredItemTransform,
-  evaluateLimbPinsAtTime,
   getActiveTargetLayer,
   getNormalizedItemLayers,
   mergeLayerDown,
 } from '../story/storyLayerCurveHelpers';
 import {
-  splitMotionChainStepsAtPlayhead,
-} from '../story/storyMotionSplit';
-import {
-  buildVocalReactionsForClip,
-  deleteSpeechPhonemeChip,
-  generateVocalReactionKeyframes,
   playStoryAudioScrubGrain,
-  splitSpeechPhonemeChip,
   stopAudioScrubGrain,
 } from '../story/storySpeechEnhancements';
-
-function normalizeStorySceneState(
-  raw: StorySceneState | undefined,
-  bundledDefaultCharacter?: import('../../types/maker').CustomAssetMeta | null
-): StorySceneState {
-  const defaultBase = createDefaultStoryScene();
-  const base = bundledDefaultCharacter
-    ? upgradeDefaultStorySceneWithCharacter(defaultBase, bundledDefaultCharacter)
-    : defaultBase;
-  if (!raw) return base;
-  const normalized: StorySceneState = {
-    ...base,
-    ...raw,
-    lights: raw.lights && raw.lights.length > 0 ? raw.lights : createDefaultStoryLights(),
-    look: { ...createDefaultStoryLook(), ...(raw.look ?? {}) },
-    cameras: raw.cameras ?? base.cameras,
-    items: raw.items ?? base.items,
-    fps: raw.fps ?? 30,
-    autoKey: Boolean(raw.autoKey),
-    timelineZoom: raw.timelineZoom ?? 1,
-    smoothPathStrength: raw.smoothPathStrength ?? 0.35,
-    cameraLookCues: raw.cameraLookCues ?? [],
-    beats: raw.beats ?? base.beats ?? [],
-    customVisemeOverrides: raw.customVisemeOverrides ?? {},
-    pinPathPlans: raw.pinPathPlans ?? {},
-  };
-  return bundledDefaultCharacter
-    ? upgradeDefaultStorySceneWithCharacter(normalized, bundledDefaultCharacter)
-    : normalized;
-}
+import {
+  normalizeStorySceneState,
+  upsertKeyframeIntoList,
+} from '../story/stage/storyStageHelpers';
+import { useStoryLightShaftAndSpringBones } from '../story/stage/useStoryLightShaftAndSpringBones';
+import { useStoryMotionMixerActions } from '../story/stage/useStoryMotionMixerActions';
+import { useStoryPlaybackLoop } from '../story/stage/useStoryPlaybackLoop';
+import { useStoryPuppetAndSmartSnap } from '../story/stage/useStoryPuppetAndSmartSnap';
+import { useStoryRenderExport } from '../story/stage/useStoryRenderExport';
+import { useStorySpeechAndFace } from '../story/stage/useStorySpeechAndFace';
+import { useStoryStageSenseAndPinPath } from '../story/stage/useStoryStageSenseAndPinPath';
 
 export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const { currentProject, currentLevel, customAssets, bundledDefaultCharacterId } = store;
@@ -376,22 +220,12 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const [leftTab, setLeftTab] = useState<StoryLeftTab>('scene');
   const [animateSubTab, setAnimateSubTab] = useState<StoryAnimateSubTab>('mannequin');
   const [audioScrubEnabled, setAudioScrubEnabled] = useState<boolean>(true);
-  const [pinClickMode, setPinClickMode] = useState<'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd'>('none');
-  const [selectedPinTarget, setSelectedPinTarget] = useState<'none' | 'green' | 'red'>('none');
-  const [selectedFaceRegion, setSelectedFaceRegion] = useState<StoryFaceRegion | null>(null);
-  const [isExpressionPresetMode, setIsExpressionPresetMode] = useState<boolean>(false);
   const [selectedStoryboardShotId, setSelectedStoryboardShotId] = useState<string | null>(null);
   const [isPreviewingStoryboardShot, setIsPreviewingStoryboardShot] = useState<boolean>(false);
   const [loopStoryboardShotPreview, setLoopStoryboardShotPreview] = useState<boolean>(false);
   const [previewShotProgress, setPreviewShotProgress] = useState<number>(0);
   const [viewportPreviewSource, setViewportPreviewSource] = useState<'main' | 'shot'>('main');
-  const [springBoneDrawMode, setSpringBoneDrawMode] = useState<boolean>(false);
   const [marionetteMode, setMarionetteMode] = useState<boolean>(false);
-  const [smartSnapPinAdjustActive, setSmartSnapPinAdjustActive] = useState<boolean>(false);
-  const [smartSnapPinMirrorPaired, setSmartSnapPinMirrorPaired] = useState<boolean>(true);
-  const [smartSnapPinPalmPreview, setSmartSnapPinPalmPreview] = useState<boolean>(true);
-  const [smartSnapPinZone, setSmartSnapPinZone] = useState<StoryBodyMapZoneId | 'all'>('headFace');
-  const [smartSnapPinSurfaceConform, setSmartSnapPinSurfaceConform] = useState<boolean>(true);
   const [orthoLockMode, setOrthoLockMode] = useState<StoryOrthoViewLockMode>('off');
   const isPhone = useIsPhoneViewport();
   const [mobileTopMenuOpen, setMobileTopMenuOpen] = useState<boolean>(false);
@@ -402,671 +236,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const [marionetteFullBodyReach, setMarionetteFullBodyReach] = useState<boolean>(true);
   const [marionetteOnionMode, setMarionetteOnionMode] = useState<MarionetteOnionMode>('drag');
   const [marionetteShowTrail, setMarionetteShowTrail] = useState<boolean>(true);
-  const [selectedSpringJointIndex, setSelectedSpringJointIndex] = useState<number | null>(null);
-  const [springBoneDrawSegments, setSpringBoneDrawSegments] = useState<number>(4);
-  const [springResetNonce, setSpringResetNonce] = useState<number>(0);
-  const [shaftDrawState, setShaftDrawState] = useState<{
-    shaftId: string;
-    step: 'target' | 'source';
-    targetPos?: [number, number, number];
-  } | null>(null);
-  const [shaftHandleMode, setShaftHandleMode] = useState<StoryLightShaftHandleMode>('whole');
-  const [storyAnimPreview, setStoryAnimPreview] = useState<StoryAnimPreviewState | null>(null);
-  const [storyMixPreview, setStoryMixPreview] = useState<StoryMixPreviewState | null>(null);
-  const [mixerTarget, setMixerTarget] = useState<{
-    preset: CustomMotionPreset;
-    formatBadge: StoryAnimationFormatBadge;
-    sourceAssetId?: string;
-  } | null>(null);
-  const [mixerExternalSlotB, setMixerExternalSlotB] = useState<{
-    preset: CustomMotionPreset;
-    formatBadge: StoryAnimationFormatBadge;
-    sourceAssetId?: string;
-    nonce: number;
-  } | null>(null);
-  const [isPickingMixSlotB, setIsPickingMixSlotB] = useState(false);
-  const [savedPoseVersion, setSavedPoseVersion] = useState(0);
   const [openPosesInAssetsNonce, setOpenPosesInAssetsNonce] = useState(0);
 
-  // Press Esc to cleanly exit Spring Bone Draw Mode or Light Shaft Draw Mode
-  useEffect(() => {
-    if (!springBoneDrawMode && !shaftDrawState) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSpringBoneDrawMode(false);
-        setShaftDrawState(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [springBoneDrawMode, shaftDrawState]);
-
-  const handleAddLightShaftForCharacter = useCallback(
-    (charId: string) => {
-      const charItem = sceneState.items.find((i) => i.id === charId);
-      const basePos: [number, number, number] = charItem
-        ? [charItem.position[0], charItem.position[1], charItem.position[2]]
-        : [0, 0, 0];
-      const existingCount = (sceneState.lightShafts ?? []).filter(
-        (s) => s.anchorItemId === charId
-      ).length;
-      const newShaft = createDefaultStoryLightShaft({
-        id: `shaft_${uid()}`,
-        name: existingCount === 0 ? 'Light Shaft' : `Light Shaft ${existingCount + 1}`,
-        anchorItemId: charId,
-        sourceMode: 'sun',
-        targetPos: basePos,
-        sourcePos: [basePos[0] + 3.2, basePos[1] + 7.5, basePos[2] + 2.8],
-      });
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          lightShafts: [...(prev.lightShafts ?? []), newShaft],
-        }),
-        { label: 'Add Light Shaft' }
-      );
-      setSelectedIds([newShaft.id]);
-      setModifyContext({ kind: 'lightShaft', shaftId: newShaft.id });
-      setShaftHandleMode('whole');
-      setTransformTool((prev) => (prev === 'select' ? 'move' : prev));
-    },
-    [sceneState.items, sceneState.lightShafts, updateStoryScene]
-  );
-
-  const handleAddStandaloneLightShaft = useCallback(() => {
-    const firstChar = sceneState.items.find((i) => i.kind === 'character');
-    const basePos: [number, number, number] = firstChar
-      ? [firstChar.position[0], firstChar.position[1], firstChar.position[2]]
-      : [0, 0, 0];
-    const existingCount = (sceneState.lightShafts ?? []).length;
-    const newShaft = createDefaultStoryLightShaft({
-      id: `shaft_${uid()}`,
-      name: existingCount === 0 ? 'Light Shaft' : `Light Shaft ${existingCount + 1}`,
-      anchorItemId: null,
-      sourceMode: 'sun',
-      targetPos: basePos,
-      sourcePos: [basePos[0] + 3.2, basePos[1] + 7.5, basePos[2] + 2.8],
-    });
-    updateStoryScene(
-      (prev) => ({
-        ...prev,
-        lightShafts: [...(prev.lightShafts ?? []), newShaft],
-      }),
-      { label: 'Add Light Shaft' }
-    );
-    setSelectedIds([newShaft.id]);
-    setModifyContext({ kind: 'lightShaft', shaftId: newShaft.id });
-    setShaftHandleMode('whole');
-    setTransformTool((prev) => (prev === 'select' ? 'move' : prev));
-    setLeftTab('scene');
-  }, [sceneState.items, sceneState.lightShafts, updateStoryScene]);
-
-  const handleUpdateLightShaft = useCallback(
-    (id: string, patch: Partial<StoryLightShaft>) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          lightShafts: (prev.lightShafts ?? []).map((s) =>
-            s.id === id ? { ...s, ...patch } : s
-          ),
-        }),
-        { label: 'Edit Light Shaft', coalesceKey: `story:shaft:${id}` }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleDeleteLightShaft = useCallback(
-    (id: string) => {
-      setShaftDrawState((prev) => (prev?.shaftId === id ? null : prev));
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          lightShafts: (prev.lightShafts ?? []).filter((s) => s.id !== id),
-        }),
-        { label: 'Delete Light Shaft' }
-      );
-      setSelectedIds((prev) => prev.filter((x) => x !== id));
-      setModifyContext((prev) =>
-        prev?.kind === 'lightShaft' && prev.shaftId === id ? null : prev
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handlePickShaftDrawPoint = useCallback(
-    (point: [number, number, number]) => {
-      setShaftDrawState((prev) => {
-        if (!prev) return null;
-        if (prev.step === 'target') {
-          handleUpdateLightShaft(prev.shaftId, {
-            sourceMode: 'customLine',
-            targetPos: point,
-          });
-          return { shaftId: prev.shaftId, step: 'source', targetPos: point };
-        }
-        handleUpdateLightShaft(prev.shaftId, {
-          sourceMode: 'customLine',
-          targetPos: prev.targetPos ?? point,
-          sourcePos: point,
-          enabled: true,
-        });
-        return null;
-      });
-    },
-    [handleUpdateLightShaft]
-  );
-
-  const handleCreateSpringBoneChain = useCallback(
-    (
-      charId: string,
-      jointsLocal: [number, number, number][],
-      anchorBinding?: AnchorBoneBinding
-    ) => {
-      const chainId = `spring_${uid()}`;
-      setSpringBoneDrawMode(false);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) => {
-            if (it.id !== charId) return it;
-            const existing = it.springBoneChains ?? [];
-            const suggestedName = suggestSpringChainName(
-              anchorBinding?.anchorBoneName,
-              existing.map((c) => c.name)
-            );
-            const nextChain = {
-              id: chainId,
-              name: suggestedName,
-              visible: true,
-              segments: Math.max(2, jointsLocal.length - 1),
-              jointsLocal,
-              initialJointsLocal: jointsLocal.map((j) => [...j] as [number, number, number]),
-              anchorBoneName: anchorBinding?.anchorBoneName ?? null,
-              anchorRestLocalMat: anchorBinding?.anchorRestLocalMat ?? null,
-              influenceRadius: 0.28,
-              stiffness: 0.36,
-              damping: 0.32,
-              gravity: 0.38,
-              windDrag: 0.22,
-              falloffCurve: 'tipWhip' as const,
-              presetId: 'flowingTail' as const,
-            };
-            return { ...it, springBoneChains: [...existing, nextChain] };
-          }),
-        }),
-        { label: 'Create Spring Bone Chain' }
-      );
-      setSelectedIds([charId]);
-      setModifyContext({ kind: 'springBoneChain', itemId: charId, chainId });
-      setSelectedSpringJointIndex(null);
-    },
-    [updateStoryScene]
-  );
-
-  const handleSelectSpringBoneChain = useCallback((charId: string, chainId: string) => {
-    setSpringBoneDrawMode(false);
-    setSelectedIds([charId]);
-    setModifyContext({ kind: 'springBoneChain', itemId: charId, chainId });
-    setSelectedSpringJointIndex(null);
-  }, []);
-
-  const handleUpdateSpringBoneChain = useCallback(
-    (
-      charId: string,
-      chainId: string,
-      patch: Partial<NonNullable<StorySceneItem['springBoneChains']>[number]>
-    ) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id === charId
-              ? {
-                  ...it,
-                  springBoneChains: (it.springBoneChains ?? []).map((c) =>
-                    c.id === chainId ? { ...c, ...patch } : c
-                  ),
-                }
-              : it
-          ),
-        }),
-        { label: 'Edit Spring Bone', coalesceKey: `spring:${chainId}`, coalesceWindowMs: 600 }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleUpdateSpringBoneJoint = useCallback(
-    (
-      charId: string,
-      chainId: string,
-      jointIndex: number,
-      nextLocalPos: [number, number, number],
-      anchorBinding?: AnchorBoneBinding
-    ) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id === charId
-              ? {
-                  ...it,
-                  springBoneChains: (it.springBoneChains ?? []).map((c) => {
-                    if (c.id !== chainId) return c;
-                    const nextJoints = c.jointsLocal.map((j, idx) =>
-                      idx === jointIndex ? nextLocalPos : j
-                    );
-                    const anchorPatch =
-                      jointIndex === 0 && anchorBinding
-                        ? {
-                            anchorBoneName: anchorBinding.anchorBoneName,
-                            anchorRestLocalMat: anchorBinding.anchorRestLocalMat,
-                          }
-                        : {};
-                    return { ...c, jointsLocal: nextJoints, ...anchorPatch };
-                  }),
-                }
-              : it
-          ),
-        }),
-        { label: 'Move Spring Joint', coalesceKey: `springJoint:${chainId}:${jointIndex}`, coalesceWindowMs: 600 }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleToggleSpringBoneVisibility = useCallback(
-    (charId: string, chainId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id === charId
-              ? {
-                  ...it,
-                  springBoneChains: (it.springBoneChains ?? []).map((c) =>
-                    c.id === chainId ? { ...c, visible: !c.visible } : c
-                  ),
-                }
-              : it
-          ),
-        }),
-        { label: 'Toggle Spring Bone Visibility' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleResetSpringBoneChain = useCallback((_charId: string, _chainId: string) => {
-    setSpringResetNonce((n) => n + 1);
-  }, []);
-
-  const handleDeleteSpringBoneChain = useCallback(
-    (charId: string, chainId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id === charId
-              ? {
-                  ...it,
-                  springBoneChains: (it.springBoneChains ?? []).filter((c) => c.id !== chainId),
-                }
-              : it
-          ),
-        }),
-        { label: 'Delete Spring Bone Chain' }
-      );
-      setModifyContext((prev) =>
-        prev?.kind === 'springBoneChain' && prev.chainId === chainId
-          ? { kind: 'sceneItem', itemId: charId }
-          : prev
-      );
-      setSpringResetNonce((n) => n + 1);
-    },
-    [updateStoryScene]
-  );
-
-  const handleExitSpringBoneEdit = useCallback(() => {
-    setSpringBoneDrawMode(false);
-    setSelectedSpringJointIndex(null);
-    setModifyContext((prev) =>
-      prev?.kind === 'springBoneChain' ? { kind: 'sceneItem', itemId: prev.itemId } : prev
-    );
-  }, []);
-
-  useEffect(() => {
-    if (leftTab !== 'animate') {
-      handleExitSpringBoneEdit();
-    }
-  }, [leftTab, handleExitSpringBoneEdit]);
-  const storyboardDraft = sceneState.storyboardDraft ?? { scriptText: '', shots: [] };
-  const activeStoryboardShot =
-    leftTab === 'storyboard' && selectedStoryboardShotId
-      ? storyboardDraft.shots.find((s) => s.id === selectedStoryboardShotId) ?? null
-      : null;
-
   const viewportActionsRef = useRef<StoryViewportActions | null>(null);
-
-  // Unified WYSIWYG Shot Preview: compiles Shots 1..N in memory so Shot N always starts
-  // from Shot N-1's exact world position, facing, and posture for EVERY motion type.
-  const compiledShotPreview = useMemo(() => {
-    if (
-      viewportPreviewSource !== 'shot' ||
-      !activeStoryboardShot ||
-      storyboardDraft.shots.length === 0
-    ) {
-      return null;
-    }
-    try {
-      const shots = storyboardDraft.shots;
-      const shotIdx = shots.findIndex((s) => s.id === activeStoryboardShot.id);
-      if (shotIdx < 0) return null;
-      const { nextScene } = compileStoryboardStateMachine(shots, sceneState, {
-        measureItemBounds: (id) => viewportActionsRef.current?.measureItemBounds(id) ?? null,
-        sampleGroundY: (x, z, excludePropId) =>
-          viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, excludePropId) ?? 0,
-        coreMotionBindings: currentProject?.coreMotionBindings,
-        customMotionLibrary: currentProject?.customMotionLibrary,
-      });
-      const totalDur = Math.max(0.5, nextScene.duration);
-      let startSec = 0;
-      for (let i = 0; i < shotIdx; i++) {
-        startSec += Math.max(1.0, shots[i].durationSec);
-      }
-      const durSec = Math.max(1.0, shots[shotIdx].durationSec);
-      return {
-        previewScene: nextScene,
-        shotStartNorm: Math.max(0, Math.min(1, startSec / totalDur)),
-        shotEndNorm: Math.max(0, Math.min(1, (startSec + durSec) / totalDur)),
-      };
-    } catch (err) {
-      console.error('Shot preview compile failed:', err);
-      return null;
-    }
-  }, [
-    viewportPreviewSource,
-    activeStoryboardShot?.id,
-    storyboardDraft.shots,
-    sceneState.items,
-    sceneState.cameras,
-    sceneState.pinPathPlans,
-    currentProject?.coreMotionBindings,
-    currentProject?.customMotionLibrary,
-  ]);
-
-  useEffect(() => {
-    if (!isPreviewingStoryboardShot || !activeStoryboardShot) return;
-    const durSec = Math.max(0.5, activeStoryboardShot.durationSec || 2.5);
-    let rafId = 0;
-    let lastMs = performance.now();
-    const tick = (nowMs: number) => {
-      const dtSec = Math.min(0.1, Math.max(0, (nowMs - lastMs) / 1000));
-      lastMs = nowMs;
-      let hitEnd = false;
-      setPreviewShotProgress((prev) => {
-        const next = prev + dtSec / durSec;
-        if (next >= 1) {
-          if (loopStoryboardShotPreview) {
-            return next - Math.floor(next);
-          }
-          hitEnd = true;
-          return 1;
-        }
-        return next;
-      });
-      if (hitEnd) {
-        setIsPreviewingStoryboardShot(false);
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [
-    isPreviewingStoryboardShot,
-    loopStoryboardShotPreview,
-    activeStoryboardShot?.id,
-    activeStoryboardShot?.durationSec,
-  ]);
-
-  const handleSelectStoryboardShot = useCallback(
-    (shotId: string) => {
-      setSelectedStoryboardShotId(shotId);
-      setIsPreviewingStoryboardShot(false);
-      setPreviewShotProgress(0);
-      setViewportPreviewSource('shot');
-      setModifyContext({ kind: 'storyboardShot', shotId });
-      const shot = (sceneState.storyboardDraft?.shots ?? []).find((s) => s.id === shotId);
-      if (shot) {
-        if (shot.characterId) {
-          setSelectedIds([shot.characterId]);
-        }
-        viewportActionsRef.current?.frameCameraPreset(shot.cameraFraming);
-      }
-    },
-    [sceneState.storyboardDraft]
-  );
-
-  const [showMotionChartModal, setShowMotionChartModal] = useState(false);
-  const [showFullMotionBrowser, setShowFullMotionBrowser] = useState(false);
-  const nativeStoryLibrary = useMemo(() => buildNativeStoryAnimationLibrary(), []);
-  const [autoStageOnGenerate, setAutoStageOnGenerate] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('story_auto_stage_on_generate') !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const handleToggleAutoStageOnGenerate = useCallback(() => {
-    setAutoStageOnGenerate((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('story_auto_stage_on_generate', next ? '1' : '0');
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  }, []);
-
-  const handleFocusCamLookTimeline = useCallback(() => {
-    setIsPlaying(false);
-    setPlayhead(0);
-    lastCueSyncPlayheadRef.current = 0;
-    const firstCue = (sceneState.cameraLookCues ?? [])
-      .filter((c) => c.kind === 'camera')
-      .sort((a, b) => a.time - b.time)[0];
-    if (firstCue) {
-      setModifyContext({ kind: 'cameraLookCue', cueId: firstCue.id });
-    }
-    if (firstCue?.cameraId) {
-      activeCameraIdRef.current = firstCue.cameraId;
-      viewportActionsRef.current?.clearCameraPoseOverride();
-      setCameraPoseDirty(false);
-    }
-    updateStoryScene(
-      (prev) => ({
-        ...prev,
-        timelineZoom: 1,
-        timelineVisibleTracks: {
-          ...(prev.timelineVisibleTracks ?? {}),
-          camLook: true,
-        },
-        ...(firstCue?.cameraId ? { activeCameraId: firstCue.cameraId } : {}),
-      }),
-      false
-    );
-  }, [sceneState.cameraLookCues, updateStoryScene]);
-
-  const [stageSenseTargets, setStageSenseTargets] = useState<StageSenseScannedTarget[]>([]);
-
-  useEffect(() => {
-    setLatestStageSenseSnapshot(stageSenseTargets);
-  }, [stageSenseTargets]);
-
-  const handleAndActionStoryboard = useCallback(() => {
-    const shots = sceneState.storyboardDraft?.shots ?? [];
-    if (shots.length === 0) return;
-    setIsPreviewingStoryboardShot(false);
-    setViewportPreviewSource('main');
-    updateStoryScene(
-      (prev) => {
-        // Auto-promote any World Scatter / World Entity referenced by name in storyboard shots
-        // so Board AI shots can pick up, throw, sit on, or step over scanned Stage Sense objects.
-        let workingScene = prev;
-        if (stageSenseTargets.length > 0) {
-          const existingPropNames = new Set(
-            prev.items
-              .filter((i) => i.kind === 'object')
-              .map((i) => i.name.trim().toLowerCase())
-          );
-          const promotedItems: StorySceneItem[] = [];
-          const nextOverrides: Record<string, StoryStageSenseOverride> = {
-            ...(prev.stageSense?.overrides ?? {}),
-          };
-          const promotedTargetIds = new Set<string>();
-
-          for (const shot of shots) {
-            const refName = shot.targetPropName?.trim();
-            if (!refName) continue;
-            if (existingPropNames.has(refName.toLowerCase())) continue;
-            const matched = findStageSenseTargetByName(refName, stageSenseTargets);
-            if (
-              !matched ||
-              matched.sourceKind === 'sceneItem' ||
-              matched.sourceKind === 'worldTerrainCliff' ||
-              promotedTargetIds.has(matched.id)
-            ) {
-              continue;
-            }
-            promotedTargetIds.add(matched.id);
-            existingPropNames.add(matched.name.trim().toLowerCase());
-            const newId = `prop_${uid()}`;
-            const promoted = buildPromotedSceneItemFromStageSense(matched, newId);
-            promotedItems.push(promoted);
-            nextOverrides[matched.id] = {
-              ...(nextOverrides[matched.id] ?? {}),
-              disabled: true,
-            };
-            nextOverrides[`ss_item_${newId}`] = {
-              ...(nextOverrides[matched.id] ?? {}),
-              disabled: false,
-              tags: [...matched.tags],
-              physicsReady: matched.physicsReady,
-            };
-          }
-
-          if (promotedItems.length > 0) {
-            workingScene = {
-              ...prev,
-              items: [...prev.items, ...promotedItems],
-              stageSense: {
-                ...DEFAULT_STAGE_SENSE_CONFIG,
-                ...(prev.stageSense ?? {}),
-                overrides: nextOverrides,
-              },
-            };
-          }
-        }
-
-        const compiled = compileStoryboardToScene(shots, workingScene, {
-          measureItemBounds: (id) =>
-            viewportActionsRef.current?.measureItemBounds(id) ?? null,
-          sampleGroundY: (x, z, excludePropId) =>
-            viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, excludePropId) ?? 0,
-          coreMotionBindings: currentProject?.coreMotionBindings,
-          customMotionLibrary: currentProject?.customMotionLibrary,
-        }).nextScene;
-        return {
-          ...compiled,
-          timelineZoom: 1,
-          timelineVisibleTracks: {
-            ...(compiled.timelineVisibleTracks ?? {}),
-            camLook: true,
-          },
-        };
-      },
-      { label: 'AND ACTION! (Compile Storyboard)' }
-    );
-    setPlayhead(0);
-    setIsPlaying(true);
-  }, [
-    sceneState.storyboardDraft,
-    stageSenseTargets,
-    updateStoryScene,
-    currentProject?.coreMotionBindings,
-    currentProject?.customMotionLibrary,
-  ]);
-
-  const handleAddStoryboardShotToTimeline = useCallback(
-    (shotId: string) => {
-      const shots = sceneState.storyboardDraft?.shots ?? [];
-      if (shots.length === 0) return;
-      setIsPreviewingStoryboardShot(false);
-      setViewportPreviewSource('main');
-      let startNorm = 0;
-      updateStoryScene(
-        (prev) => {
-          const res = bakeSingleStoryboardShotToScene(shotId, shots, prev, {
-            measureItemBounds: (id) =>
-              viewportActionsRef.current?.measureItemBounds(id) ?? null,
-            sampleGroundY: (x, z, excludePropId) =>
-              viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, excludePropId) ?? 0,
-          });
-          startNorm = res.shotStartNorm;
-          return res.nextScene;
-        },
-        { label: 'Add Shot to Timeline' }
-      );
-      setPlayhead(startNorm);
-    },
-    [sceneState.storyboardDraft, updateStoryScene]
-  );
-  const [headPuppet, setHeadPuppet] = useState<HeadPuppetSettings>({
-    mode: 'off',
-    smoothing: 0.16,
-    range: 1.0,
-    lockTilt: false,
-    lockTurn: false,
-  });
-  const [liveFaceCamOpen, setLiveFaceCamOpen] = useState(false);
-  const [liveFaceTuning, setLiveFaceTuning] = useState<LiveFaceRigTuning>(() =>
-    loadLiveFaceRigTuning()
-  );
-  const [liveFaceCalibration, setLiveFaceCalibration] =
-    useState<LiveFaceCalibrationProfile | null>(() => loadLiveFaceCalibration());
-  const [liveFaceRecenterNonce, setLiveFaceRecenterNonce] = useState(0);
-  const [lastLiveFaceTake, setLastLiveFaceTake] = useState<{
-    charId: string;
-    charName: string;
-    startTimeNorm: number;
-    frameCount: number;
-    hasVoice: boolean;
-  } | null>(null);
-  const liveFaceCaptureRef = useRef<LiveFaceCaptureFrame | null>(null);
-  const [previewTeethOpenCharId, setPreviewTeethOpenCharId] = useState<string | null>(null);
-  const [jawCalibrationPreview, setJawCalibrationPreview] =
-    useState<JawCalibrationPreviewState | null>(null);
-
-  useEffect(() => {
-    saveLiveFaceRigTuning(liveFaceTuning);
-  }, [liveFaceTuning]);
-
-  useEffect(() => {
-    saveLiveFaceCalibration(liveFaceCalibration);
-  }, [liveFaceCalibration]);
-
-  useEffect(() => {
-    if (leftTab === 'animate' && animateSubTab === 'face') {
-      setActiveViewAngle('H');
-      const raf = requestAnimationFrame(() => {
-        viewportActionsRef.current?.snapViewAngle('H');
-      });
-      return () => cancelAnimationFrame(raf);
-    }
-  }, [leftTab, animateSubTab]);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
     const first = sceneState.items[0]?.id;
     return first ? [first] : [];
@@ -1075,16 +247,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     const first = sceneState.items[0]?.id;
     return first ? { kind: 'sceneItem', itemId: first } : null;
   });
-
-  // Stop animation preview automatically when leaving the animation asset inspector
-  useEffect(() => {
-    const isAnimAsset =
-      modifyContext?.kind === 'asset' && modifyContext.asset.kind === 'animation';
-    if (!isAnimAsset) {
-      setStoryAnimPreview((prev) => (prev ? null : prev));
-    }
-  }, [modifyContext]);
-
   const [transformTool, setTransformTool] = useState<StoryTransformTool>('select');
   const [panMode, setPanMode] = useState(false);
   const [viewLocked, setViewLocked] = useState(false);
@@ -1096,125 +258,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     cpuPct: 0,
   });
 
-  const handleUpdateStageSense = useCallback(
-    (patch: Partial<StoryStageSenseConfig>) => {
-      updateStoryScene((prev) => ({
-        ...prev,
-        stageSense: {
-          ...DEFAULT_STAGE_SENSE_CONFIG,
-          ...(prev.stageSense ?? {}),
-          ...patch,
-          overrides: {
-            ...(prev.stageSense?.overrides ?? {}),
-            ...(patch.overrides ?? {}),
-          },
-        },
-      }));
-    },
-    [updateStoryScene]
-  );
-
-  const handleUpdateStageSenseOverride = useCallback(
-    (targetId: string, patch: Partial<StoryStageSenseOverride>) => {
-      updateStoryScene(
-        (prev) => {
-          const base = {
-            ...DEFAULT_STAGE_SENSE_CONFIG,
-            ...(prev.stageSense ?? {}),
-          };
-          const prevOverride = base.overrides?.[targetId] ?? {};
-          return {
-            ...prev,
-            stageSense: {
-              ...base,
-              overrides: {
-                ...(base.overrides ?? {}),
-                [targetId]: {
-                  ...prevOverride,
-                  ...patch,
-                },
-              },
-            },
-          };
-        },
-        { label: 'Update Stage Sense Object' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleResetStageSenseOverride = useCallback(
-    (targetId: string) => {
-      updateStoryScene(
-        (prev) => {
-          const base = {
-            ...DEFAULT_STAGE_SENSE_CONFIG,
-            ...(prev.stageSense ?? {}),
-          };
-          const nextOverrides = { ...(base.overrides ?? {}) };
-          delete nextOverrides[targetId];
-          return {
-            ...prev,
-            stageSense: {
-              ...base,
-              overrides: nextOverrides,
-            },
-          };
-        },
-        { label: 'Reset Stage Sense Object' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handlePromoteStageSenseTarget = useCallback(
-    (target: StageSenseScannedTarget) => {
-      if (target.sourceKind === 'sceneItem') {
-        setSelectedIds([target.sourceId]);
-        setModifyContext({ kind: 'sceneItem', itemId: target.sourceId });
-        return;
-      }
-      if (target.sourceKind === 'worldTerrainCliff') return;
-
-      const newId = `prop_${uid()}`;
-      const newItem = buildPromotedSceneItemFromStageSense(target, newId);
-
-      updateStoryScene(
-        (prev) => {
-          const baseSense = {
-            ...DEFAULT_STAGE_SENSE_CONFIG,
-            ...(prev.stageSense ?? {}),
-          };
-          const prevOverride = baseSense.overrides?.[target.id];
-          const nextOverrides: Record<string, StoryStageSenseOverride> = {
-            ...(baseSense.overrides ?? {}),
-            [target.id]: {
-              ...(prevOverride ?? {}),
-              disabled: true,
-            },
-            [`ss_item_${newId}`]: {
-              ...(prevOverride ?? {}),
-              disabled: false,
-              tags: [...target.tags],
-              physicsReady: target.physicsReady,
-            },
-          };
-          return {
-            ...prev,
-            items: [...prev.items, newItem],
-            stageSense: {
-              ...baseSense,
-              overrides: nextOverrides,
-            },
-          };
-        },
-        { label: `Promote ${target.name} to Scene Prop` }
-      );
-      setSelectedIds([newId]);
-      setModifyContext({ kind: 'sceneItem', itemId: newId });
-    },
-    [updateStoryScene]
-  );
   const [isPlaying, setIsPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(0);
   const [seamLoopWindow, setSeamLoopWindow] = useState<StorySeamLoopWindow | null>(null);
@@ -1254,92 +297,18 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const [designerSlowMo, setDesignerSlowMo] = useState<number>(1);
   const [designerSoloStage, setDesignerSoloStage] = useState<boolean>(false);
   const [designerStageActive, setDesignerStageActive] = useState<boolean>(true);
-
-  useEffect(() => {
-    const isDesignerContext =
-      modifyContext?.kind === 'motionPreset' ||
-      modifyContext?.kind === 'actionDesigner' ||
-      modifyContext?.kind === 'gestureDesigner';
-    if (isDesignerContext) {
-      setDesignerStageActive(true);
-    } else {
-      setDesignerPreview((prev) => (prev ? null : prev));
-    }
-  }, [modifyContext?.kind]);
-
-  useEffect(() => {
-    if (isPreviewMode) {
-      setDesignerPreview((prev) => (prev ? null : prev));
-    }
-  }, [isPreviewMode]);
-
-  // Motion chain & speech preview live playback state
   const [isPlayingChain, setIsPlayingChain] = useState(false);
-
-  useEffect(() => {
-    if (isPlaying || isPlayingChain) {
-      setSpringBoneDrawMode(false);
-    }
-  }, [isPlaying, isPlayingChain]);
-  const [isSpeakingPreview, setIsSpeakingPreview] = useState(false);
-  const [speakingTargetId, setSpeakingTargetId] = useState<string | null>(null);
-  const [speakingMouth, setSpeakingMouth] = useState<Partial<MouthShape> | null>(null);
-  const [speakingMeta, setSpeakingMeta] = useState<{
-    energy: number;
-    headPitchMod: number;
-    headYawMod: number;
-    headRollMod: number;
-    browRaiseMod: number;
-  } | null>(null);
 
   const draggingAssetRef = useRef<StoryAssetPreviewTarget | null>(null);
   const activeAudioNodesRef = useRef<AudioBufferSourceNode[]>([]);
   const triggeredAudioThisLoopRef = useRef<Set<string>>(new Set());
-  const speechAudioRef = useRef<AudioBufferSourceNode | null>(null);
-  const speechTimerRef = useRef<number | null>(null);
   const countdownTimerRef = useRef<number | null>(null);
   const playheadRef = useRef(0);
   playheadRef.current = playhead;
-
-  // Register contextual Story Director AI bridge
-  useRegisterStudioAiBridge({
-    id: 'story-director',
-    context: 'story',
-    title: 'Story Director AI',
-    subtitle: 'Turns scripts or stage notes into blocked motion layers, eye-lines, dialogue timing, and camera cuts.',
-    saveLabel: 'Apply to Story Timeline',
-    getSnapshot: () => ({
-      durationSec: sceneState.duration,
-      lookPresetId: sceneState.look.presetId,
-      activeCameraId: sceneState.activeCameraId,
-      characters: sceneState.items
-        .filter((i) => i.kind === 'character')
-        .map((c) => ({
-          id: c.id,
-          name: c.name,
-          position: c.position,
-          rotationDeg: c.rotationDeg,
-          expressionId: c.expressionId,
-          dialogueText: c.dialogueText,
-          motionChainCount: (c.motionChain ?? []).length,
-        })),
-      objects: sceneState.items
-        .filter((i) => i.kind === 'object')
-        .map((o) => ({ id: o.id, name: o.name, position: o.position })),
-      cameras: sceneState.cameras.map((cam) => ({
-        id: cam.id,
-        name: cam.name,
-        position: cam.position,
-      })),
-    }),
-    applyResult: (rawData, options) => {
-      const { nextScene, summary } = sanitizeAndApplyStoryDirectorResult(sceneState, rawData, {
-        modifyExisting: options?.modifyExisting ?? true,
-      });
-      updateStoryScene(() => nextScene, { label: 'AI Direct Scene' });
-      return summary;
-    },
-  });
+  const sceneStateRef = useRef(sceneState);
+  sceneStateRef.current = sceneState;
+  const [jawCalibrationPreview, setJawCalibrationPreview] =
+    useState<JawCalibrationPreviewState | null>(null);
 
   const activeCharacter = useMemo(() => {
     const primaryId = selectedIds[0];
@@ -1358,173 +327,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     }
     return sceneState.items.find((i) => i.kind === 'character') ?? null;
   }, [selectedIds, sceneState.items]);
-
-  const setActiveStoryActorTarget = store.setActiveStoryActorTarget;
-  useEffect(() => {
-    setActiveStoryActorTarget(activeCharacter?.actorTarget ?? null);
-  }, [activeCharacter?.actorTarget, setActiveStoryActorTarget]);
-
-  const selectedCharacterName = useMemo(() => {
-    const selectedChar = sceneState.items.find(
-      (i) => selectedIds.includes(i.id) && i.kind === 'character'
-    );
-    if (selectedChar) return selectedChar.name;
-    const primaryItem = selectedIds[0]
-      ? sceneState.items.find((i) => i.id === selectedIds[0])
-      : null;
-    if (primaryItem?.parentItemId) {
-      const parentChar = sceneState.items.find(
-        (i) => i.id === primaryItem.parentItemId && i.kind === 'character'
-      );
-      if (parentChar) return parentChar.name;
-    }
-    return 'None';
-  }, [selectedIds, sceneState.items]);
-
-  useEffect(() => {
-    const validIds = new Set([
-      ...sceneState.items.map((i) => i.id),
-      ...sceneState.lights.map((l) => l.id),
-      ...sceneState.cameras.map((c) => c.id),
-    ]);
-    setSelectedIds((prev) => {
-      const next = prev.filter((id) => validIds.has(id));
-      return next.length !== prev.length ? next : prev;
-    });
-  }, [currentProject?.id, sceneState.items, sceneState.lights, sceneState.cameras]);
-
-  useEffect(() => {
-    if (sceneState.activeCameraId === 'studio') {
-      setActiveViewportFov(45);
-    } else {
-      const cam = sceneState.cameras.find((c) => c.id === sceneState.activeCameraId);
-      if (cam) setActiveViewportFov(cam.fov);
-    }
-  }, [sceneState.activeCameraId, sceneState.cameras]);
-
-  // Esc exits Play Show fullscreen preview cleanly
-  useEffect(() => {
-    if (!isPreviewMode) return;
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        setIsPreviewMode(false);
-        setIsPlaying(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isPreviewMode]);
-
-  const handleStoryUndo = useCallback(() => {
-    if (!store.canUndo) return;
-    viewportActionsRef.current?.clearCameraPoseOverride();
-    setCameraPoseDirty(false);
-    store.undo();
-  }, [store]);
-
-  const handleStoryRedo = useCallback(() => {
-    if (!store.canRedo) return;
-    viewportActionsRef.current?.clearCameraPoseOverride();
-    setCameraPoseDirty(false);
-    store.redo();
-  }, [store]);
-
-  const storyUndoStateRef = useRef({
-    canUndo: store.canUndo,
-    canRedo: store.canRedo,
-    handleStoryUndo,
-    handleStoryRedo,
-  });
-  storyUndoStateRef.current = {
-    canUndo: store.canUndo,
-    canRedo: store.canRedo,
-    handleStoryUndo,
-    handleStoryRedo,
-  };
-
-  // Global Story section keyboard Undo / Redo shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
-  useEffect(() => {
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.defaultPrevented || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
-      const target = ev.target as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
-        if (
-          tag === 'INPUT' ||
-          tag === 'TEXTAREA' ||
-          tag === 'SELECT' ||
-          target.isContentEditable
-        ) {
-          const inputType = (target as HTMLInputElement).type;
-          if (
-            tag !== 'INPUT' ||
-            (inputType !== 'range' &&
-              inputType !== 'checkbox' &&
-              inputType !== 'button' &&
-              inputType !== 'color')
-          ) {
-            return;
-          }
-        }
-      }
-      const cur = storyUndoStateRef.current;
-      const key = ev.key.toLowerCase();
-      if (key === 'z') {
-        if (ev.shiftKey) {
-          if (cur.canRedo) {
-            ev.preventDefault();
-            cur.handleStoryRedo();
-          }
-        } else if (cur.canUndo) {
-          ev.preventDefault();
-          cur.handleStoryUndo();
-        }
-      } else if (key === 'y') {
-        if (cur.canRedo) {
-          ev.preventDefault();
-          cur.handleStoryRedo();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  const stopSpeechPreview = useCallback(() => {
-    if (speechTimerRef.current !== null) {
-      window.clearInterval(speechTimerRef.current);
-      speechTimerRef.current = null;
-    }
-    if (speechAudioRef.current) {
-      try {
-        speechAudioRef.current.stop();
-      } catch {
-        // ignore
-      }
-      speechAudioRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
-    setIsSpeakingPreview(false);
-    setSpeakingTargetId(null);
-    setSpeakingMouth(null);
-    setSpeakingMeta(null);
-  }, []);
-
-  useEffect(
-    () => () => {
-      stopSpeechPreview();
-      if (countdownTimerRef.current !== null) {
-        window.clearInterval(countdownTimerRef.current);
-      }
-    },
-    [stopSpeechPreview]
-  );
 
   const stopAllSceneAudio = useCallback(() => {
     for (const node of activeAudioNodesRef.current) {
@@ -1594,744 +396,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       );
     },
     [currentLevel, updateStoryScene]
-  );
-
-  const handleApplyCinemaPreset = useCallback(
-    (presetId: StoryCinemaPresetId) => {
-      const def = STORY_CINEMA_PRESETS.find((p) => p.id === presetId);
-      if (!def) return;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          look: {
-            ...prev.look,
-            ...(def.lookExtras ?? {}),
-            cinema: { ...def.cinema },
-          },
-        }),
-        { label: `Cinema Look: ${def.label}` }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  // Phase 4: Offline Single-Frame Still Preview & Deterministic Cinema Video Export
-  const [renderExportSettings, setRenderExportSettings] = useState<StoryRenderExportSettings>(
-    () => createDefaultStoryRenderExport(),
-  );
-  const [stillPreview, setStillPreview] = useState<StoryStillPreviewResult | null>(null);
-  const [isRenderingStill, setIsRenderingStill] = useState(false);
-  const [renderProgress, setRenderProgress] = useState<StoryRenderProgress | null>(null);
-  const [renderResult, setRenderResult] = useState<StoryRenderResult | null>(null);
-  const [renderError, setRenderError] = useState<string | null>(null);
-  const cancelVideoRenderRef = useRef(false);
-  const renderResultUrlRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    renderResultUrlRef.current = renderResult?.url ?? null;
-  }, [renderResult]);
-
-  useEffect(() => {
-    return () => {
-      cancelVideoRenderRef.current = true;
-      if (renderResultUrlRef.current) {
-        URL.revokeObjectURL(renderResultUrlRef.current);
-      }
-    };
-  }, []);
-
-  const handleUpdateRenderExportSettings = useCallback(
-    (patch: Partial<StoryRenderExportSettings>) => {
-      setRenderExportSettings((prev) => ({ ...prev, ...patch }));
-      setRenderError(null);
-    },
-    [],
-  );
-
-  const handleClearRenderResult = useCallback(() => {
-    setRenderResult((prev) => {
-      if (prev?.url) URL.revokeObjectURL(prev.url);
-      return null;
-    });
-  }, []);
-
-  const handlePreviewStill = useCallback(async () => {
-    const actions = viewportActionsRef.current;
-    if (!actions || isRenderingStill || renderProgress) return;
-    setIsPlaying(false);
-    setRenderError(null);
-    setIsRenderingStill(true);
-    try {
-      const result = await actions.renderCinemaStill(renderExportSettings, playheadRef.current);
-      if (!result) {
-        setRenderError('Viewport is still warming up. Please try again in a moment.');
-        return;
-      }
-      setStillPreview(result);
-    } catch (err) {
-      setRenderError(err instanceof Error ? err.message : 'Failed to render still preview.');
-    } finally {
-      setIsRenderingStill(false);
-    }
-  }, [isRenderingStill, renderExportSettings, renderProgress]);
-
-  const handleCancelVideoRender = useCallback(() => {
-    cancelVideoRenderRef.current = true;
-  }, []);
-
-  const handleStartVideoRender = useCallback(async () => {
-    const actions = viewportActionsRef.current;
-    if (!actions || isRenderingStill || renderProgress) return;
-
-    setIsPlaying(false);
-    setRenderError(null);
-    cancelVideoRenderRef.current = false;
-
-    const settings = renderExportSettings;
-    const savedPlayhead = playheadRef.current;
-    const clipDuration = Math.max(0.25, sceneState.duration || 5);
-    const range = resolveExportRange(settings, clipDuration);
-    const fps = settings.fps;
-    const totalFrames = Math.max(1, Math.round(range.durationSec * fps));
-    const dtSec = 1 / fps;
-    const shutterSpanNorm = (dtSec * 0.5) / clipDuration;
-    const startedAt = performance.now();
-
-    const session = actions.beginOfflineRenderSession(settings);
-    if (!session) {
-      setRenderError('Viewport is busy or not ready yet. Please try again in a moment.');
-      return;
-    }
-
-    const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = session.width;
-    exportCanvas.height = session.height;
-
-    const baseTitle = sceneState.activeCameraId && sceneState.activeCameraId !== 'studio'
-      ? sceneState.cameras.find((c) => c.id === sceneState.activeCameraId)?.name ?? 'story-movie'
-      : 'story-movie';
-
-    let stream: MediaStream | null = null;
-    let recorder: MediaRecorder | null = null;
-
-    setRenderProgress({
-      phase: 'preparing',
-      currentFrame: 0,
-      totalFrames,
-      percent: 1,
-      elapsedSec: 0,
-      etaSec: 0,
-      width: session.width,
-      height: session.height,
-    });
-
-    try {
-      if (settings.format === 'pngZip') {
-        const zip = new JSZip();
-        const folder = zip.folder('frames') ?? zip;
-        const padLen = Math.max(4, String(totalFrames).length);
-
-        for (let i = 0; i < totalFrames; i++) {
-          if (cancelVideoRenderRef.current) break;
-          const tSec = range.startSec + i * dtSec;
-          const tNorm = Math.max(0, Math.min(1, tSec / clipDuration));
-
-          await session.renderFrame({
-            playheadNorm: tNorm,
-            targetCanvas: exportCanvas,
-            durationSec: clipDuration,
-            dtSec,
-            samples: settings.motionBlurSamples,
-            shutterSpanNorm,
-            warmupFrames: i === 0 ? 2 : 0,
-            allowCameraBreath: true,
-          });
-
-          const blob = await new Promise<Blob | null>((resolve) =>
-            exportCanvas.toBlob(resolve, 'image/png'),
-          );
-          if (blob) {
-            folder.file(`frame_${String(i + 1).padStart(padLen, '0')}.png`, blob);
-          }
-
-          const elapsedSec = (performance.now() - startedAt) / 1000;
-          const avgPerFrame = elapsedSec / (i + 1);
-          const etaSec = Math.max(0, avgPerFrame * (totalFrames - (i + 1)));
-          setRenderProgress({
-            phase: 'rendering',
-            currentFrame: i + 1,
-            totalFrames,
-            percent: ((i + 1) / totalFrames) * 90,
-            elapsedSec,
-            etaSec,
-            width: session.width,
-            height: session.height,
-          });
-          setPlayhead(tNorm);
-        }
-
-        if (cancelVideoRenderRef.current) return;
-
-        setRenderProgress({
-          phase: 'zipping',
-          currentFrame: totalFrames,
-          totalFrames,
-          percent: 94,
-          elapsedSec: (performance.now() - startedAt) / 1000,
-          etaSec: 0,
-          width: session.width,
-          height: session.height,
-        });
-
-        const zipBlob = await zip.generateAsync({ type: 'blob' });
-        const url = URL.createObjectURL(zipBlob);
-        const filename = buildStoryExportFilename(baseTitle, 'zip');
-        setRenderResult((prev) => {
-          if (prev?.url) URL.revokeObjectURL(prev.url);
-          return {
-            url,
-            filename,
-            format: 'pngZip',
-            mimeType: 'application/zip',
-            width: session.width,
-            height: session.height,
-            fps,
-            frameCount: totalFrames,
-            durationSec: range.durationSec,
-            sizeBytes: zipBlob.size,
-            elapsedSec: (performance.now() - startedAt) / 1000,
-          };
-        });
-        downloadBlobUrl(url, filename);
-      } else {
-        const mimeInfo = pickSupportedVideoMime(settings.format);
-        const bitrate = getVideoBitrate(settings.quality);
-
-        // Zero-frame-drop captureStream(0) + manual requestFrame() per rendered frame
-        stream = exportCanvas.captureStream(0);
-        const videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & {
-          requestFrame?: () => void;
-        };
-        const supportsManualFrame = typeof videoTrack?.requestFrame === 'function';
-        if (!supportsManualFrame) {
-          stream.getTracks().forEach((t) => t.stop());
-          stream = exportCanvas.captureStream(fps);
-        }
-
-        const chunks: Blob[] = [];
-        try {
-          recorder = new MediaRecorder(stream, {
-            mimeType: mimeInfo.mimeType,
-            videoBitsPerSecond: bitrate,
-          });
-        } catch {
-          recorder = new MediaRecorder(stream);
-        }
-
-        const stoppedPromise = new Promise<void>((resolve) => {
-          if (!recorder) return resolve();
-          recorder.onstop = () => resolve();
-        });
-
-        recorder.ondataavailable = (ev) => {
-          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-        };
-        recorder.start(Math.max(100, Math.round(1000 / Math.max(1, fps))));
-
-        for (let i = 0; i < totalFrames; i++) {
-          if (cancelVideoRenderRef.current) break;
-          const tSec = range.startSec + i * dtSec;
-          const tNorm = Math.max(0, Math.min(1, tSec / clipDuration));
-
-          await session.renderFrame({
-            playheadNorm: tNorm,
-            targetCanvas: exportCanvas,
-            durationSec: clipDuration,
-            dtSec,
-            samples: settings.motionBlurSamples,
-            shutterSpanNorm,
-            warmupFrames: i === 0 ? 2 : 0,
-            allowCameraBreath: true,
-          });
-
-          if (supportsManualFrame) {
-            videoTrack.requestFrame?.();
-            // Brief yield so the encoder consumes each frame cleanly without dropping
-            await new Promise<void>((resolve) => setTimeout(resolve, Math.round(1000 / fps)));
-          } else {
-            await new Promise<void>((resolve) => setTimeout(resolve, Math.round(1000 / fps)));
-          }
-
-          const elapsedSec = (performance.now() - startedAt) / 1000;
-          const avgPerFrame = elapsedSec / (i + 1);
-          const etaSec = Math.max(0, avgPerFrame * (totalFrames - (i + 1)));
-          setRenderProgress({
-            phase: 'rendering',
-            currentFrame: i + 1,
-            totalFrames,
-            percent: ((i + 1) / totalFrames) * 95,
-            elapsedSec,
-            etaSec,
-            width: session.width,
-            height: session.height,
-          });
-          setPlayhead(tNorm);
-        }
-
-        setRenderProgress({
-          phase: 'encoding',
-          currentFrame: totalFrames,
-          totalFrames,
-          percent: 98,
-          elapsedSec: (performance.now() - startedAt) / 1000,
-          etaSec: 0,
-          width: session.width,
-          height: session.height,
-        });
-
-        if (recorder.state !== 'inactive') {
-          recorder.stop();
-        }
-        await stoppedPromise;
-
-        if (cancelVideoRenderRef.current) return;
-
-        const outMime = recorder.mimeType || mimeInfo.mimeType;
-        const blob = new Blob(chunks, { type: outMime });
-        const url = URL.createObjectURL(blob);
-        const filename = buildStoryExportFilename(baseTitle, mimeInfo.extension);
-        setRenderResult((prev) => {
-          if (prev?.url) URL.revokeObjectURL(prev.url);
-          return {
-            url,
-            filename,
-            format: mimeInfo.extension,
-            mimeType: outMime,
-            width: session.width,
-            height: session.height,
-            fps,
-            frameCount: totalFrames,
-            durationSec: range.durationSec,
-            sizeBytes: blob.size,
-            elapsedSec: (performance.now() - startedAt) / 1000,
-            usedFallbackMime: mimeInfo.usedFallback,
-          };
-        });
-        downloadBlobUrl(url, filename);
-      }
-    } catch (err) {
-      setRenderError(err instanceof Error ? err.message : 'Video export failed.');
-    } finally {
-      if (recorder && recorder.state !== 'inactive') {
-        try {
-          recorder.stop();
-        } catch {
-          // ignore
-        }
-      }
-      stream?.getTracks().forEach((t) => t.stop());
-      session.dispose();
-      setPlayhead(savedPlayhead);
-      setRenderProgress(null);
-      cancelVideoRenderRef.current = false;
-    }
-  }, [
-    isRenderingStill,
-    renderExportSettings,
-    renderProgress,
-    sceneState.activeCameraId,
-    sceneState.cameras,
-    sceneState.duration,
-  ]);
-
-  const sceneStateRef = useRef(sceneState);
-  sceneStateRef.current = sceneState;
-  const activeCameraIdRef = useRef(sceneState.activeCameraId);
-  activeCameraIdRef.current = sceneState.activeCameraId;
-  const lastCueSyncPlayheadRef = useRef(playhead);
-
-  const handleSelectActiveCamera = useCallback(
-    (camId: string) => {
-      setActiveViewAngle(null);
-      lastCueSyncPlayheadRef.current = playheadRef.current;
-      activeCameraIdRef.current = camId;
-      viewportActionsRef.current?.clearCameraPoseOverride();
-      setCameraPoseDirty(false);
-      updateStoryScene(
-        (prev) => (prev.activeCameraId === camId ? prev : { ...prev, activeCameraId: camId }),
-        false
-      );
-    },
-    [updateStoryScene]
-  );
-
-  // Timeline playback loop + multi-track audio triggers + Camera/Look Cues
-  useEffect(() => {
-    if (!isPlaying) {
-      stopAllSceneAudio();
-      return;
-    }
-    setJawCalibrationPreview(null);
-
-    let active = true;
-    let rafId = 0;
-    let lastTs = performance.now();
-    let curNorm = playheadRef.current;
-
-    const triggerAudioItem = async (item: StorySceneItem) => {
-      if (!item.audioClipId || !item.visible) return;
-      const res = await AudioEngine.getClipBuffer(item.audioClipId);
-      if (!active || !res.buffer) return;
-      const ctx = AudioEngine.getContext();
-      if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-      const src = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      gain.gain.value = clampNum(item.volume, 0, 1);
-      src.buffer = res.buffer;
-      src.connect(gain);
-      gain.connect(ctx.destination);
-
-      const trimStart = clampNum(item.clipTrimStart ?? 0, 0, 0.85);
-      const offsetSec = trimStart * res.buffer.duration;
-      const playDurSec = Math.max(0.05, item.clipDuration * sceneState.duration);
-      src.loop = Boolean(item.loop);
-      if (src.loop) {
-        src.start(0, offsetSec);
-      } else {
-        const remaining = Math.max(0.05, res.buffer.duration - offsetSec);
-        src.start(0, offsetSec, Math.min(playDurSec, remaining));
-      }
-      activeAudioNodesRef.current.push(src);
-    };
-
-    const triggerSpeechClipAudio = async (
-      clip: StorySpeechTrackClip,
-      initialOffsetSec = 0
-    ) => {
-      if (!clip.audioClipId || clip.muted) return;
-      const res = await AudioEngine.getClipBuffer(clip.audioClipId);
-      if (!active || !res.buffer) return;
-      const ctx = AudioEngine.getContext();
-      if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-      const offset = clampNum(initialOffsetSec, 0, Math.max(0, res.buffer.duration - 0.02));
-      const remaining = Math.max(0.04, Math.min(clip.durationSec - offset, res.buffer.duration - offset));
-      if (remaining <= 0.03) return;
-      const src = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      gain.gain.value = clampNum(clip.volume ?? 1, 0, 1);
-      src.buffer = res.buffer;
-      src.connect(gain);
-      gain.connect(ctx.destination);
-      src.start(0, offset, remaining);
-      activeAudioNodesRef.current.push(src);
-    };
-
-    // If starting playback mid-way through any speech clip, start its audio at the exact playhead offset
-    const startTimeSec = curNorm * Math.max(0.5, sceneState.duration);
-    for (const item of sceneState.items) {
-      if (!item.visible || item.kind !== 'character' || !item.speechClips?.length) continue;
-      for (const sc of item.speechClips) {
-        if (!sc.audioClipId || sc.muted) continue;
-        const scStartSec = clampNum(sc.startTimeNorm, 0, 0.99) * Math.max(0.5, sceneState.duration);
-        const scEndSec = scStartSec + Math.max(0.25, sc.durationSec);
-        if (startTimeSec >= scStartSec && startTimeSec < scEndSec - 0.04) {
-          const speechKey = `speechClip:${item.id}:${sc.id}`;
-          triggeredAudioThisLoopRef.current.add(speechKey);
-          void triggerSpeechClipAudio(sc, startTimeSec - scStartSec);
-        }
-      }
-    }
-
-    let smoothedDt = 1 / 60;
-    let hasFirstTick = false;
-    const step = (now: number) => {
-      if (!active) return;
-      if (!hasFirstTick) {
-        hasFirstTick = true;
-        lastTs = now;
-        rafId = requestAnimationFrame(step);
-        return;
-      }
-      const rawDt = Math.max(0.001, (now - lastTs) / 1000);
-      lastTs = now;
-      // Gently damp sudden frame hitches (e.g. shader compile / GC pause) while staying frame-accurate
-      const clampedDt = Math.min(0.045, rawDt);
-      smoothedDt = rawDt > 0.05 ? smoothedDt * 0.65 + clampedDt * 0.35 : clampedDt;
-      const dt = smoothedDt;
-      const dur = Math.max(0.5, sceneState.duration);
-      const prevNorm = curNorm;
-      const activeSeam = !isRecording ? seamLoopWindowRef.current : null;
-      const playbackRate = activeSeam ? activeSeam.speed : 1;
-      let nextNorm = curNorm + (dt * playbackRate) / dur;
-
-      if (activeSeam) {
-        if (nextNorm < activeSeam.startNorm || nextNorm >= activeSeam.endNorm) {
-          nextNorm = activeSeam.startNorm;
-        }
-      } else if (nextNorm >= 1) {
-        if (sceneState.loop && !isRecording) {
-          nextNorm = nextNorm % 1;
-          stopAllSceneAudio();
-          triggeredAudioThisLoopRef.current.clear();
-        } else {
-          nextNorm = 1;
-          curNorm = 1;
-          setPlayhead(1);
-          setIsPlaying(false);
-          if (isRecording) setIsRecording(false);
-          return;
-        }
-      }
-
-      // Trigger Audio Clips & Character Speech Audio Clips (muted during slow-mo Seam Loop inspection)
-      for (const item of activeSeam ? [] : sceneState.items) {
-        if (!item.visible) continue;
-        if (item.kind === 'audio' && item.audioClipId) {
-          const already = triggeredAudioThisLoopRef.current.has(item.id);
-          const crossedStart =
-            (prevNorm <= item.clipStart && nextNorm >= item.clipStart) ||
-            (nextNorm < prevNorm && item.clipStart <= nextNorm);
-          if (!already && crossedStart) {
-            triggeredAudioThisLoopRef.current.add(item.id);
-            void triggerAudioItem(item);
-          }
-        } else if (item.kind === 'character') {
-          if (item.speechClips && item.speechClips.length > 0) {
-            for (const sc of item.speechClips) {
-              if (!sc.audioClipId || sc.muted) continue;
-              const speechKey = `speechClip:${item.id}:${sc.id}`;
-              const already = triggeredAudioThisLoopRef.current.has(speechKey);
-              const scStart = clampNum(sc.startTimeNorm, 0, 0.99);
-              const crossedStart =
-                (prevNorm <= scStart && nextNorm >= scStart) ||
-                (nextNorm < prevNorm && scStart <= nextNorm);
-              if (!already && crossedStart) {
-                triggeredAudioThisLoopRef.current.add(speechKey);
-                void triggerSpeechClipAudio(sc, 0);
-              }
-            }
-          } else if (item.speechAudioClipId) {
-            const speechKey = `speech:${item.id}`;
-            const already = triggeredAudioThisLoopRef.current.has(speechKey);
-            const diagStart = clampNum(item.dialogueStartNorm ?? 0.04, 0, 0.94);
-            const crossedStart =
-              (prevNorm <= diagStart && nextNorm >= diagStart) ||
-              (nextNorm < prevNorm && diagStart <= nextNorm);
-            if (!already && crossedStart) {
-              triggeredAudioThisLoopRef.current.add(speechKey);
-              void triggerAudioItem({
-                ...item,
-                audioClipId: item.speechAudioClipId,
-                loop: false,
-                clipTrimStart: 0,
-                clipDuration: item.dialogueDurationNorm ?? 0.5,
-              });
-            }
-          }
-        }
-      }
-
-      // Evaluate Camera & Look Cues (handle crossing, loop wrap, and t=0 start cleanly)
-      const camCues = (sceneState.cameraLookCues ?? [])
-        .filter((c) => c.kind === 'camera' && c.cameraId)
-        .sort((a, b) => a.time - b.time);
-      if (camCues.length > 0 && activeCameraIdRef.current !== 'studio') {
-        let desiredCamId: string | null = null;
-        for (const c of camCues) {
-          if (c.time <= nextNorm + 0.0005) desiredCamId = c.cameraId!;
-        }
-        if (desiredCamId && desiredCamId !== activeCameraIdRef.current) {
-          activeCameraIdRef.current = desiredCamId;
-          updateStoryScene(
-            (prev) =>
-              prev.activeCameraId === desiredCamId ? prev : { ...prev, activeCameraId: desiredCamId! },
-            false
-          );
-        }
-      }
-      for (const cue of sceneState.cameraLookCues ?? []) {
-        const crossed =
-          (prevNorm < cue.time && nextNorm >= cue.time) ||
-          (nextNorm < prevNorm && cue.time <= nextNorm);
-        if (!crossed) continue;
-        if (cue.kind === 'look' && cue.lookPresetId) {
-          handleApplyLookPreset(cue.lookPresetId, false);
-        }
-      }
-
-      curNorm = nextNorm;
-      setPlayhead(nextNorm);
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => {
-      active = false;
-      cancelAnimationFrame(rafId);
-      stopAllSceneAudio();
-    };
-  }, [
-    isPlaying,
-    isRecording,
-    sceneState.duration,
-    sceneState.loop,
-    sceneState.items,
-    sceneState.cameraLookCues,
-    stopAllSceneAudio,
-    updateStoryScene,
-    handleApplyLookPreset,
-  ]);
-
-  // Sync director camera cuts ONLY when scrubbing the playhead (never override manual camera switching!)
-  useEffect(() => {
-    const playheadMoved = Math.abs(playhead - lastCueSyncPlayheadRef.current) > 0.0005;
-    if (!playheadMoved) return;
-    lastCueSyncPlayheadRef.current = playhead;
-    if (isPlaying || activeCameraIdRef.current === 'studio') return;
-    const camCues = (sceneState.cameraLookCues ?? [])
-      .filter((c) => c.kind === 'camera' && c.cameraId)
-      .sort((a, b) => a.time - b.time);
-    if (camCues.length === 0) return;
-    let desiredCamId: string | null = null;
-    for (const c of camCues) {
-      if (c.time <= playhead + 0.0005) desiredCamId = c.cameraId!;
-    }
-    if (desiredCamId && desiredCamId !== activeCameraIdRef.current) {
-      activeCameraIdRef.current = desiredCamId;
-      updateStoryScene(
-        (prev) =>
-          prev.activeCameraId === desiredCamId ? prev : { ...prev, activeCameraId: desiredCamId! },
-        false
-      );
-    }
-  }, [playhead, isPlaying, sceneState.cameraLookCues, updateStoryScene]);
-
-  const handleViewportSelectIds = useCallback(
-    (ids: string[]) => {
-      setSelectedIds(ids);
-      const firstId = ids[0];
-      if (!firstId) {
-        setModifyContext(null);
-        return;
-      }
-      if (sceneState.items.some((i) => i.id === firstId)) {
-        setModifyContext({ kind: 'sceneItem', itemId: firstId });
-      } else if (sceneState.lights.some((l) => l.id === firstId)) {
-        setModifyContext({ kind: 'light', lightId: firstId });
-      } else if ((sceneState.lightShafts ?? []).some((s) => s.id === firstId)) {
-        setModifyContext({ kind: 'lightShaft', shaftId: firstId });
-      } else if (sceneState.cameras.some((c) => c.id === firstId)) {
-        setModifyContext({ kind: 'camera', cameraId: firstId });
-      }
-    },
-    [sceneState.items, sceneState.lights, sceneState.lightShafts, sceneState.cameras]
-  );
-
-  const handleSelectAndFocus = useCallback(
-    (id: string, kind: 'sceneItem' | 'light' | 'lightShaft' | 'camera', shouldFocus = false) => {
-      setSelectedIds([id]);
-      if (kind === 'sceneItem') setModifyContext({ kind: 'sceneItem', itemId: id });
-      else if (kind === 'light') setModifyContext({ kind: 'light', lightId: id });
-      else if (kind === 'lightShaft') {
-        setModifyContext({ kind: 'lightShaft', shaftId: id });
-        setShaftHandleMode('whole');
-      } else setModifyContext({ kind: 'camera', cameraId: id });
-      if (shouldFocus) {
-        viewportActionsRef.current?.focusTarget(id);
-      }
-    },
-    []
-  );
-
-  // Upserts a keyframe into a keyframe array at current playhead (used by Auto-Key & Live Puppet Record)
-  const upsertKeyframeIntoList = useCallback(
-    (
-      keyframes: StorySceneKeyframe[],
-      payload: {
-        position: [number, number, number];
-        rotationDeg: [number, number, number];
-        scale: [number, number, number];
-        puppetPose?: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
-        handPoses?: { left?: StoryHandPose; right?: StoryHandPose };
-        expressionId?: string;
-        visemeId?: string;
-        faceParams?: StorySceneKeyframe['faceParams'];
-        faceHeadPose?: StorySceneKeyframe['faceHeadPose'];
-        limbPins?: StorySceneKeyframe['limbPins'];
-      },
-      kind: 'transform' | 'pose' | 'face',
-      tRaw: number,
-      minDelta = 0.015
-    ): StorySceneKeyframe[] => {
-      const t = clampNum(Math.round(tRaw * 1000) / 1000, 0, 1);
-      const nearIdx = keyframes.findIndex(
-        (kf) => Math.abs(kf.time - t) < minDelta && (kf.kind ?? 'transform') === kind
-      );
-      const existing = nearIdx >= 0 ? keyframes[nearIdx] : null;
-      const mergedLimbPins =
-        payload.limbPins !== undefined
-          ? { ...(existing?.limbPins ?? {}), ...payload.limbPins }
-          : existing?.limbPins
-          ? { ...existing.limbPins }
-          : undefined;
-      const nextKf: StorySceneKeyframe = {
-        id: existing ? existing.id : `kf_${uid()}`,
-        time: t,
-        kind,
-        curvePreset: existing?.curvePreset,
-        channelCurves: existing?.channelCurves,
-        holdPose: existing?.holdPose,
-        position: [...payload.position] as [number, number, number],
-        rotationDeg: [...payload.rotationDeg] as [number, number, number],
-        scale: [...payload.scale] as [number, number, number],
-        puppetPose: payload.puppetPose ? { ...payload.puppetPose } : undefined,
-        handPoses: payload.handPoses ? { ...payload.handPoses } : undefined,
-        expressionId: payload.expressionId,
-        visemeId: payload.visemeId,
-        faceParams: payload.faceParams ? { ...payload.faceParams } : undefined,
-        faceHeadPose: payload.faceHeadPose ? { ...payload.faceHeadPose } : undefined,
-        ...(mergedLimbPins && Object.keys(mergedLimbPins).length > 0
-          ? { limbPins: mergedLimbPins }
-          : {}),
-        ...(kind === 'face' && existing?.mouthShape ? { mouthShape: existing.mouthShape } : {}),
-      };
-      return nearIdx >= 0
-        ? keyframes.map((kf, idx) => (idx === nearIdx ? nextKf : kf))
-        : [...keyframes, nextKf].sort((a, b) => a.time - b.time);
-    },
-    []
-  );
-
-  // Backward-compatible wrapper targeting root item fields
-  const upsertKeyframeAtCurrentTime = useCallback(
-    (
-      item: StorySceneItem,
-      kind: 'transform' | 'pose' | 'face',
-      tRaw: number,
-      minDelta = 0.015
-    ): StorySceneKeyframe[] =>
-      upsertKeyframeIntoList(
-        item.keyframes,
-        {
-          position: item.position,
-          rotationDeg: item.rotationDeg,
-          scale: item.scale,
-          puppetPose: item.puppetPose,
-          handPoses: item.handPoses,
-          expressionId: item.expressionId,
-          visemeId: item.visemeId,
-        },
-        kind,
-        tRaw,
-        minDelta
-      ),
-    [upsertKeyframeIntoList]
   );
 
   const handleUpdateSceneItem = useCallback(
@@ -2511,8 +575,17 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               const isTransformKf = (k: { kind?: string }) => !k.kind || k.kind === 'transform';
               const transformKfs = updated.keyframes.filter(isTransformKf);
               if (prev.autoKey || isRecording || transformKfs.length > 1) {
-                updated.keyframes = upsertKeyframeAtCurrentTime(
-                  updated,
+                updated.keyframes = upsertKeyframeIntoList(
+                  updated.keyframes,
+                  {
+                    position: updated.position,
+                    rotationDeg: updated.rotationDeg,
+                    scale: updated.scale,
+                    puppetPose: updated.puppetPose,
+                    handPoses: updated.handPoses,
+                    expressionId: updated.expressionId,
+                    visemeId: updated.visemeId,
+                  },
                   'transform',
                   tNow,
                   isRecording ? 0.018 : 0.025
@@ -2555,8 +628,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         }
       );
 
-      // Auto-sync character-level jaw calibration, mouth fit, viseme defaults, and teeth config
-      // onto the linked character asset so local character exports & reloads always include them.
       if (
         'lipSyncProfile' in patch ||
         'characterVisemeDefaults' in patch ||
@@ -2590,7 +661,862 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         }
       }
     },
-    [isRecording, store, updateStoryScene, upsertKeyframeAtCurrentTime, upsertKeyframeIntoList]
+    [isRecording, store, updateStoryScene]
+  );
+
+  const {
+    springBoneDrawMode,
+    setSpringBoneDrawMode,
+    selectedSpringJointIndex,
+    setSelectedSpringJointIndex,
+    springBoneDrawSegments,
+    setSpringBoneDrawSegments,
+    springResetNonce,
+    shaftDrawState,
+    setShaftDrawState,
+    shaftHandleMode,
+    setShaftHandleMode,
+    handleAddLightShaftForCharacter,
+    handleAddStandaloneLightShaft,
+    handleUpdateLightShaft,
+    handleDeleteLightShaft,
+    handlePickShaftDrawPoint,
+    handleCreateSpringBoneChain,
+    handleSelectSpringBoneChain,
+    handleUpdateSpringBoneChain,
+    handleUpdateSpringBoneJoint,
+    handleToggleSpringBoneVisibility,
+    handleResetSpringBoneChain,
+    handleDeleteSpringBoneChain,
+    handleExitSpringBoneEdit,
+  } = useStoryLightShaftAndSpringBones({
+    items: sceneState.items,
+    lightShafts: sceneState.lightShafts,
+    leftTab,
+    isPlaying,
+    isPlayingChain,
+    updateStoryScene,
+    setSelectedIds,
+    setModifyContext,
+    setTransformTool,
+    setLeftTab,
+  });
+
+  const {
+    renderExportSettings,
+    stillPreview,
+    setStillPreview,
+    isRenderingStill,
+    renderProgress,
+    renderResult,
+    renderError,
+    handleUpdateRenderExportSettings,
+    handleClearRenderResult,
+    handlePreviewStill,
+    handleCancelVideoRender,
+    handleStartVideoRender,
+  } = useStoryRenderExport({
+    sceneState,
+    viewportActionsRef,
+    playheadRef,
+    setIsPlaying,
+    setPlayhead,
+  });
+
+  const {
+    activeCameraIdRef,
+    lastCueSyncPlayheadRef,
+    handleSelectActiveCamera,
+  } = useStoryPlaybackLoop({
+    sceneState,
+    isPlaying,
+    isRecording,
+    playhead,
+    playheadRef,
+    seamLoopWindowRef,
+    activeAudioNodesRef,
+    triggeredAudioThisLoopRef,
+    viewportActionsRef,
+    stopAllSceneAudio,
+    updateStoryScene,
+    handleApplyLookPreset,
+    setPlayhead,
+    setIsPlaying,
+    setIsRecording,
+    setActiveViewAngle,
+    setCameraPoseDirty,
+    setJawCalibrationPreview,
+  });
+
+  const {
+    storyAnimPreview,
+    setStoryAnimPreview,
+    storyMixPreview,
+    setStoryMixPreview,
+    mixerTarget,
+    mixerExternalSlotB,
+    isPickingMixSlotB,
+    setIsPickingMixSlotB,
+    mixerCatalog,
+    handleApplyMotionToCharacter,
+    handleAddMotionToChain,
+    handleCommitAnimToTimeline,
+    handleOpenMixer,
+    handleCloseMixer,
+    handlePickAnimForMixSlotB,
+    handleBakeMixedMotion,
+    handleReorderMotionChain,
+    handleRemoveMotionChainStep,
+    handleUpdateMotionStep,
+    handleApplyPoseToClip,
+    handleSplitMotionStep,
+    handleDuplicateMotionStep,
+    handleDeleteMotionStep,
+  } = useStoryMotionMixerActions({
+    store,
+    customAssets,
+    bundledDefaultCharacter,
+    sceneState,
+    activeCharacter,
+    playhead,
+    modifyContext,
+    viewportActionsRef,
+    updateStoryScene,
+    handleUpdateSceneItem,
+    setPlayhead,
+    setIsPlaying,
+    setIsPlayingChain,
+    setSelectedIds,
+    setModifyContext,
+  });
+
+  const {
+    selectedFaceRegion,
+    setSelectedFaceRegion,
+    isExpressionPresetMode,
+    setIsExpressionPresetMode,
+    isSpeakingPreview,
+    speakingTargetId,
+    speakingMouth,
+    speakingMeta,
+    handlePreviewSpeech,
+    handleOpenVoiceStudio,
+    handleInsertSpeechClip,
+    handleMoveSpeechClip,
+    handleUpdateSpeechClipWords,
+    handleGenerateSpeechClipReactions,
+    handleApplyCharacterExpression,
+    handleResetFaceToNeutral,
+    handleDeleteSpeechClip,
+    handleSelectTimelinePhoneme,
+    handleUpdateTimelineChipPhoneme,
+    handleUpdateTimelineChipShape,
+    handleResetTimelineChipShape,
+    handleSplitTimelineChip,
+    handleDeleteTimelineChip,
+  } = useStorySpeechAndFace({
+    sceneState,
+    activeCharacter,
+    isRecording,
+    audioScrubEnabled,
+    modifyContext,
+    playheadRef,
+    updateStoryScene,
+    setSelectedIds,
+    setLeftTab,
+    setAnimateSubTab,
+    setModifyContext,
+    setIsPlaying,
+    setPlayhead,
+  });
+
+  const {
+    smartSnapPinAdjustActive,
+    setSmartSnapPinAdjustActive,
+    smartSnapPinMirrorPaired,
+    setSmartSnapPinMirrorPaired,
+    smartSnapPinPalmPreview,
+    setSmartSnapPinPalmPreview,
+    smartSnapPinZone,
+    setSmartSnapPinZone,
+    smartSnapPinSurfaceConform,
+    setSmartSnapPinSurfaceConform,
+    savedPoseVersion,
+    selectedPuppetPart,
+    handleUpdatePuppetJoint,
+    handleBatchUpdatePuppetJoints,
+    handleJoinSmartSnapAnchor,
+    handleSaveCustomSmartSnapJoin,
+    handleMirrorCustomSmartSnapJoin,
+    handleSelectSmartSnapAnchor,
+    handleUpdateSmartSnapAnchorOffset,
+    handleResetBodyMapZone,
+    handleResetFacialAnchorOffsets,
+    handleSnapBodyMapPinToMesh,
+    handleSnapBodyMapZoneToMesh,
+    getCharacterBodyMapContext,
+    handleApplyPosturePreset,
+    handleInsertContactBeat,
+    handleSelectPuppetPart,
+    handleResetPuppetJoint,
+    handleToggleLimbPin,
+    handleSetLimbPinsBatch,
+    handleSwapPlantedFoot,
+    handleKeyLimbPins,
+    handleUnpinAllLimbs,
+    handleMirrorFullPuppetPose,
+    handleCopyPuppetPoseSide,
+    handleSmoothPuppetKeyframes,
+    handleCaptureRagdollPose,
+    handleSaveCharacterDefaults,
+    getCharacterSavedPoses,
+    handleResetCharacterPose,
+    handleSaveCharacterPose,
+    handleOverwriteSavedCharacterPose,
+    handleDeleteSavedPoseByTarget,
+    handleApplySavedCharacterPose,
+    handleRevertCharacterToZero,
+    handleResetCharacterToNeutral,
+    handleUpdateHandPose,
+  } = useStoryPuppetAndSmartSnap({
+    store,
+    sceneState,
+    sceneStateRef,
+    activeCharacter,
+    selectedIds,
+    modifyContext,
+    isRecording,
+    isPlaying,
+    isPreviewMode,
+    springBoneDrawMode,
+    shaftDrawState,
+    playheadRef,
+    viewportActionsRef,
+    updateStoryScene,
+    setSelectedIds,
+    setModifyContext,
+    setTransformTool,
+    setPlayhead,
+  });
+
+  const {
+    stageSenseTargets,
+    setStageSenseTargets,
+    pinClickMode,
+    setPinClickMode,
+    selectedPinTarget,
+    setSelectedPinTarget,
+    handleUpdateStageSense,
+    handleUpdateStageSenseOverride,
+    handleResetStageSenseOverride,
+    handlePromoteStageSenseTarget,
+    handleDropItemToSurface,
+    handleQuickWalkToTarget,
+    handleQuickSitOnProp,
+    handleQuickConverseOverlay,
+    handleInitOrUpdatePinPlan,
+    handleDeletePinPlan,
+    handleSnapRedToPropTop,
+    handleMatchRedFrontToCamera,
+    handleProcessPinPath,
+    handleDirectStageSenseAction,
+    handlePreviewSeatContact,
+    handleOpenPinPathPlanner,
+    handleSaveStorySet,
+    handleLoadStorySet,
+    handleDeleteStorySet,
+    handleResetAnimationKeepSet,
+  } = useStoryStageSenseAndPinPath({
+    store,
+    currentProject,
+    currentLevel,
+    sceneState,
+    activeCharacter,
+    leftTab,
+    animateSubTab,
+    isPreviewMode,
+    playheadRef,
+    viewportActionsRef,
+    updateStoryScene,
+    handleUpdateSceneItem,
+    setLeftTab,
+    setAnimateSubTab,
+    setSelectedIds,
+    setModifyContext,
+    setIsPlaying,
+    setIsRecording,
+    setPlayhead,
+  });
+
+  const storyboardDraft = sceneState.storyboardDraft ?? { scriptText: '', shots: [] };
+  const activeStoryboardShot =
+    leftTab === 'storyboard' && selectedStoryboardShotId
+      ? storyboardDraft.shots.find((s) => s.id === selectedStoryboardShotId) ?? null
+      : null;
+
+  // Unified WYSIWYG Shot Preview: compiles Shots 1..N in memory so Shot N always starts
+  // from Shot N-1's exact world position, facing, and posture for EVERY motion type.
+  const compiledShotPreview = useMemo(() => {
+    if (
+      viewportPreviewSource !== 'shot' ||
+      !activeStoryboardShot ||
+      storyboardDraft.shots.length === 0
+    ) {
+      return null;
+    }
+    try {
+      const shots = storyboardDraft.shots;
+      const shotIdx = shots.findIndex((s) => s.id === activeStoryboardShot.id);
+      if (shotIdx < 0) return null;
+      const { nextScene } = compileStoryboardStateMachine(shots, sceneState, {
+        measureItemBounds: (id) => viewportActionsRef.current?.measureItemBounds(id) ?? null,
+        sampleGroundY: (x, z, excludePropId) =>
+          viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, excludePropId) ?? 0,
+        coreMotionBindings: currentProject?.coreMotionBindings,
+        customMotionLibrary: currentProject?.customMotionLibrary,
+      });
+      const totalDur = Math.max(0.5, nextScene.duration);
+      let startSec = 0;
+      for (let i = 0; i < shotIdx; i++) {
+        startSec += Math.max(1.0, shots[i].durationSec);
+      }
+      const durSec = Math.max(1.0, shots[shotIdx].durationSec);
+      return {
+        previewScene: nextScene,
+        shotStartNorm: Math.max(0, Math.min(1, startSec / totalDur)),
+        shotEndNorm: Math.max(0, Math.min(1, (startSec + durSec) / totalDur)),
+      };
+    } catch (err) {
+      console.error('Shot preview compile failed:', err);
+      return null;
+    }
+  }, [
+    viewportPreviewSource,
+    activeStoryboardShot?.id,
+    storyboardDraft.shots,
+    sceneState.items,
+    sceneState.cameras,
+    sceneState.pinPathPlans,
+    currentProject?.coreMotionBindings,
+    currentProject?.customMotionLibrary,
+  ]);
+
+  useEffect(() => {
+    if (!isPreviewingStoryboardShot || !activeStoryboardShot) return;
+    const durSec = Math.max(0.5, activeStoryboardShot.durationSec || 2.5);
+    let rafId = 0;
+    let lastMs = performance.now();
+    const tick = (nowMs: number) => {
+      const dtSec = Math.min(0.1, Math.max(0, (nowMs - lastMs) / 1000));
+      lastMs = nowMs;
+      let hitEnd = false;
+      setPreviewShotProgress((prev) => {
+        const next = prev + dtSec / durSec;
+        if (next >= 1) {
+          if (loopStoryboardShotPreview) {
+            return next - Math.floor(next);
+          }
+          hitEnd = true;
+          return 1;
+        }
+        return next;
+      });
+      if (hitEnd) {
+        setIsPreviewingStoryboardShot(false);
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    isPreviewingStoryboardShot,
+    loopStoryboardShotPreview,
+    activeStoryboardShot?.id,
+    activeStoryboardShot?.durationSec,
+  ]);
+
+  const handleSelectStoryboardShot = useCallback(
+    (shotId: string) => {
+      setSelectedStoryboardShotId(shotId);
+      setIsPreviewingStoryboardShot(false);
+      setPreviewShotProgress(0);
+      setViewportPreviewSource('shot');
+      setModifyContext({ kind: 'storyboardShot', shotId });
+      const shot = (sceneState.storyboardDraft?.shots ?? []).find((s) => s.id === shotId);
+      if (shot) {
+        if (shot.characterId) {
+          setSelectedIds([shot.characterId]);
+        }
+        viewportActionsRef.current?.frameCameraPreset(shot.cameraFraming);
+      }
+    },
+    [sceneState.storyboardDraft]
+  );
+
+  const [showMotionChartModal, setShowMotionChartModal] = useState(false);
+  const [showFullMotionBrowser, setShowFullMotionBrowser] = useState(false);
+  const nativeStoryLibrary = useMemo(() => buildNativeStoryAnimationLibrary(), []);
+  const [autoStageOnGenerate, setAutoStageOnGenerate] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('story_auto_stage_on_generate') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleAutoStageOnGenerate = useCallback(() => {
+    setAutoStageOnGenerate((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('story_auto_stage_on_generate', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleFocusCamLookTimeline = useCallback(() => {
+    setIsPlaying(false);
+    setPlayhead(0);
+    lastCueSyncPlayheadRef.current = 0;
+    const firstCue = (sceneState.cameraLookCues ?? [])
+      .filter((c) => c.kind === 'camera')
+      .sort((a, b) => a.time - b.time)[0];
+    if (firstCue) {
+      setModifyContext({ kind: 'cameraLookCue', cueId: firstCue.id });
+    }
+    if (firstCue?.cameraId) {
+      activeCameraIdRef.current = firstCue.cameraId;
+      viewportActionsRef.current?.clearCameraPoseOverride();
+      setCameraPoseDirty(false);
+    }
+    updateStoryScene(
+      (prev) => ({
+        ...prev,
+        timelineZoom: 1,
+        timelineVisibleTracks: {
+          ...(prev.timelineVisibleTracks ?? {}),
+          camLook: true,
+        },
+        ...(firstCue?.cameraId ? { activeCameraId: firstCue.cameraId } : {}),
+      }),
+      false
+    );
+  }, [sceneState.cameraLookCues, updateStoryScene]);
+
+  const handleAndActionStoryboard = useCallback(() => {
+    const shots = sceneState.storyboardDraft?.shots ?? [];
+    if (shots.length === 0) return;
+    setIsPreviewingStoryboardShot(false);
+    setViewportPreviewSource('main');
+    updateStoryScene(
+      (prev) => {
+        // Auto-promote any World Scatter / World Entity referenced by name in storyboard shots
+        // so Board AI shots can pick up, throw, sit on, or step over scanned Stage Sense objects.
+        let workingScene = prev;
+        if (stageSenseTargets.length > 0) {
+          const existingPropNames = new Set(
+            prev.items
+              .filter((i) => i.kind === 'object')
+              .map((i) => i.name.trim().toLowerCase())
+          );
+          const promotedItems: StorySceneItem[] = [];
+          const nextOverrides: Record<string, StoryStageSenseOverride> = {
+            ...(prev.stageSense?.overrides ?? {}),
+          };
+          const promotedTargetIds = new Set<string>();
+
+          for (const shot of shots) {
+            const refName = shot.targetPropName?.trim();
+            if (!refName) continue;
+            if (existingPropNames.has(refName.toLowerCase())) continue;
+            const matched = findStageSenseTargetByName(refName, stageSenseTargets);
+            if (
+              !matched ||
+              matched.sourceKind === 'sceneItem' ||
+              matched.sourceKind === 'worldTerrainCliff' ||
+              promotedTargetIds.has(matched.id)
+            ) {
+              continue;
+            }
+            promotedTargetIds.add(matched.id);
+            existingPropNames.add(matched.name.trim().toLowerCase());
+            const newId = `prop_${uid()}`;
+            const promoted = buildPromotedSceneItemFromStageSense(matched, newId);
+            promotedItems.push(promoted);
+            nextOverrides[matched.id] = {
+              ...(nextOverrides[matched.id] ?? {}),
+              disabled: true,
+            };
+            nextOverrides[`ss_item_${newId}`] = {
+              ...(nextOverrides[matched.id] ?? {}),
+              disabled: false,
+              tags: [...matched.tags],
+              physicsReady: matched.physicsReady,
+            };
+          }
+
+          if (promotedItems.length > 0) {
+            workingScene = {
+              ...prev,
+              items: [...prev.items, ...promotedItems],
+              stageSense: {
+                ...DEFAULT_STAGE_SENSE_CONFIG,
+                ...(prev.stageSense ?? {}),
+                overrides: nextOverrides,
+              },
+            };
+          }
+        }
+
+        const compiled = compileStoryboardToScene(shots, workingScene, {
+          measureItemBounds: (id) =>
+            viewportActionsRef.current?.measureItemBounds(id) ?? null,
+          sampleGroundY: (x, z, excludePropId) =>
+            viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, excludePropId) ?? 0,
+          coreMotionBindings: currentProject?.coreMotionBindings,
+          customMotionLibrary: currentProject?.customMotionLibrary,
+        }).nextScene;
+        return {
+          ...compiled,
+          timelineZoom: 1,
+          timelineVisibleTracks: {
+            ...(compiled.timelineVisibleTracks ?? {}),
+            camLook: true,
+          },
+        };
+      },
+      { label: 'AND ACTION! (Compile Storyboard)' }
+    );
+    setPlayhead(0);
+    setIsPlaying(true);
+  }, [
+    sceneState.storyboardDraft,
+    stageSenseTargets,
+    updateStoryScene,
+    currentProject?.coreMotionBindings,
+    currentProject?.customMotionLibrary,
+  ]);
+
+  const handleAddStoryboardShotToTimeline = useCallback(
+    (shotId: string) => {
+      const shots = sceneState.storyboardDraft?.shots ?? [];
+      if (shots.length === 0) return;
+      setIsPreviewingStoryboardShot(false);
+      setViewportPreviewSource('main');
+      let startNorm = 0;
+      updateStoryScene(
+        (prev) => {
+          const res = bakeSingleStoryboardShotToScene(shotId, shots, prev, {
+            measureItemBounds: (id) =>
+              viewportActionsRef.current?.measureItemBounds(id) ?? null,
+            sampleGroundY: (x, z, excludePropId) =>
+              viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, excludePropId) ?? 0,
+          });
+          startNorm = res.shotStartNorm;
+          return res.nextScene;
+        },
+        { label: 'Add Shot to Timeline' }
+      );
+      setPlayhead(startNorm);
+    },
+    [sceneState.storyboardDraft, updateStoryScene]
+  );
+
+  const [headPuppet, setHeadPuppet] = useState<HeadPuppetSettings>({
+    mode: 'off',
+    smoothing: 0.16,
+    range: 1.0,
+    lockTilt: false,
+    lockTurn: false,
+  });
+  const [liveFaceCamOpen, setLiveFaceCamOpen] = useState(false);
+  const [liveFaceTuning, setLiveFaceTuning] = useState<LiveFaceRigTuning>(() =>
+    loadLiveFaceRigTuning()
+  );
+  const [liveFaceCalibration, setLiveFaceCalibration] =
+    useState<LiveFaceCalibrationProfile | null>(() => loadLiveFaceCalibration());
+  const [liveFaceRecenterNonce, setLiveFaceRecenterNonce] = useState(0);
+  const [lastLiveFaceTake, setLastLiveFaceTake] = useState<{
+    charId: string;
+    charName: string;
+    startTimeNorm: number;
+    frameCount: number;
+    hasVoice: boolean;
+  } | null>(null);
+  const liveFaceCaptureRef = useRef<LiveFaceCaptureFrame | null>(null);
+  const [previewTeethOpenCharId, setPreviewTeethOpenCharId] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveLiveFaceRigTuning(liveFaceTuning);
+  }, [liveFaceTuning]);
+
+  useEffect(() => {
+    saveLiveFaceCalibration(liveFaceCalibration);
+  }, [liveFaceCalibration]);
+
+  useEffect(() => {
+    if (leftTab === 'animate' && animateSubTab === 'face') {
+      setActiveViewAngle('H');
+      const raf = requestAnimationFrame(() => {
+        viewportActionsRef.current?.snapViewAngle('H');
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [leftTab, animateSubTab]);
+  useEffect(() => {
+    const isDesignerContext =
+      modifyContext?.kind === 'motionPreset' ||
+      modifyContext?.kind === 'actionDesigner' ||
+      modifyContext?.kind === 'gestureDesigner';
+    if (isDesignerContext) {
+      setDesignerStageActive(true);
+    } else {
+      setDesignerPreview((prev) => (prev ? null : prev));
+    }
+  }, [modifyContext?.kind]);
+
+  useEffect(() => {
+    if (isPreviewMode) {
+      setDesignerPreview((prev) => (prev ? null : prev));
+    }
+  }, [isPreviewMode]);
+
+  // Register contextual Story Director AI bridge
+  useRegisterStudioAiBridge({
+    id: 'story-director',
+    context: 'story',
+    title: 'Story Director AI',
+    subtitle: 'Turns scripts or stage notes into blocked motion layers, eye-lines, dialogue timing, and camera cuts.',
+    saveLabel: 'Apply to Story Timeline',
+    getSnapshot: () => ({
+      durationSec: sceneState.duration,
+      lookPresetId: sceneState.look.presetId,
+      activeCameraId: sceneState.activeCameraId,
+      characters: sceneState.items
+        .filter((i) => i.kind === 'character')
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          position: c.position,
+          rotationDeg: c.rotationDeg,
+          expressionId: c.expressionId,
+          dialogueText: c.dialogueText,
+          motionChainCount: (c.motionChain ?? []).length,
+        })),
+      objects: sceneState.items
+        .filter((i) => i.kind === 'object')
+        .map((o) => ({ id: o.id, name: o.name, position: o.position })),
+      cameras: sceneState.cameras.map((cam) => ({
+        id: cam.id,
+        name: cam.name,
+        position: cam.position,
+      })),
+    }),
+    applyResult: (rawData, options) => {
+      const { nextScene, summary } = sanitizeAndApplyStoryDirectorResult(sceneState, rawData, {
+        modifyExisting: options?.modifyExisting ?? true,
+      });
+      updateStoryScene(() => nextScene, { label: 'AI Direct Scene' });
+      return summary;
+    },
+  });
+
+  const setActiveStoryActorTarget = store.setActiveStoryActorTarget;
+  useEffect(() => {
+    setActiveStoryActorTarget(activeCharacter?.actorTarget ?? null);
+  }, [activeCharacter?.actorTarget, setActiveStoryActorTarget]);
+
+  const selectedCharacterName = useMemo(() => {
+    const selectedChar = sceneState.items.find(
+      (i) => selectedIds.includes(i.id) && i.kind === 'character'
+    );
+    if (selectedChar) return selectedChar.name;
+    const primaryItem = selectedIds[0]
+      ? sceneState.items.find((i) => i.id === selectedIds[0])
+      : null;
+    if (primaryItem?.parentItemId) {
+      const parentChar = sceneState.items.find(
+        (i) => i.id === primaryItem.parentItemId && i.kind === 'character'
+      );
+      if (parentChar) return parentChar.name;
+    }
+    return 'None';
+  }, [selectedIds, sceneState.items]);
+
+  useEffect(() => {
+    const validIds = new Set([
+      ...sceneState.items.map((i) => i.id),
+      ...sceneState.lights.map((l) => l.id),
+      ...sceneState.cameras.map((c) => c.id),
+    ]);
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length !== prev.length ? next : prev;
+    });
+  }, [currentProject?.id, sceneState.items, sceneState.lights, sceneState.cameras]);
+
+  useEffect(() => {
+    if (sceneState.activeCameraId === 'studio') {
+      setActiveViewportFov(45);
+    } else {
+      const cam = sceneState.cameras.find((c) => c.id === sceneState.activeCameraId);
+      if (cam) setActiveViewportFov(cam.fov);
+    }
+  }, [sceneState.activeCameraId, sceneState.cameras]);
+
+  // Esc exits Play Show fullscreen preview cleanly
+  useEffect(() => {
+    if (!isPreviewMode) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setIsPreviewMode(false);
+        setIsPlaying(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isPreviewMode]);
+
+  const handleStoryUndo = useCallback(() => {
+    if (!store.canUndo) return;
+    viewportActionsRef.current?.clearCameraPoseOverride();
+    setCameraPoseDirty(false);
+    store.undo();
+  }, [store]);
+
+  const handleStoryRedo = useCallback(() => {
+    if (!store.canRedo) return;
+    viewportActionsRef.current?.clearCameraPoseOverride();
+    setCameraPoseDirty(false);
+    store.redo();
+  }, [store]);
+
+  const storyUndoStateRef = useRef({
+    canUndo: store.canUndo,
+    canRedo: store.canRedo,
+    handleStoryUndo,
+    handleStoryRedo,
+  });
+  storyUndoStateRef.current = {
+    canUndo: store.canUndo,
+    canRedo: store.canRedo,
+    handleStoryUndo,
+    handleStoryRedo,
+  };
+
+  // Global Story section keyboard Undo / Redo shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+      const target = ev.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          const inputType = (target as HTMLInputElement).type;
+          if (
+            tag !== 'INPUT' ||
+            (inputType !== 'range' &&
+              inputType !== 'checkbox' &&
+              inputType !== 'button' &&
+              inputType !== 'color')
+          ) {
+            return;
+          }
+        }
+      }
+      const cur = storyUndoStateRef.current;
+      const key = ev.key.toLowerCase();
+      if (key === 'z') {
+        if (ev.shiftKey) {
+          if (cur.canRedo) {
+            ev.preventDefault();
+            cur.handleStoryRedo();
+          }
+        } else if (cur.canUndo) {
+          ev.preventDefault();
+          cur.handleStoryUndo();
+        }
+      } else if (key === 'y') {
+        if (cur.canRedo) {
+          ev.preventDefault();
+          cur.handleStoryRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (countdownTimerRef.current !== null) {
+        window.clearInterval(countdownTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const handleApplyCinemaPreset = useCallback(
+    (presetId: StoryCinemaPresetId) => {
+      const def = STORY_CINEMA_PRESETS.find((p) => p.id === presetId);
+      if (!def) return;
+      updateStoryScene(
+        (prev) => ({
+          ...prev,
+          look: {
+            ...prev.look,
+            ...(def.lookExtras ?? {}),
+            cinema: { ...def.cinema },
+          },
+        }),
+        { label: `Cinema Look: ${def.label}` }
+      );
+    },
+    [updateStoryScene]
+  );
+
+  const handleViewportSelectIds = useCallback(
+    (ids: string[]) => {
+      setSelectedIds(ids);
+      const firstId = ids[0];
+      if (!firstId) {
+        setModifyContext(null);
+        return;
+      }
+      if (sceneState.items.some((i) => i.id === firstId)) {
+        setModifyContext({ kind: 'sceneItem', itemId: firstId });
+      } else if (sceneState.lights.some((l) => l.id === firstId)) {
+        setModifyContext({ kind: 'light', lightId: firstId });
+      } else if ((sceneState.lightShafts ?? []).some((s) => s.id === firstId)) {
+        setModifyContext({ kind: 'lightShaft', shaftId: firstId });
+      } else if (sceneState.cameras.some((c) => c.id === firstId)) {
+        setModifyContext({ kind: 'camera', cameraId: firstId });
+      }
+    },
+    [sceneState.items, sceneState.lights, sceneState.lightShafts, sceneState.cameras]
+  );
+
+  const handleSelectAndFocus = useCallback(
+    (id: string, kind: 'sceneItem' | 'light' | 'lightShaft' | 'camera', shouldFocus = false) => {
+      setSelectedIds([id]);
+      if (kind === 'sceneItem') setModifyContext({ kind: 'sceneItem', itemId: id });
+      else if (kind === 'light') setModifyContext({ kind: 'light', lightId: id });
+      else if (kind === 'lightShaft') {
+        setModifyContext({ kind: 'lightShaft', shaftId: id });
+        setShaftHandleMode('whole');
+      } else setModifyContext({ kind: 'camera', cameraId: id });
+      if (shouldFocus) {
+        viewportActionsRef.current?.focusTarget(id);
+      }
+    },
+    []
   );
 
   const handleUpdateLight = useCallback(
@@ -3720,691 +2646,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     [updateStoryScene]
   );
 
-  // Motion Preset & Chain Timeline Clips
-  const handleApplyMotionToCharacter = useCallback(
-    (preset: StoryMotionPresetDef, speed: number, mirror: boolean) => {
-      if (!activeCharacter) return;
-      const customMatch =
-        store.currentProject?.customMotionLibrary?.find((p) => p.id === preset.id) ??
-        store.customAssets
-          .flatMap((a) => a.customAnimations ?? [])
-          .find((p) => p.id === preset.id);
-      if (customMatch) {
-        const target =
-          activeCharacter.actorTarget ?? {
-            kind: 'standardHumanoid' as const,
-            category: 'hero' as const,
-            label: activeCharacter.name,
-          };
-        const assetMeta =
-          target.kind === 'customAsset'
-            ? store.customAssets.find((a) => a.id === target.assetId)
-            : undefined;
-        void store.assignMotionPresetToScope({
-          preset: customMatch,
-          slot: preset.slot,
-          scope: assetMeta ? 'customAsset' : 'heroDefault',
-          target,
-          customAssetMeta: assetMeta,
-        });
-      }
-      const def =
-        getStoryMotionPresetDefault(preset.id) ??
-        getStoryMotionPresetDefault(preset.slot);
-      handleUpdateSceneItem(activeCharacter.id, {
-        animSlot: preset.slot,
-        animSpeed: customMatch ? speed : (def?.speed ?? speed),
-        animMirror: customMatch ? mirror : (def?.mirror ?? mirror),
-        puppetPose: def?.puppetPose ? { ...def.puppetPose } : undefined,
-        handPoses:
-          def?.handPoses ?? def?.mixControl?.handPoses
-            ? { ...(def.handPoses ?? def.mixControl?.handPoses) }
-            : undefined,
-      });
-    },
-    [activeCharacter, handleUpdateSceneItem, store]
-  );
-
-  const handleAddMotionToChain = useCallback(
-    (step: StoryMotionChainStep, targetCharId?: string) => {
-      const targetChar =
-        (targetCharId
-          ? sceneState.items.find((i) => i.id === targetCharId && i.kind === 'character')
-          : null) ?? activeCharacter;
-      if (!targetChar) return;
-      const def =
-        getStoryMotionPresetDefault(step.presetId) ??
-        getStoryMotionPresetDefault(step.slot);
-      const existing = targetChar.motionChain ?? [];
-      const isOverlayMask = Boolean(step.bodyMask && step.bodyMask !== 'fullBody');
-      const baseOnly = existing.filter((s) => !s.bodyMask || s.bodyMask === 'fullBody');
-      const baseSpans = resolveMotionChainSpans(baseOnly);
-      const { startTime, durationNorm } = isOverlayMask
-        ? {
-            startTime: clampNum(playhead, 0, 0.92),
-            durationNorm: clampNum(step.durationNorm ?? 0.25, 0.05, 1 - clampNum(playhead, 0, 0.92)),
-          }
-        : resolveBaseClipInsertWindow(baseSpans, playhead, step.durationNorm ?? 0.25);
-      const safeSceneDur = Math.max(1, sceneState.duration);
-      let detectedSourceSec = step.sourceDurationSec;
-      const actorTarget = targetChar.actorTarget;
-      if (detectedSourceSec === undefined && actorTarget?.kind === 'customAsset') {
-        const asset = store.customAssets.find((a) => a.id === actorTarget.assetId);
-        const matchingCustom = asset?.customAnimations?.find(
-          (p) => p.id === step.presetId || p.slot === step.slot
-        );
-        if (matchingCustom && matchingCustom.duration > 0.15) {
-          detectedSourceSec = matchingCustom.duration;
-        }
-      }
-      const fallbackSourceSec = Math.max(
-        0.25,
-        durationNorm * safeSceneDur * Math.max(0.25, step.speed)
-      );
-      const isLoco = isLocomotionSlot(step.slot);
-      const withSpan: StoryMotionChainStep = {
-        ...step,
-        startTime,
-        durationNorm,
-        speed: def?.speed ?? step.speed,
-        blendIn: def?.blendIn ?? step.blendIn,
-        blendOut: def?.blendOut ?? step.blendOut,
-        mirror: def?.mirror ?? step.mirror,
-        loop: def?.loop ?? step.loop,
-        holdPose: def?.holdPose ?? step.holdPose,
-        puppetPose: def?.puppetPose ? { ...def.puppetPose } : step.puppetPose,
-        walkGait: def?.walkGait ?? step.walkGait,
-        mixControl: {
-          ...(step.mixControl ?? {}),
-          ...(def?.mixControl ?? {}),
-          handPoses:
-            def?.handPoses ?? def?.mixControl?.handPoses ?? step.mixControl?.handPoses,
-        },
-        sourceDurationSec: Math.max(fallbackSourceSec, detectedSourceSec ?? 0),
-        trimStartSec: step.trimStartSec ?? 0,
-        autoTravel: isLoco ? (step.autoTravel ?? true) : step.autoTravel,
-      };
-      handleUpdateSceneItem(targetChar.id, {
-        motionChain: [...existing, withSpan],
-        puppetPose: def?.puppetPose ? { ...def.puppetPose } : undefined,
-        handPoses:
-          def?.handPoses ?? def?.mixControl?.handPoses
-            ? { ...(def.handPoses ?? def.mixControl?.handPoses) }
-            : undefined,
-      });
-      if (!isOverlayMask) {
-        const blendInNorm = Math.min(durationNorm * 0.5, (withSpan.blendIn ?? 0) / safeSceneDur);
-        const settledTime = clampNum(
-          startTime + Math.min(blendInNorm + 0.005, durationNorm * 0.5),
-          0,
-          0.999
-        );
-        if (playhead < startTime + blendInNorm || playhead > startTime + durationNorm) {
-          setPlayhead(settledTime);
-        }
-      }
-    },
-    [activeCharacter, handleUpdateSceneItem, playhead, sceneState.duration, sceneState.items, store.customAssets]
-  );
-
-  const handleCommitAnimToTimeline = useCallback(
-    (
-      charId: string,
-      preset: CustomMotionPreset,
-      cal: MotionImportCalibration,
-      mask: StoryAnimLayerMask
-    ) => {
-      const targetChar = sceneState.items.find((i) => i.id === charId);
-      if (!targetChar) return;
-      const safeDur = Math.max(1, sceneState.duration);
-      const trimStart = Math.max(0, Math.min(0.95, cal.trimStartNorm ?? 0));
-      const trimEnd = Math.max(trimStart + 0.05, Math.min(1, cal.trimEndNorm ?? 1));
-      const speed = cal.speed ?? 1;
-      const srcDur = Math.max(0.25, preset.duration || 1.2);
-      const trimmedSec = srcDur * (trimEnd - trimStart);
-      const clipNorm = clampNum(trimmedSec / Math.max(0.1, speed) / safeDur, 0.05, 0.92);
-      const existing = targetChar.motionChain ?? [];
-      const isOverlayMask = mask !== 'fullBody';
-      const baseOnly = existing.filter((s) => !s.bodyMask || s.bodyMask === 'fullBody');
-      const baseSpans = resolveMotionChainSpans(baseOnly);
-      const { startTime, durationNorm: finalDurationNorm } = isOverlayMask
-        ? {
-            startTime: clampNum(playhead, 0, 0.92),
-            durationNorm: clampNum(clipNorm, 0.05, Math.max(0.05, 1 - clampNum(playhead, 0, 0.92))),
-          }
-        : resolveBaseClipInsertWindow(baseSpans, playhead, clipNorm);
-      const hasCalWristL =
-        Math.abs(cal.leftWristBendDeg ?? 0) > 0.05 ||
-        Math.abs(cal.leftWristRotateDeg ?? 0) > 0.05;
-      const hasCalWristR =
-        Math.abs(cal.rightWristBendDeg ?? 0) > 0.05 ||
-        Math.abs(cal.rightWristRotateDeg ?? 0) > 0.05;
-      const hasCalHands = Boolean(
-        cal.handPoses?.left || cal.handPoses?.right || hasCalWristL || hasCalWristR
-      );
-      const mergedHandPoses = hasCalHands
-        ? {
-            ...(cal.handPoses?.left || hasCalWristL
-              ? {
-                  left: {
-                    ...(cal.handPoses?.left ?? {
-                      fingerBend: 0.2,
-                      thumbBend: 0.22,
-                      indexBend: 0.2,
-                      middleBend: 0.2,
-                      ringBend: 0.2,
-                      pinkyBend: 0.2,
-                    }),
-                    indexBend: cal.handPoses?.left?.indexBend ?? cal.handPoses?.left?.fingerBend ?? 0.2,
-                    middleBend: cal.handPoses?.left?.middleBend ?? cal.handPoses?.left?.fingerBend ?? 0.2,
-                    ringBend: cal.handPoses?.left?.ringBend ?? cal.handPoses?.left?.fingerBend ?? 0.2,
-                    pinkyBend: cal.handPoses?.left?.pinkyBend ?? cal.handPoses?.left?.fingerBend ?? 0.2,
-                    wristBendDeg: cal.leftWristBendDeg ?? 0,
-                    wristRotateDeg: cal.leftWristRotateDeg ?? 0,
-                  },
-                }
-              : {}),
-            ...(cal.handPoses?.right || hasCalWristR
-              ? {
-                  right: {
-                    ...(cal.handPoses?.right ?? {
-                      fingerBend: 0.2,
-                      thumbBend: 0.22,
-                      indexBend: 0.2,
-                      middleBend: 0.2,
-                      ringBend: 0.2,
-                      pinkyBend: 0.2,
-                    }),
-                    indexBend: cal.handPoses?.right?.indexBend ?? cal.handPoses?.right?.fingerBend ?? 0.2,
-                    middleBend: cal.handPoses?.right?.middleBend ?? cal.handPoses?.right?.fingerBend ?? 0.2,
-                    ringBend: cal.handPoses?.right?.ringBend ?? cal.handPoses?.right?.fingerBend ?? 0.2,
-                    pinkyBend: cal.handPoses?.right?.pinkyBend ?? cal.handPoses?.right?.fingerBend ?? 0.2,
-                    wristBendDeg: cal.rightWristBendDeg ?? 0,
-                    wristRotateDeg: cal.rightWristRotateDeg ?? 0,
-                  },
-                }
-              : {}),
-          }
-        : undefined;
-
-      // Ensure the previewed preset (and any unsaved Modify-panel calibration edits) is available
-      // to StoryViewport3D when evaluating the timeline clip so the pose matches the preview.
-      const stripUndef = (obj: Record<string, unknown>) =>
-        Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
-      const cleanCal = stripUndef(cal as Record<string, unknown>) as MotionImportCalibration;
-      const origCal = stripUndef((preset.calibration ?? {}) as Record<string, unknown>);
-      const hasCalChanges = JSON.stringify(cleanCal) !== JSON.stringify(origCal);
-      const existingLibEntry = (store.currentProject?.customMotionLibrary ?? []).find(
-        (p) => p.id === preset.id
-      );
-      const isAlreadyInProjectLib = Boolean(existingLibEntry);
-      const hasMetaChanges = Boolean(
-        existingLibEntry &&
-          (Math.abs((existingLibEntry.duration || 0) - (preset.duration || 0)) > 0.01 ||
-            existingLibEntry.name !== preset.name ||
-            existingLibEntry.loop !== preset.loop ||
-            existingLibEntry.defaultBodyMask !== mask)
-      );
-      const presetWithCal: CustomMotionPreset = {
-        ...preset,
-        defaultBodyMask: mask,
-        calibration: Object.keys(cleanCal).length > 0 ? cleanCal : undefined,
-        updatedAt: new Date().toISOString(),
-      };
-      const needsLibPersist =
-        hasCalChanges ||
-        hasMetaChanges ||
-        (isAlreadyInProjectLib && preset.sourceType === 'builtin' && preset.defaultBodyMask !== mask) ||
-        (!isAlreadyInProjectLib && preset.sourceType !== 'builtin');
-
-      const targetActor = targetChar.actorTarget;
-      const charAssetMeta =
-        targetActor?.kind === 'customAsset'
-          ? store.customAssets.find((a) => a.id === targetActor.assetId)
-          : undefined;
-      if (
-        hasCalChanges &&
-        charAssetMeta?.customAnimations?.some((p) => p.id === preset.id)
-      ) {
-        void store.updateCustomAssetMeta({
-          ...charAssetMeta,
-          customAnimations: charAssetMeta.customAnimations.map((p) =>
-            p.id === preset.id ? presetWithCal : p
-          ),
-        });
-      }
-
-      const step: StoryMotionChainStep = {
-        id: `mstep_${uid()}`,
-        slot: preset.slot,
-        label: preset.name,
-        presetId: preset.id,
-        speed,
-        mirror: Boolean(cal.mirror),
-        ...(cal.reverse ? { reverse: true } : {}),
-        holdPose: false,
-        loop: preset.loop,
-        blendIn: preset.blendInSec ?? 0.25,
-        blendOut: preset.blendOutSec ?? 0.25,
-        startTime,
-        durationNorm: finalDurationNorm,
-        sourceDurationSec: srcDur,
-        trimStartSec: trimStart * srcDur,
-        bodyMask: mask,
-        autoTravel: isLocomotionSlot(preset.slot) ? !cal.lockRootXZ : undefined,
-        ...(isLocomotionSlot(preset.slot) && cal.walkGait ? { walkGait: cal.walkGait } : {}),
-        mixControl:
-          cal.lockRootXZ ||
-          cal.lockRootY ||
-          cal.hipRotationWeight !== undefined ||
-          mergedHandPoses
-            ? {
-                lockRootXZ: cal.lockRootXZ,
-                lockRootY: cal.lockRootY,
-                hipRotationWeight: cal.hipRotationWeight,
-                ...(mergedHandPoses ? { handPoses: mergedHandPoses } : {}),
-              }
-            : undefined,
-      };
-      store.updateProject(
-        `Add "${preset.name}" to Timeline`,
-        (p) => {
-          const prevScene = normalizeStorySceneState(p.storyScene, bundledDefaultCharacter);
-          const nextScene: StorySceneState = {
-            ...prevScene,
-            items: prevScene.items.map((item) =>
-              item.id === charId
-                ? {
-                    ...item,
-                    motionChain: [...(item.motionChain ?? []), step],
-                    puppetPose: undefined,
-                  }
-                : item
-            ),
-          };
-          if (!needsLibPersist) {
-            return { ...p, storyScene: nextScene };
-          }
-          const lib = p.customMotionLibrary ?? [];
-          const nextLib = lib.some((entry) => entry.id === presetWithCal.id)
-            ? lib.map((entry) => (entry.id === presetWithCal.id ? presetWithCal : entry))
-            : [...lib, presetWithCal];
-          return {
-            ...p,
-            storyScene: nextScene,
-            customMotionLibrary: nextLib,
-          };
-        },
-        true
-      );
-      setStoryAnimPreview(null);
-      setStoryMixPreview(null);
-      if (!isOverlayMask) {
-        const blendInNorm = Math.min(finalDurationNorm * 0.5, (step.blendIn ?? 0) / safeDur);
-        const settledTime = clampNum(
-          startTime + Math.min(blendInNorm + 0.005, finalDurationNorm * 0.5),
-          0,
-          0.999
-        );
-        if (playhead < startTime + blendInNorm || playhead > startTime + finalDurationNorm) {
-          setPlayhead(settledTime);
-        }
-      }
-      setSelectedIds([charId]);
-      setModifyContext({ kind: 'motionClip', itemId: charId, stepId: step.id });
-    },
-    [
-      bundledDefaultCharacter,
-      playhead,
-      sceneState.duration,
-      sceneState.items,
-      store,
-    ]
-  );
-
-  const mixerCatalog = useMemo<StoryMotionMixerCatalogItem[]>(() => {
-    const seen = new Set<string>();
-    const out: StoryMotionMixerCatalogItem[] = [];
-    const pushItem = (p: CustomMotionPreset, sourceAssetId?: string) => {
-      if (seen.has(p.id)) return;
-      seen.add(p.id);
-      const formatBadge = resolveAnimationFormatBadge(p);
-      const category = p.category ?? inferMotionCategory(p.slot, p.name);
-      out.push({ preset: p, formatBadge, category, sourceAssetId });
-    };
-    for (const asset of customAssets) {
-      for (const p of asset.customAnimations ?? []) pushItem(p, asset.id);
-    }
-    for (const p of currentProject?.customMotionLibrary ?? []) pushItem(p);
-    for (const p of buildNativeStoryAnimationLibrary()) pushItem(p);
-    return out;
-  }, [customAssets, currentProject?.customMotionLibrary]);
-
-  const handleOpenMixer = useCallback(
-    (
-      preset: CustomMotionPreset,
-      formatBadge: StoryAnimationFormatBadge,
-      sourceAssetId?: string
-    ) => {
-      setStoryAnimPreview(null);
-      setIsPlaying(false);
-      setMixerExternalSlotB(null);
-      setIsPickingMixSlotB(false);
-      setMixerTarget({ preset, formatBadge, sourceAssetId });
-    },
-    []
-  );
-
-  const handleCloseMixer = useCallback(() => {
-    setMixerTarget(null);
-    setIsPickingMixSlotB(false);
-    setStoryMixPreview(null);
-  }, []);
-
-  const handlePickAnimForMixSlotB = useCallback(
-    (
-      preset: CustomMotionPreset,
-      formatBadge: StoryAnimationFormatBadge,
-      sourceAssetId?: string
-    ) => {
-      setMixerExternalSlotB({
-        preset,
-        formatBadge,
-        sourceAssetId,
-        nonce: Date.now() + Math.random(),
-      });
-      setIsPickingMixSlotB(false);
-    },
-    []
-  );
-
-  const handleBakeMixedMotion = useCallback(
-    (
-      charId: string,
-      mixConfig: MotionMixConfig,
-      opts: { id: string; name: string; category: MotionLibraryCategory; loop: boolean }
-    ): CustomMotionPreset => {
-      const baked = viewportActionsRef.current?.bakeMixedMotionPreset(charId, mixConfig, opts);
-      if (baked) return baked;
-      const durA =
-        Math.max(0.2, mixConfig.slotA.preset.duration || 1) /
-        Math.max(0.1, mixConfig.slotA.speed || 1);
-      const durB = mixConfig.slotB
-        ? Math.max(0.2, mixConfig.slotB.preset.duration || 1) /
-          Math.max(0.1, mixConfig.slotB.speed || 1)
-        : durA;
-      const duration = Number(
-        (
-          !mixConfig.slotB || mixConfig.durationMode === 'slotA'
-            ? durA
-            : mixConfig.durationMode === 'slotB'
-            ? durB
-            : mixConfig.durationMode === 'longest'
-            ? Math.max(durA, durB)
-            : Math.min(durA, durB)
-        ).toFixed(2)
-      );
-      return {
-        ...mixConfig.slotA.preset,
-        id: opts.id,
-        name: opts.name,
-        category: opts.category,
-        duration,
-        loop: opts.loop,
-        autoCloseLoop: opts.loop,
-        sourceType: 'custom',
-        sourceFormat: 'mixed',
-        updatedAt: new Date().toISOString(),
-        tags: ['mixed', mixConfig.slotA.preset.slot, mixConfig.slotB?.preset.slot ?? ''].filter(
-          Boolean
-        ),
-      };
-    },
-    []
-  );
-
-  const handleReorderMotionChain = useCallback(
-    (fromIdx: number, toIdx: number) => {
-      if (!activeCharacter) return;
-      const list = [...(activeCharacter.motionChain ?? [])];
-      if (fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length) {
-        return;
-      }
-      const [moved] = list.splice(fromIdx, 1);
-      list.splice(toIdx, 0, moved);
-      handleUpdateSceneItem(activeCharacter.id, { motionChain: list });
-    },
-    [activeCharacter, handleUpdateSceneItem]
-  );
-
-  const handleRemoveMotionChainStep = useCallback(
-    (stepId: string) => {
-      if (!activeCharacter) return;
-      const next = (activeCharacter.motionChain ?? []).filter((s) => s.id !== stepId);
-      const hasBaseLeft = next.some((s) => !s.bodyMask || s.bodyMask === 'fullBody' || s.bodyMask === 'legsOnly');
-      handleUpdateSceneItem(activeCharacter.id, {
-        motionChain: next,
-        ...(hasBaseLeft ? {} : { animSlot: 'idle', animSpeed: 1, animMirror: false }),
-      });
-      if (next.length === 0) setIsPlayingChain(false);
-    },
-    [activeCharacter, handleUpdateSceneItem]
-  );
-
-  const handleUpdateMotionStep = useCallback(
-    (itemId: string, stepId: string, patch: Partial<StoryMotionChainStep>) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            return {
-              ...item,
-              motionChain: (item.motionChain ?? []).map((st) =>
-                st.id === stepId ? { ...st, ...patch } : st
-              ),
-            };
-          }),
-        }),
-        { label: 'Edit Motion Clip', coalesceKey: `story:motionStep:${itemId}:${stepId}` }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleApplyPoseToClip = useCallback(
-    (itemId: string, stepId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const curPuppet = activeLayer.puppetPose ? { ...activeLayer.puppetPose } : {};
-            const curHands = activeLayer.handPoses
-              ? { ...activeLayer.handPoses }
-              : activeLayer.isBase && item.handPoses
-              ? { ...item.handPoses }
-              : undefined;
-
-            const hasPuppet = Object.values(curPuppet).some(
-              (p) =>
-                p &&
-                (Math.abs(p.rxDeg) > 0.01 ||
-                  Math.abs(p.ryDeg) > 0.01 ||
-                  Math.abs(p.rzDeg) > 0.01 ||
-                  Math.abs(p.offsetX) > 0.001 ||
-                  Math.abs(p.offsetY) > 0.001 ||
-                  Math.abs(p.offsetZ) > 0.001)
-            );
-            const hasHands = Boolean(curHands && (curHands.left || curHands.right));
-            if (!hasPuppet && !hasHands) return item;
-
-            const nextChain = (item.motionChain ?? []).map((st) => {
-              if (st.id !== stepId) return st;
-              const mergedPuppet = hasPuppet
-                ? { ...(st.puppetPose ?? {}), ...curPuppet }
-                : st.puppetPose;
-              const existingMixHands = (
-                st.mixControl as
-                  | { handPoses?: { left?: StoryHandPose; right?: StoryHandPose } }
-                  | undefined
-              )?.handPoses;
-              const mergedHands = hasHands
-                ? { ...(st.handPoses ?? {}), ...(existingMixHands ?? {}), ...(curHands ?? {}) }
-                : st.handPoses ?? existingMixHands;
-              return {
-                ...st,
-                puppetPose: mergedPuppet,
-                handPoses: mergedHands,
-                mixControl: mergedHands
-                  ? {
-                      ...(st.mixControl ?? {}),
-                      handPoses: mergedHands,
-                    }
-                  : st.mixControl,
-              };
-            });
-
-            // Clear global layer pose/hands so the adjustment only lives on this clip
-            // and blends cleanly back to neutral when the clip finishes.
-            const withChain: StorySceneItem = { ...item, motionChain: nextChain };
-            return commitLayerPatchToItem(withChain, activeLayer.id, (layer) => {
-              const poseKfs = layer.keyframes.filter((k) => Boolean(k.puppetPose));
-              const handKfs = layer.keyframes.filter((k) => Boolean(k.handPoses));
-              let nextKfs = layer.keyframes;
-              if (hasPuppet && poseKfs.length === 1) {
-                const targetId = poseKfs[0].id;
-                nextKfs = nextKfs.map((k) =>
-                  k.id === targetId ? { ...k, puppetPose: undefined } : k
-                );
-              }
-              if (hasHands && handKfs.length === 1) {
-                const targetId = handKfs[0].id;
-                nextKfs = nextKfs.map((k) =>
-                  k.id === targetId ? { ...k, handPoses: undefined } : k
-                );
-              }
-              return {
-                ...layer,
-                puppetPose: hasPuppet ? undefined : layer.puppetPose,
-                handPoses: hasHands ? undefined : layer.handPoses,
-                keyframes: nextKfs,
-              };
-            });
-          }),
-        }),
-        { label: 'Apply Pose to Clip' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleSplitMotionStep = useCallback(
-    (
-      itemId: string,
-      stepIdOrIds: string | string[],
-      splitTimeNorm: number,
-      opts?: { fallbackMidpointIfOutside?: boolean }
-    ): string[] => {
-      const targetIds = Array.isArray(stepIdOrIds) ? stepIdOrIds : [stepIdOrIds];
-      const existingItem = sceneState.items.find((i) => i.id === itemId);
-      if (!existingItem?.motionChain?.length || targetIds.length === 0) return [];
-      const previewSplit = splitMotionChainStepsAtPlayhead(
-        existingItem.motionChain,
-        targetIds,
-        splitTimeNorm,
-        sceneState.duration,
-        { fallbackMidpointIfOutside: opts?.fallbackMidpointIfOutside }
-      );
-      if (previewSplit.splitCount === 0) return [];
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) =>
-            item.id === itemId ? { ...item, motionChain: previewSplit.nextChain } : item
-          ),
-        }),
-        {
-          label:
-            previewSplit.splitCount > 1
-              ? `Split ${previewSplit.splitCount} Clips at Playhead`
-              : 'Split Motion at Playhead',
-        }
-      );
-      if (previewSplit.createdRightStepIds.length === 1) {
-        setModifyContext({
-          kind: 'motionClip',
-          itemId,
-          stepId: previewSplit.createdRightStepIds[0],
-        });
-      }
-      return previewSplit.createdRightStepIds;
-    },
-    [sceneState.duration, sceneState.items, updateStoryScene]
-  );
-
-  const handleDuplicateMotionStep = useCallback(
-    (itemId: string, stepId: string) => {
-      const newStepId = `chain_${uid()}`;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const spans = resolveMotionChainSpans(item.motionChain ?? []);
-            const target = spans.find((sp) => sp.step.id === stepId);
-            if (!target) return item;
-            const startTime = clampNum(target.startTime + target.durationNorm, 0, 0.94);
-            const copy: StoryMotionChainStep = {
-              ...target.step,
-              id: newStepId,
-              startTime,
-              durationNorm: clampNum(target.durationNorm, 0.04, 1 - startTime),
-            };
-            return {
-              ...item,
-              motionChain: [...(item.motionChain ?? []), copy],
-            };
-          }),
-        }),
-        true
-      );
-      setModifyContext({ kind: 'motionClip', itemId, stepId: newStepId });
-    },
-    [updateStoryScene]
-  );
-
-  const handleDeleteMotionStep = useCallback(
-    (itemId: string, stepId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const nextChain = (item.motionChain ?? []).filter((st) => st.id !== stepId);
-            const hasBaseLeft = nextChain.some(
-              (s) => !s.bodyMask || s.bodyMask === 'fullBody' || s.bodyMask === 'legsOnly'
-            );
-            return {
-              ...item,
-              motionChain: nextChain,
-              ...(hasBaseLeft ? {} : { animSlot: 'idle', animSpeed: 1, animMirror: false }),
-            };
-          }),
-        }),
-        true
-      );
-      setModifyContext((prev) =>
-        prev?.kind === 'motionClip' && prev.stepId === stepId
-          ? { kind: 'sceneItem', itemId }
-          : prev
-      );
-    },
-    [updateStoryScene]
-  );
-
   const handleBatchDeleteTimelineTargets = useCallback(
     (targets: TimelineSelectableTarget[], label = 'Delete Timeline Selection') => {
       if (targets.length === 0) return;
@@ -4775,7 +3016,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       time: clampNum(playhead, 0, 1),
       name: `Beat ${idx}`,
       cameraId: sceneState.activeCameraId,
-      color: '#2BB673',
+      color: '#5A8770',
     };
     updateStoryScene(
       (prev) => ({
@@ -5497,2310 +3738,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     updateStoryScene,
   ]);
 
-  // Speech / Audio Preview driver (timed word lip-sync + audio envelope head/brow acting)
-  const handlePreviewSpeech = useCallback(async () => {
-    if (isSpeakingPreview) {
-      stopSpeechPreview();
-      return;
-    }
-    if (!activeCharacter) return;
-    const targetId = activeCharacter.id;
-    const text = activeCharacter.dialogueText?.trim() ?? '';
-    const clipId = activeCharacter.speechAudioClipId;
-    if (!text && !clipId) return;
-
-    setIsSpeakingPreview(true);
-    setSpeakingTargetId(targetId);
-
-    const startPerformanceLoop = (durationMs: number, audioEnv?: Float32Array) => {
-      const durationSec = Math.max(0.4, durationMs / 1000);
-      const effectiveText = text || 'oh ah m ba la oo ee';
-      const track = buildDialoguePerformanceTrack(effectiveText, durationSec, audioEnv);
-      const startedAt = performance.now();
-
-      const applyFrame = () => {
-        const elapsedSec = (performance.now() - startedAt) / 1000;
-        const evalPerf = evaluateDialoguePerformanceAtSec(
-          track,
-          elapsedSec,
-          audioEnv,
-          sceneState.customVisemeOverrides
-        );
-        setSpeakingMouth(evalPerf.mouth);
-        setSpeakingMeta({
-          energy: evalPerf.energy,
-          headPitchMod: evalPerf.headPitchMod,
-          headYawMod: evalPerf.headYawMod,
-          headRollMod: evalPerf.headRollMod,
-          browRaiseMod: evalPerf.browRaiseMod,
-        });
-        if (elapsedSec * 1000 >= durationMs) {
-          stopSpeechPreview();
-        }
-      };
-      applyFrame();
-      speechTimerRef.current = window.setInterval(applyFrame, 33);
-    };
-
-    if (clipId) {
-      const res = await AudioEngine.getClipBuffer(clipId);
-      if (res.buffer) {
-        const ctx = AudioEngine.getContext();
-        if (ctx) {
-          if (ctx.state === 'suspended') await ctx.resume();
-          const chData = res.buffer.getChannelData(0);
-          const audioEnv = computeEnvelope(chData, res.buffer.sampleRate);
-          const src = ctx.createBufferSource();
-          src.buffer = res.buffer;
-          src.connect(ctx.destination);
-          src.onended = () => stopSpeechPreview();
-          src.start(0);
-          speechAudioRef.current = src;
-          startPerformanceLoop(Math.max(400, res.buffer.duration * 1000), audioEnv);
-          return;
-        }
-      }
-    }
-
-    const estMs = Math.max(900, estimateDialogueDurationSec(text) * 1000);
-    if (text && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.onend = () => stopSpeechPreview();
-        utter.onerror = () => stopSpeechPreview();
-        window.speechSynthesis.speak(utter);
-        startPerformanceLoop(estMs);
-        return;
-      } catch {
-        // fallback timer below
-      }
-    }
-
-    startPerformanceLoop(estMs);
-  }, [activeCharacter, isSpeakingPreview, sceneState.customVisemeOverrides, stopSpeechPreview]);
-
-  // Voice Studio & Timeline Lip-Sync Clip Handlers
-  const handleOpenVoiceStudio = useCallback((mode: StoryVoiceSourceKind, charId: string) => {
-    setSelectedIds([charId]);
-    setLeftTab('animate');
-    setAnimateSubTab('face');
-    setModifyContext({ kind: 'voiceStudio', mode, characterId: charId });
-  }, []);
-
-  const handleInsertSpeechClip = useCallback(
-    (
-      charId: string,
-      clip: StorySpeechTrackClip,
-      insertMode: 'voiceOnly' | 'phonemesOnly' | 'voiceAndPhonemes',
-      options?: { autoReactFace?: boolean; audioEnv?: Float32Array | null }
-    ) => {
-      updateStoryScene(
-        (prev) => {
-          const curDur = Math.max(1, prev.duration);
-          const startSec = clampNum(clip.startTimeNorm, 0, 0.98) * curDur;
-          const endSec = startSec + Math.max(0.3, clip.durationSec);
-          const nextDuration = endSec > curDur ? Math.ceil(endSec + 0.5) : curDur;
-          const adjustedStartNorm = clampNum(startSec / nextDuration, 0, 0.98);
-          const placedClip: StorySpeechTrackClip = {
-            ...clip,
-            startTimeNorm: adjustedStartNorm,
-          };
-
-          let addedReactions = false;
-
-          const items = prev.items.map((it) => {
-            if (it.id !== charId) return it;
-            const existing = [...(it.speechClips ?? [])];
-            let effectiveClip = placedClip;
-            let nextClips: StorySpeechTrackClip[];
-
-            // If inserting phonemes right where a voice-only clip sits, merge them neatly!
-            if (insertMode === 'phonemesOnly') {
-              const mergeIdx = existing.findIndex(
-                (c) =>
-                  c.audioClipId &&
-                  c.words.length === 0 &&
-                  Math.abs(c.startTimeNorm * curDur - startSec) < 0.45
-              );
-              if (mergeIdx >= 0) {
-                const target = existing[mergeIdx];
-                effectiveClip = {
-                  ...target,
-                  startTimeNorm: clampNum((target.startTimeNorm * curDur) / nextDuration, 0, 0.98),
-                  dialogueText: placedClip.dialogueText,
-                  words: placedClip.words,
-                  durationSec: Math.max(target.durationSec, placedClip.durationSec),
-                };
-                existing[mergeIdx] = effectiveClip;
-                nextClips = existing;
-              } else {
-                const rescaled =
-                  nextDuration !== curDur
-                    ? existing.map((c) => ({
-                        ...c,
-                        startTimeNorm: clampNum((c.startTimeNorm * curDur) / nextDuration, 0, 0.98),
-                      }))
-                    : existing;
-                nextClips = [...rescaled, placedClip];
-              }
-            } else {
-              // If scene duration expanded, rescale existing clip startTimeNorm so they stay at exact timestamps
-              const rescaled =
-                nextDuration !== curDur
-                  ? existing.map((c) => ({
-                      ...c,
-                      startTimeNorm: clampNum((c.startTimeNorm * curDur) / nextDuration, 0, 0.98),
-                    }))
-                  : existing;
-              nextClips = [...rescaled, placedClip];
-            }
-
-            let updatedItem: StorySceneItem = {
-              ...it,
-              speechClips: nextClips,
-            };
-
-            if (options?.autoReactFace) {
-              const reactKfs = generateVocalReactionKeyframes({
-                clip: effectiveClip,
-                sceneDurationSec: nextDuration,
-                audioEnv: options.audioEnv,
-                baseExpressionId: it.expressionId ?? 'neutral',
-                baseFaceParams: it.faceParams,
-                baseHeadPose: it.faceHeadPose,
-              });
-              if (reactKfs.length > 0) {
-                addedReactions = true;
-                const activeLayer = getActiveTargetLayer(updatedItem);
-                const prefix = `kf_vreact_${effectiveClip.id}_`;
-                const kept = (activeLayer.keyframes ?? []).filter(
-                  (k) => !k.id.startsWith(prefix)
-                );
-                const mergedKfs = [...kept, ...reactKfs].sort((a, b) => a.time - b.time);
-                updatedItem = commitLayerPatchToItem(updatedItem, activeLayer.id, (layer) => ({
-                  ...layer,
-                  keyframes: mergedKfs,
-                }));
-              }
-            }
-
-            return updatedItem;
-          });
-
-          return {
-            ...prev,
-            duration: nextDuration,
-            timelineVisibleTracks: {
-              ...(prev.timelineVisibleTracks ?? {}),
-              audio: true,
-              ...(addedReactions ? { emotions: true } : {}),
-            },
-            items,
-          };
-        },
-        {
-          label:
-            insertMode === 'voiceOnly'
-              ? 'Insert Voice to Timeline'
-              : insertMode === 'phonemesOnly'
-              ? 'Insert Phonemes to Timeline'
-              : 'Insert Voice & Lip-Sync',
-        }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleMoveSpeechClip = useCallback(
-    (charId: string, clipId: string, nextStartNorm: number) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id !== charId
-              ? it
-              : {
-                  ...it,
-                  speechClips: (it.speechClips ?? []).map((sc) =>
-                    sc.id === clipId
-                      ? { ...sc, startTimeNorm: clampNum(nextStartNorm, 0, 0.98) }
-                      : sc
-                  ),
-                }
-          ),
-        }),
-        { label: 'Move Speech Clip', coalesceKey: `story:speechMove:${clipId}` }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleUpdateSpeechClipWords = useCallback(
-    (charId: string, clipId: string, nextWords: DialogueWord[]) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id !== charId
-              ? it
-              : {
-                  ...it,
-                  speechClips: (it.speechClips ?? []).map((sc) =>
-                    sc.id === clipId ? { ...sc, words: nextWords } : sc
-                  ),
-                }
-          ),
-        }),
-        { label: 'Re-Time Speech Words & Phonemes', coalesceKey: `story:speechTiming:${clipId}` }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleGenerateSpeechClipReactions = useCallback(
-    (charId: string, clipId: string) => {
-      const charItem = sceneState.items.find((it) => it.id === charId);
-      const clip = charItem?.speechClips?.find((sc) => sc.id === clipId);
-      if (!charItem || !clip) return;
-
-      void buildVocalReactionsForClip({
-        clip,
-        sceneDurationSec: Math.max(0.5, sceneState.duration),
-        baseExpressionId: charItem.expressionId ?? 'neutral',
-        baseFaceParams: charItem.faceParams,
-        baseHeadPose: charItem.faceHeadPose,
-      }).then((reactKfs) => {
-        if (reactKfs.length === 0) return;
-        updateStoryScene(
-          (prev) => ({
-            ...prev,
-            timelineVisibleTracks: {
-              ...(prev.timelineVisibleTracks ?? {}),
-              emotions: true,
-            },
-            items: prev.items.map((it) => {
-              if (it.id !== charId) return it;
-              const activeLayer = getActiveTargetLayer(it);
-              const prefix = `kf_vreact_${clipId}_`;
-              const kept = (activeLayer.keyframes ?? []).filter((k) => !k.id.startsWith(prefix));
-              const mergedKfs = [...kept, ...reactKfs].sort((a, b) => a.time - b.time);
-              return commitLayerPatchToItem(it, activeLayer.id, (layer) => ({
-                ...layer,
-                keyframes: mergedKfs,
-              }));
-            }),
-          }),
-          { label: 'Auto-Generate Vocal Expressions' }
-        );
-      });
-    },
-    [sceneState.duration, sceneState.items, updateStoryScene]
-  );
-
-  const handleApplyCharacterExpression = useCallback(
-    (charId: string, expressionId: string) => {
-      stopSpeechPreview();
-      setSelectedFaceRegion(null);
-      setIsExpressionPresetMode(true);
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) => {
-            if (it.id !== charId) return it;
-            const activeLayer = getActiveTargetLayer(it);
-            const updatedBase = activeLayer.isBase
-              ? { ...it, expressionId, visemeId: 'rest', faceParams: undefined }
-              : { ...it, expressionId, visemeId: 'rest' };
-            return commitLayerPatchToItem(updatedBase, activeLayer.id, (layer) => {
-              const hasFaceKfs = layer.keyframes.some(
-                (k) =>
-                  k.kind === 'face' ||
-                  Boolean(k.expressionId) ||
-                  Boolean(k.faceParams) ||
-                  Boolean(k.visemeId) ||
-                  Boolean(k.mouthShape)
-              );
-              const nextLayer = {
-                ...layer,
-                expressionId,
-                visemeId: 'rest',
-                faceParams: undefined,
-              };
-              if (prev.autoKey || isRecording || hasFaceKfs) {
-                nextLayer.keyframes = upsertKeyframeIntoList(
-                  layer.keyframes,
-                  {
-                    position: layer.isBase ? it.position : [0, 0, 0],
-                    rotationDeg: layer.isBase ? it.rotationDeg : [0, 0, 0],
-                    scale: layer.isBase ? it.scale : [1, 1, 1],
-                    puppetPose: layer.puppetPose,
-                    handPoses: layer.handPoses,
-                    expressionId,
-                    visemeId: 'rest',
-                    faceParams: undefined,
-                  },
-                  'face',
-                  tNow,
-                  0.025
-                );
-              }
-              return nextLayer;
-            });
-          }),
-        }),
-        { label: `Set Expression: ${expressionId}` }
-      );
-      setSelectedIds([charId]);
-      if (modifyContext?.kind === 'viseme') {
-        setModifyContext({ kind: 'sceneItem', itemId: charId });
-      }
-    },
-    [isRecording, modifyContext, stopSpeechPreview, updateStoryScene]
-  );
-
-  const handleResetFaceToNeutral = useCallback(
-    (charId: string) => {
-      stopSpeechPreview();
-      setSelectedFaceRegion(null);
-      setIsExpressionPresetMode(true);
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const isOpenMouthOverride = (ov?: Partial<MouthShape>) =>
-        Boolean(ov && ((ov.openAh ?? 0) > 0.02 || (ov.jawBoneAmount ?? 0) > 0.02));
-      updateStoryScene(
-        (prev) => {
-          const nextSceneVisemes = { ...(prev.customVisemeOverrides ?? {}) };
-          if (isOpenMouthOverride(nextSceneVisemes.rest)) {
-            delete nextSceneVisemes.rest;
-          }
-          return {
-            ...prev,
-            customVisemeOverrides: nextSceneVisemes,
-            items: prev.items.map((it) => {
-              if (it.id !== charId) return it;
-              const noSpeech = (it.speechClips?.length ?? 0) === 0;
-              const nextCharDefs = it.characterVisemeDefaults
-                ? { ...it.characterVisemeDefaults }
-                : undefined;
-              if (nextCharDefs && isOpenMouthOverride(nextCharDefs.rest)) {
-                delete nextCharDefs.rest;
-              }
-              const stripFaceFields = (k: StorySceneKeyframe): StorySceneKeyframe => {
-                const copy = { ...k };
-                delete copy.expressionId;
-                delete copy.faceParams;
-                delete copy.mouthShape;
-                delete copy.faceHeadPose;
-                copy.visemeId = 'rest';
-                return copy;
-              };
-              const resetKfs = (list: StorySceneKeyframe[]) => {
-                if (noSpeech) {
-                  return list
-                    .filter((k) => k.kind !== 'face')
-                    .map(stripFaceFields);
-                }
-                const cleaned = list.map((k) => {
-                  if (Math.abs(k.time - tNow) <= 0.03 || k.visemeId || k.mouthShape) {
-                    const copy = { ...k };
-                    delete copy.mouthShape;
-                    if (copy.visemeId && copy.visemeId !== 'rest') copy.visemeId = 'rest';
-                    return copy;
-                  }
-                  return k;
-                });
-                return upsertKeyframeIntoList(
-                  cleaned,
-                  {
-                    position: it.position,
-                    rotationDeg: it.rotationDeg,
-                    scale: it.scale,
-                    puppetPose: it.puppetPose,
-                    handPoses: it.handPoses,
-                    expressionId: 'neutral',
-                    visemeId: 'rest',
-                    faceParams: undefined,
-                    faceHeadPose: undefined,
-                  },
-                  'face',
-                  tNow,
-                  0.025
-                );
-              };
-              const nextLayers = (it.animationLayers ?? []).map((layer) => ({
-                ...layer,
-                expressionId: 'neutral',
-                visemeId: 'rest',
-                faceParams: undefined,
-                faceHeadPose: undefined,
-                keyframes: noSpeech
-                  ? layer.keyframes.filter((k) => k.kind !== 'face').map(stripFaceFields)
-                  : layer.isBase
-                  ? resetKfs(layer.keyframes)
-                  : layer.keyframes.map((k) => {
-                      const copy = { ...k };
-                      delete copy.mouthShape;
-                      if (copy.visemeId && copy.visemeId !== 'rest') copy.visemeId = 'rest';
-                      return copy;
-                    }),
-              }));
-              return {
-                ...it,
-                expressionId: 'neutral',
-                visemeId: 'rest',
-                faceParams: undefined,
-                faceHeadPose: undefined,
-                ...(nextCharDefs ? { characterVisemeDefaults: nextCharDefs } : {}),
-                keyframes: resetKfs(it.keyframes ?? []),
-                animationLayers: nextLayers.length > 0 ? nextLayers : it.animationLayers,
-              };
-            }),
-          };
-        },
-        { label: 'Reset Face to Neutral' }
-      );
-      setSelectedIds([charId]);
-      if (modifyContext?.kind === 'viseme') {
-        setModifyContext({ kind: 'sceneItem', itemId: charId });
-      }
-    },
-    [modifyContext, stopSpeechPreview, updateStoryScene]
-  );
-
-  const handleDeleteSpeechClip = useCallback(
-    (charId: string, clipId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) => {
-            if (it.id !== charId) return it;
-            const remainingSpeech = (it.speechClips ?? []).filter((sc) => sc.id !== clipId);
-            const noSpeechLeft = remainingSpeech.length === 0;
-            const reactPrefix = `kf_vreact_${clipId}_`;
-            const cleanKf = (k: StorySceneKeyframe): StorySceneKeyframe => {
-              if (!noSpeechLeft) return k;
-              const copy = { ...k };
-              if (copy.visemeId && copy.visemeId !== 'rest') copy.visemeId = 'rest';
-              delete copy.mouthShape;
-              return copy;
-            };
-            const nextLayers = (it.animationLayers ?? []).map((layer) => ({
-              ...layer,
-              ...(noSpeechLeft ? { visemeId: 'rest' } : {}),
-              keyframes: layer.keyframes
-                .filter((k) => !k.id.startsWith(reactPrefix))
-                .map(cleanKf),
-            }));
-            return {
-              ...it,
-              speechClips: remainingSpeech,
-              ...(noSpeechLeft ? { visemeId: 'rest' } : {}),
-              keyframes: (it.keyframes ?? [])
-                .filter((k) => !k.id.startsWith(reactPrefix))
-                .map(cleanKf),
-              animationLayers: nextLayers.length > 0 ? nextLayers : it.animationLayers,
-            };
-          }),
-        }),
-        { label: 'Remove Speech Clip' }
-      );
-      if (modifyContext?.kind === 'viseme' && modifyContext.speechClipId === clipId) {
-        setModifyContext({ kind: 'sceneItem', itemId: charId });
-      }
-    },
-    [modifyContext, updateStoryScene]
-  );
-
-  const handleSelectTimelinePhoneme = useCallback(
-    (
-      charId: string,
-      clipId: string,
-      wordId: string,
-      chipId: string,
-      phonemeId: string,
-      centerTimeNorm: number
-    ) => {
-      setIsPlaying(false);
-      setPlayhead(centerTimeNorm);
-      if (audioScrubEnabled) {
-        playStoryAudioScrubGrain(sceneState, centerTimeNorm);
-      }
-      setSelectedIds([charId]);
-      setLeftTab('animate');
-      setAnimateSubTab('face');
-      setModifyContext({
-        kind: 'viseme',
-        visemeId: phonemeId,
-        characterId: charId,
-        speechClipId: clipId,
-        wordId,
-        chipId,
-      });
-    },
-    [audioScrubEnabled, sceneState]
-  );
-
-  const handleUpdateTimelineChipPhoneme = useCallback(
-    (
-      charId: string,
-      clipId: string,
-      wordId: string,
-      chipId: string,
-      nextPhonemeId: string
-    ) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id !== charId
-              ? it
-              : {
-                  ...it,
-                  speechClips: (it.speechClips ?? []).map((sc) =>
-                    sc.id !== clipId
-                      ? sc
-                      : {
-                          ...sc,
-                          words: sc.words.map((w) =>
-                            w.id !== wordId
-                              ? w
-                              : {
-                                  ...w,
-                                  chips: w.chips.map((c) =>
-                                    c.id !== chipId
-                                      ? c
-                                      : { ...c, phoneme: nextPhonemeId, custom: undefined }
-                                  ),
-                                }
-                          ),
-                        }
-                  ),
-                }
-          ),
-        }),
-        { label: 'Change Timeline Phoneme' }
-      );
-      setModifyContext((prev) =>
-        prev?.kind === 'viseme' && prev.chipId === chipId
-          ? { ...prev, visemeId: nextPhonemeId }
-          : prev
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleUpdateTimelineChipShape = useCallback(
-    (
-      charId: string,
-      clipId: string,
-      wordId: string,
-      chipId: string,
-      patch: Partial<MouthShape>
-    ) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) => {
-            if (it.id !== charId) return it;
-            const charLib = buildCharacterPhonemeLibrary(it, prev.customVisemeOverrides);
-            return {
-              ...it,
-              speechClips: (it.speechClips ?? []).map((sc) =>
-                sc.id !== clipId
-                  ? sc
-                  : {
-                      ...sc,
-                      words: sc.words.map((w) =>
-                        w.id !== wordId
-                          ? w
-                          : {
-                              ...w,
-                              chips: w.chips.map((c) => {
-                                if (c.id !== chipId) return c;
-                                const baseShape =
-                                  charLib.find((p) => p.id === c.phoneme)?.shape ??
-                                  charLib[0].shape;
-                                return {
-                                  ...c,
-                                  custom: {
-                                    ...baseShape,
-                                    ...(c.custom ?? {}),
-                                    ...patch,
-                                  },
-                                };
-                              }),
-                            }
-                      ),
-                    }
-              ),
-            };
-          }),
-        }),
-        { label: 'Edit Timeline Phoneme Mouth', coalesceKey: `story:chipShape:${chipId}` }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleResetTimelineChipShape = useCallback(
-    (charId: string, clipId: string, wordId: string, chipId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id !== charId
-              ? it
-              : {
-                  ...it,
-                  speechClips: (it.speechClips ?? []).map((sc) =>
-                    sc.id !== clipId
-                      ? sc
-                      : {
-                          ...sc,
-                          words: sc.words.map((w) =>
-                            w.id !== wordId
-                              ? w
-                              : {
-                                  ...w,
-                                  chips: w.chips.map((c) =>
-                                    c.id !== chipId ? c : { ...c, custom: undefined }
-                                  ),
-                                }
-                          ),
-                        }
-                  ),
-                }
-          ),
-        }),
-        { label: 'Reset Timeline Phoneme Mouth' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleSplitTimelineChip = useCallback(
-    (charId: string, clipId: string, wordId: string, chipId: string) => {
-      const charItem = sceneState.items.find((it) => it.id === charId);
-      const clip = charItem?.speechClips?.find((sc) => sc.id === clipId);
-      const word = clip?.words.find((w) => w.id === wordId);
-      const chip = word?.chips.find((c) => c.id === chipId);
-      if (!clip || !word || !chip) return;
-      const res = splitSpeechPhonemeChip(clip.words, wordId, chipId);
-      if (!res.newChipId) return;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id !== charId
-              ? it
-              : {
-                  ...it,
-                  speechClips: (it.speechClips ?? []).map((sc) =>
-                    sc.id !== clipId ? sc : { ...sc, words: res.words }
-                  ),
-                }
-          ),
-        }),
-        { label: 'Split Timeline Phoneme' }
-      );
-      const dur = Math.max(0.5, sceneState.duration);
-      const centerSec = word.start + res.centerFrac * Math.max(0.02, word.end - word.start);
-      const centerNorm = clampNum(clip.startTimeNorm + centerSec / dur, 0, 1);
-      handleSelectTimelinePhoneme(charId, clipId, wordId, res.newChipId, chip.phoneme, centerNorm);
-    },
-    [handleSelectTimelinePhoneme, sceneState.duration, sceneState.items, updateStoryScene]
-  );
-
-  const handleDeleteTimelineChip = useCallback(
-    (charId: string, clipId: string, wordId: string, chipId: string) => {
-      const charItem = sceneState.items.find((it) => it.id === charId);
-      const clip = charItem?.speechClips?.find((sc) => sc.id === clipId);
-      const word = clip?.words.find((w) => w.id === wordId);
-      if (!clip || !word || word.chips.length <= 1) return;
-      const res = deleteSpeechPhonemeChip(clip.words, wordId, chipId);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((it) =>
-            it.id !== charId
-              ? it
-              : {
-                  ...it,
-                  speechClips: (it.speechClips ?? []).map((sc) =>
-                    sc.id !== clipId ? sc : { ...sc, words: res.words }
-                  ),
-                }
-          ),
-        }),
-        { label: 'Delete Timeline Phoneme' }
-      );
-      if (res.fallbackChipId && res.fallbackPhoneme) {
-        const dur = Math.max(0.5, sceneState.duration);
-        const midSec = (word.start + word.end) * 0.5;
-        handleSelectTimelinePhoneme(
-          charId,
-          clipId,
-          wordId,
-          res.fallbackChipId,
-          res.fallbackPhoneme,
-          clampNum(clip.startTimeNorm + midSec / dur, 0, 1)
-        );
-      }
-    },
-    [handleSelectTimelinePhoneme, sceneState.duration, sceneState.items, updateStoryScene]
-  );
-
-  // Sync live puppet pose with active target layer & its pose keyframes when auto-key is off
-  const syncPuppetPoseInLayer = useCallback(
-    (
-      item: StorySceneItem,
-      nextPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
-      autoKeyEnabled: boolean,
-      tNow: number
-    ): StorySceneItem => {
-      const activeLayer = getActiveTargetLayer(item);
-      return commitLayerPatchToItem(item, activeLayer.id, (layer) => {
-        const updatedLayer: StoryAnimationLayer = { ...layer, puppetPose: nextPose };
-        const defaultPos: [number, number, number] =
-          layer.isBase || layer.blendMode === 'override' ? item.position : [0, 0, 0];
-        const defaultRot: [number, number, number] =
-          layer.isBase || layer.blendMode === 'override' ? item.rotationDeg : [0, 0, 0];
-        const defaultScale: [number, number, number] =
-          layer.isBase || layer.blendMode === 'override' ? item.scale : [1, 1, 1];
-
-        if (autoKeyEnabled || isRecording) {
-          if (nextPose) {
-            updatedLayer.keyframes = upsertKeyframeIntoList(
-              layer.keyframes,
-              {
-                position: defaultPos,
-                rotationDeg: defaultRot,
-                scale: defaultScale,
-                puppetPose: nextPose,
-                handPoses: layer.handPoses,
-                expressionId: layer.expressionId,
-                visemeId: layer.visemeId,
-              },
-              'pose',
-              tNow,
-              isRecording ? 0.018 : 0.025
-            );
-          }
-          return updatedLayer;
-        }
-        const poseKfs = layer.keyframes.filter((k) => Boolean(k.puppetPose));
-        if (poseKfs.length === 1) {
-          const targetId = poseKfs[0].id;
-          updatedLayer.keyframes = layer.keyframes.map((k) =>
-            k.id === targetId
-              ? { ...k, puppetPose: nextPose ? { ...nextPose } : undefined }
-              : k
-          );
-        } else if (poseKfs.length > 1) {
-          if (nextPose) {
-            updatedLayer.keyframes = upsertKeyframeIntoList(
-              layer.keyframes,
-              {
-                position: defaultPos,
-                rotationDeg: defaultRot,
-                scale: defaultScale,
-                puppetPose: nextPose,
-                handPoses: layer.handPoses,
-                expressionId: layer.expressionId,
-                visemeId: layer.visemeId,
-              },
-              'pose',
-              tNow,
-              0.03
-            );
-          } else {
-            updatedLayer.keyframes = layer.keyframes.map((k) =>
-              k.puppetPose ? { ...k, puppetPose: undefined } : k
-            );
-          }
-        }
-        return updatedLayer;
-      });
-    },
-    [isRecording, upsertKeyframeIntoList]
-  );
-
-  // Sync both puppetPose AND handPoses into the active layer & pose/hand keyframes
-  // (works even when Auto-Key is off and existing beats/keyframes are on the timeline).
-  const syncPuppetPoseAndHandsInLayer = useCallback(
-    (
-      item: StorySceneItem,
-      nextPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> | undefined,
-      nextHands: { left?: StoryHandPose; right?: StoryHandPose } | undefined,
-      autoKeyEnabled: boolean,
-      tNow: number
-    ): StorySceneItem => {
-      const activeLayer = getActiveTargetLayer(item);
-      return commitLayerPatchToItem(item, activeLayer.id, (layer) => {
-        const resolvedHands = nextHands ?? layer.handPoses;
-        const updatedLayer: StoryAnimationLayer = {
-          ...layer,
-          puppetPose: nextPose,
-          ...(nextHands !== undefined ? { handPoses: nextHands } : {}),
-        };
-        const defaultPos: [number, number, number] =
-          layer.isBase || layer.blendMode === 'override' ? item.position : [0, 0, 0];
-        const defaultRot: [number, number, number] =
-          layer.isBase || layer.blendMode === 'override' ? item.rotationDeg : [0, 0, 0];
-        const defaultScale: [number, number, number] =
-          layer.isBase || layer.blendMode === 'override' ? item.scale : [1, 1, 1];
-        const tol = isRecording ? 0.018 : 0.025;
-
-        if (autoKeyEnabled || isRecording) {
-          if (nextPose || nextHands !== undefined) {
-            updatedLayer.keyframes = upsertKeyframeIntoList(
-              layer.keyframes,
-              {
-                position: defaultPos,
-                rotationDeg: defaultRot,
-                scale: defaultScale,
-                puppetPose: nextPose,
-                handPoses: resolvedHands,
-                expressionId: layer.expressionId,
-                visemeId: layer.visemeId,
-              },
-              'pose',
-              tNow,
-              tol
-            );
-          }
-          return updatedLayer;
-        }
-
-        let kfs = layer.keyframes;
-        const poseKfs = kfs.filter((k) => Boolean(k.puppetPose));
-        if (poseKfs.length === 1) {
-          const targetId = poseKfs[0].id;
-          kfs = kfs.map((k) =>
-            k.id === targetId
-              ? {
-                  ...k,
-                  puppetPose: nextPose ? { ...nextPose } : undefined,
-                  ...(nextHands !== undefined ? { handPoses: { ...nextHands } } : {}),
-                }
-              : k
-          );
-        } else if (poseKfs.length > 1) {
-          if (nextPose) {
-            kfs = upsertKeyframeIntoList(
-              kfs,
-              {
-                position: defaultPos,
-                rotationDeg: defaultRot,
-                scale: defaultScale,
-                puppetPose: nextPose,
-                handPoses: resolvedHands,
-                expressionId: layer.expressionId,
-                visemeId: layer.visemeId,
-              },
-              'pose',
-              tNow,
-              0.03
-            );
-          } else {
-            kfs = kfs.map((k) =>
-              k.puppetPose
-                ? {
-                    ...k,
-                    puppetPose: undefined,
-                    ...(nextHands !== undefined ? { handPoses: { ...nextHands } } : {}),
-                  }
-                : k
-            );
-          }
-        } else if (nextHands !== undefined) {
-          const handKfs = kfs.filter((k) => Boolean(k.handPoses));
-          if (handKfs.length === 1) {
-            const targetId = handKfs[0].id;
-            kfs = kfs.map((k) =>
-              k.id === targetId ? { ...k, handPoses: { ...nextHands } } : k
-            );
-          } else if (handKfs.length > 1) {
-            kfs = upsertKeyframeIntoList(
-              kfs,
-              {
-                position: defaultPos,
-                rotationDeg: defaultRot,
-                scale: defaultScale,
-                puppetPose: nextPose,
-                handPoses: resolvedHands,
-                expressionId: layer.expressionId,
-                visemeId: layer.visemeId,
-              },
-              'pose',
-              tNow,
-              0.03
-            );
-          }
-        }
-        updatedLayer.keyframes = kfs;
-        return updatedLayer;
-      });
-    },
-    [isRecording, upsertKeyframeIntoList]
-  );
-
-  // Puppet Joint Edits (respects Auto-Key, Live Record, and Active Target Layer!)
-  const handleUpdatePuppetJoint = useCallback(
-    (
-      itemId: string,
-      part: StoryPuppetPartId,
-      patch: Partial<StoryPuppetJointPose>,
-      mirrorToOpposite = false
-    ) => {
-      const tNow = playheadRef.current;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const prevPose = activeLayer.puppetPose ?? {};
-            const curJoint = prevPose[part] ?? { ...EMPTY_PUPPET_JOINT_POSE };
-            const nextJoint = { ...curJoint, ...patch };
-            const nextPose = { ...prevPose, [part]: nextJoint };
-
-            const partDef = STORY_PUPPET_PARTS.find((p) => p.id === part);
-            if ((mirrorToOpposite || item.puppetSymmetry) && partDef?.oppositeId) {
-              nextPose[partDef.oppositeId] = {
-                rxDeg: nextJoint.rxDeg,
-                ryDeg: -nextJoint.ryDeg,
-                rzDeg: -nextJoint.rzDeg,
-                offsetX: -nextJoint.offsetX,
-                offsetY: nextJoint.offsetY,
-                offsetZ: nextJoint.offsetZ,
-              };
-            }
-            return syncPuppetPoseInLayer(item, nextPose, Boolean(prev.autoKey), tNow);
-          }),
-        }),
-        {
-          label: 'Pose Joint',
-          coalesceKey: isRecording ? 'story:liveRecord' : `story:joint:${itemId}:${part}`,
-          coalesceWindowMs: isRecording ? 1500 : 600,
-        }
-      );
-    },
-    [isRecording, syncPuppetPoseInLayer, updateStoryScene]
-  );
-
-  const handleBatchUpdatePuppetJoints = useCallback(
-    (
-      itemId: string,
-      updates: Partial<Record<StoryPuppetPartId, Partial<StoryPuppetJointPose>>>,
-      mirrorToOpposite = false,
-      ignoreSymmetry = false
-    ) => {
-      const tNow = playheadRef.current;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const nextPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
-              ...(activeLayer.puppetPose ?? {}),
-            };
-            for (const [rawPart, patch] of Object.entries(updates) as [
-              StoryPuppetPartId,
-              Partial<StoryPuppetJointPose> | undefined,
-            ][]) {
-              if (!patch) continue;
-              const curJoint = nextPose[rawPart] ?? { ...EMPTY_PUPPET_JOINT_POSE };
-              const nextJoint = { ...curJoint, ...patch };
-              nextPose[rawPart] = nextJoint;
-              const partDef = STORY_PUPPET_PARTS.find((p) => p.id === rawPart);
-              if (!ignoreSymmetry && (mirrorToOpposite || item.puppetSymmetry) && partDef?.oppositeId) {
-                nextPose[partDef.oppositeId] = {
-                  rxDeg: nextJoint.rxDeg,
-                  ryDeg: -nextJoint.ryDeg,
-                  rzDeg: -nextJoint.rzDeg,
-                  offsetX: -nextJoint.offsetX,
-                  offsetY: nextJoint.offsetY,
-                  offsetZ: nextJoint.offsetZ,
-                };
-              }
-            }
-            return syncPuppetPoseInLayer(item, nextPose, Boolean(prev.autoKey), tNow);
-          }),
-        }),
-        {
-          label: 'Pose Limb IK',
-          coalesceKey: isRecording ? 'story:liveRecord' : `story:ik:${itemId}`,
-          coalesceWindowMs: isRecording ? 1500 : 600,
-        }
-      );
-    },
-    [isRecording, syncPuppetPoseInLayer, updateStoryScene]
-  );
-
-  const handleJoinSmartSnapAnchor = useCallback(
-    (
-      charId: string,
-      anchorId: StoryContactAnchorId,
-      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot',
-      opts?: {
-        contactSurface?: 'palm' | 'backOfHand' | 'fingertips' | 'footSole' | 'toeTip';
-      }
-    ): boolean => {
-      return (
-        viewportActionsRef.current?.joinSmartSnapAnchor(charId, anchorId, limbChoice, opts) ?? false
-      );
-    },
-    []
-  );
-
-  const handleSaveCustomSmartSnapJoin = useCallback(
-    (
-      charId: string,
-      anchorId: StoryContactAnchorId,
-      limbChoice?: 'leftHand' | 'rightHand' | 'bothHands' | 'leftFoot' | 'rightFoot'
-    ): boolean => {
-      const captured =
-        viewportActionsRef.current?.captureCustomSmartSnapJoin(charId, anchorId, limbChoice) ?? [];
-      if (captured.length === 0) return false;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
-            const nextCustom: Record<string, StoryCustomSmartSnapJoin> = {
-              ...(prevSnap.customJoins ?? {}),
-            };
-            for (const entry of captured) {
-              nextCustom[getCustomJoinKey(entry.anchorId, entry.limbId)] = entry;
-            }
-            return {
-              ...item,
-              poseAssist: {
-                ...prevAssist,
-                smartSnap: {
-                  ...prevSnap,
-                  customJoins: nextCustom,
-                },
-              },
-            };
-          }),
-        }),
-        { label: 'Save Custom Smart Snap Join' }
-      );
-      return true;
-    },
-    [updateStoryScene]
-  );
-
-  const handleMirrorCustomSmartSnapJoin = useCallback(
-    (
-      charId: string,
-      anchorId: StoryContactAnchorId,
-      limbChoice: 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot'
-    ): StoryCustomSmartSnapJoin | null => {
-      const existingItem = sceneStateRef.current.items.find((i) => i.id === charId);
-      if (!existingItem) return null;
-      const prevSnap = normalizeSmartSnapSettings(existingItem.poseAssist?.smartSnap);
-      const existingSaved = prevSnap.customJoins?.[getCustomJoinKey(anchorId, limbChoice)] ?? null;
-
-      // Use the already-saved join if it has full limb + hand data; otherwise capture the current
-      // live manual pose first so the user can save & mirror (or upgrade a legacy join) in one click.
-      const isHandLimb = limbChoice === 'leftHand' || limbChoice === 'rightHand';
-      const hasFullSavedData = Boolean(
-        existingSaved?.savedLimbJoints && (!isHandLimb || existingSaved?.savedHandPose)
-      );
-      const sourceJoin = hasFullSavedData
-        ? existingSaved
-        : viewportActionsRef.current?.captureCustomSmartSnapJoin(charId, anchorId, limbChoice)?.[0] ??
-          existingSaved ??
-          null;
-      if (!sourceJoin) return null;
-
-      const mirrored = mirrorCustomSmartSnapJoin(sourceJoin);
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const curSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
-            const nextCustom: Record<string, StoryCustomSmartSnapJoin> = {
-              ...(curSnap.customJoins ?? {}),
-              [getCustomJoinKey(sourceJoin.anchorId, sourceJoin.limbId)]: sourceJoin,
-              [getCustomJoinKey(mirrored.anchorId, mirrored.limbId)]: mirrored,
-            };
-            const withCustom: StorySceneItem = {
-              ...item,
-              poseAssist: {
-                ...prevAssist,
-                smartSnap: {
-                  ...curSnap,
-                  customJoins: nextCustom,
-                },
-              },
-            };
-
-            // Also immediately apply the mirrored limb & hand pose onto the 3D character
-            const activeLayer = getActiveTargetLayer(withCustom);
-            const evaluated = activeLayer.isBase
-              ? evaluateLayeredCharacterMotionAndFace(
-                  withCustom,
-                  tNow,
-                  Math.max(1, prev.duration || 12)
-                )
-              : null;
-            const livePose = evaluated?.puppetPose ?? activeLayer.puppetPose;
-            const liveHands = evaluated?.handPoses ?? activeLayer.handPoses ?? withCustom.handPoses;
-            const oppLimb = mirrored.limbId;
-            const oppSide: 'left' | 'right' = oppLimb.startsWith('left') ? 'left' : 'right';
-            const srcSide: 'left' | 'right' = oppSide === 'left' ? 'right' : 'left';
-            const isArm = oppLimb === 'leftHand' || oppLimb === 'rightHand';
-
-            let nextPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>>;
-            if (mirrored.savedLimbJoints) {
-              nextPose = { ...(livePose ?? {}) };
-              const upperPart: StoryPuppetPartId = isArm
-                ? (`${oppSide}Arm` as StoryPuppetPartId)
-                : (`${oppSide}Leg` as StoryPuppetPartId);
-              const lowerPart: StoryPuppetPartId = isArm
-                ? (`${oppSide}LowerArm` as StoryPuppetPartId)
-                : (`${oppSide}LowerLeg` as StoryPuppetPartId);
-              if (isArm && mirrored.savedLimbJoints.shoulder) {
-                const shoulderPart: StoryPuppetPartId =
-                  oppSide === 'left' ? 'leftShoulder' : 'rightShoulder';
-                nextPose[shoulderPart] = {
-                  ...EMPTY_PUPPET_JOINT_POSE,
-                  ...mirrored.savedLimbJoints.shoulder,
-                };
-              }
-              nextPose[upperPart] = {
-                ...EMPTY_PUPPET_JOINT_POSE,
-                ...mirrored.savedLimbJoints.upper,
-              };
-              nextPose[lowerPart] = {
-                ...EMPTY_PUPPET_JOINT_POSE,
-                ...mirrored.savedLimbJoints.lower,
-              };
-              nextPose[oppLimb] = {
-                ...EMPTY_PUPPET_JOINT_POSE,
-                ...mirrored.savedLimbJoints.end,
-              };
-            } else {
-              nextPose = copyPuppetPoseSideToOpposite(
-                livePose,
-                srcSide,
-                isArm ? 'arms' : 'legs'
-              );
-            }
-
-            let nextHands = liveHands;
-            if (isArm && mirrored.savedHandPose) {
-              nextHands = {
-                ...(liveHands ?? {}),
-                [oppSide]: { ...mirrored.savedHandPose },
-              };
-            }
-
-            return syncPuppetPoseAndHandsInLayer(
-              withCustom,
-              nextPose,
-              nextHands,
-              Boolean(prev.autoKey),
-              tNow
-            );
-          }),
-        }),
-        { label: 'Mirror Custom Smart Snap Join' }
-      );
-      return mirrored;
-    },
-    [syncPuppetPoseAndHandsInLayer, updateStoryScene]
-  );
-
-  const handleSelectSmartSnapAnchor = useCallback(
-    (charId: string, anchorId: StoryContactAnchorId) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
-            if (prevSnap.targetAnchor === anchorId) return item;
-            return {
-              ...item,
-              poseAssist: {
-                ...prevAssist,
-                smartSnap: {
-                  ...prevSnap,
-                  targetAnchor: anchorId,
-                },
-              },
-            };
-          }),
-        }),
-        { label: 'Select Smart Snap Pin', recordUndo: false }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const bodyMapPersistTimersRef = useRef<Map<string, number>>(new Map());
-  const bodyMapPendingUpdatersRef = useRef<
-    Map<
-      string,
-      Array<
-        (
-          prev: import('../../types/maker').CharacterBodyMapSettings | undefined
-        ) => import('../../types/maker').CharacterBodyMapSettings
-      >
-    >
-  >(new Map());
-
-  const flushPendingBodyMapPersist = useCallback(
-    (assetId: string) => {
-      const existingTimer = bodyMapPersistTimersRef.current.get(assetId);
-      if (existingTimer !== undefined) {
-        window.clearTimeout(existingTimer);
-        bodyMapPersistTimersRef.current.delete(assetId);
-      }
-      const queued = bodyMapPendingUpdatersRef.current.get(assetId);
-      if (!queued || queued.length === 0) return;
-      bodyMapPendingUpdatersRef.current.delete(assetId);
-      void store.patchCustomAssetMeta(assetId, (current) => {
-        let nextBodyMap = current.rigSettings?.bodyMap;
-        for (const fn of queued) {
-          nextBodyMap = fn(nextBodyMap);
-        }
-        return {
-          ...current,
-          rigSettings: {
-            mode: 'procedural',
-            boneMap: {},
-            limbSwingAxis: 'x',
-            armRelaxAngle: 0,
-            armSpreadAngle: 0,
-            idleArmSpreadAngle: 0,
-            mirrorArmRelax: true,
-            mirrorLimbSwing: true,
-            motionStrength: 1,
-            headMotion: 1,
-            facingOffsetDeg: 0,
-            ...(current.rigSettings ?? {}),
-            bodyMap: nextBodyMap,
-          },
-        };
-      });
-    },
-    [store]
-  );
-
-  const enqueueBodyMapAssetUpdate = useCallback(
-    (
-      assetId: string,
-      updater: (
-        prev: import('../../types/maker').CharacterBodyMapSettings | undefined
-      ) => import('../../types/maker').CharacterBodyMapSettings,
-      immediate = false
-    ) => {
-      const list = bodyMapPendingUpdatersRef.current.get(assetId) ?? [];
-      list.push(updater);
-      bodyMapPendingUpdatersRef.current.set(assetId, list);
-      if (immediate) {
-        flushPendingBodyMapPersist(assetId);
-        return;
-      }
-      const existingTimer = bodyMapPersistTimersRef.current.get(assetId);
-      if (existingTimer !== undefined) {
-        window.clearTimeout(existingTimer);
-      }
-      const timer = window.setTimeout(() => {
-        flushPendingBodyMapPersist(assetId);
-      }, 220);
-      bodyMapPersistTimersRef.current.set(assetId, timer);
-    },
-    [flushPendingBodyMapPersist]
-  );
-
-  useEffect(() => {
-    const timersMap = bodyMapPersistTimersRef.current;
-    return () => {
-      for (const timer of timersMap.values()) {
-        window.clearTimeout(timer);
-      }
-      timersMap.clear();
-    };
-  }, []);
-
-  const resolveLinkedAssetIdForCharacter = useCallback(
-    (charItem: StorySceneItem | undefined | null): string | null => {
-      if (!charItem) return null;
-      if (charItem.customAssetId) return charItem.customAssetId;
-      return (
-        resolveLinkedCustomAssetId(
-          charItem.actorTarget,
-          store.currentProject?.heroCustomAssetId,
-          store.currentLevel?.entities
-        ) ?? null
-      );
-    },
-    [store.currentLevel?.entities, store.currentProject?.heroCustomAssetId]
-  );
-
-  const handleUpdateSmartSnapAnchorOffset = useCallback(
-    (
-      charId: string,
-      anchorId: StoryContactAnchorId,
-      offset: [number, number, number] | null,
-      mirrorPaired = smartSnapPinMirrorPaired,
-      normal?: [number, number, number] | null
-    ) => {
-      const targetItem = sceneStateRef.current.items.find((it) => it.id === charId);
-      const linkedAssetId = resolveLinkedAssetIdForCharacter(targetItem);
-
-      if (linkedAssetId) {
-        enqueueBodyMapAssetUpdate(
-          linkedAssetId,
-          (prevMap) =>
-            buildUpdatedCharacterBodyMap(prevMap, anchorId, offset, {
-              nextNormal: normal,
-              mirrorPaired,
-            }),
-          offset === null || Boolean(normal)
-        );
-      }
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
-            const nextOffsets = buildUpdatedAnchorOffsetsMap(
-              prevSnap.anchorOffsets,
-              anchorId,
-              offset,
-              mirrorPaired
-            );
-            const nextCustomJoins = clearCustomJoinsForAnchor(
-              prevSnap.customJoins,
-              anchorId,
-              mirrorPaired
-            );
-            return {
-              ...item,
-              poseAssist: {
-                ...prevAssist,
-                smartSnap: {
-                  ...prevSnap,
-                  anchorOffsets: nextOffsets,
-                  customJoins: nextCustomJoins,
-                },
-              },
-            };
-          }),
-        }),
-        {
-          label: 'Adjust Body Map Pin',
-          coalesceKey: `story:pinOffset:${charId}:${anchorId}`,
-          coalesceWindowMs: 500,
-        }
-      );
-    },
-    [
-      enqueueBodyMapAssetUpdate,
-      resolveLinkedAssetIdForCharacter,
-      smartSnapPinMirrorPaired,
-      updateStoryScene,
-    ]
-  );
-
-  const handleResetBodyMapZone = useCallback(
-    (charId: string, zoneId: StoryBodyMapZoneId | null) => {
-      const targetItem = sceneStateRef.current.items.find((it) => it.id === charId);
-      const linkedAssetId = resolveLinkedAssetIdForCharacter(targetItem);
-      const zoneAnchorSet = zoneId ? new Set(BODY_MAP_ZONE_BY_ID[zoneId]?.anchorIds ?? []) : null;
-
-      if (linkedAssetId) {
-        enqueueBodyMapAssetUpdate(
-          linkedAssetId,
-          (prevMap) => resetCharacterBodyMapZone(prevMap, zoneId),
-          true
-        );
-      }
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
-            if (!prevSnap.anchorOffsets) return item;
-            const nextOffsets: Partial<Record<StoryContactAnchorId, [number, number, number]>> = {};
-            let nextCustomJoins = prevSnap.customJoins;
-            for (const [k, v] of Object.entries(prevSnap.anchorOffsets)) {
-              const id = k as StoryContactAnchorId;
-              const shouldClear = zoneAnchorSet
-                ? zoneAnchorSet.has(id) || (zoneId === 'headFace' && isFacialContactAnchorId(id))
-                : true;
-              if (!shouldClear && v) {
-                nextOffsets[id] = v;
-              } else if (shouldClear) {
-                nextCustomJoins = clearCustomJoinsForAnchor(nextCustomJoins, id, false);
-              }
-            }
-            return {
-              ...item,
-              poseAssist: {
-                ...prevAssist,
-                smartSnap: {
-                  ...prevSnap,
-                  anchorOffsets: normalizeAnchorOffsetsMap(nextOffsets),
-                  customJoins: nextCustomJoins,
-                },
-              },
-            };
-          }),
-        }),
-        { label: zoneId ? 'Reset Body Map Zone' : 'Reset Body Map' }
-      );
-    },
-    [enqueueBodyMapAssetUpdate, resolveLinkedAssetIdForCharacter, updateStoryScene]
-  );
-
-  const handleResetFacialAnchorOffsets = useCallback(
-    (charId: string) => {
-      handleResetBodyMapZone(charId, 'headFace');
-    },
-    [handleResetBodyMapZone]
-  );
-
-  const handleSnapBodyMapPinToMesh = useCallback(
-    (charId: string, anchorId: StoryContactAnchorId): boolean => {
-      const hit = viewportActionsRef.current?.snapBodyMapPinToMesh(charId, anchorId) ?? null;
-      if (!hit) return false;
-      handleUpdateSmartSnapAnchorOffset(
-        charId,
-        anchorId,
-        hit.offset,
-        smartSnapPinMirrorPaired,
-        hit.normal
-      );
-      return true;
-    },
-    [handleUpdateSmartSnapAnchorOffset, smartSnapPinMirrorPaired]
-  );
-
-  const handleSnapBodyMapZoneToMesh = useCallback(
-    (charId: string, zoneId: StoryBodyMapZoneId): number => {
-      const hits = viewportActionsRef.current?.snapBodyMapZoneToMesh(charId, zoneId) ?? {};
-      const entries = Object.entries(hits) as Array<
-        [StoryContactAnchorId, { offset: [number, number, number]; normal: [number, number, number] }]
-      >;
-      if (entries.length === 0) return 0;
-
-      const targetItem = sceneStateRef.current.items.find((it) => it.id === charId);
-      const linkedAssetId = resolveLinkedAssetIdForCharacter(targetItem);
-
-      if (linkedAssetId) {
-        enqueueBodyMapAssetUpdate(
-          linkedAssetId,
-          (prevMap) => {
-            let next = prevMap;
-            for (const [id, hit] of entries) {
-              next = buildUpdatedCharacterBodyMap(next, id, hit.offset, {
-                nextNormal: hit.normal,
-                mirrorPaired: false,
-              });
-            }
-            return next!;
-          },
-          true
-        );
-      }
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const prevSnap = normalizeSmartSnapSettings(prevAssist.smartSnap);
-            let nextOffsets = prevSnap.anchorOffsets;
-            let nextCustomJoins = prevSnap.customJoins;
-            for (const [id, hit] of entries) {
-              nextOffsets = buildUpdatedAnchorOffsetsMap(nextOffsets, id, hit.offset, false);
-              nextCustomJoins = clearCustomJoinsForAnchor(nextCustomJoins, id, false);
-            }
-            return {
-              ...item,
-              poseAssist: {
-                ...prevAssist,
-                smartSnap: {
-                  ...prevSnap,
-                  anchorOffsets: nextOffsets,
-                  customJoins: nextCustomJoins,
-                },
-              },
-            };
-          }),
-        }),
-        { label: 'Snap Body Map Zone to Skin' }
-      );
-      return entries.length;
-    },
-    [enqueueBodyMapAssetUpdate, resolveLinkedAssetIdForCharacter, updateStoryScene]
-  );
-
-  const getCharacterBodyMapContext = useCallback(
-    (charItem: StorySceneItem): CharacterBodyMapUIContext => {
-      const linkedAssetId = resolveLinkedAssetIdForCharacter(charItem);
-      const linkedMeta = linkedAssetId
-        ? store.customAssets.find((a) => a.id === linkedAssetId) ?? null
-        : null;
-      const faceRig = linkedMeta?.rigSettings?.proceduralFaceRig ?? null;
-      const resolved = resolveEffectiveCharacterBodyMap({
-        assetBodyMap: linkedMeta?.rigSettings?.bodyMap ?? null,
-        sceneAnchorOffsets: charItem.poseAssist?.smartSnap?.anchorOffsets,
-        faceRig,
-      });
-      return {
-        effectiveOffsets: resolved.anchorOffsets ?? {},
-        effectiveNormals: resolved.anchorNormals ?? {},
-        bridgedIds: resolved.bridgedIds,
-        assetSavedIds: resolved.assetSavedIds,
-        hasLinkedAsset: Boolean(linkedMeta),
-        assetName: linkedMeta?.name ?? null,
-        hasFaceRig: Boolean(faceRig?.enabled),
-      };
-    },
-    [resolveLinkedAssetIdForCharacter, store.customAssets]
-  );
-
-  const handleApplyPosturePreset = useCallback(
-    (charId: string, preset: StoryPosturePresetId) => {
-      const patch = buildPosturePosePatch(preset);
-      handleBatchUpdatePuppetJoints(charId, patch, false, true);
-    },
-    [handleBatchUpdatePuppetJoints]
-  );
-
-  const contactBeatPreviewRafRef = useRef<number | null>(null);
-  const stopContactBeatPreview = useCallback(() => {
-    if (contactBeatPreviewRafRef.current !== null) {
-      window.cancelAnimationFrame(contactBeatPreviewRafRef.current);
-      contactBeatPreviewRafRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => () => stopContactBeatPreview(), [stopContactBeatPreview]);
-  useEffect(() => {
-    if (isPlaying) stopContactBeatPreview();
-  }, [isPlaying, stopContactBeatPreview]);
-
-  const handleInsertContactBeat = useCallback(
-    (charId: string, beatId: StoryContactBeatId, autoPreview = true) => {
-      const tNow = playheadRef.current;
-      const beatMeta = CONTACT_BEAT_BY_ID[beatId];
-      const existingItem = sceneStateRef.current.items.find((i) => i.id === charId);
-      const req = existingItem
-        ? resolveBeatContactRequest(beatId, existingItem.poseAssist?.smartSnap?.targetAnchor)
-        : null;
-      const actingDelta = req
-        ? extractBeatPeakActingDelta(beatId, req.mirroredActing)
-        : undefined;
-      const resolvedContact = req
-        ? viewportActionsRef.current?.solveSmartSnapJoinPose(
-            charId,
-            req.anchorId,
-            req.limbChoice,
-            { allowMirrorFallback: true, actingDelta }
-          ) ?? null
-        : null;
-
-      let previewWindow: { startTime: number; endTime: number; durationMs: number } | null = null;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const evaluatedBase = activeLayer.isBase
-              ? evaluateLayeredCharacterMotionAndFace(
-                  item,
-                  tNow,
-                  Math.max(1, prev.duration || 10)
-                )
-              : null;
-            const built = buildContactBeatKeyframes({
-              beatId,
-              startTimeNorm: tNow,
-              sceneDurationSec: prev.duration || 10,
-              basePose: evaluatedBase?.puppetPose ?? activeLayer.puppetPose,
-              baseHandPoses: evaluatedBase?.handPoses ?? activeLayer.handPoses ?? item.handPoses,
-              resolvedContact,
-              mirroredActing: req?.mirroredActing ?? false,
-              position:
-                activeLayer.isBase || activeLayer.blendMode === 'override'
-                  ? item.position
-                  : [0, 0, 0],
-              rotationDeg:
-                activeLayer.isBase || activeLayer.blendMode === 'override'
-                  ? item.rotationDeg
-                  : [0, 0, 0],
-              scale:
-                activeLayer.isBase || activeLayer.blendMode === 'override'
-                  ? item.scale
-                  : [1, 1, 1],
-            });
-            previewWindow = {
-              startTime: built.startTime,
-              endTime: built.endTime,
-              durationMs: Math.max(400, built.beat.durationSec * 1000),
-            };
-            return commitLayerPatchToItem(item, activeLayer.id, (layer) => {
-              const outside = layer.keyframes.filter(
-                (k) => k.time < built.startTime - 0.004 || k.time > built.endTime + 0.004
-              );
-              const merged = [...outside, ...built.keyframes].sort((a, b) => a.time - b.time);
-              return {
-                ...layer,
-                keyframes: merged,
-              };
-            });
-          }),
-        }),
-        { label: `Add ${beatMeta.label}` }
-      );
-
-      stopContactBeatPreview();
-      if (autoPreview && previewWindow && !isPlaying) {
-        const win = previewWindow as { startTime: number; endTime: number; durationMs: number };
-        const t0 = performance.now();
-        const step = (now: number) => {
-          const elapsed = now - t0;
-          const u = Math.min(1, elapsed / win.durationMs);
-          if (u < 1) {
-            const nextT = win.startTime + (win.endTime - win.startTime) * u;
-            playheadRef.current = nextT;
-            setPlayhead(nextT);
-            contactBeatPreviewRafRef.current = window.requestAnimationFrame(step);
-          } else {
-            // Return playhead cleanly to where the beat starts so tweaking or re-clicking feels effortless
-            playheadRef.current = win.startTime;
-            setPlayhead(win.startTime);
-            contactBeatPreviewRafRef.current = null;
-          }
-        };
-        playheadRef.current = win.startTime;
-        setPlayhead(win.startTime);
-        contactBeatPreviewRafRef.current = window.requestAnimationFrame(step);
-      }
-    },
-    [isPlaying, stopContactBeatPreview, updateStoryScene]
-  );
-
-  const selectedPuppetPart: StoryPuppetPartId | null =
-    modifyContext?.kind === 'puppetPart' ? modifyContext.part : null;
-
-  const handleSelectPuppetPart = useCallback(
-    (part: StoryPuppetPartId | null, explicitItemId?: string) => {
-      const targetId = explicitItemId ?? activeCharacter?.id ?? selectedIds[0];
-      if (!targetId) return;
-      setSelectedIds([targetId]);
-      if (part) {
-        setModifyContext({ kind: 'puppetPart', itemId: targetId, part });
-        if (part === 'torso' || part === 'hips') {
-          setTransformTool('move');
-        }
-      } else {
-        setModifyContext({ kind: 'sceneItem', itemId: targetId });
-      }
-    },
-    [activeCharacter?.id, selectedIds]
-  );
-
-  const handleResetPuppetJoint = useCallback(
-    (itemId: string, part: StoryPuppetPartId) => {
-      const tNow = playheadRef.current;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const nextPose = { ...(activeLayer.puppetPose ?? {}) };
-            delete nextPose[part];
-            const normalized = Object.keys(nextPose).length > 0 ? nextPose : undefined;
-            return syncPuppetPoseInLayer(item, normalized, Boolean(prev.autoKey), tNow);
-          }),
-        }),
-        { label: 'Reset Joint' }
-      );
-    },
-    [syncPuppetPoseInLayer, updateStoryScene]
-  );
-
-  const handleToggleLimbPin = useCallback(
-    (charId: string, pinId: StoryLimbPinId) => {
-      const liveWorldPos = viewportActionsRef.current?.getCharacterLimbWorldPos(charId, pinId) ?? null;
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const livePins = evaluateLimbPinsAtTime(item, tNow);
-            const prevPin = livePins[pinId] ?? prevAssist.pins?.[pinId];
-            const nextPinned = !prevPin?.pinned;
-            const nextPinState = nextPinned
-              ? {
-                  pinned: true,
-                  worldPos:
-                    liveWorldPos ??
-                    prevPin?.worldPos ??
-                    [item.position[0], item.position[1], item.position[2]],
-                  poleTwistDeg: prevPin?.poleTwistDeg ?? prevAssist.poleTwistDeg?.[pinId] ?? 0,
-                }
-              : {
-                  ...prevPin,
-                  pinned: false,
-                };
-            const nextStaticPins = {
-              ...(prevAssist.pins ?? {}),
-              [pinId]: nextPinState,
-            };
-            const shouldKey = Boolean(prev.autoKey || countLimbPinKeyframes(item) > 0);
-            if (!shouldKey) {
-              return {
-                ...item,
-                poseAssist: {
-                  ...prevAssist,
-                  pins: nextStaticPins,
-                },
-              };
-            }
-            const activeLayer = getActiveTargetLayer(item);
-            const withKeyedPin = commitLayerPatchToItem(item, activeLayer.id, (layer) => ({
-              ...layer,
-              keyframes: upsertKeyframeIntoList(
-                layer.keyframes,
-                {
-                  position: layer.isBase ? item.position : [0, 0, 0],
-                  rotationDeg: layer.isBase ? item.rotationDeg : [0, 0, 0],
-                  scale: layer.isBase ? item.scale : [1, 1, 1],
-                  puppetPose: layer.puppetPose,
-                  handPoses: layer.handPoses,
-                  expressionId: layer.expressionId,
-                  visemeId: layer.visemeId,
-                  limbPins: { [pinId]: nextPinState },
-                },
-                'pose',
-                tNow,
-                0.008
-              ),
-            }));
-            return {
-              ...withKeyedPin,
-              poseAssist: {
-                ...prevAssist,
-                pins: nextStaticPins,
-              },
-            };
-          }),
-        }),
-        { label: 'Toggle Limb Pin' }
-      );
-    },
-    [updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleSetLimbPinsBatch = useCallback(
-    (charId: string, pinIds: StoryLimbPinId[], pinned: boolean) => {
-      if (pinIds.length === 0) return;
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const liveWorldMap: Partial<Record<StoryLimbPinId, [number, number, number] | null>> = {};
-      for (const pid of pinIds) {
-        liveWorldMap[pid] = viewportActionsRef.current?.getCharacterLimbWorldPos(charId, pid) ?? null;
-      }
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const livePins = evaluateLimbPinsAtTime(item, tNow);
-            const nextStaticPins = { ...(prevAssist.pins ?? {}) };
-            const keyedPatch: Partial<Record<StoryLimbPinId, NonNullable<typeof nextStaticPins[StoryLimbPinId]>>> = {};
-            for (const pid of pinIds) {
-              const prevPin = livePins[pid] ?? prevAssist.pins?.[pid];
-              const nextPinState = pinned
-                ? {
-                    pinned: true,
-                    worldPos:
-                      liveWorldMap[pid] ??
-                      prevPin?.worldPos ??
-                      [item.position[0], item.position[1], item.position[2]],
-                    poleTwistDeg: prevPin?.poleTwistDeg ?? prevAssist.poleTwistDeg?.[pid] ?? 0,
-                  }
-                : {
-                    ...prevPin,
-                    pinned: false,
-                  };
-              nextStaticPins[pid] = nextPinState;
-              keyedPatch[pid] = nextPinState;
-            }
-            const shouldKey = Boolean(prev.autoKey || countLimbPinKeyframes(item) > 0);
-            if (!shouldKey) {
-              return {
-                ...item,
-                poseAssist: {
-                  ...prevAssist,
-                  pins: nextStaticPins,
-                },
-              };
-            }
-            const activeLayer = getActiveTargetLayer(item);
-            const withKeyedPins = commitLayerPatchToItem(item, activeLayer.id, (layer) => ({
-              ...layer,
-              keyframes: upsertKeyframeIntoList(
-                layer.keyframes,
-                {
-                  position: layer.isBase ? item.position : [0, 0, 0],
-                  rotationDeg: layer.isBase ? item.rotationDeg : [0, 0, 0],
-                  scale: layer.isBase ? item.scale : [1, 1, 1],
-                  puppetPose: layer.puppetPose,
-                  handPoses: layer.handPoses,
-                  expressionId: layer.expressionId,
-                  visemeId: layer.visemeId,
-                  limbPins: keyedPatch,
-                },
-                'pose',
-                tNow,
-                0.008
-              ),
-            }));
-            return {
-              ...withKeyedPins,
-              poseAssist: {
-                ...prevAssist,
-                pins: nextStaticPins,
-              },
-            };
-          }),
-        }),
-        { label: pinned ? 'Lock Limb Pair' : 'Unlock Limb Pair' }
-      );
-    },
-    [updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleSwapPlantedFoot = useCallback(
-    (charId: string) => {
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const liveLeft = viewportActionsRef.current?.getCharacterLimbWorldPos(charId, 'leftFoot') ?? null;
-      const liveRight = viewportActionsRef.current?.getCharacterLimbWorldPos(charId, 'rightFoot') ?? null;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const livePins = evaluateLimbPinsAtTime(item, tNow);
-            const leftPrev = livePins.leftFoot ?? prevAssist.pins?.leftFoot;
-            const rightPrev = livePins.rightFoot ?? prevAssist.pins?.rightFoot;
-            const leftWasPinned = Boolean(leftPrev?.pinned);
-            const rightWasPinned = Boolean(rightPrev?.pinned);
-            if (leftWasPinned === rightWasPinned) return item;
-
-            const pinLeftNext = !leftWasPinned;
-            const nextLeft = pinLeftNext
-              ? {
-                  pinned: true,
-                  worldPos:
-                    liveLeft ??
-                    leftPrev?.worldPos ??
-                    [item.position[0], item.position[1], item.position[2]],
-                  poleTwistDeg: leftPrev?.poleTwistDeg ?? prevAssist.poleTwistDeg?.leftFoot ?? 0,
-                }
-              : {
-                  ...leftPrev,
-                  pinned: false,
-                };
-            const nextRight = !pinLeftNext
-              ? {
-                  pinned: true,
-                  worldPos:
-                    liveRight ??
-                    rightPrev?.worldPos ??
-                    [item.position[0], item.position[1], item.position[2]],
-                  poleTwistDeg: rightPrev?.poleTwistDeg ?? prevAssist.poleTwistDeg?.rightFoot ?? 0,
-                }
-              : {
-                  ...rightPrev,
-                  pinned: false,
-                };
-
-            const nextStaticPins = {
-              ...(prevAssist.pins ?? {}),
-              leftFoot: nextLeft,
-              rightFoot: nextRight,
-            };
-            const shouldKey = Boolean(prev.autoKey || countLimbPinKeyframes(item) > 0);
-            if (!shouldKey) {
-              return {
-                ...item,
-                poseAssist: {
-                  ...prevAssist,
-                  pins: nextStaticPins,
-                },
-              };
-            }
-            const activeLayer = getActiveTargetLayer(item);
-            const withKeyedPins = commitLayerPatchToItem(item, activeLayer.id, (layer) => ({
-              ...layer,
-              keyframes: upsertKeyframeIntoList(
-                layer.keyframes,
-                {
-                  position: layer.isBase ? item.position : [0, 0, 0],
-                  rotationDeg: layer.isBase ? item.rotationDeg : [0, 0, 0],
-                  scale: layer.isBase ? item.scale : [1, 1, 1],
-                  puppetPose: layer.puppetPose,
-                  handPoses: layer.handPoses,
-                  expressionId: layer.expressionId,
-                  visemeId: layer.visemeId,
-                  limbPins: {
-                    leftFoot: nextLeft,
-                    rightFoot: nextRight,
-                  },
-                },
-                'pose',
-                tNow,
-                0.008
-              ),
-            }));
-            return {
-              ...withKeyedPins,
-              poseAssist: {
-                ...prevAssist,
-                pins: nextStaticPins,
-              },
-            };
-          }),
-        }),
-        { label: 'Swap Planted Foot' }
-      );
-    },
-    [updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleKeyLimbPins = useCallback(
-    (charId: string) => {
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const allIds: StoryLimbPinId[] = ['leftFoot', 'rightFoot', 'leftHand', 'rightHand'];
-      const liveWorldMap: Partial<Record<StoryLimbPinId, [number, number, number] | null>> = {};
-      for (const pid of allIds) {
-        liveWorldMap[pid] = viewportActionsRef.current?.getCharacterLimbWorldPos(charId, pid) ?? null;
-      }
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const prevAssist = item.poseAssist ?? {};
-            const curPins = evaluateLimbPinsAtTime(item, tNow);
-            const snapshotPins: Partial<Record<StoryLimbPinId, { pinned: boolean; worldPos?: [number, number, number]; poleTwistDeg?: number }>> = {};
-            for (const pid of allIds) {
-              const st = curPins[pid];
-              if (st?.pinned) {
-                snapshotPins[pid] = {
-                  pinned: true,
-                  worldPos:
-                    liveWorldMap[pid] ??
-                    st.worldPos ??
-                    [item.position[0], item.position[1], item.position[2]],
-                  poleTwistDeg: st.poleTwistDeg ?? prevAssist.poleTwistDeg?.[pid] ?? 0,
-                };
-              } else {
-                snapshotPins[pid] = { pinned: false };
-              }
-            }
-            const activeLayer = getActiveTargetLayer(item);
-            const withKeyed = commitLayerPatchToItem(item, activeLayer.id, (layer) => ({
-              ...layer,
-              keyframes: upsertKeyframeIntoList(
-                layer.keyframes,
-                {
-                  position: layer.isBase ? item.position : [0, 0, 0],
-                  rotationDeg: layer.isBase ? item.rotationDeg : [0, 0, 0],
-                  scale: layer.isBase ? item.scale : [1, 1, 1],
-                  puppetPose: layer.puppetPose,
-                  handPoses: layer.handPoses,
-                  expressionId: layer.expressionId,
-                  visemeId: layer.visemeId,
-                  limbPins: snapshotPins,
-                },
-                'pose',
-                tNow,
-                0.008
-              ),
-            }));
-            return {
-              ...withKeyed,
-              poseAssist: {
-                ...prevAssist,
-                pins: snapshotPins,
-              },
-            };
-          }),
-        }),
-        { label: 'Key Limb Locks' }
-      );
-    },
-    [updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleUnpinAllLimbs = useCallback(
-    (charId: string) => {
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const releasedPins = {
-        leftFoot: { pinned: false },
-        rightFoot: { pinned: false },
-        leftHand: { pinned: false },
-        rightHand: { pinned: false },
-      };
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const hasKeys = countLimbPinKeyframes(item) > 0;
-            const baseNext: StorySceneItem = {
-              ...item,
-              poseAssist: {
-                ...(item.poseAssist ?? {}),
-                pins: {},
-              },
-            };
-            if (!prev.autoKey && !hasKeys) return baseNext;
-            const activeLayer = getActiveTargetLayer(baseNext);
-            return commitLayerPatchToItem(baseNext, activeLayer.id, (layer) => ({
-              ...layer,
-              keyframes: upsertKeyframeIntoList(
-                layer.keyframes,
-                {
-                  position: layer.isBase ? item.position : [0, 0, 0],
-                  rotationDeg: layer.isBase ? item.rotationDeg : [0, 0, 0],
-                  scale: layer.isBase ? item.scale : [1, 1, 1],
-                  puppetPose: layer.puppetPose,
-                  handPoses: layer.handPoses,
-                  expressionId: layer.expressionId,
-                  visemeId: layer.visemeId,
-                  limbPins: releasedPins,
-                },
-                'pose',
-                tNow,
-                0.008
-              ),
-            }));
-          }),
-        }),
-        { label: 'Unpin All Limbs' }
-      );
-    },
-    [updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleMirrorFullPuppetPose = useCallback(
-    (charId: string) => {
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const evaluated = activeLayer.isBase
-              ? evaluateLayeredCharacterMotionAndFace(
-                  item,
-                  tNow,
-                  Math.max(1, prev.duration || 12)
-                )
-              : null;
-            const livePose = evaluated?.puppetPose ?? activeLayer.puppetPose;
-            const mirrored = mirrorFullPuppetPose(livePose);
-            const liveHands = evaluated?.handPoses ?? activeLayer.handPoses ?? item.handPoses;
-            const hasHands = Boolean(liveHands?.left || liveHands?.right);
-            if (Object.keys(mirrored).length === 0 && !hasHands) return item;
-            const swappedHands = hasHands
-              ? {
-                  left: liveHands?.right ? { ...liveHands.right } : { ...DEFAULT_HAND_POSE },
-                  right: liveHands?.left ? { ...liveHands.left } : { ...DEFAULT_HAND_POSE },
-                }
-              : undefined;
-            const nextPose = Object.keys(mirrored).length > 0 ? mirrored : livePose;
-            return syncPuppetPoseAndHandsInLayer(
-              item,
-              nextPose,
-              swappedHands,
-              Boolean(prev.autoKey),
-              tNow
-            );
-          }),
-        }),
-        { label: 'Mirror Full Pose' }
-      );
-    },
-    [syncPuppetPoseAndHandsInLayer, updateStoryScene]
-  );
-
-  const handleCopyPuppetPoseSide = useCallback(
-    (charId: string, fromSide: 'left' | 'right', scope: StoryMirrorSideScope = 'all') => {
-      const toSide: 'left' | 'right' = fromSide === 'left' ? 'right' : 'left';
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const evaluated = activeLayer.isBase
-              ? evaluateLayeredCharacterMotionAndFace(
-                  item,
-                  tNow,
-                  Math.max(1, prev.duration || 12)
-                )
-              : null;
-            const livePose = evaluated?.puppetPose ?? activeLayer.puppetPose;
-            const matchedPose = copyPuppetPoseSideToOpposite(livePose, fromSide, scope);
-            const liveHands = evaluated?.handPoses ?? activeLayer.handPoses ?? item.handPoses;
-            let nextHands = liveHands;
-            if (scope !== 'legs') {
-              const srcHand = liveHands?.[fromSide];
-              if (srcHand) {
-                nextHands = {
-                  ...(liveHands ?? {}),
-                  [fromSide]: { ...srcHand },
-                  [toSide]: { ...srcHand },
-                };
-              } else if (liveHands?.[toSide]) {
-                nextHands = {
-                  ...(liveHands ?? {}),
-                  [toSide]: { ...DEFAULT_HAND_POSE },
-                };
-              }
-            }
-            return syncPuppetPoseAndHandsInLayer(
-              item,
-              matchedPose,
-              nextHands,
-              Boolean(prev.autoKey),
-              tNow
-            );
-          }),
-        }),
-        {
-          label:
-            scope === 'arms'
-              ? fromSide === 'left'
-                ? 'Mirror Left Arm & Hand to Right'
-                : 'Mirror Right Arm & Hand to Left'
-              : scope === 'legs'
-              ? fromSide === 'left'
-                ? 'Mirror Left Leg to Right'
-                : 'Mirror Right Leg to Left'
-              : fromSide === 'left'
-              ? 'Match Left to Right'
-              : 'Match Right to Left',
-        }
-      );
-    },
-    [syncPuppetPoseAndHandsInLayer, updateStoryScene]
-  );
-
-  const handleSmoothPuppetKeyframes = useCallback(
-    (charId: string) => {
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const smoothed = smoothPuppetKeyframes(activeLayer.keyframes, 1);
-            if (smoothed === activeLayer.keyframes) return item;
-            return commitLayerPatchToItem(item, activeLayer.id, (layer) => ({
-              ...layer,
-              keyframes: smoothed,
-            }));
-          }),
-        }),
-        { label: 'Smooth Pose Keyframes' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  // Single-key Pose Assist limb pin shortcut:
-  // Press P to pin/unpin the currently selected arm/leg chain; Shift+P to unpin all limbs.
-  useEffect(() => {
-    if (isPreviewMode || springBoneDrawMode || shaftDrawState) return;
-    const onPinKeyDown = (ev: KeyboardEvent) => {
-      if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (ev.key.toLowerCase() !== 'p') return;
-      const target = ev.target as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
-        if (
-          tag === 'INPUT' ||
-          tag === 'TEXTAREA' ||
-          tag === 'SELECT' ||
-          target.isContentEditable
-        ) {
-          return;
-        }
-      }
-      if (!activeCharacter) return;
-      if (ev.shiftKey) {
-        const pins = activeCharacter.poseAssist?.pins;
-        const hasAnyPin = Boolean(
-          pins &&
-            (pins.leftFoot?.pinned ||
-              pins.rightFoot?.pinned ||
-              pins.leftHand?.pinned ||
-              pins.rightHand?.pinned)
-        );
-        if (hasAnyPin) {
-          ev.preventDefault();
-          handleUnpinAllLimbs(activeCharacter.id);
-        }
-        return;
-      }
-      const pinId = puppetPartToLimbPin(selectedPuppetPart);
-      if (!pinId) return;
-      ev.preventDefault();
-      handleToggleLimbPin(activeCharacter.id, pinId);
-    };
-    window.addEventListener('keydown', onPinKeyDown);
-    return () => window.removeEventListener('keydown', onPinKeyDown);
-  }, [
-    activeCharacter,
-    handleToggleLimbPin,
-    handleUnpinAllLimbs,
-    isPreviewMode,
-    selectedPuppetPart,
-    shaftDrawState,
-    springBoneDrawMode,
-  ]);
-
   // ArrowLeft / ArrowRight step the main timeline frame by frame (Shift + Arrow jumps 10 frames)
   useEffect(() => {
     if (isRenderingStill || renderProgress) return;
@@ -7844,632 +3781,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     renderProgress,
     sceneState,
   ]);
-
-  const handleCaptureRagdollPose = useCallback(
-    (charId: string) => {
-      const snapshot = viewportActionsRef.current?.captureCharacterRagdollPose(charId);
-      if (snapshot) {
-        handleBatchUpdatePuppetJoints(charId, snapshot, false);
-      }
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) =>
-            item.id !== charId
-              ? item
-              : {
-                  ...item,
-                  poseAssist: {
-                    ...(item.poseAssist ?? {}),
-                    physicsMode: 'off',
-                  },
-                }
-          ),
-        }),
-        { label: 'Capture Ragdoll Pose' }
-      );
-    },
-    [handleBatchUpdatePuppetJoints, updateStoryScene]
-  );
-
-  const handleSaveCharacterDefaults = useCallback(
-    (itemId: string) => {
-      const charItem = sceneState.items.find((i) => i.id === itemId && i.kind === 'character');
-      if (!charItem) return;
-      const pendingVisemes = sceneState.customVisemeOverrides ?? {};
-      const mergedVisemes =
-        Object.keys(pendingVisemes).length > 0
-          ? { ...(charItem.characterVisemeDefaults ?? {}), ...pendingVisemes }
-          : charItem.characterVisemeDefaults;
-      const enrichedItem: StorySceneItem =
-        mergedVisemes && Object.keys(mergedVisemes).length > 0
-          ? { ...charItem, characterVisemeDefaults: mergedVisemes }
-          : charItem;
-      const defaults = extractStoryCharacterDefaults(enrichedItem);
-      // Always mirror to localStorage fallback so even built-in heroes remember defaults.
-      saveLocalStoryCharacterDefaults(enrichedItem.actorTarget, defaults);
-      const updatedLib = buildCharacterPhonemeLibrary(enrichedItem);
-      const serializedLib = serializePhonemeLibrary(updatedLib);
-      const charKey = getStoryCharacterVoiceKey(enrichedItem);
-      saveLibraryAsDefault(updatedLib, charKey, enrichedItem.name);
-      if (Object.keys(pendingVisemes).length > 0) {
-        updateStoryScene(
-          (prev) => ({
-            ...prev,
-            customVisemeOverrides: {},
-            items: prev.items.map((it) =>
-              it.id === itemId && mergedVisemes
-                ? { ...it, characterVisemeDefaults: mergedVisemes }
-                : it
-            ),
-          }),
-          false
-        );
-      }
-      const linkedAssetId =
-        enrichedItem.customAssetId ??
-        resolveLinkedCustomAssetId(
-          enrichedItem.actorTarget,
-          store.currentProject?.heroCustomAssetId,
-          store.currentLevel?.entities
-        );
-      if (linkedAssetId) {
-        saveLibraryAsDefault(updatedLib, `customAsset:${linkedAssetId}`, enrichedItem.name);
-        saveLibraryAsDefault(updatedLib, `asset:${linkedAssetId}`, enrichedItem.name);
-      }
-      const linkedMeta = linkedAssetId
-        ? store.customAssets.find((a) => a.id === linkedAssetId)
-        : undefined;
-      if (linkedMeta) {
-        void store.updateCustomAssetMeta({
-          ...linkedMeta,
-          storyDefaults: defaults,
-          ...(linkedMeta.rigSettings
-            ? {
-                rigSettings: {
-                  ...linkedMeta.rigSettings,
-                  visemeLibrary: serializedLib,
-                  ...(typeof enrichedItem.lipSyncProfile?.strength === 'number'
-                    ? { visemeMouthIntensity: enrichedItem.lipSyncProfile.strength }
-                    : {}),
-                },
-              }
-            : {}),
-          ...(enrichedItem.springBoneChains && enrichedItem.springBoneChains.length > 0
-            ? { springBoneChains: cloneSpringBoneChains(enrichedItem.springBoneChains) }
-            : {}),
-        });
-      }
-    },
-    [sceneState.customVisemeOverrides, sceneState.items, store, updateStoryScene]
-  );
-
-  const getCharacterSavedPoses = useCallback(
-    (charItem: StorySceneItem | null | undefined): SavedPosePreset[] => {
-      if (!charItem || charItem.kind !== 'character') return [];
-      const linkedAssetId = resolveLinkedCustomAssetId(
-        charItem.actorTarget,
-        store.currentProject?.heroCustomAssetId,
-        store.currentLevel?.entities
-      );
-      const linkedMeta = linkedAssetId
-        ? store.customAssets.find((a) => a.id === linkedAssetId)
-        : undefined;
-      return resolveCharacterSavedPoses(linkedMeta?.savedPoses, charItem.actorTarget);
-    },
-    [store.currentLevel?.entities, store.currentProject?.heroCustomAssetId, store.customAssets]
-  );
-
-  const persistSavedPosesForTarget = useCallback(
-    (actorTarget: MotionActorTarget | undefined | null, nextStoryPoses: SavedPosePreset[]) => {
-      if (!actorTarget) return;
-      saveLocalStorySavedPoses(actorTarget, nextStoryPoses);
-      const linkedAssetId = resolveLinkedCustomAssetId(
-        actorTarget,
-        store.currentProject?.heroCustomAssetId,
-        store.currentLevel?.entities
-      );
-      const linkedMeta = linkedAssetId
-        ? store.customAssets.find((a) => a.id === linkedAssetId)
-        : undefined;
-      if (linkedMeta) {
-        const storyIds = new Set(nextStoryPoses.map((p) => p.id));
-        const existingNonStory = (linkedMeta.savedPoses ?? []).filter(
-          (p) =>
-            !storyIds.has(p.id) &&
-            !p.storyPuppetPose &&
-            !p.storyHandPoses &&
-            Object.keys(p.bones ?? {}).length > 0
-        );
-        void store.updateCustomAssetMeta({
-          ...linkedMeta,
-          savedPoses: [...nextStoryPoses, ...existingNonStory],
-        });
-      }
-      setSavedPoseVersion((v) => v + 1);
-    },
-    [store]
-  );
-
-  const handleResetCharacterPose = useCallback(
-    (charId: string) => {
-      const tNow = playheadRef.current;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId || item.kind !== 'character') return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const clearedItem = commitLayerPatchToItem(item, activeLayer.id, (layer) => ({
-              ...layer,
-              puppetPose: undefined,
-              handPoses: undefined,
-              keyframes: layer.keyframes.map((k) =>
-                k.puppetPose || k.handPoses
-                  ? { ...k, puppetPose: undefined, handPoses: undefined }
-                  : k
-              ),
-            }));
-
-            let nextMotionChain = clearedItem.motionChain;
-            if (activeLayer.isBase && clearedItem.motionChain && clearedItem.motionChain.length > 0) {
-              const spans = resolveMotionChainSpans(clearedItem.motionChain);
-              const activeStepIds = new Set(
-                spans
-                  .filter((s) => tNow >= s.startTime && tNow <= s.startTime + s.durationNorm)
-                  .map((s) => s.step.id)
-              );
-              if (activeStepIds.size > 0) {
-                nextMotionChain = clearedItem.motionChain.map((step) =>
-                  activeStepIds.has(step.id)
-                    ? {
-                        ...step,
-                        puppetPose: undefined,
-                        handPoses: undefined,
-                        mixControl: step.mixControl
-                          ? { ...step.mixControl, handPoses: undefined }
-                          : undefined,
-                      }
-                    : step
-                );
-              }
-            }
-
-            const nextPoseAssist = clearedItem.poseAssist
-              ? { ...clearedItem.poseAssist, pins: undefined }
-              : undefined;
-
-            return {
-              ...clearedItem,
-              ...(activeLayer.isBase ? { puppetPose: undefined, handPoses: undefined } : {}),
-              motionChain: nextMotionChain,
-              poseAssist: nextPoseAssist,
-            };
-          }),
-        }),
-        { label: 'Reset Pose' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleSaveCharacterPose = useCallback(
-    (charId: string, rawName: string): SavedPosePreset | null => {
-      const charItem = sceneState.items.find((i) => i.id === charId && i.kind === 'character');
-      if (!charItem) return null;
-      const existing = getCharacterSavedPoses(charItem);
-      const poseName = rawName.trim() || `Pose ${existing.length + 1}`;
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const { puppetPose, handPoses } = extractLiveStoryPoseForSave(
-        charItem,
-        tNow,
-        sceneState.duration
-      );
-      const thumbnailDataUrl = viewportActionsRef.current?.captureThumbnail() ?? undefined;
-      const newPose = buildStorySavedPosePreset({
-        name: poseName,
-        puppetPose,
-        handPoses,
-        thumbnailDataUrl,
-      });
-      const nextList = upsertSavedPoseInList(existing, newPose);
-      persistSavedPosesForTarget(charItem.actorTarget, nextList);
-      return newPose;
-    },
-    [getCharacterSavedPoses, persistSavedPosesForTarget, sceneState.duration, sceneState.items]
-  );
-
-  const handleOverwriteSavedCharacterPose = useCallback(
-    (charId: string, poseId: string): SavedPosePreset | null => {
-      const charItem = sceneState.items.find((i) => i.id === charId && i.kind === 'character');
-      if (!charItem) return null;
-      const existing = getCharacterSavedPoses(charItem);
-      const target = existing.find((p) => p.id === poseId);
-      if (!target) return null;
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const { puppetPose, handPoses } = extractLiveStoryPoseForSave(
-        charItem,
-        tNow,
-        sceneState.duration
-      );
-      const thumbnailDataUrl =
-        viewportActionsRef.current?.captureThumbnail() ?? target.thumbnailDataUrl;
-      const updated = buildStorySavedPosePreset({
-        id: target.id,
-        name: target.name,
-        puppetPose,
-        handPoses,
-        thumbnailDataUrl,
-        createdAt: target.createdAt,
-      });
-      const nextList = upsertSavedPoseInList(existing, updated);
-      persistSavedPosesForTarget(charItem.actorTarget, nextList);
-      return updated;
-    },
-    [getCharacterSavedPoses, persistSavedPosesForTarget, sceneState.duration, sceneState.items]
-  );
-
-  const handleDeleteSavedPoseByTarget = useCallback(
-    (actorTarget: MotionActorTarget, poseId: string) => {
-      const linkedAssetId = resolveLinkedCustomAssetId(
-        actorTarget,
-        store.currentProject?.heroCustomAssetId,
-        store.currentLevel?.entities
-      );
-      const linkedMeta = linkedAssetId
-        ? store.customAssets.find((a) => a.id === linkedAssetId)
-        : undefined;
-      const existing = resolveCharacterSavedPoses(linkedMeta?.savedPoses, actorTarget);
-      const nextList = removeSavedPoseFromList(existing, poseId);
-      persistSavedPosesForTarget(actorTarget, nextList);
-    },
-    [
-      persistSavedPosesForTarget,
-      store.currentLevel?.entities,
-      store.currentProject?.heroCustomAssetId,
-      store.customAssets,
-    ]
-  );
-
-  const handleApplySavedCharacterPose = useCallback(
-    (charId: string, pose: SavedPosePreset, opts?: { mirror?: boolean }) => {
-      const tNow = clampNum(Math.round(playheadRef.current * 1000) / 1000, 0, 1);
-      const resolved = opts?.mirror
-        ? mirrorStorySavedPose(pose)
-        : {
-            puppetPose: cloneStoryPuppetPose(pose.storyPuppetPose),
-            handPoses: cloneStoryHandPoses(pose.storyHandPoses),
-          };
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            return commitLayerPatchToItem(item, activeLayer.id, (layer) => {
-              const nextLayer: StoryAnimationLayer = {
-                ...layer,
-                puppetPose: resolved.puppetPose,
-                handPoses: resolved.handPoses,
-              };
-              const defaultPos: [number, number, number] =
-                layer.isBase || layer.blendMode === 'override' ? item.position : [0, 0, 0];
-              const defaultRot: [number, number, number] =
-                layer.isBase || layer.blendMode === 'override' ? item.rotationDeg : [0, 0, 0];
-              const defaultScale: [number, number, number] =
-                layer.isBase || layer.blendMode === 'override' ? item.scale : [1, 1, 1];
-              const poseKfs = layer.keyframes.filter(
-                (k) => Boolean(k.puppetPose || k.handPoses)
-              );
-
-              if (prev.autoKey || isRecording) {
-                nextLayer.keyframes = upsertKeyframeIntoList(
-                  layer.keyframes,
-                  {
-                    position: defaultPos,
-                    rotationDeg: defaultRot,
-                    scale: defaultScale,
-                    puppetPose: resolved.puppetPose,
-                    handPoses: resolved.handPoses,
-                    expressionId: layer.expressionId,
-                    visemeId: layer.visemeId,
-                  },
-                  'pose',
-                  tNow,
-                  isRecording ? 0.018 : 0.025
-                );
-              } else if (poseKfs.length === 1) {
-                const targetId = poseKfs[0].id;
-                nextLayer.keyframes = layer.keyframes.map((k) =>
-                  k.id === targetId
-                    ? {
-                        ...k,
-                        puppetPose: resolved.puppetPose
-                          ? { ...resolved.puppetPose }
-                          : undefined,
-                        handPoses: resolved.handPoses
-                          ? { ...resolved.handPoses }
-                          : undefined,
-                      }
-                    : k
-                );
-              } else if (poseKfs.length > 1) {
-                nextLayer.keyframes = upsertKeyframeIntoList(
-                  layer.keyframes,
-                  {
-                    position: defaultPos,
-                    rotationDeg: defaultRot,
-                    scale: defaultScale,
-                    puppetPose: resolved.puppetPose,
-                    handPoses: resolved.handPoses,
-                    expressionId: layer.expressionId,
-                    visemeId: layer.visemeId,
-                  },
-                  'pose',
-                  tNow,
-                  0.03
-                );
-              }
-              return nextLayer;
-            });
-          }),
-        }),
-        { label: opts?.mirror ? `Load Mirrored Pose: ${pose.name}` : `Load Pose: ${pose.name}` }
-      );
-    },
-    [isRecording, updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleRevertCharacterToZero = useCallback(
-    (itemId: string) => {
-      const charItem = sceneState.items.find((i) => i.id === itemId && i.kind === 'character');
-      if (!charItem) return;
-      const zeroPatch = buildRevertCharacterToZeroPatch(charItem);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) =>
-            item.id === itemId ? { ...item, ...zeroPatch } : item
-          ),
-        }),
-        { label: 'Revert Character to Zero' }
-      );
-    },
-    [sceneState.items, updateStoryScene]
-  );
-
-  const handleResetCharacterToNeutral = useCallback(
-    (itemId: string) => {
-      const tNow = playheadRef.current;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const neutralFaceParams = item.defaultFaceParams
-              ? { ...item.defaultFaceParams }
-              : undefined;
-
-            // Clear any pose baked onto motionChain clips that cover the current playhead.
-            const spans =
-              item.motionChain && item.motionChain.length > 0
-                ? resolveMotionChainSpans(item.motionChain)
-                : [];
-            const activeStepIds = new Set(
-              spans
-                .filter((s) => tNow >= s.startTime && tNow <= s.startTime + s.durationNorm)
-                .map((s) => s.step.id)
-            );
-            const nextMotionChain =
-              item.motionChain && activeStepIds.size > 0
-                ? item.motionChain.map((step) =>
-                    activeStepIds.has(step.id)
-                      ? {
-                          ...step,
-                          puppetPose: undefined,
-                          handPoses: undefined,
-                          mixControl: step.mixControl
-                            ? { ...step.mixControl, handPoses: undefined }
-                            : undefined,
-                        }
-                      : step
-                  )
-                : item.motionChain;
-
-            const nextKeyframes = item.keyframes.map((k) =>
-              k.puppetPose || k.handPoses || k.faceHeadPose
-                ? {
-                    ...k,
-                    puppetPose: undefined,
-                    handPoses: undefined,
-                    faceHeadPose: undefined,
-                  }
-                : k
-            );
-
-            const nextLayers = item.animationLayers?.map((layer) => ({
-              ...layer,
-              puppetPose: undefined,
-              handPoses: undefined,
-              faceHeadPose: undefined,
-              expressionId: 'neutral',
-              visemeId: 'rest',
-              faceParams: neutralFaceParams,
-              keyframes: layer.keyframes.map((k) =>
-                k.puppetPose || k.handPoses || k.faceHeadPose
-                  ? {
-                      ...k,
-                      puppetPose: undefined,
-                      handPoses: undefined,
-                      faceHeadPose: undefined,
-                    }
-                  : k
-              ),
-            }));
-
-            return {
-              ...item,
-              animSlot: 'idle',
-              puppetPose: undefined,
-              handPoses: undefined,
-              faceHeadPose: undefined,
-              expressionId: 'neutral',
-              visemeId: 'rest',
-              faceParams: neutralFaceParams,
-              motionChain: nextMotionChain,
-              keyframes: nextKeyframes,
-              ...(nextLayers ? { animationLayers: nextLayers } : {}),
-            };
-          }),
-        }),
-        { label: 'Reset Character to Neutral' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleUpdateHandPose = useCallback(
-    (
-      itemId: string,
-      side: 'left' | 'right' | 'both',
-      posePatch: Partial<StoryHandPose>,
-      mirrorToOpposite = false,
-      options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
-    ) => {
-      const tNow = playheadRef.current;
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== itemId) return item;
-            const activeLayer = getActiveTargetLayer(item);
-            const layerEvalHands = evaluateLayeredCharacterPoseAndFace(
-              item,
-              tNow,
-              prev.duration
-            ).handPoses;
-            const visibleHands = evaluateLayeredCharacterMotionAndFace(
-              item,
-              tNow,
-              prev.duration
-            ).handPoses;
-            const prevHands: { left?: StoryHandPose; right?: StoryHandPose } = {
-              ...(activeLayer.handPoses ?? {}),
-              ...(layerEvalHands?.left ? { left: layerEvalHands.left } : {}),
-              ...(layerEvalHands?.right ? { right: layerEvalHands.right } : {}),
-            };
-            const nextHands: { left?: StoryHandPose; right?: StoryHandPose } = {
-              ...prevHands,
-            };
-            if (side === 'both') {
-              const curLeft = prevHands.left ?? visibleHands?.left ?? { ...DEFAULT_HAND_POSE };
-              const curRight = prevHands.right ?? visibleHands?.right ?? { ...DEFAULT_HAND_POSE };
-              nextHands.left = { ...curLeft, ...posePatch };
-              nextHands.right = { ...curRight, ...posePatch };
-            } else {
-              const curSidePose = prevHands[side] ?? visibleHands?.[side] ?? { ...DEFAULT_HAND_POSE };
-              const nextSidePose: StoryHandPose = { ...curSidePose, ...posePatch };
-              nextHands[side] = nextSidePose;
-              if ((mirrorToOpposite || item.puppetSymmetry) && !options?.ignoreSymmetry) {
-                const oppSide = side === 'left' ? 'right' : 'left';
-                nextHands[oppSide] = { ...nextSidePose };
-              }
-            }
-            return commitLayerPatchToItem(item, activeLayer.id, (layer) => {
-              const nextLayer: StoryAnimationLayer = { ...layer, handPoses: nextHands };
-              const defaultPos: [number, number, number] =
-                layer.isBase || layer.blendMode === 'override' ? item.position : [0, 0, 0];
-              const defaultRot: [number, number, number] =
-                layer.isBase || layer.blendMode === 'override' ? item.rotationDeg : [0, 0, 0];
-              const defaultScale: [number, number, number] =
-                layer.isBase || layer.blendMode === 'override' ? item.scale : [1, 1, 1];
-              const tol = isRecording ? 0.018 : 0.025;
-              const existingNearPoseKf = layer.keyframes.find(
-                (kf) => Math.abs(kf.time - tNow) < tol && (kf.kind ?? 'transform') === 'pose'
-              );
-              const preservedPuppetPose = existingNearPoseKf?.puppetPose;
-
-              if (prev.autoKey || isRecording || options?.forceKey) {
-                let baseKfs = layer.keyframes;
-                // If force-keying a hand grab/release mid-timeline with no prior hand keyframes,
-                // preserve the prior hand pose at t=0 so the hand transitions naturally.
-                if (
-                  options?.forceKey &&
-                  tNow > 0.015 &&
-                  !baseKfs.some((k) => k.handPoses !== undefined)
-                ) {
-                  const existingAtZero = baseKfs.find(
-                    (kf) => Math.abs(kf.time) < 0.015 && (kf.kind ?? 'transform') === 'pose'
-                  );
-                  baseKfs = upsertKeyframeIntoList(
-                    baseKfs,
-                    {
-                      position: defaultPos,
-                      rotationDeg: defaultRot,
-                      scale: defaultScale,
-                      puppetPose: existingAtZero?.puppetPose,
-                      handPoses: prevHands,
-                      expressionId: layer.expressionId,
-                      visemeId: layer.visemeId,
-                    },
-                    'pose',
-                    0,
-                    0.015
-                  );
-                }
-                nextLayer.keyframes = upsertKeyframeIntoList(
-                  baseKfs,
-                  {
-                    position: defaultPos,
-                    rotationDeg: defaultRot,
-                    scale: defaultScale,
-                    puppetPose: preservedPuppetPose,
-                    handPoses: nextHands,
-                    expressionId: layer.expressionId,
-                    visemeId: layer.visemeId,
-                  },
-                  'pose',
-                  tNow,
-                  tol
-                );
-              } else {
-                const handKfs = layer.keyframes.filter((k) => Boolean(k.handPoses));
-                if (handKfs.length === 1) {
-                  const targetId = handKfs[0].id;
-                  nextLayer.keyframes = layer.keyframes.map((k) =>
-                    k.id === targetId ? { ...k, handPoses: { ...nextHands } } : k
-                  );
-                } else if (handKfs.length > 1) {
-                  nextLayer.keyframes = upsertKeyframeIntoList(
-                    layer.keyframes,
-                    {
-                      position: defaultPos,
-                      rotationDeg: defaultRot,
-                      scale: defaultScale,
-                      puppetPose: preservedPuppetPose,
-                      handPoses: nextHands,
-                      expressionId: layer.expressionId,
-                      visemeId: layer.visemeId,
-                    },
-                    'pose',
-                    tNow,
-                    0.025
-                  );
-                }
-              }
-              return nextLayer;
-            });
-          }),
-        }),
-        {
-          label: options?.forceKey ? 'Wrap Hand Grip' : 'Pose Hand',
-          coalesceKey: isRecording ? 'story:liveRecord' : `story:hand:${itemId}:${side}`,
-          coalesceWindowMs: isRecording ? 1500 : 600,
-        }
-      );
-    },
-    [isRecording, updateStoryScene, upsertKeyframeIntoList]
-  );
 
   const handleUpdateLook = useCallback(
     (patch: Partial<StoryLookSettings>) => {
@@ -8609,1288 +3920,6 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       return next;
     });
   }, []);
-
-  // Quick Scene Blocking Actions (Drop Flush / Walk To / Sit On Prop / Converse Overlay)
-  const handleDropItemToSurface = useCallback(
-    (itemId: string) => {
-      const item = sceneState.items.find((i) => i.id === itemId);
-      if (!item || item.kind === 'audio' || item.parentItemId) return;
-      const cur = evaluateLayeredItemTransform(item, playheadRef.current, sceneState.duration);
-      const groundY =
-        viewportActionsRef.current?.getSurfaceHeightBelow(
-          cur.position[0],
-          cur.position[2],
-          Math.max(cur.position[1] + 5, 60),
-          itemId
-        ) ??
-        (sceneState.worldImported && currentLevel
-          ? sampleStoryWorldGroundY(currentLevel, cur.position[0], cur.position[2])
-          : 0);
-      handleUpdateSceneItem(itemId, {
-        position: [cur.position[0], Number(groundY.toFixed(3)), cur.position[2]],
-      });
-    },
-    [currentLevel, handleUpdateSceneItem, sceneState.duration, sceneState.items, sceneState.worldImported]
-  );
-
-  const handleQuickWalkToTarget = useCallback(
-    (charId: string, targetId: string) => {
-      const charItem = sceneState.items.find(
-        (i) => i.id === charId && i.kind === 'character'
-      );
-      const targetItem = sceneState.items.find(
-        (i) => i.id === targetId && i.kind !== 'audio'
-      );
-      if (!charItem || !targetItem) return;
-
-      const tNow = clampNum(playheadRef.current, 0, 0.85);
-      const curXform = evaluateLayeredItemTransform(charItem, tNow, sceneState.duration);
-      const tgtXform = evaluateLayeredItemTransform(targetItem, tNow, sceneState.duration);
-      const bounds = viewportActionsRef.current?.measureItemBounds(targetId);
-
-      let dx = curXform.position[0] - tgtXform.position[0];
-      let dz = curXform.position[2] - tgtXform.position[2];
-      let dist = Math.hypot(dx, dz);
-      if (dist < 0.05) {
-        dx = 0;
-        dz = 1;
-        dist = 1;
-      }
-      const radiusXZ = bounds ? Math.max(bounds.size[0], bounds.size[2]) * 0.5 : 0.45;
-      const standDist = radiusXZ + 0.65;
-      const destX = Number((tgtXform.position[0] + (dx / dist) * standDist).toFixed(3));
-      const destZ = Number((tgtXform.position[2] + (dz / dist) * standDist).toFixed(3));
-      const destY = Number(
-        (
-          viewportActionsRef.current?.getSurfaceHeightBelow(
-            destX,
-            destZ,
-            tgtXform.position[1] + 3,
-            charId
-          ) ?? tgtXform.position[1]
-        ).toFixed(3)
-      );
-      const yawDeg = Number(
-        ((Math.atan2(tgtXform.position[0] - destX, tgtXform.position[2] - destZ) * 180) / Math.PI).toFixed(1)
-      );
-      const walkDurNorm = clampNum(2.2 / Math.max(1, sceneState.duration), 0.1, 1 - tNow);
-      const endT = clampNum(tNow + walkDurNorm, 0.05, 1);
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const existing = item.motionChain ?? [];
-            const overlays = existing.filter((s) => s.bodyMask && s.bodyMask !== 'fullBody');
-            const priorFull = resolveMotionChainSpans(
-              existing.filter((s) => !s.bodyMask || s.bodyMask === 'fullBody')
-            )
-              .filter((sp) => sp.startTime < tNow - 0.02)
-              .map((sp) => ({
-                ...sp.step,
-                startTime: sp.startTime,
-                durationNorm: clampNum(
-                  Math.min(sp.durationNorm, tNow - sp.startTime),
-                  0.04,
-                  1 - sp.startTime
-                ),
-              }));
-
-            const walkStep: StoryMotionChainStep = {
-              id: `chain_${uid()}`,
-              presetId: 'mot_walk',
-              label: 'Casual Walk',
-              slot: 'walk',
-              bodyMask: 'fullBody',
-              speed: 1,
-              blendIn: 0.25,
-              blendOut: 0.25,
-              mirror: false,
-              loop: true,
-              startTime: tNow,
-              durationNorm: walkDurNorm,
-            };
-
-            const nextChain: StoryMotionChainStep[] = [...priorFull, walkStep, ...overlays];
-            if (endT < 0.96) {
-              nextChain.push({
-                id: `chain_${uid()}`,
-                presetId: 'mot_idle',
-                label: 'Balanced Idle',
-                slot: 'idle',
-                bodyMask: 'fullBody',
-                speed: 1,
-                blendIn: 0.3,
-                blendOut: 0.2,
-                mirror: false,
-                loop: true,
-                startTime: endT,
-                durationNorm: clampNum(1 - endT, 0.04, 1 - endT),
-              });
-            }
-
-            let nextKfs = upsertKeyframeIntoList(
-              item.keyframes,
-              {
-                position: curXform.position,
-                rotationDeg: [0, yawDeg, 0],
-                scale: item.scale,
-                puppetPose: item.puppetPose,
-                handPoses: item.handPoses,
-                expressionId: item.expressionId,
-                visemeId: item.visemeId,
-              },
-              'transform',
-              tNow,
-              0.02
-            );
-            nextKfs = upsertKeyframeIntoList(
-              nextKfs,
-              {
-                position: [destX, destY, destZ],
-                rotationDeg: [0, yawDeg, 0],
-                scale: item.scale,
-                puppetPose: item.puppetPose,
-                handPoses: item.handPoses,
-                expressionId: item.expressionId,
-                visemeId: item.visemeId,
-              },
-              'transform',
-              endT,
-              0.02
-            );
-
-            return {
-              ...item,
-              position: endT <= 0.05 ? [destX, destY, destZ] : item.position,
-              rotationDeg: [0, yawDeg, 0],
-              keepFeetPlanted: true,
-              puppetPose: undefined,
-              motionChain: nextChain,
-              keyframes: nextKfs,
-              livingLife: {
-                ...createDefaultLivingLife(),
-                ...(item.livingLife ?? {}),
-                lookAtTargetId: targetId,
-              },
-            };
-          }),
-        }),
-        { label: `Walk ${charItem.name} to ${targetItem.name}` }
-      );
-      setPlayhead(endT);
-    },
-    [sceneState.duration, sceneState.items, updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleQuickSitOnProp = useCallback(
-    (charId: string, propId: string, faceTargetId?: string | null) => {
-      const charItem = sceneState.items.find(
-        (i) => i.id === charId && i.kind === 'character'
-      );
-      const propItem = sceneState.items.find(
-        (i) => i.id === propId && i.kind !== 'audio'
-      );
-      if (!charItem || !propItem) return;
-
-      const tNow = clampNum(playheadRef.current, 0, 0.92);
-      const bounds = viewportActionsRef.current?.measureItemBounds(propId);
-      const propPos = evaluateLayeredItemTransform(propItem, tNow, sceneState.duration).position;
-      const seatX = Number((bounds ? bounds.center[0] : propPos[0]).toFixed(3));
-      const seatZ = Number((bounds ? bounds.center[2] : propPos[2]).toFixed(3));
-      const rawTopY = bounds ? bounds.max[1] : propPos[1] + 0.52;
-      const seatY = Number(Math.max(0, rawTopY - 0.12).toFixed(3));
-
-      let seatYaw = propItem.rotationDeg[1];
-      if (faceTargetId && faceTargetId !== 'camera') {
-        const faceItem = sceneState.items.find(
-          (i) => i.id === faceTargetId && i.kind !== 'audio'
-        );
-        if (faceItem) {
-          const facePos = evaluateLayeredItemTransform(faceItem, tNow, sceneState.duration).position;
-          seatYaw = Number(
-            ((Math.atan2(facePos[0] - seatX, facePos[2] - seatZ) * 180) / Math.PI).toFixed(1)
-          );
-        }
-      } else if (faceTargetId === 'camera') {
-        const camPose = viewportActionsRef.current?.getCameraPose();
-        if (camPose) {
-          seatYaw = Number(
-            ((Math.atan2(camPose.position[0] - seatX, camPose.position[2] - seatZ) * 180) / Math.PI).toFixed(1)
-          );
-        }
-      }
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const existing = item.motionChain ?? [];
-            const overlays = existing.filter((s) => s.bodyMask && s.bodyMask !== 'fullBody');
-            const priorFull = resolveMotionChainSpans(
-              existing.filter((s) => !s.bodyMask || s.bodyMask === 'fullBody')
-            )
-              .filter((sp) => sp.startTime < tNow - 0.02)
-              .map((sp) => ({
-                ...sp.step,
-                startTime: sp.startTime,
-                durationNorm: clampNum(
-                  Math.min(sp.durationNorm, tNow - sp.startTime),
-                  0.04,
-                  1 - sp.startTime
-                ),
-              }));
-
-            const sitStep: StoryMotionChainStep = {
-              id: `chain_${uid()}`,
-              presetId: 'mot_sit',
-              label: 'Seated Idle',
-              slot: 'sit',
-              bodyMask: 'fullBody',
-              speed: 0.9,
-              blendIn: 0.3,
-              blendOut: 0.25,
-              mirror: false,
-              loop: true,
-              startTime: tNow,
-              durationNorm: clampNum(1 - tNow, 0.08, 1 - tNow),
-            };
-
-            const nextKfs =
-              prev.autoKey || item.keyframes.length > 1
-                ? upsertKeyframeIntoList(
-                    item.keyframes,
-                    {
-                      position: [seatX, seatY, seatZ],
-                      rotationDeg: [0, seatYaw, 0],
-                      scale: item.scale,
-                      puppetPose: item.puppetPose,
-                      handPoses: item.handPoses,
-                      expressionId: item.expressionId,
-                      visemeId: item.visemeId,
-                    },
-                    'transform',
-                    tNow,
-                    0.02
-                  )
-                : [
-                    {
-                      id: item.keyframes[0]?.id ?? `kf_${uid()}`,
-                      time: item.keyframes[0]?.time ?? 0,
-                      kind: 'transform' as const,
-                      position: [seatX, seatY, seatZ] as [number, number, number],
-                      rotationDeg: [0, seatYaw, 0] as [number, number, number],
-                      scale: item.scale,
-                    },
-                  ];
-
-            return {
-              ...item,
-              position: [seatX, seatY, seatZ],
-              rotationDeg: [0, seatYaw, 0],
-              animSlot: 'sit',
-              keepFeetPlanted: false,
-              puppetPose: undefined,
-              motionChain: [...priorFull, sitStep, ...overlays],
-              keyframes: nextKfs,
-              livingLife: {
-                ...createDefaultLivingLife(),
-                ...(item.livingLife ?? {}),
-                lookAtTargetId: faceTargetId ?? item.livingLife?.lookAtTargetId ?? null,
-              },
-            };
-          }),
-        }),
-        { label: `Sit ${charItem.name} on ${propItem.name}` }
-      );
-    },
-    [sceneState.duration, sceneState.items, updateStoryScene, upsertKeyframeIntoList]
-  );
-
-  const handleQuickConverseOverlay = useCallback(
-    (charId: string, listenerId: string) => {
-      const tNow = clampNum(playheadRef.current, 0, 0.92);
-      const durNorm = clampNum(2.8 / Math.max(1, sceneState.duration), 0.1, 1 - tNow);
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.id !== charId) return item;
-            const talkOverlay: StoryMotionChainStep = {
-              id: `chain_${uid()}`,
-              presetId: 'mot_talk',
-              label: 'Converse / Talk',
-              slot: 'talk',
-              bodyMask: 'upperBody',
-              speed: 1.0,
-              blendIn: 0.25,
-              blendOut: 0.25,
-              mirror: false,
-              loop: true,
-              startTime: tNow,
-              durationNorm: durNorm,
-            };
-            return {
-              ...item,
-              motionChain: [...(item.motionChain ?? []), talkOverlay],
-              livingLife: {
-                ...createDefaultLivingLife(),
-                ...(item.livingLife ?? {}),
-                lookAtTargetId: listenerId,
-              },
-            };
-          }),
-        }),
-        { label: 'Add Converse Overlay' }
-      );
-    },
-    [sceneState.duration, updateStoryScene]
-  );
-
-  // Contact Pinning & Path Blocking (Green Character Pin -> Red Target Pin)
-  useEffect(() => {
-    if (leftTab !== 'animate' || animateSubTab !== 'pinPath' || isPreviewMode) {
-      setPinClickMode('none');
-    }
-  }, [animateSubTab, isPreviewMode, leftTab]);
-
-  const buildInitialPinPlan = useCallback(
-    (prev: StorySceneState, charId: string, explicitPropId?: string | null): StoryPinPathPlan | null => {
-      const charItem = prev.items.find((i) => i.id === charId && i.kind === 'character');
-      if (!charItem) return null;
-
-      const seatProp =
-        (explicitPropId
-          ? prev.items.find((i) => i.id === explicitPropId && i.kind !== 'audio')
-          : null) ??
-        prev.items.find(
-          (i) =>
-            i.kind === 'object' &&
-            i.visible &&
-            /log|bench|chair|seat|stump|crate|sofa|couch/i.test(i.name)
-        ) ??
-        prev.items.find((i) => i.kind === 'object' && i.visible) ??
-        null;
-
-      let redTargetPos: [number, number, number] | undefined;
-      let redTargetItemId: string | null = seatProp?.id ?? null;
-      if (seatProp) {
-        const bounds = viewportActionsRef.current?.measureItemBounds(seatProp.id);
-        if (bounds) {
-          redTargetPos = [
-            Number(bounds.center[0].toFixed(3)),
-            Number(bounds.max[1].toFixed(3)),
-            Number(bounds.center[2].toFixed(3)),
-          ];
-        } else {
-          const propXform = evaluateLayeredItemTransform(
-            seatProp,
-            playheadRef.current,
-            prev.duration
-          );
-          redTargetPos = [
-            Number(propXform.position[0].toFixed(3)),
-            Number((propXform.position[1] + 0.45).toFixed(3)),
-            Number(propXform.position[2].toFixed(3)),
-          ];
-        }
-      }
-
-      const targetRef = redTargetPos ?? [
-        Number((charItem.position[0] + 1.8).toFixed(3)),
-        0.42,
-        Number((charItem.position[2] - 1.4).toFixed(3)),
-      ];
-      const camPose = viewportActionsRef.current?.getCameraPose();
-      const redTargetYawDeg = camPose
-        ? Number(
-            (
-              (Math.atan2(
-                camPose.position[0] - targetRef[0],
-                camPose.position[2] - targetRef[2]
-              ) *
-                180) /
-              Math.PI
-            ).toFixed(1)
-          )
-        : charItem.rotationDeg[1];
-
-      return createDefaultPinPathPlan({
-        charItem,
-        redTargetPos: targetRef,
-        redTargetYawDeg,
-        redTargetItemId,
-        startTimeNorm: clampNum(playheadRef.current, 0, 0.78),
-      });
-    },
-    []
-  );
-
-  const handleInitOrUpdatePinPlan = useCallback(
-    (charId: string, patch?: Partial<StoryPinPathPlan>) => {
-      updateStoryScene(
-        (prev) => {
-          const existing = prev.pinPathPlans?.[charId];
-          const basePlan = existing ?? buildInitialPinPlan(prev, charId);
-          if (!basePlan) return prev;
-          const nextPlan: StoryPinPathPlan = {
-            ...basePlan,
-            ...(patch ?? {}),
-            charId,
-            enabled: true,
-          };
-          // When switching endAction to Pick Up or Throw without an explicit custom yaw,
-          // align the target facing with the natural forward approach direction (character -> prop).
-          if (
-            (patch?.endAction === 'pickUp' || patch?.endAction === 'throw') &&
-            patch.redTargetYawDeg === undefined
-          ) {
-            const charItem = prev.items.find((i) => i.id === charId);
-            if (charItem) {
-              const dx = nextPlan.redTargetPos[0] - charItem.position[0];
-              const dz = nextPlan.redTargetPos[2] - charItem.position[2];
-              if (Math.hypot(dx, dz) > 0.15) {
-                nextPlan.redTargetYawDeg = Number(
-                  ((Math.atan2(dx, dz) * 180) / Math.PI).toFixed(1)
-                );
-              } else {
-                nextPlan.redTargetYawDeg = charItem.rotationDeg[1] ?? 0;
-              }
-            }
-          }
-          return {
-            ...prev,
-            pinPathPlans: {
-              ...(prev.pinPathPlans ?? {}),
-              [charId]: nextPlan,
-            },
-          };
-        },
-        {
-          label: 'Adjust Contact Pin',
-          coalesceKey: `story:pin:${charId}`,
-          coalesceWindowMs: 450,
-        }
-      );
-    },
-    [buildInitialPinPlan, updateStoryScene]
-  );
-
-  const handleDeletePinPlan = useCallback(
-    (charId: string) => {
-      setPinClickMode('none');
-      updateStoryScene(
-        (prev) => {
-          const next = { ...(prev.pinPathPlans ?? {}) };
-          delete next[charId];
-          return { ...prev, pinPathPlans: next };
-        },
-        { label: 'Clear Contact Pin' }
-      );
-    },
-    [updateStoryScene]
-  );
-
-  const handleSnapRedToPropTop = useCallback(
-    (charId: string, propId: string) => {
-      const propItem = sceneState.items.find((i) => i.id === propId && i.kind !== 'audio');
-      if (!propItem) return;
-      const bounds = viewportActionsRef.current?.measureItemBounds(propId);
-      const propPos = evaluateLayeredItemTransform(
-        propItem,
-        playheadRef.current,
-        sceneState.duration
-      ).position;
-      const propSetup = resolveEffectivePropSetup(propItem);
-      const seatOffset = propSetup?.seatOffset ?? [0, 0, 0];
-      const spotLocalX =
-        seatOffset[0] !== 0
-          ? seatOffset[0]
-          : resolveSeatSpotLocalX(propSetup?.seatSpotPreset, bounds?.size[0] ?? 1.6);
-      const basePos: [number, number, number] = bounds
-        ? [bounds.center[0], bounds.max[1], bounds.center[2]]
-        : [propPos[0], propPos[1] + 0.45, propPos[2]];
-      const nextRedPos: [number, number, number] = [
-        Number(basePos[0].toFixed(3)),
-        Number((basePos[1] + seatOffset[1]).toFixed(3)),
-        Number((basePos[2] + seatOffset[2]).toFixed(3)),
-      ];
-      const propYawDeg = evaluateLayeredItemTransform(
-        propItem,
-        playheadRef.current,
-        sceneState.duration
-      ).rotationDeg[1];
-      handleInitOrUpdatePinPlan(charId, {
-        redTargetPos: nextRedPos,
-        redTargetItemId: propId,
-        seatSpotPreset: propSetup?.seatSpotPreset ?? 'center',
-        seatShiftX: spotLocalX,
-        ...(typeof propSetup?.seatYawOffsetDeg === 'number'
-          ? { redTargetYawDeg: Number((propYawDeg + propSetup.seatYawOffsetDeg).toFixed(1)) }
-          : {}),
-        ...(typeof propSetup?.pickupHeight === 'string'
-          ? { pickupHeight: propSetup.pickupHeight }
-          : {}),
-        ...(typeof propSetup?.throwDistance === 'number'
-          ? { throwDistance: propSetup.throwDistance }
-          : {}),
-        showInViewport: true,
-      });
-    },
-    [handleInitOrUpdatePinPlan, sceneState.duration, sceneState.items]
-  );
-
-  const handleMatchRedFrontToCamera = useCallback(
-    (charId: string) => {
-      const camPose = viewportActionsRef.current?.getCameraPose();
-      if (!camPose) return;
-      updateStoryScene(
-        (prev) => {
-          const plan = prev.pinPathPlans?.[charId] ?? buildInitialPinPlan(prev, charId);
-          if (!plan) return prev;
-          const yaw = Number(
-            (
-              (Math.atan2(
-                camPose.position[0] - plan.redTargetPos[0],
-                camPose.position[2] - plan.redTargetPos[2]
-              ) *
-                180) /
-              Math.PI
-            ).toFixed(1)
-          );
-          return {
-            ...prev,
-            pinPathPlans: {
-              ...(prev.pinPathPlans ?? {}),
-              [charId]: { ...plan, redTargetYawDeg: yaw },
-            },
-          };
-        },
-        { label: 'Face Red Marker to Camera' }
-      );
-    },
-    [buildInitialPinPlan, updateStoryScene]
-  );
-
-  const handleProcessPinPath = useCallback(
-    (
-      charId: string,
-      jumpToEnd = false,
-      options?: {
-        planOverride?: StoryPinPathPlan;
-        targetBoundsOverride?: TargetPropBounds | null;
-        promotedItem?: StorySceneItem | null;
-        promotedFromStageSenseTarget?: StageSenseScannedTarget | null;
-      }
-    ) => {
-      const charItem = sceneState.items.find((i) => i.id === charId && i.kind === 'character');
-      if (!charItem) return;
-      const plan =
-        options?.planOverride ??
-        sceneState.pinPathPlans?.[charId] ??
-        buildInitialPinPlan(sceneState, charId);
-      if (!plan) return;
-
-      const startNorm = clampNum(plan.startTimeNorm, 0, 0.85);
-      const startTr = evaluateLayeredItemTransform(charItem, startNorm, sceneState.duration);
-      const metrics = viewportActionsRef.current?.measureCharacterPinMetrics(charId);
-      const targetBounds =
-        options?.targetBoundsOverride ??
-        (plan.redTargetItemId
-          ? viewportActionsRef.current?.measureItemBounds(plan.redTargetItemId) ?? null
-          : null);
-      const manualObstacles = (plan.stepOverItemIds ?? [])
-        .map((obsId) => viewportActionsRef.current?.measureItemBounds(obsId) ?? null)
-        .filter((b): b is NonNullable<typeof b> => Boolean(b));
-
-      // Automatically include Stage Sense `stepOver` / `climb` objects crossed by the walk path
-      const excludeSceneItemIds = new Set<string>(plan.stepOverItemIds ?? []);
-      if (plan.redTargetItemId) excludeSceneItemIds.add(plan.redTargetItemId);
-      const excludeTargetIds = new Set<string>();
-      if (options?.promotedFromStageSenseTarget) {
-        excludeTargetIds.add(options.promotedFromStageSenseTarget.id);
-      }
-      const autoStageSenseObstacles = findStageSenseObstaclesAlongPath({
-        startXZ: [startTr.position[0], startTr.position[2]],
-        endXZ: [plan.redTargetPos[0], plan.redTargetPos[2]],
-        waypointsXZ: plan.waypoints ?? [],
-        stageSenseTargets,
-        excludeSceneItemIds,
-        excludeTargetIds,
-      });
-      const stepOverObstacles = [
-        ...manualObstacles,
-        ...autoStageSenseObstacles.map((o) => o.bounds),
-      ];
-
-      const targetPropItem =
-        options?.promotedItem ??
-        (plan.redTargetItemId
-          ? sceneState.items.find((i) => i.id === plan.redTargetItemId) ?? null
-          : null);
-      const targetPropSetup = resolveEffectivePropSetup(targetPropItem);
-      const maxObstacleSavedClearance = (plan.stepOverItemIds ?? []).reduce((acc, obsId) => {
-        const obsItem = sceneState.items.find((i) => i.id === obsId);
-        const saved = resolveEffectivePropSetup(obsItem)?.stepOverClearance ?? 0;
-        return Math.max(acc, saved);
-      }, 0);
-      const effectivePlan: StoryPinPathPlan = {
-        ...plan,
-        obstacleActionMode:
-          plan.obstacleActionMode ??
-          (autoStageSenseObstacles[0]?.recommendedMode ?? undefined),
-        seatShiftX:
-          plan.seatShiftX !== undefined
-            ? plan.seatShiftX
-            : targetPropSetup
-            ? targetPropSetup.seatOffset?.[0] ||
-              resolveSeatSpotLocalX(targetPropSetup.seatSpotPreset, targetBounds?.size[0] ?? 1.6)
-            : undefined,
-        pickupHeight: plan.pickupHeight ?? targetPropSetup?.pickupHeight,
-        throwDistance: plan.throwDistance ?? targetPropSetup?.throwDistance,
-        obstacleClearance:
-          plan.obstacleClearance !== undefined
-            ? plan.obstacleClearance
-            : maxObstacleSavedClearance > 0
-            ? maxObstacleSavedClearance
-            : undefined,
-      };
-
-      const obstacleCapabilities: Record<
-        string,
-        {
-          capability?: import('../../types/maker').StoryObjectInteractionCapability;
-          capabilityActive?: boolean;
-        }
-      > = {};
-      for (const obsId of effectivePlan.stepOverItemIds ?? []) {
-        const obsItem = sceneState.items.find((i) => i.id === obsId);
-        const obsSetup = resolveEffectivePropSetup(obsItem);
-        if (obsSetup?.capability) {
-          obstacleCapabilities[obsId] = {
-            capability: obsSetup.capability,
-            capabilityActive: obsSetup.capabilityActive,
-          };
-        }
-      }
-
-      const baked = synthesizePinPathAnimation({
-        item: charItem,
-        plan: effectivePlan,
-        startPos: startTr.position,
-        startYawDeg: startTr.rotationDeg[1],
-        sceneDurationSec: sceneState.duration,
-        metrics,
-        targetBounds,
-        stepOverObstacles,
-        obstacleCapabilities,
-        sampleGroundY: viewportActionsRef.current
-          ? (x, z) => viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, charId) ?? 0
-          : undefined,
-      });
-
-      const oldDur = Math.max(0.5, sceneState.duration);
-      const newDur = Math.max(oldDur, baked.computed.recommendedSceneDurationSec);
-      const timeScale = oldDur / newDur;
-
-      // For pickUp / throw Pin & Path actions targeting a prop, wire real hand attachment
-      // and (for throw) gravity + bounce parabolic physics right on release!
-      const interactedPropId =
-        (effectivePlan.endAction === 'pickUp' || effectivePlan.endAction === 'throw') &&
-        effectivePlan.redTargetItemId
-          ? effectivePlan.redTargetItemId
-          : null;
-      const actionSpan = Math.max(
-        0.04,
-        baked.computed.settleEndNorm - baked.computed.walkEndNorm
-      );
-      // Use exact synchronized grasp & release timeline milestones from the Pick Up / Throw motion planner
-      const grabNorm = clampNum(
-        baked.computed.pickUpGrabNorm ?? baked.computed.walkEndNorm + actionSpan * 0.36,
-        0.01,
-        0.95
-      );
-      const releaseNorm = clampNum(
-        baked.computed.throwReleaseNorm ?? baked.computed.walkEndNorm + actionSpan * 0.72,
-        Math.min(0.97, grabNorm + 0.02),
-        0.98
-      );
-
-      updateStoryScene(
-        (prev) => {
-          const baseItems = options?.promotedItem
-            ? [...prev.items, options.promotedItem]
-            : prev.items;
-
-          let nextStageSense = prev.stageSense;
-          if (options?.promotedItem && options?.promotedFromStageSenseTarget) {
-            const srcTarget = options.promotedFromStageSenseTarget;
-            const baseSense = {
-              ...DEFAULT_STAGE_SENSE_CONFIG,
-              ...(prev.stageSense ?? {}),
-            };
-            const prevOv = baseSense.overrides?.[srcTarget.id];
-            nextStageSense = {
-              ...baseSense,
-              overrides: {
-                ...(baseSense.overrides ?? {}),
-                [srcTarget.id]: {
-                  ...(prevOv ?? {}),
-                  disabled: true,
-                },
-                [`ss_item_${options.promotedItem.id}`]: {
-                  ...(prevOv ?? {}),
-                  disabled: false,
-                  tags: [...srcTarget.tags],
-                  physicsReady:
-                    effectivePlan.endAction === 'throw' ? true : srcTarget.physicsReady,
-                },
-              },
-            };
-          }
-
-          return {
-            ...prev,
-            duration: newDur,
-            stageSense: nextStageSense,
-            beats:
-              timeScale < 0.999
-                ? (prev.beats ?? []).map((b) => ({
-                    ...b,
-                    time: clampNum(b.time * timeScale, 0, 1),
-                  }))
-                : prev.beats,
-            cameraLookCues:
-              timeScale < 0.999
-                ? (prev.cameraLookCues ?? []).map((c) => ({
-                    ...c,
-                    time: clampNum(c.time * timeScale, 0, 1),
-                  }))
-                : prev.cameraLookCues,
-            pinPathPlans: {
-              ...(prev.pinPathPlans ?? {}),
-              [charId]: { ...plan },
-            },
-            items: baseItems.map((it) => {
-              if (it.id === charId) {
-                const scaledUpperLayers = (it.animationLayers ?? [])
-                  .filter((l) => !l.isBase && l.id !== BASE_LAYER_ID)
-                  .map((l) => ({
-                    ...l,
-                    keyframes:
-                      timeScale < 0.999
-                        ? l.keyframes.map((k) => ({ ...k, time: clampNum(k.time * timeScale, 0, 1) }))
-                        : l.keyframes,
-                  }));
-                const hasBase = (it.animationLayers ?? []).some(
-                  (l) => l.isBase || l.id === BASE_LAYER_ID
-                );
-                const nextLayers = hasBase
-                  ? (it.animationLayers ?? []).map((l) =>
-                      l.isBase || l.id === BASE_LAYER_ID
-                        ? { ...l, keyframes: baked.keyframes, puppetPose: undefined }
-                        : {
-                            ...l,
-                            keyframes:
-                              timeScale < 0.999
-                                ? l.keyframes.map((k) => ({
-                                    ...k,
-                                    time: clampNum(k.time * timeScale, 0, 1),
-                                  }))
-                                : l.keyframes,
-                          }
-                    )
-                  : scaledUpperLayers.length > 0
-                  ? scaledUpperLayers
-                  : it.animationLayers;
-
-                return {
-                  ...it,
-                  position: baked.position,
-                  rotationDeg: baked.rotationDeg,
-                  animSlot: baked.computed.slot,
-                  keepFeetPlanted: baked.keepFeetPlanted,
-                  puppetPose: undefined,
-                  keyframes: baked.keyframes,
-                  motionChain: baked.motionChain,
-                  animationLayers: nextLayers,
-                };
-              }
-
-              // Attach & optionally throw the targeted pickup prop with real gravity/bounce physics
-              if (interactedPropId && it.id === interactedPropId) {
-                const scaledKfs =
-                  timeScale < 0.999
-                    ? (it.keyframes ?? []).map((k) => ({
-                        ...k,
-                        time: clampNum(k.time * timeScale, 0, 1),
-                      }))
-                    : [...(it.keyframes ?? [])];
-                const existingAtt = (it.attachmentKeys ?? [])
-                  .map((a) => ({
-                    ...a,
-                    time: timeScale < 0.999 ? clampNum(a.time * timeScale, 0, 1) : a.time,
-                  }))
-                  .filter((a) => a.time < grabNorm - 0.01);
-
-                // Keep the prop 100% motionless on its resting spot until the exact hand-contact grabNorm!
-                // (Prevents transform keyframes for the later throw from lifting/floating the rock early.)
-                const preGrabKfs = scaledKfs.filter((k) => k.time < grabNorm - 0.004);
-                const restTr =
-                  preGrabKfs.length > 0
-                    ? evaluateLayeredItemTransform(it, baked.computed.startTimeNorm, oldDur)
-                    : {
-                        position: [...it.position] as [number, number, number],
-                        rotationDeg: [...it.rotationDeg] as [number, number, number],
-                        scale: [...it.scale] as [number, number, number],
-                      };
-                const groundedPreGrabKfs = [...preGrabKfs];
-                if (groundedPreGrabKfs.length === 0) {
-                  groundedPreGrabKfs.push({
-                    id: `kf_${uid()}`,
-                    time: 0,
-                    kind: 'transform',
-                    curvePreset: 'linear',
-                    position: [...restTr.position],
-                    rotationDeg: [...restTr.rotationDeg],
-                    scale: [...restTr.scale],
-                  });
-                }
-                const holdTime = Math.max(0.001, Number((grabNorm - 0.002).toFixed(4)));
-                groundedPreGrabKfs.push({
-                  id: `kf_${uid()}`,
-                  time: holdTime,
-                  kind: 'transform',
-                  curvePreset: 'linear',
-                  position: [...restTr.position],
-                  rotationDeg: [...restTr.rotationDeg],
-                  scale: [...restTr.scale],
-                });
-
-                const handJoint =
-                  baked.computed.actionHand === 'left'
-                    ? ('leftHand' as const)
-                    : ('rightHand' as const);
-                const grabKey = {
-                  id: `att_${uid()}`,
-                  time: grabNorm,
-                  parentItemId: charId,
-                  attachJoint: handJoint,
-                  localPosition: [0, -0.02, 0.045] as [number, number, number],
-                  localRotationDeg: [0, 0, 0] as [number, number, number],
-                  scale: it.scale,
-                };
-
-                if (effectivePlan.endAction === 'throw') {
-                  const detachKey = {
-                    id: `att_${uid()}`,
-                    time: releaseNorm,
-                    parentItemId: null,
-                  };
-                  const tp = baked.computed.throwPhysics;
-                  const yawRad = ((baked.computed.finalYawDeg ?? baked.rotationDeg[1] ?? 0) * Math.PI) / 180;
-                  const fwdX = tp ? tp.forwardXZ[0] : Math.sin(yawRad);
-                  const fwdZ = tp ? tp.forwardXZ[1] : Math.cos(yawRad);
-                  const releasePos: [number, number, number] = tp
-                    ? tp.fromPos
-                    : [
-                        baked.computed.finalRootPos[0] + fwdX * 0.42,
-                        baked.computed.finalRootPos[1] + 1.32,
-                        baked.computed.finalRootPos[2] + fwdZ * 0.42,
-                      ];
-                  const throwAngleDeg = tp
-                    ? tp.launchAngleDeg
-                    : baked.computed.throwArcHeightDeg || 32;
-                  const throwSpeed = tp
-                    ? clampNum(tp.speedMps, 1.5, 18.0)
-                    : clampNum(
-                        Math.sqrt(
-                          ((baked.computed.throwDistance || 5.5) * 9.81) /
-                            Math.max(0.25, Math.sin((2 * throwAngleDeg * Math.PI) / 180))
-                        ),
-                        2.5,
-                        13.5
-                      );
-                  const phys = {
-                    mode: 'dynamic' as const,
-                    gravityScale: it.propPhysics?.gravityScale ?? 1.0,
-                    bounciness: it.propPhysics?.bounciness ?? 0.38,
-                    friction: it.propPhysics?.friction ?? 0.58,
-                    throwSpeed,
-                    throwAngleDeg,
-                    throwYawDeg: 0,
-                    spinRate: it.propPhysics?.spinRate ?? 150,
-                  };
-                  const throwKfs = bakePropPhysicsKeyframes(
-                    it,
-                    phys,
-                    releaseNorm,
-                    newDur,
-                    () => `kf_${uid()}`,
-                    {
-                      startPosition: releasePos,
-                      startRotationDeg: restTr.rotationDeg,
-                      startScale: restTr.scale,
-                      forwardXZ: [fwdX, fwdZ],
-                      sampleGroundY: (x, z, y) => {
-                        const hit = viewportActionsRef.current?.getSurfaceHeightBelow(
-                          x,
-                          z,
-                          y + 1.5,
-                          it.id
-                        );
-                        return typeof hit === 'number' && Number.isFinite(hit) ? hit : 0;
-                      },
-                    }
-                  );
-                  return {
-                    ...it,
-                    propPhysics: phys,
-                    attachmentKeys: [...existingAtt, grabKey, detachKey].sort(
-                      (a, b) => a.time - b.time
-                    ),
-                    keyframes: [...groundedPreGrabKfs, ...throwKfs].sort((a, b) => a.time - b.time),
-                  };
-                }
-
-                return {
-                  ...it,
-                  attachmentKeys: [...existingAtt, grabKey].sort((a, b) => a.time - b.time),
-                  keyframes: groundedPreGrabKfs.sort((a, b) => a.time - b.time),
-                };
-              }
-
-              if (timeScale >= 0.999) return it;
-              return {
-                ...it,
-                clipStart: clampNum(it.clipStart * timeScale, 0, 1),
-                clipDuration: clampNum(it.clipDuration * timeScale, 0.02, 1),
-                dialogueStartNorm:
-                  typeof it.dialogueStartNorm === 'number'
-                    ? clampNum(it.dialogueStartNorm * timeScale, 0, 1)
-                    : it.dialogueStartNorm,
-                dialogueDurationNorm:
-                  typeof it.dialogueDurationNorm === 'number'
-                    ? clampNum(it.dialogueDurationNorm * timeScale, 0.02, 1)
-                    : it.dialogueDurationNorm,
-                keyframes: (it.keyframes ?? []).map((k) => ({
-                  ...k,
-                  time: clampNum(k.time * timeScale, 0, 1),
-                })),
-                motionChain: (it.motionChain ?? []).map((st) => ({
-                  ...st,
-                  startTime:
-                    typeof st.startTime === 'number'
-                      ? clampNum(st.startTime * timeScale, 0, 1)
-                      : st.startTime,
-                  durationNorm:
-                    typeof st.durationNorm === 'number'
-                      ? clampNum(st.durationNorm * timeScale, 0.02, 1)
-                      : st.durationNorm,
-                })),
-              };
-            }),
-          };
-        },
-        { label: `Process Pinned Path (${charItem.name})` }
-      );
-
-      setPinClickMode('none');
-      setIsPlaying(false);
-      setPlayhead(jumpToEnd ? baked.computed.settleEndNorm : baked.computed.startTimeNorm);
-    },
-    [buildInitialPinPlan, sceneState, stageSenseTargets, updateStoryScene]
-  );
-
-  const handleDirectStageSenseAction = useCallback(
-    (target: StageSenseScannedTarget, actionId: StageSenseDirectActionId) => {
-      if (!activeCharacter) return;
-      const charId = activeCharacter.id;
-      const camPose = viewportActionsRef.current?.getCameraPose() ?? null;
-      const startTimeNorm = clampNum(playheadRef.current, 0, 0.78);
-
-      // Promote World Scatter / World Entity on demand when picking up or throwing
-      let promotedItem: StorySceneItem | null = null;
-      let resolvedSceneItemId: string | null =
-        target.sourceKind === 'sceneItem' ? target.sourceId : null;
-
-      if (
-        (actionId === 'walkPickUp' || actionId === 'pickUpThrow') &&
-        !resolvedSceneItemId &&
-        target.sourceKind !== 'worldTerrainCliff'
-      ) {
-        const newId = `prop_${uid()}`;
-        promotedItem = buildPromotedSceneItemFromStageSense(
-          target,
-          newId,
-          actionId === 'pickUpThrow' || target.physicsReady
-        );
-        resolvedSceneItemId = newId;
-      }
-
-      const resolved = resolveStageSenseDirectActionPlan({
-        actionId,
-        target,
-        resolvedSceneItemId,
-        cameraPosition: camPose?.position ?? null,
-        characterPosition: activeCharacter.position,
-        characterYawDeg: activeCharacter.rotationDeg[1] ?? 0,
-        startTimeNorm,
-      });
-
-      if (resolved.mode === 'pinPath' && resolved.pinPatch) {
-        const existingPlan =
-          sceneState.pinPathPlans?.[charId] ?? buildInitialPinPlan(sceneState, charId);
-        if (!existingPlan) return;
-        const nextPlan: StoryPinPathPlan = {
-          ...existingPlan,
-          ...resolved.pinPatch,
-          charId,
-          enabled: true,
-        };
-        setLeftTab('animate');
-        setAnimateSubTab('pinPath');
-        handleProcessPinPath(charId, false, {
-          planOverride: nextPlan,
-          targetBoundsOverride: stageSenseTargetToBounds(target),
-          promotedItem,
-          promotedFromStageSenseTarget: promotedItem ? target : null,
-        });
-        setSelectedIds([charId]);
-        return;
-      }
-
-      if (resolved.mode === 'actionDesigner' && resolved.actionDesignerOpts) {
-        setLeftTab('animate');
-        setAnimateSubTab('motion');
-        setModifyContext({
-          kind: 'actionDesigner',
-          actionId: resolved.actionDesignerOpts.actionId,
-          characterId: charId,
-          targetPropId: resolvedSceneItemId,
-        });
-      }
-    },
-    [activeCharacter, buildInitialPinPlan, handleProcessPinPath, sceneState]
-  );
-
-  const handlePreviewSeatContact = useCallback(
-    (charId: string) => {
-      handleProcessPinPath(charId, true);
-    },
-    [handleProcessPinPath]
-  );
-
-  const handleOpenPinPathPlanner = useCallback(
-    (charId: string, targetPropId?: string | null) => {
-      setLeftTab('animate');
-      setAnimateSubTab('pinPath');
-      setSelectedIds([charId]);
-      setModifyContext({ kind: 'sceneItem', itemId: charId });
-      updateStoryScene(
-        (prev) => {
-          const existing = prev.pinPathPlans?.[charId];
-          if (existing && !targetPropId) {
-            return {
-              ...prev,
-              pinPathPlans: {
-                ...(prev.pinPathPlans ?? {}),
-                [charId]: { ...existing, enabled: true, showInViewport: true },
-              },
-            };
-          }
-          const base = existing ?? buildInitialPinPlan(prev, charId, targetPropId);
-          if (!base) return prev;
-          if (targetPropId) {
-            const prop = prev.items.find((i) => i.id === targetPropId);
-            const bounds = viewportActionsRef.current?.measureItemBounds(targetPropId);
-            const nextPos: [number, number, number] = bounds
-              ? [
-                  Number(bounds.center[0].toFixed(3)),
-                  Number(bounds.max[1].toFixed(3)),
-                  Number(bounds.center[2].toFixed(3)),
-                ]
-              : prop
-              ? [
-                  Number(prop.position[0].toFixed(3)),
-                  Number((prop.position[1] + 0.45).toFixed(3)),
-                  Number(prop.position[2].toFixed(3)),
-                ]
-              : base.redTargetPos;
-            return {
-              ...prev,
-              pinPathPlans: {
-                ...(prev.pinPathPlans ?? {}),
-                [charId]: {
-                  ...base,
-                  enabled: true,
-                  showInViewport: true,
-                  redTargetItemId: targetPropId,
-                  redTargetPos: nextPos,
-                },
-              },
-            };
-          }
-          return {
-            ...prev,
-            pinPathPlans: {
-              ...(prev.pinPathPlans ?? {}),
-              [charId]: base,
-            },
-          };
-        },
-        { label: 'Open Action Chain' }
-      );
-    },
-    [buildInitialPinPlan, updateStoryScene]
-  );
-
-  // Saved Recurring Sets & Cast Library + New Episode Reset
-  const handleSaveStorySet = useCallback(
-    (name: string) => {
-      const thumb = viewportActionsRef.current?.captureThumbnail() ?? undefined;
-      const cloned: StorySavedSetPreset = {
-        id: `set_${uid()}`,
-        name: name.trim() || 'Saved Set',
-        createdAt: new Date().toISOString(),
-        thumbnailDataUrl: thumb,
-        cameras: JSON.parse(JSON.stringify(sceneState.cameras)),
-        lights: JSON.parse(JSON.stringify(sceneState.lights)),
-        activeCameraId: sceneState.activeCameraId,
-        items: JSON.parse(JSON.stringify(sceneState.items)),
-        look: JSON.parse(JSON.stringify(sceneState.look)),
-        worldImported: sceneState.worldImported,
-        duration: sceneState.duration,
-        visemeStrength: sceneState.visemeStrength,
-        customVisemeOverrides: sceneState.customVisemeOverrides
-          ? JSON.parse(JSON.stringify(sceneState.customVisemeOverrides))
-          : undefined,
-      };
-      store.updateProject('Save Story Set', (p) => ({
-        ...p,
-        savedStorySets: [cloned, ...(p.savedStorySets ?? [])],
-      }));
-    },
-    [sceneState, store]
-  );
-
-  const handleLoadStorySet = useCallback(
-    (setId: string, clearAnimation = false) => {
-      const preset = (currentProject?.savedStorySets ?? []).find((s) => s.id === setId);
-      if (!preset) return;
-      setIsPlaying(false);
-      setIsRecording(false);
-      setPlayhead(0);
-
-      const clonedItems: StorySceneItem[] = JSON.parse(JSON.stringify(preset.items));
-      const nextItems = clearAnimation
-        ? clonedItems
-            .filter((it) => it.kind !== 'audio')
-            .map((it) => ({
-              ...it,
-              animSlot: (it.kind === 'character' ? 'idle' : it.animSlot) as StorySceneItem['animSlot'],
-              motionChain: [],
-              dialogueText: '',
-              speechAudioClipId: undefined,
-              dialogueStartNorm: undefined,
-              dialogueDurationNorm: undefined,
-              puppetPose: undefined,
-              handPoses: undefined,
-              expressionId: 'neutral',
-              visemeId: 'rest',
-              animationLayers: undefined,
-              activeLayerId: undefined,
-              keyframes: [
-                {
-                  id: `kf_${uid()}`,
-                  time: 0,
-                  kind: 'transform' as const,
-                  position: [...it.position] as [number, number, number],
-                  rotationDeg: [...it.rotationDeg] as [number, number, number],
-                  scale: [...it.scale] as [number, number, number],
-                },
-              ],
-            }))
-        : clonedItems;
-
-      updateStoryScene(
-        (prev) => ({
-          ...prev,
-          cameras: JSON.parse(JSON.stringify(preset.cameras)),
-          lights: JSON.parse(JSON.stringify(preset.lights)),
-          activeCameraId: preset.activeCameraId,
-          items: nextItems,
-          look: JSON.parse(JSON.stringify(preset.look)),
-          worldImported: preset.worldImported,
-          duration: preset.duration,
-          visemeStrength: preset.visemeStrength ?? prev.visemeStrength,
-          customVisemeOverrides: preset.customVisemeOverrides
-            ? JSON.parse(JSON.stringify(preset.customVisemeOverrides))
-            : prev.customVisemeOverrides,
-          beats: clearAnimation ? [] : prev.beats,
-          cameraLookCues: clearAnimation ? [] : prev.cameraLookCues,
-        }),
-        { label: clearAnimation ? `Load Blank Episode (${preset.name})` : `Load Set (${preset.name})` }
-      );
-      const firstId = nextItems[0]?.id;
-      setSelectedIds(firstId ? [firstId] : []);
-      setModifyContext(firstId ? { kind: 'sceneItem', itemId: firstId } : null);
-    },
-    [currentProject?.savedStorySets, updateStoryScene]
-  );
-
-  const handleDeleteStorySet = useCallback(
-    (setId: string) => {
-      store.updateProject('Delete Story Set', (p) => ({
-        ...p,
-        savedStorySets: (p.savedStorySets ?? []).filter((s) => s.id !== setId),
-      }));
-    },
-    [store]
-  );
-
-  const handleResetAnimationKeepSet = useCallback(() => {
-    setIsPlaying(false);
-    setIsRecording(false);
-    setPlayhead(0);
-    updateStoryScene(
-      (prev) => ({
-        ...prev,
-        beats: [],
-        cameraLookCues: [],
-        items: prev.items
-          .filter((it) => it.kind !== 'audio')
-          .map((it) => ({
-            ...it,
-            animSlot: (it.kind === 'character' ? 'idle' : it.animSlot) as StorySceneItem['animSlot'],
-            motionChain: [],
-            dialogueText: '',
-            speechAudioClipId: undefined,
-            dialogueStartNorm: undefined,
-            dialogueDurationNorm: undefined,
-            puppetPose: undefined,
-            handPoses: undefined,
-            expressionId: 'neutral',
-            visemeId: 'rest',
-            animationLayers: undefined,
-            activeLayerId: undefined,
-            keyframes: [
-              {
-                id: `kf_${uid()}`,
-                time: 0,
-                kind: 'transform' as const,
-                position: [...it.position] as [number, number, number],
-                rotationDeg: [...it.rotationDeg] as [number, number, number],
-                scale: [...it.scale] as [number, number, number],
-              },
-            ],
-          })),
-      }),
-      { label: 'New Episode (Keep Set)' }
-    );
-  }, [updateStoryScene]);
 
   const handleEnterWorldFromStory = useCallback(
     (opts?: { ensureMovieSet?: boolean }): boolean => {
@@ -10122,11 +4151,11 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
     <div
       className={
         isPreviewMode
-          ? 'fixed inset-0 z-50 flex flex-col bg-[#0A160E] overflow-hidden'
-          : 'h-full min-h-0 flex flex-col bg-[#B7D0B2] dark:bg-[#0A160E] overflow-hidden'
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#0B0D0C] overflow-hidden'
+          : 'h-full min-h-0 flex flex-col bg-[#E4E7E3] dark:bg-[#0B0D0C] overflow-hidden'
       }
     >
-      {/* Top Symbol Tool Strip + Telemetry HUD + Play Show Button */}
+      {/* Top Toolbar */}
       {!isPreviewMode && (
         <MaybeMobileTopBar
           enabled={isPhone}
@@ -11945,14 +5974,14 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                 : 'pointer-events-none fixed inset-x-0 top-3 z-[60] px-4 flex items-center justify-between'
             }
           >
-            <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0B1710]/85 border-2 border-[#365B43] backdrop-blur-sm flex items-center gap-2 text-xs font-mono font-bold text-[#F3C454] shadow-lg">
+            <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#E7ECE5]/92 dark:bg-[#111412]/90 border border-[#BAC4BB] dark:border-[#2C352F] backdrop-blur-sm flex items-center gap-2 text-xs font-mono font-bold text-[#856A28] dark:text-[#DEC37E] shadow-lg">
               <button
                 type="button"
                 onClick={() => {
                   if (!isPlaying && playhead >= 0.99) setPlayhead(0);
                   setIsPlaying((p) => !p);
                 }}
-                className="p-1 rounded-lg bg-[#2BB673] text-[#09150E] hover:bg-[#34D085]"
+                className="p-1.5 rounded-lg bg-[#5A8770] text-[#F4F7F4] border border-[#3F6351] hover:bg-[#4F7963]"
                 title={isPlaying ? 'Pause' : 'Play'}
               >
                 {isPlaying ? <Pause size={12} /> : <Play size={12} fill="currentColor" />}
@@ -11965,7 +5994,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             <button
               type="button"
               onClick={handleTogglePreviewMode}
-              className="pointer-events-auto px-3.5 py-1.5 rounded-xl bg-[#F3C454] text-[#171C18] border-2 border-[#171C18] text-xs font-black uppercase tracking-wide inline-flex items-center gap-1.5 shadow-xl hover:bg-[#F7D37A]"
+              className="pointer-events-auto px-3.5 py-1.5 rounded-xl bg-[#DEC37E] text-[#1B1D19] border border-[#9B854B]/75 dark:border-[#2C332D] text-xs font-extrabold uppercase tracking-wide inline-flex items-center gap-1.5 shadow-xl hover:bg-[#E5CC8D]"
             >
               <X size={13} strokeWidth={2.8} />
               <span>Edit (Esc)</span>

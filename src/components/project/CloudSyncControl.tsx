@@ -100,7 +100,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
             void cloud.signInWithGoogle().finally(() => setSigningIn(false));
           }}
           title="Sign in with Google to sync projects, rigs, Body Map pins, motions & Drive backups across AI Studio, Desktop, and your own host site ($0 free tier)"
-          className={`inline-flex items-center gap-1.5 font-semibold tracking-tight bg-white hover:bg-[#F8FAFC] text-[#1F1F1F] border-2 border-[#365B43] shadow-[0_2px_0_rgba(10,20,14,0.3)] transition-all active:translate-y-[1px] disabled:opacity-60 whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 font-semibold tracking-tight bg-white hover:bg-[#F8FAFC] text-[#1F1F1F] border border-[#BAC4BB] dark:border-[#37423B] shadow-[0_1.5px_2px_rgba(0,0,0,0.22)] transition-all active:translate-y-[0.5px] disabled:opacity-60 whitespace-nowrap shrink-0 ${
             isEditor ? 'h-7 px-2.5 rounded-lg text-[11px]' : 'px-3 py-2 rounded-xl text-xs'
           }`}
         >
@@ -127,7 +127,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
         aria-haspopup="menu"
         onClick={() => setMenuOpen((prev) => !prev)}
         title="Cloud Sync (Firebase + Google Drive)"
-        className={`inline-flex items-center gap-1.5 font-black uppercase tracking-wider ${heightCls} ${baseCls} ${
+        className={`inline-flex items-center gap-1.5 font-bold uppercase tracking-wider ${heightCls} ${baseCls} ${
           menuOpen ? EMBOSSED_TAB_YELLOW : tabTone
         }`}
       >
@@ -144,7 +144,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
         {needsDriveAction && cloud.status !== 'syncing' && (
           <span
             aria-hidden="true"
-            className="w-1.5 h-1.5 rounded-full bg-amber-400 ring-1 ring-black/25"
+            className="w-1.5 h-1.5 rounded-full bg-[#DEC37E] ring-1 ring-black/25"
           />
         )}
       </button>
@@ -156,29 +156,29 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
             role="menu"
             aria-label="Cloud Sync"
             style={{ top: menuPos.top, right: menuPos.right }}
-            className="fixed z-50 w-[304px] rounded-2xl bg-[#FAF7EF] dark:bg-[#15251B] shadow-[0_8px_0_rgba(10,20,14,0.45)] border-[3px] border-[#365B43] p-3 space-y-2.5 text-slate-900 dark:text-[#F4EFE4]"
+            className="fixed z-50 w-[304px] rounded-2xl bg-[#F3F5F2] dark:bg-[#111412] shadow-[0_8px_24px_rgba(0,0,0,0.45)] border-2 border-[#BAC4BB] dark:border-[#2C352F] p-3 space-y-2.5 text-slate-900 dark:text-[#F0F2EF]"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+              <div className="flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                 <Cloud size={13} />
                 <span>Cloud Sync</span>
               </div>
-              <span className="text-[10px] font-bold text-slate-500 dark:text-[#9CB0A3]">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-[#9AA89F]">
                 {cloud.lastSyncedAt ? formatRelativeTime(cloud.lastSyncedAt) : 'Connected'}
               </span>
             </div>
 
-            <div className="rounded-xl bg-[#E6F0E4] dark:bg-[#0F1C14] border-2 border-[#365B43] px-2.5 py-2 space-y-1">
+            <div className="rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] px-2.5 py-2 space-y-1">
               <div className="text-xs font-extrabold truncate">
                 {cloud.user.displayName || cloud.user.email}
               </div>
               {cloud.user.email && (
-                <div className="text-[11px] text-slate-600 dark:text-[#AFC3B4] truncate">
+                <div className="text-[11px] text-slate-600 dark:text-[#9AA89F] truncate">
                   {cloud.user.email}
                 </div>
               )}
               <div className="flex items-center gap-1.5 text-[11px] font-bold pt-0.5">
-                <HardDrive size={12} className={cloud.driveConnected ? 'text-[#20B46A]' : 'text-amber-500'} />
+                <HardDrive size={12} className={cloud.driveConnected ? 'text-[#5A8770] dark:text-[#7FA992]' : 'text-[#856A28] dark:text-[#DEC37E]'} />
                 <span>
                   {cloud.driveConnected
                     ? 'Google Drive connected (models & media synced)'
@@ -187,10 +187,10 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#E6F0E4] dark:bg-[#0F1C14] border-2 border-[#365B43] px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] px-2.5 py-2">
               <div className="min-w-0">
-                <div className="text-[11px] font-black leading-tight">Sync Mode</div>
-                <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-tight">
+                <div className="text-[11px] font-bold leading-tight">Sync Mode</div>
+                <div className="text-[10px] text-slate-600 dark:text-[#9AA89F] leading-tight">
                   {cloud.autoSyncEnabled
                     ? 'Auto every 3 min when idle'
                     : 'Manual only (protects free quota)'}
@@ -200,10 +200,10 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
                 type="button"
                 aria-pressed={cloud.autoSyncEnabled}
                 onClick={() => cloud.setAutoSyncEnabled(!cloud.autoSyncEnabled)}
-                className={`px-2 py-1 rounded-lg border-2 text-[10px] font-black uppercase tracking-wide shrink-0 transition-colors ${
+                className={`px-2 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-wide shrink-0 transition-colors ${
                   cloud.autoSyncEnabled
-                    ? 'bg-[#2BB673] border-[#1F7E50] text-white'
-                    : 'bg-[#FAF7EF] dark:bg-[#192A20] border-[#365B43] text-slate-700 dark:text-[#C8DCD0]'
+                    ? 'bg-[#5A8770] border-[#3F6351] text-[#F4F7F4]'
+                    : 'bg-[#F3F5F2] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#37423B] text-slate-700 dark:text-[#CDD4CE]'
                 }`}
               >
                 {cloud.autoSyncEnabled ? 'Auto (3m)' : 'Manual'}
@@ -211,14 +211,14 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
             </div>
 
             {cloud.hasPendingLocalChanges && !cloud.quotaExceeded && (
-              <div className="text-[10px] font-bold text-amber-700 dark:text-[#F3C454] px-0.5">
+              <div className="text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E] px-0.5">
                 Local changes saved in this browser — ready to sync.
               </div>
             )}
 
             {cloud.quotaExceeded ? (
-              <div className="rounded-xl bg-amber-500/12 border border-amber-500/50 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200 space-y-1.5">
-                <div className="font-black">Daily Cloud Quota Reached</div>
+              <div className="rounded-xl bg-[#DEC37E]/12 border border-[#DEC37E]/45 px-2.5 py-2 text-[11px] text-[#7D6325] dark:text-[#DEC37E] space-y-1.5">
+                <div className="font-bold">Daily Cloud Quota Reached</div>
                 <p className="text-[10px] leading-snug">
                   Your work is safely saved in this browser. Free daily quota resets at{' '}
                   <strong>midnight Pacific</strong>, or you can upgrade on the{' '}
@@ -249,7 +249,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
                   onClick={() => {
                     void cloud.reconnectDrive();
                   }}
-                  className="h-8 px-2.5 rounded-xl bg-[#F3C454] hover:bg-[#E7B53E] text-[#171C18] text-[11px] font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="h-8 px-2.5 rounded-xl bg-[#DEC37E] hover:bg-[#E5CC8D] text-[#1B1D19] text-[11px] font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <GoogleGIcon size={13} />
                   <span>Reconnect Google Drive</span>
@@ -262,7 +262,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
                 onClick={() => {
                   void cloud.syncNow({ force: true });
                 }}
-                className="h-8 px-2.5 rounded-xl bg-[#2BB673] hover:bg-[#249E62] text-white text-[11px] font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                className="h-8 px-2.5 rounded-xl bg-[#5A8770] hover:bg-[#4F7963] text-[#F4F7F4] text-[11px] font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
               >
                 <RefreshCw size={12} className={cloud.status === 'syncing' ? 'animate-spin' : ''} />
                 <span>
@@ -275,7 +275,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
               </button>
             </div>
 
-            <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug px-0.5">
+            <p className="text-[10px] text-slate-600 dark:text-[#9AA89F] leading-snug px-0.5">
               Projects, Body Map pins, face rigs, Walk/Action overrides, and Motion Vault sync when
               you choose. Large <code>.glb</code> models &amp; media back up in Google Drive (
               <strong>StoryMaker Cloud Sync</strong>).
@@ -287,7 +287,7 @@ export const CloudSyncControl: React.FC<{ variant: 'editor' | 'browser' }> = ({ 
                 setMenuOpen(false);
                 void cloud.signOut();
               }}
-              className="w-full h-8 px-2.5 rounded-xl border-2 border-[#365B43] bg-[#E6F0E4] dark:bg-[#0F1C14] hover:border-rose-500 text-slate-700 dark:text-[#AFC3B4] hover:text-rose-500 text-[11px] font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full h-8 px-2.5 rounded-xl border border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#161A17] hover:border-rose-500 text-slate-700 dark:text-[#9AA89F] hover:text-rose-500 text-[11px] font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <LogOut size={12} />
               <span>Sign Out</span>

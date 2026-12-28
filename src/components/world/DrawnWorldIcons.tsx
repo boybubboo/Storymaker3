@@ -799,13 +799,13 @@ export const DrawnWaterBrushIcon: React.FC<{
     case 'autoLayerRiver':
       return (
         <svg width={size} height={size} viewBox="0 0 44 44" fill="none" aria-hidden="true" className={className}>
-          <rect x="3" y="3" width="38" height="38" rx="10" fill="#172A1E" stroke="currentColor" strokeWidth="2.2" />
+          <rect x="3" y="3" width="38" height="38" rx="10" fill="#18201B" stroke="currentColor" strokeWidth="2.2" />
           {/* Top green grass overhang lips */}
-          <path d="M4 14H15C16.5 14 17.5 16.5 15.5 17.5H4V14ZM40 14H29C27.5 14 26.5 16.5 28.5 17.5H40V14Z" fill="#2BB673" />
+          <path d="M4 14H15C16.5 14 17.5 16.5 15.5 17.5H4V14ZM40 14H29C27.5 14 26.5 16.5 28.5 17.5H40V14Z" fill="#5A8770" />
           {/* Dirt slopes going down */}
           <path d="M4 17.5H14L18 31H26L30 17.5H40V37H4V17.5Z" fill="#8C5D32" />
           {/* Blue water in channel */}
-          <path d="M14.5 19H29.5L26.5 30H17.5L14.5 19Z" fill="#38BDF8" fillOpacity="0.78" />
+          <path d="M14.5 19H29.5L26.5 30H17.5L14.5 19Z" fill="#6398B5" fillOpacity="0.82" />
           {/* Pebbles at bottom of riverbed */}
           <circle cx="19" cy="30.5" r="2" fill="#C2B59B" />
           <circle cx="22.5" cy="31" r="2.2" fill="#A9B0B5" />
@@ -828,20 +828,20 @@ export const DrawnLocalViewIcon: React.FC<DrawnIconProps> = ({
 );
 
 export const EMBOSSED_TAB_BASE =
-  'border-[3px] transition-all active:translate-y-[1px]';
+  'border transition-all active:translate-y-[0.5px]';
 
 export const EMBOSSED_TAB_YELLOW =
-  'bg-[#F3C454] hover:bg-[#F7CF6A] border-[#2F503B] text-[#171C18] uppercase font-black tracking-wide shadow-[inset_0_2px_0_rgba(255,255,255,0.72),inset_0_-3px_0_rgba(168,112,12,0.45),0_4px_0_rgba(10,20,14,0.5)]';
+  'bg-[#DEC37E] hover:bg-[#E5CC8D] border-[#9B854B]/75 dark:border-[#2C332D] text-[#1B1D19] font-semibold tracking-wide shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]';
 
 export const EMBOSSED_TAB_DARK =
-  'bg-[#F1F7EF] dark:bg-[#243C2E] hover:bg-[#F8FCF7] dark:hover:bg-[#2D4A39] border-[#365B43] text-slate-900 dark:text-[#EFE9DB] font-extrabold shadow-[inset_0_2px_0_rgba(255,255,255,0.28),inset_0_-3px_0_rgba(0,0,0,0.34),0_4px_0_rgba(10,20,14,0.48)]';
+  'bg-[#ECEFE9] dark:bg-[#232925] hover:bg-[#F3F5F0] dark:hover:bg-[#2B332E] border-[#BAC4BB] dark:border-[#37423B] text-slate-800 dark:text-[#E5E8E4] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1.5px_0_rgba(0,0,0,0.12),0_1.5px_2px_rgba(0,0,0,0.14)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),inset_0_-1.5px_0_rgba(0,0,0,0.38),0_1.5px_2px_rgba(0,0,0,0.28)]';
 
 export const EMBOSSED_TAB_DARKER =
-  'bg-[#E4EFE2] dark:bg-[#17291E] hover:bg-[#EDF4EB] dark:hover:bg-[#1E3527] border-[#365B43] text-slate-900 dark:text-[#EFE9DB] font-extrabold shadow-[inset_0_2px_0_rgba(255,255,255,0.2),inset_0_-3px_0_rgba(0,0,0,0.42),0_4px_0_rgba(10,20,14,0.5)]';
+  'bg-[#E2E7E0] dark:bg-[#191E1B] hover:bg-[#EAEFE8] dark:hover:bg-[#212824] border-[#C1CBC2] dark:border-[#2D3630] text-slate-700 dark:text-[#CDD4CE] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-1px_0_rgba(0,0,0,0.11),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.07),inset_0_-1px_0_rgba(0,0,0,0.4),0_1px_2px_rgba(0,0,0,0.25)]';
 
 export const EMBOSSED_TAB_GREEN =
-  'bg-[#2BB673] hover:bg-[#23A064] border-[#264733] text-white font-black shadow-[inset_0_2px_0_rgba(255,255,255,0.4),inset_0_-3px_0_rgba(15,82,48,0.45),0_4px_0_rgba(10,20,14,0.5)]';
+  'bg-[#5A8770] hover:bg-[#4F7963] border-[#3F6351] dark:border-[#2D473A] text-[#F4F7F4] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1.5px_0_rgba(16,36,26,0.36),0_1.5px_2px_rgba(0,0,0,0.22)]';
 
 export const EMBOSSED_PANEL_CLASS =
-  'bg-[#E6F0E4] dark:bg-[#15251B] border-[3px] border-[#365B43] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_5px_0_rgba(10,20,14,0.45)]';
+  'bg-[#F3F5F2] dark:bg-[#111412] border-2 border-[#BAC4BB] dark:border-[#2C352F] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_0_rgba(0,0,0,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_5px_0_rgba(0,0,0,0.42)]';
 

@@ -240,18 +240,18 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
   const activeTimePreset = currentLevel ? detectTimeOfDayPreset(currentLevel) : 'noon';
 
   return (
-    <div className="h-dvh min-h-0 flex flex-col bg-[#B7D0B2] dark:bg-[#0A160E] text-slate-900 dark:text-[#F4EFE4] overflow-hidden transition-colors">
+    <div className="h-dvh min-h-0 flex flex-col bg-[#DCE3DA] dark:bg-[#0E110F] text-slate-900 dark:text-[#F0F2EF] overflow-hidden transition-colors">
       {/* Studio Header: Brand + Bold-Bordered Stage Tabs + Actions */}
       <Profiler id="EditorShell.Header" onRender={onEditorProfilerRender}>
         {isPhone ? (
-          <header className="shrink-0 bg-[#AFC9AA] dark:bg-[#0A160E] border-b-2 border-[#365B43] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 z-30">
+          <header className="shrink-0 bg-[#E6EBE4] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 z-30">
             <div className="flex items-center justify-between gap-1.5">
               <button
                 type="button"
                 onClick={() => store.closeProject()}
                 title="Maker — Saved Projects"
                 aria-label="Maker — Saved Projects"
-                className="h-9 px-2.5 rounded-lg border-2 border-[#365B43] bg-[#F1F7EF] dark:bg-[#17291E] text-slate-900 dark:text-[#F3C454] font-black text-[11px] tracking-widest uppercase shrink-0"
+                className="h-9 px-2.5 rounded-lg border border-[#BAC4BB] dark:border-[#2C352F] bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-900 dark:text-[#DEC37E] font-black text-[11px] tracking-widest uppercase shrink-0"
               >
                 MAKER
               </button>
@@ -269,7 +269,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                   className={`h-9 px-2.5 rounded-lg inline-flex items-center justify-center text-[10.5px] uppercase tracking-wider font-black ${SLIM_TAB_BASE} ${
                     store.selectedTab === 'story'
                       ? EMBOSSED_TAB_YELLOW
-                      : 'bg-[#F3C454]/20 border-[#F3C454] text-[#8B5E00] dark:text-[#F3C454]'
+                      : 'bg-[#DEC37E]/15 border-[#DEC37E]/50 text-[#7D6325] dark:text-[#DEC37E]'
                   }`}
                 >
                   STORY
@@ -323,14 +323,14 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 <div
                   role="menu"
                   aria-label="Studio Menu"
-                  className="fixed z-50 top-[calc(max(0.25rem,env(safe-area-inset-top))+2.9rem)] right-[max(0.5rem,env(safe-area-inset-right))] w-60 rounded-2xl border-[3px] border-[#365B43] bg-[#E6F0E4] dark:bg-[#13241A] shadow-[0_8px_0_rgba(10,20,14,0.45)] p-2.5 space-y-2"
+                  className="fixed z-50 top-[calc(max(0.25rem,env(safe-area-inset-top))+2.9rem)] right-[max(0.5rem,env(safe-area-inset-right))] w-60 rounded-2xl border-2 border-[#BAC4BB] dark:border-[#2C352F] bg-[#F3F5F2] dark:bg-[#111412] shadow-[0_10px_28px_rgba(0,0,0,0.45)] p-2.5 space-y-2"
                 >
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       disabled={!store.canUndo}
                       onClick={() => store.undo()}
-                      className={`h-9 px-2.5 rounded-xl text-[11px] font-black uppercase disabled:opacity-35 ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      className={`h-9 px-2.5 rounded-xl text-[11px] font-bold uppercase disabled:opacity-35 ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                     >
                       Undo
                     </button>
@@ -338,13 +338,13 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                       type="button"
                       disabled={!store.canRedo}
                       onClick={() => store.redo()}
-                      className={`h-9 px-2.5 rounded-xl text-[11px] font-black uppercase disabled:opacity-35 ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      className={`h-9 px-2.5 rounded-xl text-[11px] font-bold uppercase disabled:opacity-35 ${SLIM_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                     >
                       Redo
                     </button>
                   </div>
 
-                  <div className="border-t border-[#365B43]/60 pt-2 grid grid-cols-2 gap-1.5">
+                  <div className="border-t border-black/10 dark:border-white/10 pt-2 grid grid-cols-2 gap-1.5">
                     <button
                       ref={createButtonRef}
                       type="button"
@@ -354,7 +354,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                         setCreateMenuOpen(true);
                         setSettingsMenuOpen(false);
                       }}
-                      className={`col-span-2 h-9 px-3 rounded-xl inline-flex items-center justify-center text-[11px] font-black uppercase tracking-wider ${SLIM_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                      className={`col-span-2 h-9 px-3 rounded-xl inline-flex items-center justify-center text-[11px] font-bold uppercase tracking-wider ${SLIM_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                     >
                       Makers
                     </button>
@@ -364,7 +364,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                         setMobileShellMenuOpen(false);
                         triggerSyncToStory(false);
                       }}
-                      className={`h-9 px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] font-black uppercase tracking-wider ${SLIM_TAB_BASE} ${
+                      className={`h-9 px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] font-bold uppercase tracking-wider ${SLIM_TAB_BASE} ${
                         store.storySyncAvailability.isActiveInStory
                           ? EMBOSSED_TAB_GREEN
                           : EMBOSSED_TAB_DARK
@@ -387,7 +387,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                     </button>
                   </div>
 
-                  <div className="border-t border-[#365B43]/60 pt-2 flex flex-col gap-1.5">
+                  <div className="border-t border-black/10 dark:border-white/10 pt-2 flex flex-col gap-1.5">
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         ref={settingsButtonRef}
@@ -433,7 +433,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
             )}
           </header>
         ) : (
-        <header className="shrink-0 bg-[#AFC9AA] dark:bg-[#0A160E] border-b-2 border-[#365B43] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30 overflow-hidden">
+        <header className="shrink-0 bg-[#E6EBE4] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30 overflow-hidden">
           {/* Left: Word-only MAKER Logo */}
           <div className="flex items-center gap-1.5 shrink-0 min-w-0">
             <button
@@ -441,7 +441,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
               onClick={() => store.closeProject()}
               title="Maker — Saved Projects"
               aria-label="Maker — Saved Projects"
-              className="h-7 px-2.5 rounded-lg border-2 border-[#365B43] bg-[#F1F7EF] dark:bg-[#17291E] hover:border-[#F3C454] text-slate-900 dark:text-[#F3C454] font-black text-xs tracking-widest uppercase transition-colors shrink-0"
+              className="h-7 px-2.5 rounded-lg border border-[#BAC4BB] dark:border-[#2C352F] bg-[#F3F5F2] dark:bg-[#191E1B] hover:border-[#DEC37E]/70 text-slate-900 dark:text-[#DEC37E] font-black text-xs tracking-widest uppercase transition-colors shrink-0"
             >
               MAKER
             </button>
@@ -459,10 +459,10 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                   type="button"
                   onClick={() => store.setSelectedTab('story')}
                   title="STORY — Non-AI 3D Animation & Scene Studio"
-                  className={`h-7 px-3 rounded-lg inline-flex items-center justify-center text-[11px] uppercase tracking-wider font-black ${SLIM_TAB_BASE} ${
+                  className={`h-7 px-3 rounded-lg inline-flex items-center justify-center text-[11px] uppercase tracking-wider font-bold ${SLIM_TAB_BASE} ${
                     store.selectedTab === 'story'
                       ? EMBOSSED_TAB_YELLOW
-                      : 'bg-[#F3C454]/20 border-[#F3C454] text-[#8B5E00] dark:text-[#F3C454] hover:bg-[#F3C454]/35'
+                      : 'bg-[#DEC37E]/15 border-[#DEC37E]/50 text-[#7D6325] dark:text-[#DEC37E] hover:bg-[#DEC37E]/25'
                   }`}
                 >
                   STORY
@@ -516,7 +516,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 onClick={() => triggerSyncToStory(false)}
                 title={store.storySyncAvailability.buttonTitle}
                 aria-label={store.storySyncAvailability.buttonTitle}
-                className={`h-7 px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 text-[11px] font-black uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454] ${SLIM_TAB_BASE} ${
+                className={`h-7 px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E] ${SLIM_TAB_BASE} ${
                   store.storySyncAvailability.isActiveInStory
                     ? EMBOSSED_TAB_GREEN
                     : EMBOSSED_TAB_DARK
@@ -552,17 +552,17 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                   disabled={!store.canUndo}
                   onClick={() => store.undo()}
                   title={store.canUndo ? `Undo ${store.undoLabel}` : 'Undo'}
-                  className="h-full px-2 text-[11px] font-extrabold uppercase tracking-wide disabled:opacity-35 text-slate-700 dark:text-[#E5E0D3] hover:bg-white dark:hover:bg-[#23352B] transition-colors"
+                  className="h-full px-2 text-[11px] font-bold uppercase tracking-wide disabled:opacity-35 text-slate-700 dark:text-[#E5E8E4] hover:bg-white dark:hover:bg-[#2B332E] transition-colors"
                 >
                   Undo
                 </button>
-                <span aria-hidden="true" className="w-px h-4 bg-[#365B43]" />
+                <span aria-hidden="true" className="w-px h-4 bg-black/15 dark:bg-white/15" />
                 <button
                   type="button"
                   disabled={!store.canRedo}
                   onClick={() => store.redo()}
                   title="Redo"
-                  className="h-full px-2 text-[11px] font-extrabold uppercase tracking-wide disabled:opacity-35 text-slate-700 dark:text-[#E5E0D3] hover:bg-white dark:hover:bg-[#23352B] transition-colors"
+                  className="h-full px-2 text-[11px] font-bold uppercase tracking-wide disabled:opacity-35 text-slate-700 dark:text-[#E5E8E4] hover:bg-white dark:hover:bg-[#2B332E] transition-colors"
                 >
                   Redo
                 </button>
@@ -626,15 +626,15 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-12 left-1/2 -translate-x-1/2 z-[70] max-w-[min(92vw,34rem)] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-[#365B43] bg-[#FAF7EF] dark:bg-[#15251B] text-slate-900 dark:text-[#F4EFE4] shadow-[0_6px_0_rgba(10,20,14,0.35)] text-xs font-bold"
+          className="fixed top-12 left-1/2 -translate-x-1/2 z-[70] max-w-[min(92vw,34rem)] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-[#BAC4BB] dark:border-[#2C352F] bg-[#F3F5F2] dark:bg-[#111412] text-slate-900 dark:text-[#F0F2EF] shadow-[0_8px_24px_rgba(0,0,0,0.4)] text-xs font-bold"
         >
           <RefreshCw
             size={14}
             strokeWidth={2.5}
             className={
               syncBanner.kind === 'synced'
-                ? 'shrink-0 text-[#20B46A]'
-                : 'shrink-0 text-[#D97706] dark:text-[#F3C454]'
+                ? 'shrink-0 text-[#5A8770] dark:text-[#7FA992]'
+                : 'shrink-0 text-[#856A28] dark:text-[#DEC37E]'
             }
             aria-hidden="true"
           />
@@ -643,7 +643,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
             <button
               type="button"
               onClick={() => triggerSyncToStory(true)}
-              className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2BB673] hover:bg-[#249E62] text-white font-black text-[11px] uppercase tracking-wide whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]"
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-[#5A8770] hover:bg-[#4F7963] text-[#F4F7F4] font-bold text-[11px] uppercase tracking-wide whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E]"
             >
               Import to Story
             </button>
@@ -655,7 +655,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 setSyncBanner(null);
                 store.setSelectedTab('story');
               }}
-              className="shrink-0 px-2.5 py-1 rounded-lg bg-[#F3C454] hover:bg-[#E7B53E] text-[#171C18] font-black text-[11px] uppercase tracking-wide whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#365B43]"
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-[#DEC37E] hover:bg-[#E5CC8D] text-[#1B1D19] font-bold text-[11px] uppercase tracking-wide whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A8770]"
             >
               Go to Story
             </button>
@@ -664,7 +664,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
             type="button"
             onClick={() => setSyncBanner(null)}
             aria-label="Dismiss sync notification"
-            className="shrink-0 p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-[#AFC3B4] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]"
+            className="shrink-0 p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-[#9AA89F] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E]"
           >
             <X size={13} aria-hidden="true" />
           </button>
@@ -682,9 +682,9 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
             role="menu"
             aria-label="Create Maker Studios"
             style={{ top: createMenuPos.top, right: createMenuPos.right }}
-            className="fixed z-50 w-72 max-h-[calc(100dvh-100px)] overflow-y-auto maker-scroll rounded-2xl bg-[#FAF7EF] dark:bg-[#15251B] shadow-[0_8px_0_rgba(10,20,14,0.45)] border-[3px] border-[#365B43] py-2"
+            className="fixed z-50 w-72 max-h-[calc(100dvh-100px)] overflow-y-auto maker-scroll rounded-2xl bg-[#F3F5F2] dark:bg-[#111412] shadow-[0_10px_28px_rgba(0,0,0,0.45)] border-2 border-[#BAC4BB] dark:border-[#2C352F] py-2"
           >
-            <div className="px-3.5 py-1 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <div className="px-3.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Maker Studios
             </div>
             {[
@@ -692,21 +692,21 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 label: 'Object Maker',
                 desc: 'Sculpt props & mechanisms',
                 Icon: Shapes,
-                color: '#F3C454',
+                color: '#DEC37E',
                 action: () => store.openObjectMaker(),
               },
               {
                 label: 'Plant Maker',
                 desc: 'Leaves, fans & flowers',
                 Icon: Sprout,
-                color: '#2BB673',
+                color: '#7FA992',
                 action: () => store.openPlantMaker(),
               },
               {
                 label: 'Character Maker',
                 desc: 'Clay rig, morphs & voices',
                 Icon: User,
-                color: '#F3C454',
+                color: '#DEC37E',
                 action: () => {
                   store.closeCharacterMaker();
                   store.setSelectedTab('character');
@@ -716,28 +716,28 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 label: 'Sculpt Studio',
                 desc: 'Non-destructive sculpt & detail bakes',
                 Icon: PenTool,
-                color: '#38BDF8',
+                color: '#78AFC9',
                 action: () => store.openSculptStudio(),
               },
               {
                 label: 'Creature Maker',
                 desc: 'Animals, beasts & abilities',
                 Icon: Sparkles,
-                color: '#F59E0B',
+                color: '#CF8B57',
                 action: () => store.openMonsterMaker(),
               },
               {
                 label: 'Tree Maker',
                 desc: 'Canopy trunks & branches',
                 Icon: Trees,
-                color: '#2BB673',
+                color: '#7FA992',
                 action: () => store.openTreeMaker(),
               },
               {
                 label: 'Building Maker Kit',
                 desc: 'Modular walls, roofs & doors',
                 Icon: Box,
-                color: '#F59E0B',
+                color: '#CF8B57',
                 action: () => {
                   const targetLvlId = currentLevel?.id ?? store.selectedLevelID ?? 'level';
                   store.setSelectedTab('world');
@@ -778,17 +778,17 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                     store.setSculptStudioOpen(false);
                     item.action();
                   }}
-                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#E4EFE2] dark:hover:bg-[#243C2E] transition-colors"
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420] transition-colors"
                 >
                   <span
-                    className="w-8 h-8 rounded-xl border-2 border-[#365B43] bg-[#D1E2CE] dark:bg-[#0F1C14] flex items-center justify-center shrink-0"
+                    className="w-8 h-8 rounded-xl border border-[#BAC4BB] dark:border-[#2C352F] bg-[#E3E8E1] dark:bg-[#161A17] flex items-center justify-center shrink-0"
                     style={{ color: item.color }}
                   >
                     <Icon size={14} />
                   </span>
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold leading-tight">{item.label}</div>
-                    <div className="text-[11px] text-slate-600 dark:text-[#AFC3B4]">
+                    <div className="text-[11px] text-slate-600 dark:text-[#9AA89F]">
                       {item.desc}
                     </div>
                   </div>
@@ -796,8 +796,8 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
               );
             })}
 
-            <div className="my-1.5 border-t-2 border-[#365B43]" />
-            <div className="px-3.5 py-1 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <div className="my-1.5 border-t border-black/10 dark:border-white/10" />
+            <div className="px-3.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Sky, Surfaces &amp; Effects
             </div>
             {[
@@ -805,7 +805,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 label: 'FX Library (Bottom Dock)',
                 desc: 'Campfires, waterfalls & magic emitters',
                 Icon: Sparkles,
-                color: '#F59E0B',
+                color: '#CF8B57',
                 action: () => {
                   const targetLvlId = currentLevel?.id ?? store.selectedLevelID ?? 'level';
                   store.setSelectedTab('world');
@@ -821,14 +821,14 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 label: 'Post FX & Lighting',
                 desc: 'Bloom glow, vignette & tone mapping',
                 Icon: Film,
-                color: '#EC4899',
+                color: '#DEC37E',
                 action: () => store.setShowingPostFx(true),
               },
               {
                 label: 'Atmosphere & Sky',
                 desc: 'Sun, moon, fog, clouds & storm',
                 Icon: CloudSun,
-                color: '#38BDF8',
+                color: '#78AFC9',
                 action: () => {
                   store.setSelectedTab('world');
                   store.setShowingAtmosphereDrawer(true);
@@ -838,21 +838,21 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 label: 'Skybox & Lighting',
                 desc: 'Sky dome panorama & environment',
                 Icon: Sun,
-                color: '#0EA5E9',
+                color: '#DEC37E',
                 action: () => store.setShowingSkybox(true),
               },
               {
                 label: 'Texture Maker',
                 desc: 'Procedural noise & tileable surfaces',
                 Icon: Layers,
-                color: '#F3C454',
+                color: '#DEC37E',
                 action: () => store.setShowingTextureStudio(true),
               },
               {
                 label: 'Vertex Paint',
                 desc: 'Hand-paint moss & foliage tint',
                 Icon: Paintbrush,
-                color: '#F3C454',
+                color: '#DEC37E',
                 action: () =>
                   store.setVertexPaintTarget(store.selectedEntityID ?? 'forestTree'),
               },
@@ -860,7 +860,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                 label: 'Terrain Heightmap',
                 desc: 'Sculpt elevation, peaks & grottos',
                 Icon: Mountain,
-                color: '#2BB673',
+                color: '#7FA992',
                 action: () => store.setShowingTerrainEditor(true),
               },
             ].map((item) => {
@@ -892,12 +892,12 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                     store.setSculptStudioOpen(false);
                     item.action();
                   }}
-                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 text-left text-xs font-bold hover:bg-[#E4EFE2] dark:hover:bg-[#243C2E] transition-colors"
+                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 text-left text-xs font-bold hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420] transition-colors"
                 >
                   <Icon size={14} style={{ color: item.color }} className="shrink-0" />
                   <div className="min-w-0">
                     <div className="leading-tight">{item.label}</div>
-                    <div className="text-[10px] text-slate-500 dark:text-[#9CB0A3] font-medium leading-none">
+                    <div className="text-[10px] text-slate-500 dark:text-[#9AA89F] font-medium leading-none">
                       {item.desc}
                     </div>
                   </div>
@@ -918,29 +918,29 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
             role="menu"
             aria-label="Studio Settings"
             style={{ top: settingsMenuPos.top, right: settingsMenuPos.right }}
-            className="fixed z-50 w-72 max-h-[calc(100dvh-100px)] overflow-y-auto maker-scroll rounded-2xl bg-[#E6F0E4] dark:bg-[#15251B] shadow-[0_8px_0_rgba(10,20,14,0.45)] border-[3px] border-[#365B43] p-2.5 space-y-2"
+            className="fixed z-50 w-72 max-h-[calc(100dvh-100px)] overflow-y-auto maker-scroll rounded-2xl bg-[#F3F5F2] dark:bg-[#111412] shadow-[0_10px_28px_rgba(0,0,0,0.45)] border-2 border-[#BAC4BB] dark:border-[#2C352F] p-2.5 space-y-2"
           >
-            <div className="px-1.5 py-0.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <div className="px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Preferences
             </div>
 
-            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <span className="text-xs font-bold">Appearance</span>
               <ThemeToggle theme={store.theme} onChange={store.setTheme} compact />
             </div>
 
-            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] cursor-pointer">
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] cursor-pointer">
               <span className="text-xs font-bold">Guided Workflow Hints</span>
               <input
                 type="checkbox"
                 checked={hintsEnabled}
                 onChange={(e) => setHintsEnabled(e.target.checked)}
-                className="accent-[#F3C454] w-4 h-4"
+                className="accent-[#DEC37E] w-4 h-4"
               />
             </label>
 
-            <div className="border-t-2 border-[#365B43] pt-1.5">
-              <div className="px-1.5 pb-1 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <div className="border-t border-black/10 dark:border-white/10 pt-1.5">
+              <div className="px-1.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                 World &amp; Project Tools
               </div>
               <div className="space-y-0.5">
@@ -950,17 +950,17 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                     setSettingsMenuOpen(false);
                     store.setShowingAtmosphereDrawer(!store.showingAtmosphereDrawer);
                   }}
-                  className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-xs font-bold hover:bg-[#D1E2CE] dark:hover:bg-[#243C2E]"
+                  className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-xs font-bold hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420]"
                 >
                   <span className="flex items-center gap-2.5">
                     <TimeOfDayIcon
                       preset={activeTimePreset}
                       size={14}
-                      className="text-[#38BDF8]"
+                      className="text-[#78AFC9]"
                     />
                     <span>Atmosphere &amp; Sky</span>
                   </span>
-                  <CloudSun size={13} className="text-slate-500 dark:text-[#AFC3B4]" />
+                  <CloudSun size={13} className="text-slate-500 dark:text-[#9AA89F]" />
                 </button>
 
                 <button
@@ -969,13 +969,13 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
                     setSettingsMenuOpen(false);
                     store.setShowingAssetVault(true);
                   }}
-                  className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-xs font-bold hover:bg-[#D1E2CE] dark:hover:bg-[#243C2E]"
+                  className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-xs font-bold hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420]"
                 >
                   <span className="flex items-center gap-2.5">
-                    <Box size={14} className="text-[#F3C454]" />
+                    <Box size={14} className="text-[#DEC37E]" />
                     <span>3D Asset Vault</span>
                   </span>
-                  <span className="text-[11px] font-bold tabular-nums text-slate-500 dark:text-[#AFC3B4]">
+                  <span className="text-[11px] font-bold tabular-nums text-slate-500 dark:text-[#9AA89F]">
                     {store.customAssets.length}
                   </span>
                 </button>
@@ -1159,7 +1159,7 @@ export const EditorShell: React.FC<{ store: MakerStore }> = ({ store }) => {
           )}
 
         {store.rigFaceStudioOpen && (
-          <div className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col bg-[#B7D0B2] dark:bg-[#0A160E] overflow-hidden">
+          <div className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col bg-[#DCE3DA] dark:bg-[#0E110F] overflow-hidden">
             <MotionStage
               store={store}
               onClose={() => store.setRigFaceStudioOpen(false)}

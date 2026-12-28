@@ -13,6 +13,7 @@ import {
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
 import { DEFAULT_HAND_POSE } from '../storyHelpers';
+import { INSPECTOR_SURFACE_CLASSES } from './StoryRightShared';
 
 export interface StoryHandGripValue {
   wristBendDeg: number;
@@ -103,6 +104,7 @@ export const StoryHandGripControllerCard: React.FC<
   subtitle,
   configured,
 }) => {
+  const sfx = INSPECTOR_SURFACE_CLASSES;
   const [internalSide, setInternalSide] = useState<'left' | 'right' | 'both'>('right');
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const isOpen = controlledOpen ?? internalOpen;
@@ -183,13 +185,13 @@ export const StoryHandGripControllerCard: React.FC<
       </div>
 
       {/* 1. Wrist Bend Forward / Backward & Hand Rotation */}
-      <div className="p-2 rounded-xl bg-[#E6F0E4]/65 dark:bg-[#15251B]/90 border border-[#365B43]/80 space-y-2">
-        <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3]">
+      <div className={`${sfx.subCardTight} space-y-2`}>
+        <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#9AA39C]">
           <span>Wrist Bend, Rotate &amp; Tilt</span>
           <button
             type="button"
             onClick={() => onUpdateSide(side, { wristBendDeg: 0, wristRotateDeg: 0, wristTiltDeg: 0 })}
-            className="px-1.5 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
+            className={`px-1.5 py-0.5 rounded text-[10px] ${sfx.miniBtn}`}
             title="Reset wrist bend, rotation & tilt to 0°"
           >
             0°
@@ -201,13 +203,13 @@ export const StoryHandGripControllerCard: React.FC<
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span>Bend Back / Fwd</span>
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+              <span className="font-mono text-[11px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                 {cur.wristBendDeg > 0 ? `+${Math.round(cur.wristBendDeg)}` : Math.round(cur.wristBendDeg)}°
               </span>
               <button
                 type="button"
                 onClick={() => onUpdateSide(side, { wristBendDeg: 0 })}
-                className="px-1 py-0.2 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                className={`px-1 py-0.2 rounded text-[10px] ${sfx.miniBtn}`}
               >
                 0
               </button>
@@ -220,26 +222,26 @@ export const StoryHandGripControllerCard: React.FC<
             step={1}
             value={cur.wristBendDeg}
             onChange={(e) => onUpdateSide(side, { wristBendDeg: Number(e.target.value) })}
-            className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+            className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#BAC4BB] dark:bg-[#2C352F] rounded-lg"
           />
-          <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+          <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-[#9AA39C]">
             <span>Backward</span>
             <span>Forward</span>
           </div>
         </div>
 
         {/* Rotate Hand */}
-        <div className="space-y-0.5 pt-1 border-t border-[#365B43]/40">
+        <div className={`space-y-0.5 pt-1 ${sfx.dividerSub}`}>
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span>Rotate Hand</span>
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+              <span className="font-mono text-[11px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                 {cur.wristRotateDeg > 0 ? `+${Math.round(cur.wristRotateDeg)}` : Math.round(cur.wristRotateDeg)}°
               </span>
               <button
                 type="button"
                 onClick={() => onUpdateSide(side, { wristRotateDeg: 0 })}
-                className="px-1 py-0.2 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                className={`px-1 py-0.2 rounded text-[10px] ${sfx.miniBtn}`}
               >
                 0
               </button>
@@ -252,26 +254,26 @@ export const StoryHandGripControllerCard: React.FC<
             step={1}
             value={cur.wristRotateDeg}
             onChange={(e) => onUpdateSide(side, { wristRotateDeg: Number(e.target.value) })}
-            className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+            className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#BAC4BB] dark:bg-[#2C352F] rounded-lg"
           />
-          <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+          <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-[#9AA39C]">
             <span>Twist In</span>
             <span>Twist Out</span>
           </div>
         </div>
 
         {/* Wrist Tilt / Side Wave */}
-        <div className="space-y-0.5 pt-1 border-t border-[#365B43]/40">
+        <div className={`space-y-0.5 pt-1 ${sfx.dividerSub}`}>
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span>Side Tilt / Wave</span>
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+              <span className="font-mono text-[11px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                 {wristTiltVal > 0 ? `+${Math.round(wristTiltVal)}` : Math.round(wristTiltVal)}°
               </span>
               <button
                 type="button"
                 onClick={() => onUpdateSide(side, { wristTiltDeg: 0 })}
-                className="px-1 py-0.2 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                className={`px-1 py-0.2 rounded text-[10px] ${sfx.miniBtn}`}
               >
                 0
               </button>
@@ -284,9 +286,9 @@ export const StoryHandGripControllerCard: React.FC<
             step={1}
             value={wristTiltVal}
             onChange={(e) => onUpdateSide(side, { wristTiltDeg: Number(e.target.value) })}
-            className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+            className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#BAC4BB] dark:bg-[#2C352F] rounded-lg"
           />
-          <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+          <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-[#9AA39C]">
             <span>Pinky Side</span>
             <span>Thumb Side</span>
           </div>
@@ -294,11 +296,11 @@ export const StoryHandGripControllerCard: React.FC<
       </div>
 
       {/* 2. Grip Open <-> Closed Slider */}
-      <div className="p-2 rounded-xl bg-[#E6F0E4]/65 dark:bg-[#15251B]/90 border border-[#365B43]/80 space-y-1">
+      <div className={`${sfx.subCardTight} space-y-1`}>
         <div className="flex items-center justify-between text-[11px] font-bold">
           <span>Grip Open ↔ Closed</span>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[10px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+            <span className="font-mono text-[10px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
               {cur.fingerBend < -0.02
                 ? `Open ${Math.round(Math.abs(cur.fingerBend) * 200)}%`
                 : cur.fingerBend > 0.02
@@ -318,7 +320,7 @@ export const StoryHandGripControllerCard: React.FC<
                   preset: 'open',
                 })
               }
-              className="px-1 py-0.2 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+              className={`px-1 py-0.2 rounded text-[10px] ${sfx.miniBtn}`}
             >
               0
             </button>
@@ -342,19 +344,19 @@ export const StoryHandGripControllerCard: React.FC<
               preset: undefined,
             });
           }}
-          className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+          className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#BAC4BB] dark:bg-[#2C352F] rounded-lg"
         />
-        <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+        <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-[#9AA39C]">
           <span>Grip Open</span>
           <span>Grip Closed</span>
         </div>
 
         {/* Grouped Finger Controls: 4-Finger Curl & Thumb-Index Pinch */}
-        <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-[#365B43]/40">
+        <div className={`grid grid-cols-2 gap-2 pt-1.5 ${sfx.dividerSub}`}>
           <div className="space-y-0.5">
-            <div className="flex items-center justify-between text-[9.5px] font-bold">
+            <div className="flex items-center justify-between text-[10px] font-bold">
               <span>4-Finger Curl</span>
-              <span className="font-mono text-[9px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+              <span className="font-mono text-[10px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                 {Math.round(fourFingerAvg * 100)}%
               </span>
             </div>
@@ -374,13 +376,13 @@ export const StoryHandGripControllerCard: React.FC<
                   preset: undefined,
                 });
               }}
-              className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+              className="w-full accent-[#DEC37E] cursor-pointer h-1 bg-[#BAC4BB] dark:bg-[#2C352F] rounded"
             />
           </div>
           <div className="space-y-0.5">
-            <div className="flex items-center justify-between text-[9.5px] font-bold">
+            <div className="flex items-center justify-between text-[10px] font-bold">
               <span>Pinch (T+I)</span>
-              <span className="font-mono text-[9px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+              <span className="font-mono text-[10px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                 {Math.round(pinchAvg * 100)}%
               </span>
             </div>
@@ -398,17 +400,17 @@ export const StoryHandGripControllerCard: React.FC<
                   preset: undefined,
                 });
               }}
-              className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+              className="w-full accent-[#DEC37E] cursor-pointer h-1 bg-[#BAC4BB] dark:bg-[#2C352F] rounded"
             />
           </div>
         </div>
 
         {/* Finger Spacing: Together <-> Spread */}
-        <div className="space-y-1 pt-1.5 border-t border-[#365B43]/40">
+        <div className={`space-y-1 pt-1.5 ${sfx.dividerSub}`}>
           <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
             <span>Finger Spacing</span>
             <div className="flex items-center gap-1">
-              <span className="font-mono text-[9.5px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+              <span className="font-mono text-[10px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                 {(cur.splay ?? 0) <= -0.05
                   ? `Together ${Math.round(Math.abs(cur.splay ?? 0) * 200)}%`
                   : (cur.splay ?? 0) >= 0.05
@@ -419,10 +421,10 @@ export const StoryHandGripControllerCard: React.FC<
                 type="button"
                 onClick={() => onUpdateSide(side, { splay: -0.5 })}
                 title="Press all fingers close together (no gaps)"
-                className={`px-1.5 py-0.5 rounded text-[8.5px] font-extrabold border transition-colors ${
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border transition-colors ${
                   (cur.splay ?? 0) <= -0.4
-                    ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                    : 'bg-[#C3D7C0]/60 dark:bg-[#13241A] border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC]'
+                    ? 'bg-[#DEC37E] text-[#1B1D19] border-[#A88B44]'
+                    : sfx.miniBtn
                 }`}
               >
                 Together
@@ -431,7 +433,7 @@ export const StoryHandGripControllerCard: React.FC<
                 type="button"
                 onClick={() => onUpdateSide(side, { splay: 0 })}
                 title="Reset finger spacing to neutral (0)"
-                className="px-1 py-0.5 rounded text-[8.5px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:border-[#F3C454]"
+                className={`px-1 py-0.5 rounded text-[10px] ${sfx.miniBtn}`}
               >
                 0
               </button>
@@ -450,9 +452,9 @@ export const StoryHandGripControllerCard: React.FC<
                 preset: undefined,
               })
             }
-            className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+            className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#BAC4BB] dark:bg-[#2C352F] rounded-lg"
           />
-          <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+          <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-[#9AA39C]">
             <span>Fingers Together</span>
             <span>Spread Wide</span>
           </div>
@@ -460,8 +462,8 @@ export const StoryHandGripControllerCard: React.FC<
       </div>
 
       {/* 3. Individual Finger Sliders (Extended <-> Curled) */}
-      <div className="p-2 rounded-xl bg-[#E6F0E4]/65 dark:bg-[#15251B]/90 border border-[#365B43]/80 space-y-1.5">
-        <div className="flex items-center justify-between gap-1 text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3]">
+      <div className={`${sfx.subCardTight} space-y-1.5`}>
+        <div className="flex items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#9AA39C]">
           <span>Individual Fingers</span>
           <div className="flex items-center gap-1 normal-case tracking-normal">
             <button
@@ -479,10 +481,10 @@ export const StoryHandGripControllerCard: React.FC<
                 })
               }
               title="Flat hand with fingers pressed tightly together (no gaps)"
-              className={`px-1.5 py-0.5 rounded text-[8.5px] font-extrabold border transition-colors ${
+              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border transition-colors ${
                 cur.preset === 'together' || ((cur.splay ?? 0) <= -0.4 && cur.fingerBend < 0.15)
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                  : 'bg-[#C3D7C0]/60 dark:bg-[#13241A] border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC]'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border-[#A88B44]'
+                  : sfx.miniBtn
               }`}
             >
               Together
@@ -509,7 +511,7 @@ export const StoryHandGripControllerCard: React.FC<
                     preset: btn.p,
                   })
                 }
-                className="px-1.5 py-0.5 rounded text-[8.5px] font-extrabold bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC]"
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${sfx.miniBtn}`}
               >
                 {btn.label}
               </button>
@@ -524,13 +526,13 @@ export const StoryHandGripControllerCard: React.FC<
                 <div className="flex items-center justify-between text-[10px] font-bold">
                   <span>{label}</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+                    <span className="font-mono text-[10px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
                       {formatGripReadout(val)}
                     </span>
                     <button
                       type="button"
                       onClick={() => onUpdateSide(side, { [key]: 0, preset: undefined })}
-                      className="px-1 py-0.2 rounded text-[8px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                      className={`px-1 py-0.2 rounded text-[10px] ${sfx.miniBtn}`}
                     >
                       0
                     </button>
@@ -545,7 +547,7 @@ export const StoryHandGripControllerCard: React.FC<
                   onChange={(e) =>
                     onUpdateSide(side, { [key]: Number(e.target.value), preset: undefined })
                   }
-                  className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+                  className="w-full accent-[#DEC37E] cursor-pointer h-1 bg-[#BAC4BB] dark:bg-[#2C352F] rounded"
                 />
               </div>
             );
@@ -580,35 +582,33 @@ export const StoryHandGripControllerCard: React.FC<
 
   if (collapsible) {
     return (
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className={sfx.card}>
         <button
           type="button"
           onClick={toggleOpen}
-          className="w-full px-2.5 py-2 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]"
+          className="w-full px-2.5 py-2 flex items-center justify-between text-[10.5px] font-semibold text-slate-900 dark:text-zinc-100 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
         >
           <span className="inline-flex items-center gap-1.5">
             {configured !== undefined && (
               <span
                 className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-                  configured
-                    ? 'bg-[#2BB673] shadow-[0_0_6px_rgba(43,182,115,0.7)]'
-                    : 'bg-[#365B43]/60'
+                  configured ? 'bg-[#DEC37E]' : 'bg-slate-300 dark:bg-zinc-600'
                 }`}
                 title={configured ? 'Configured' : 'Default'}
               />
             )}
-            <Hand size={12} />
+            <Hand size={12} className="text-slate-500 dark:text-zinc-400" />
             <span>Hand &amp; Grip Controller</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] normal-case tracking-normal shrink-0 tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-normal shrink-0 tabular-nums text-slate-500 dark:text-zinc-500">
             {editedLabel ? <span>{editedLabel}</span> : null}
             {isOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </span>
         </button>
         {isOpen && (
-          <div className="px-2.5 pb-2.5 pt-1 border-t border-[#365B43]/50 space-y-2">
+          <div className={`px-2.5 pb-2.5 pt-1 ${sfx.dividerTop} space-y-2`}>
             {subtitle && (
-              <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">{subtitle}</div>
+              <div className="text-[10px] text-slate-500 dark:text-zinc-500">{subtitle}</div>
             )}
             {body}
           </div>
@@ -618,14 +618,14 @@ export const StoryHandGripControllerCard: React.FC<
   }
 
   return (
-    <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+    <div className={sfx.cardPad}>
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-          <Hand size={12} />
+        <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-900 dark:text-zinc-100">
+          <Hand size={12} className="text-slate-500 dark:text-zinc-400" />
           <span>Hand &amp; Grip Controller</span>
         </span>
         {subtitle && (
-          <span className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">{subtitle}</span>
+          <span className="text-[10px] text-slate-500 dark:text-zinc-500">{subtitle}</span>
         )}
       </div>
       {body}

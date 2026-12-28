@@ -288,40 +288,42 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') onSelectAndFocus(id, kind);
         }}
-        className={`group px-2.5 py-2 rounded-xl border-2 flex items-center gap-2 cursor-pointer transition-colors ${
+        className={`group px-2.5 py-2 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${
           opts?.indented ? 'ml-5' : ''
         } ${
           isDropOver
-            ? 'bg-[#2BB673]/25 border-[#2BB673]'
+            ? 'bg-[#5A8770]/22 border-[#5A8770]'
             : isLiveCam && isSelected
-            ? 'bg-[#0F2636]/90 border-[#38BDF8] shadow-[inset_3px_0_0_#38BDF8] text-[#FFF5C8]'
+            ? 'bg-[#6398B5]/18 border-[#6398B5] shadow-[inset_3px_0_0_#6398B5] text-slate-900 dark:text-[#ECEFEA]'
             : isLiveCam
-            ? 'bg-[#0F2636]/75 border-[#38BDF8]/85 shadow-[inset_3px_0_0_#38BDF8] text-[#E0F2FE]'
+            ? 'bg-[#6398B5]/12 border-[#6398B5]/80 shadow-[inset_3px_0_0_#6398B5] text-slate-900 dark:text-[#ECEFEA]'
             : isSelected
-            ? 'bg-[#F3C454]/20 border-[#F3C454] text-slate-900 dark:text-[#FFF5C8]'
-            : 'bg-[#D1E2CE]/70 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#F3C454]/60'
+            ? 'bg-[#DEC37E]/18 border-[#DEC37E] text-slate-900 dark:text-[#ECEFEA]'
+            : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/65'
         }`}
       >
         <span
           className={`shrink-0 ${
-            isLiveCam ? 'text-[#38BDF8]' : 'text-[#D99B26] dark:text-[#F3C454]'
+            isLiveCam ? 'text-[#3F6B82] dark:text-[#6398B5]' : 'text-[#856A28] dark:text-[#DEC37E]'
           }`}
         >
           {icon}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-xs font-extrabold truncate leading-tight">{label}</span>
+            <span className="text-xs font-extrabold truncate leading-tight text-slate-900 dark:text-[#ECEFEA]">
+              {label}
+            </span>
             {isLiveCam && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-[#38BDF8]/20 border border-[#38BDF8]/70 text-[9px] font-black uppercase tracking-wider text-[#38BDF8] shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] shadow-[0_0_5px_rgba(56,189,248,0.9)]" />
+              <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-[#6398B5]/20 border border-[#6398B5]/70 text-[10px] font-extrabold uppercase tracking-wider text-[#3F6B82] dark:text-[#8EB6CD] shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#6398B5]" />
                 Live
               </span>
             )}
           </div>
           <div
             className={`text-[11px] font-medium truncate leading-tight ${
-              isLiveCam ? 'text-[#9ED6F4]' : 'text-slate-600 dark:text-[#9CB0A3]'
+              isLiveCam ? 'text-[#3F6B82] dark:text-[#8EB6CD]' : 'text-slate-600 dark:text-[#9AA39C]'
             }`}
           >
             {sub}
@@ -336,7 +338,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 e.stopPropagation();
                 opts.onCamView?.();
               }}
-              className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase border mr-0.5 bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#38BDF8] hover:text-[#38BDF8]"
+              className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase border mr-0.5 bg-[#DCE3DA] dark:bg-[#191E1B] text-slate-700 dark:text-[#CDD4CE] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5] hover:text-[#3F6B82] dark:hover:text-[#8EB6CD]"
             >
               View
             </button>
@@ -350,10 +352,10 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
               }}
               title={opts.isSolo ? `Exit solo on ${label}` : `Solo ${label} (mute all other lights)`}
               aria-label={opts.isSolo ? `Exit solo on ${label}` : `Solo ${label}`}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase border mr-0.5 ${
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase border mr-0.5 ${
                 opts.isSolo
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                  : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#1A160B] border-[#B69A54]'
+                  : 'bg-[#DCE3DA] dark:bg-[#191E1B] text-slate-700 dark:text-[#CDD4CE] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               S
@@ -367,7 +369,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
             }}
             title={`Frame ${label} in camera view`}
             aria-label={`Frame ${label} in camera view`}
-            className="p-1 rounded-md text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]"
+            className="p-1 rounded-md text-slate-500 dark:text-[#9AA39C] hover:text-[#DEC37E]"
           >
             <Focus size={13} />
           </button>
@@ -387,7 +389,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 : 'Show'
             }
             aria-label={visible ? `Hide ${label}` : `Show ${label}`}
-            className="p-1 rounded-md text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]"
+            className="p-1 rounded-md text-slate-500 dark:text-[#9AA39C] hover:text-[#DEC37E]"
           >
             {visible ? <Eye size={13} /> : <EyeOff size={13} className="opacity-45" />}
           </button>
@@ -401,8 +403,8 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
             aria-label={locked ? `Unlock ${label}` : `Lock ${label}`}
             className={`p-1 rounded-md transition-colors ${
               locked
-                ? 'text-[#F3C454]'
-                : 'text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]'
+                ? 'text-[#DEC37E]'
+                : 'text-slate-500 dark:text-[#9AA39C] hover:text-[#DEC37E]'
             }`}
           >
             {locked ? <Lock size={13} /> : <Unlock size={13} className="opacity-65" />}
@@ -416,7 +418,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
               }}
               title={`Delete ${label}`}
               aria-label={`Delete ${label}`}
-              className="p-1 rounded-md text-slate-500 dark:text-[#9CB0A3] hover:text-[#F2545B]"
+              className="p-1 rounded-md text-slate-500 dark:text-[#9AA39C] hover:text-[#B4535A]"
             >
               <Trash2 size={13} />
             </button>
@@ -433,14 +435,14 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
         <div className="relative">
           <Search
             size={14}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#9CB0A3]"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#9AA39C]"
           />
           <input
             type="text"
             value={sceneSearch}
             onChange={(e) => setSceneSearch(e.target.value)}
             placeholder="Filter scene items..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs font-semibold focus:outline-none focus:border-[#F3C454]"
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-semibold text-slate-900 dark:text-[#ECEFEA] placeholder:text-slate-400 dark:placeholder:text-[#7E8881] focus:outline-none focus:border-[#DEC37E]"
           />
         </div>
 
@@ -473,7 +475,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
       {(sceneFilter === 'all' || sceneFilter === 'character') && (
         <section className="space-y-1.5">
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Characters ({characters.length})
             </span>
             <button
@@ -482,14 +484,14 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 onChangeTab('assets');
                 onChangeAssetTab('character');
               }}
-              className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+              className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
             >
               + Add
             </button>
           </div>
 
           {characters.length === 0 ? (
-            <div className="p-2.5 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-xs text-slate-600 dark:text-[#9CB0A3]">
+            <div className="p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-xs text-slate-600 dark:text-[#9AA39C]">
               No characters in scene. Add one from ASSETS.
             </div>
           ) : (
@@ -546,7 +548,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
       {(sceneFilter === 'all' || sceneFilter === 'prop') && (
         <section className="space-y-1.5">
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Props ({sceneFilter === 'prop' ? props.length : unattachedProps.length})
             </span>
             <button
@@ -555,14 +557,14 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 onChangeTab('assets');
                 onChangeAssetTab('prop');
               }}
-              className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+              className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
             >
               + Add
             </button>
           </div>
 
           {(sceneFilter === 'prop' ? props : unattachedProps).length === 0 ? (
-            <div className="p-2.5 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-xs text-slate-600 dark:text-[#9CB0A3]">
+            <div className="p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-xs text-slate-600 dark:text-[#9AA39C]">
               Drag props onto a character row above to attach, or add props from ASSETS.
             </div>
           ) : (
@@ -585,7 +587,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                     )}
                     {sceneState.items.some((i) => i.kind === 'character') && (
                       <div className="pl-2 pr-1 flex items-center gap-1.5 text-[11px]">
-                        <span className="text-slate-600 dark:text-[#9CB0A3] font-semibold shrink-0">
+                        <span className="text-slate-600 dark:text-[#9AA39C] font-semibold shrink-0">
                           Attach To:
                         </span>
                         <select
@@ -599,7 +601,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                               nextParent ? prop.attachJoint ?? 'rightHand' : 'root'
                             );
                           }}
-                          className="flex-1 min-w-0 px-1.5 py-0.5 rounded-lg bg-[#D1E2CE] dark:bg-[#0B1710] border border-[#365B43] text-[11px] font-bold focus:outline-none focus:border-[#F3C454]"
+                          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#ECEFEA] focus:outline-none focus:border-[#DEC37E]"
                         >
                           <option value="">World Ground (None)</option>
                           {sceneState.items
@@ -624,7 +626,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
       {(sceneFilter === 'all' || sceneFilter === 'fx') && (
         <section className="space-y-1.5">
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Particle FX ({sceneFilter === 'fx' ? fxItems.length : unattachedFxItems.length})
             </span>
             <button
@@ -633,14 +635,14 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 onChangeTab('assets');
                 onChangeAssetTab('fx');
               }}
-              className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+              className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
             >
               + Add FX
             </button>
           </div>
 
           {(sceneFilter === 'fx' ? fxItems : unattachedFxItems).length === 0 ? (
-            <div className="p-2.5 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-xs text-slate-600 dark:text-[#9CB0A3]">
+            <div className="p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-xs text-slate-600 dark:text-[#9AA39C]">
               Add fireflies, campfires, steam, birds, or storybook emotes from ASSETS → Particle FX.
             </div>
           ) : (
@@ -660,14 +662,14 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                       'sceneItem',
                       fxItem.name,
                       subText,
-                      <Sparkles size={14} style={{ color: fxItem.fxAccentHex ?? '#F3C454' }} />,
+                      <Sparkles size={14} style={{ color: fxItem.fxAccentHex ?? '#DEC37E' }} />,
                       fxItem.visible,
                       Boolean(fxItem.locked),
                       { propItem: fxItem }
                     )}
                     {attachableTargets.length > 0 && (
                       <div className="pl-2 pr-1 flex items-center gap-1.5 text-[11px]">
-                        <span className="text-slate-600 dark:text-[#9CB0A3] font-semibold shrink-0">
+                        <span className="text-slate-600 dark:text-[#9AA39C] font-semibold shrink-0">
                           Attach To:
                         </span>
                         <select
@@ -688,7 +690,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                                 : 'root'
                             );
                           }}
-                          className="flex-1 min-w-0 px-1.5 py-0.5 rounded-lg bg-[#D1E2CE] dark:bg-[#0B1710] border border-[#365B43] text-[11px] font-bold focus:outline-none focus:border-[#F3C454]"
+                          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#ECEFEA] focus:outline-none focus:border-[#DEC37E]"
                         >
                           <option value="">World Space (None)</option>
                           {attachableTargets.map((t) => (
@@ -711,7 +713,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
       {(sceneFilter === 'all' || sceneFilter === 'light') && (
         <section className="space-y-1.5">
           <div className="flex items-center justify-between gap-1 px-0.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Lights ({lights.length + lightShafts.length})
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -719,7 +721,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSoloLight(sceneState.look.soloLightId!)}
-                  className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-[#F3C454] text-[#171C18] border border-[#171C18]"
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                 >
                   Exit Solo
                 </button>
@@ -738,15 +740,15 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                       ? 'Show light source icons'
                       : 'Hide light source icons'
                   }
-                  className={`px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 border transition-colors ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 border transition-colors ${
                     sceneState.showLightIcons === false
-                      ? 'bg-[#15251B] text-[#F3C454] border-[#F3C454]'
-                      : 'bg-[#D1E2CE] dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E]/20 text-[#856A28] dark:text-[#DEC37E] border-[#DEC37E]'
+                      : 'bg-[#E7ECE5] dark:bg-[#191E1B] text-slate-700 dark:text-[#CDD4CE] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                   }`}
                 >
                   {sceneState.showLightIcons === false ? (
                     <>
-                      <LightbulbOff size={11} className="text-[#F3C454]" />
+                      <LightbulbOff size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
                       <span>Icons Off</span>
                     </>
                   ) : (
@@ -761,7 +763,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 <button
                   type="button"
                   onClick={() => onAddLight('directional')}
-                  className="px-1.5 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-0.5 bg-[#F3C454] text-[#171C18] border border-[#171C18] hover:brightness-105"
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-0.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                   title="Add a directional Key Sun Light back into the scene"
                 >
                   <Sun size={10} />
@@ -771,7 +773,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
               <button
                 type="button"
                 onClick={() => onAddLight('point')}
-                className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+                className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
               >
                 + Light
               </button>
@@ -779,7 +781,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 <button
                   type="button"
                   onClick={onAddLightShaft}
-                  className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+                  className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
                   title="Add a movable volumetric light shaft to the scene"
                 >
                   + Shaft
@@ -795,7 +797,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 l.name,
                 `${l.kind === 'directional' ? 'Sun (Directional)' : 'Point'} · ${l.intensity.toFixed(1)}`,
                 l.kind === 'directional' ? (
-                  <Sun size={14} className="text-[#F3C454]" />
+                  <Sun size={14} className="text-[#DEC37E]" />
                 ) : (
                   <Lightbulb size={14} />
                 ),
@@ -839,7 +841,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
       {(sceneFilter === 'all' || sceneFilter === 'camera') && (
         <section className="space-y-1.5">
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Cameras ({cameras.length + 1})
             </span>
             <div className="flex items-center gap-1.5">
@@ -859,8 +861,8 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                   }
                   className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 border transition-colors ${
                     sceneState.showCameraIcons === true
-                      ? 'bg-[#15251B] text-[#F3C454] border-[#F3C454]'
-                      : 'bg-[#D1E2CE] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454] hover:text-slate-900 dark:hover:text-[#DCE8DC]'
+                      ? 'bg-[#DEC37E]/20 text-[#856A28] dark:text-[#DEC37E] border-[#DEC37E]'
+                      : 'bg-[#E7ECE5] dark:bg-[#191E1B] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                   }`}
                 >
                   {sceneState.showCameraIcons !== true ? (
@@ -870,7 +872,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                     </>
                   ) : (
                     <>
-                      <Eye size={11} className="text-[#F3C454]" />
+                      <Eye size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
                       <span>Icons On</span>
                     </>
                   )}
@@ -879,7 +881,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
               <button
                 type="button"
                 onClick={onAddCamera}
-                className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+                className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
               >
                 + Add Camera
               </button>
@@ -892,16 +894,16 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
               role="switch"
               aria-checked={switchLiveOnAdd}
               onClick={onToggleSwitchLiveOnAdd}
-              className="w-full px-2 py-1 rounded-lg bg-[#D1E2CE]/40 dark:bg-[#0F1C14]/70 border border-[#365B43]/60 hover:border-[#38BDF8]/60 flex items-center justify-between gap-2 transition-colors"
+              className="w-full px-2.5 py-1.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5]/60 flex items-center justify-between gap-2 transition-colors"
             >
-              <span className="text-[10px] font-bold text-slate-700 dark:text-[#B8CBBF]">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-[#CDD4CE]">
                 Switch live on add
               </span>
               <span
                 className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${
                   switchLiveOnAdd
-                    ? 'bg-[#38BDF8] border-[#38BDF8]'
-                    : 'bg-[#15251B] border-[#365B43]'
+                    ? 'bg-[#6398B5] border-[#4A7C98]'
+                    : 'bg-[#DCE3DA] dark:bg-[#191E1B] border-[#BAC4BB] dark:border-[#2C352F]'
                 }`}
               >
                 <span
@@ -923,10 +925,10 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
             );
             return (
               <div
-                className={`group/studio w-full rounded-xl border-2 flex items-center justify-between gap-1 transition-colors ${
+                className={`group/studio w-full rounded-xl border flex items-center justify-between gap-1 transition-colors ${
                   sceneState.activeCameraId === 'studio'
-                    ? 'bg-[#2BB673]/20 border-[#2BB673] shadow-[inset_3px_0_0_#2BB673]'
-                    : 'bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#F3C454]/60'
+                    ? 'bg-[#5A8770]/16 border-[#5A8770] shadow-[inset_3px_0_0_#5A8770]'
+                    : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/65'
                 }`}
               >
                 <button
@@ -934,11 +936,13 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                   onClick={() => onSwitchToCamera('studio')}
                   className="flex-1 min-w-0 px-2.5 py-2 flex items-center gap-2 text-left"
                 >
-                  <Video size={14} className="text-[#2BB673] shrink-0" />
-                  <span className="text-xs font-extrabold truncate">Studio Orbit</span>
+                  <Video size={14} className="text-[#5A8770] dark:text-[#8BB59D] shrink-0" />
+                  <span className="text-xs font-extrabold truncate text-slate-900 dark:text-[#ECEFEA]">
+                    Studio Orbit
+                  </span>
                   {sceneState.activeCameraId === 'studio' && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-[#2BB673]/20 border border-[#2BB673]/70 text-[9px] font-black uppercase tracking-wider text-[#2BB673] shrink-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#2BB673]" />
+                    <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-[#5A8770]/20 border border-[#5A8770]/70 text-[10px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#8BB59D] shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#5A8770]" />
                       Live
                     </span>
                   )}
@@ -952,7 +956,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                     }}
                     title="Reset Studio Orbit to default view"
                     aria-label="Reset Studio Orbit to default view"
-                    className="mr-1.5 p-1 rounded-lg text-emerald-900/70 dark:text-[#9CB0A3] hover:text-emerald-950 dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/studio:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150 shrink-0"
+                    className="mr-1.5 p-1 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DEC37E] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/studio:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E]/70 transition-opacity duration-150 shrink-0"
                   >
                     <RotateCcw size={12} />
                   </button>
@@ -984,22 +988,22 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
 
       {/* Story Beats / Shot Markers */}
       {sceneFilter === 'all' && (
-        <section className="space-y-1.5 pt-1 border-t border-[#365B43]/60">
+        <section className="space-y-1.5 pt-2 border-t border-[#BAC4BB]/70 dark:border-[#262E29]">
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#2BB673]">
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#8BB59D]">
               Story Beats ({(sceneState.beats ?? []).length})
             </span>
             <button
               type="button"
               onClick={onAddBeatAtPlayhead}
-              className="text-[11px] font-extrabold text-[#1D7F4F] dark:text-[#F3C454] hover:underline"
+              className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] hover:underline"
             >
               + Add Beat
             </button>
           </div>
 
           {(sceneState.beats ?? []).length === 0 ? (
-            <div className="p-2.5 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-xs text-slate-600 dark:text-[#9CB0A3]">
+            <div className="p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-xs text-slate-600 dark:text-[#9AA39C]">
               Add Story Beats to mark key moments and jump between shots.
             </div>
           ) : (
@@ -1022,23 +1026,25 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                         onJumpToBeat(beat);
                         onSelectBeat(beat.id);
                       }}
-                      className={`w-full px-2.5 py-1.5 rounded-xl border-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                      className={`w-full px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                         isSel
-                          ? 'bg-[#F3C454]/20 border-[#F3C454]'
-                          : 'bg-[#D1E2CE]/70 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#2BB673]'
+                          ? 'bg-[#DEC37E]/18 border-[#DEC37E]'
+                          : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#5A8770]'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <Flag size={12} className="text-[#2BB673] shrink-0" />
-                        <span className="text-xs font-extrabold truncate">{beat.name}</span>
+                        <Flag size={12} className="text-[#5A8770] dark:text-[#8BB59D] shrink-0" />
+                        <span className="text-xs font-extrabold truncate text-slate-900 dark:text-[#ECEFEA]">
+                          {beat.name}
+                        </span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {camLabel && (
-                          <span className="text-[10px] font-bold text-[#38BDF8]">
+                          <span className="text-[10px] font-bold text-[#3F6B82] dark:text-[#6398B5]">
                             {camLabel}
                           </span>
                         )}
-                        <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-[#9CB0A3]">
+                        <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-[#9AA39C]">
                           {formatFrameTimecode(
                             beat.time,
                             sceneState.duration,
@@ -1056,15 +1062,15 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
 
       {/* Reusable Saved Sets & Cast Library */}
       {sceneFilter === 'all' && (onSaveStorySet || onResetAnimationKeepSet) && (
-        <section className="space-y-2 pt-2 border-t border-[#365B43]/60">
+        <section className="space-y-2 pt-2 border-t border-[#BAC4BB]/70 dark:border-[#262E29]">
           <button
             type="button"
             onClick={() => setSetsOpen((o) => !o)}
             className="w-full flex items-center justify-between px-0.5 text-left"
           >
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              {setsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              <span>Saved Sets &amp; Casts ({savedSets.length})</span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+              {setsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <span>Saved Sets ({savedSets.length})</span>
             </span>
           </button>
 
@@ -1077,7 +1083,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                     value={newSetName}
                     onChange={(e) => setNewSetName(e.target.value)}
                     placeholder="e.g. Forest Glade Set..."
-                    className="min-w-0 flex-1 px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:border-[#F3C454] focus:outline-none"
+                    className="min-w-0 flex-1 px-2.5 py-1.5 rounded-xl bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold text-slate-900 dark:text-[#ECEFEA] focus:border-[#DEC37E] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1086,7 +1092,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                       onSaveStorySet(trimmed);
                       setNewSetName('');
                     }}
-                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                    className={`px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                     title="Snapshot current cast, rigged faces, props, cameras, and lighting"
                   >
                     <BookmarkPlus size={12} />
@@ -1099,16 +1105,16 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                 <button
                   type="button"
                   onClick={onResetAnimationKeepSet}
-                  className={`w-full py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                  className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                   title="Clear motion clips, keyframes & dialogue for a fresh episode while keeping cast, props, cameras & lights"
                 >
-                  <RotateCcw size={11} className="text-[#2BB673]" />
+                  <RotateCcw size={11} className="text-[#5A8770]" />
                   <span>New Episode (Keep Set, Clear Motion)</span>
                 </button>
               )}
 
               {savedSets.length === 0 ? (
-                <div className="p-2 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-[11px] text-slate-600 dark:text-[#9CB0A3]">
+                <div className="p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-[11px] text-slate-600 dark:text-[#9AA39C]">
                   Save your stage, rigged cast, cameras, and forest lighting once to reuse across episodes.
                 </div>
               ) : (
@@ -1119,26 +1125,28 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                     return (
                       <div
                         key={preset.id}
-                        className="p-2 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43]/90 space-y-1.5"
+                        className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5"
                       >
                         <div className="flex items-center gap-2">
                           {preset.thumbnailDataUrl ? (
                             <img
                               src={preset.thumbnailDataUrl}
                               alt={preset.name}
-                              className="w-12 h-7 rounded-md object-cover border border-[#365B43] shrink-0"
+                              className="w-12 h-7 rounded-md object-cover border border-[#BAC4BB] dark:border-[#2C352F] shrink-0"
                             />
                           ) : (
                             <div
-                              className="w-12 h-7 rounded-md border border-[#365B43] shrink-0"
+                              className="w-12 h-7 rounded-md border border-[#BAC4BB] dark:border-[#2C352F] shrink-0"
                               style={{
-                                background: `linear-gradient(135deg, ${preset.look.skyColor}, #2BB673)`,
+                                background: `linear-gradient(135deg, ${preset.look.skyColor}, #5A8770)`,
                               }}
                             />
                           )}
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-extrabold truncate">{preset.name}</div>
-                            <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                            <div className="text-xs font-extrabold truncate text-slate-900 dark:text-[#ECEFEA]">
+                              {preset.name}
+                            </div>
+                            <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] truncate">
                               {castCount} cast · {propCount} props · {preset.cameras.length} cams
                             </div>
                           </div>
@@ -1147,18 +1155,18 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                               type="button"
                               onClick={() => onDeleteStorySet(preset.id)}
                               title="Delete saved set"
-                              className="p-1 rounded hover:bg-[#3A161A] text-slate-500 hover:text-[#F2545B] shrink-0"
+                              className="p-1 rounded-md text-slate-500 dark:text-[#9AA39C] hover:text-[#B4535A] shrink-0"
                             >
                               <Trash2 size={12} />
                             </button>
                           )}
                         </div>
                         {onLoadStorySet && (
-                          <div className="grid grid-cols-2 gap-1">
+                          <div className="grid grid-cols-2 gap-1.5">
                             <button
                               type="button"
                               onClick={() => onLoadStorySet(preset.id, false)}
-                              className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                              className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                             >
                               <FolderOpen size={11} />
                               <span>Load Full</span>
@@ -1166,7 +1174,7 @@ export const StoryLeftSceneTab: React.FC<StoryLeftSceneTabProps> = ({
                             <button
                               type="button"
                               onClick={() => onLoadStorySet(preset.id, true)}
-                              className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                              className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                               title="Load set & cast with a blank timeline for a new episode"
                             >
                               <RotateCcw size={10} />

@@ -17,24 +17,24 @@ const ACCENT_STYLES: Record<
   { border: string; badgeBg: string; badgeText: string }
 > = {
   sky: {
-    border: 'border-[#38bdf8]/75',
-    badgeBg: 'bg-[#38bdf8]/15',
-    badgeText: 'text-[#7dd3fc]',
+    border: 'border-[#6398B5]/70',
+    badgeBg: 'bg-[#6398B5]/15',
+    badgeText: 'text-[#8EC0D8]',
   },
   gold: {
-    border: 'border-[#f3c454]/75',
-    badgeBg: 'bg-[#f3c454]/15',
-    badgeText: 'text-[#f6d57a]',
+    border: 'border-[#DEC37E]/70',
+    badgeBg: 'bg-[#DEC37E]/15',
+    badgeText: 'text-[#DEC37E]',
   },
   emerald: {
-    border: 'border-[#34d399]/75',
-    badgeBg: 'bg-[#34d399]/15',
-    badgeText: 'text-[#6ee7b7]',
+    border: 'border-[#5A8770]/75',
+    badgeBg: 'bg-[#5A8770]/20',
+    badgeText: 'text-[#8BB59D]',
   },
   amber: {
-    border: 'border-[#fb923c]/75',
-    badgeBg: 'bg-[#fb923c]/15',
-    badgeText: 'text-[#fdba74]',
+    border: 'border-[#CF8B57]/75',
+    badgeBg: 'bg-[#CF8B57]/15',
+    badgeText: 'text-[#E1A87B]',
   },
 };
 
@@ -75,7 +75,7 @@ export const ToolHoverHelpCard: React.FC<{
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-none w-full max-w-[540px] rounded-2xl bg-[#13191d] border-2 px-5 py-4 shadow-[0_14px_36px_rgba(0,0,0,0.58)] ${accent.border} ${className}`}
+      className={`pointer-events-none w-full max-w-[540px] rounded-2xl bg-[#111412] border-2 px-5 py-4 shadow-[0_14px_36px_rgba(0,0,0,0.58)] ${accent.border} ${className}`}
     >
       <div className="flex items-start justify-between gap-3 mb-1.5">
         <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
@@ -83,21 +83,21 @@ export const ToolHoverHelpCard: React.FC<{
             {entry.title}
           </h3>
           <span
-            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${accent.badgeBg} ${accent.badgeText}`}
+            className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider shrink-0 ${accent.badgeBg} ${accent.badgeText}`}
           >
             {entry.tag}
           </span>
         </div>
         {entry.shortcut && (
-          <kbd className="px-2 py-0.5 rounded-md bg-[#222c33] border border-[#3a4a54] text-[11px] font-bold text-[#e6f0f5] shrink-0">
+          <kbd className="px-2 py-0.5 rounded-md bg-[#1E2420] border border-[#323B35] text-[11px] font-bold text-[#E5E8E4] shrink-0">
             {entry.shortcut}
           </kbd>
         )}
       </div>
-      <p className="text-[13.5px] leading-relaxed text-[#d7e4ea] font-medium">
+      <p className="text-[13.5px] leading-relaxed text-[#D8DFD9] font-medium">
         {entry.summary}
       </p>
-      <div className="mt-2.5 pt-2 border-t border-[#26323a] text-[12px] leading-snug text-[#f3c454] font-semibold">
+      <div className="mt-2.5 pt-2 border-t border-white/[0.08] text-[12px] leading-snug text-[#DEC37E] font-semibold">
         Tip: {entry.tip}
       </div>
     </div>
@@ -122,11 +122,11 @@ export const ShowTipsToggleButton: React.FC<{
   const classes =
     variant === 'story'
       ? active
-        ? 'h-7 px-2 rounded-lg border-2 flex items-center gap-1 text-[11px] font-black transition-colors bg-[#F3C454] text-[#171C18] border-[#171C18]'
-        : 'h-7 px-2 rounded-lg border-2 flex items-center gap-1 text-[11px] font-black transition-colors bg-[#122218] text-[#9CB0A3] border-[#2E503B] hover:bg-[#1E3628] hover:border-[#F3C454]/70 hover:text-[#F3C454]'
+        ? 'h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-[11px] font-semibold transition-all active:translate-y-[0.5px] bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
+        : 'h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-[11px] font-semibold transition-all active:translate-y-[0.5px] bg-[#E5EAE3] dark:bg-[#1E2420] text-slate-700 dark:text-zinc-300 border-[#BFC8BF] dark:border-[#323B35] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
       : active
-      ? 'h-7 px-2 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors bg-[#f3c454]/20 text-[#f6d57a] border border-[#f3c454]/60'
-      : 'h-7 px-2 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors text-[#9fb0b9] hover:text-white hover:bg-[#232d33] border border-transparent';
+      ? 'h-7 px-2 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors bg-[#DEC37E]/20 text-[#DEC37E] border border-[#DEC37E]/55'
+      : 'h-7 px-2 rounded-md text-[11px] font-bold flex items-center gap-1 transition-colors text-[#9AA89F] hover:text-white hover:bg-[#232925] border border-transparent';
 
   return (
     <button

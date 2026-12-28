@@ -83,16 +83,16 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
   })();
 
   return (
-  <div className="space-y-4">
+  <div className="space-y-3.5">
     {soloLightId && (
-      <div className="px-2.5 py-2 rounded-xl bg-[#F3C454]/20 border-2 border-[#F3C454] flex items-center justify-between gap-2">
-        <span className="text-[11px] font-extrabold text-amber-950 dark:text-[#FFF3C4] truncate">
+      <div className="px-3 py-2 rounded-2xl bg-[#DEC37E]/15 border border-[#DEC37E]/70 flex items-center justify-between gap-2">
+        <span className="text-xs font-extrabold text-[#735A1F] dark:text-[#DEC37E] truncate">
           Solo: {soloLabel}
         </span>
         <button
           type="button"
           onClick={() => onUpdateLook({ soloLightId: null })}
-          className={`px-2 py-1 rounded-lg text-[10px] font-black shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
         >
           Show All
         </button>
@@ -100,9 +100,9 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
     )}
     {/* Lighting & Atmosphere Presets */}
     <section className="space-y-2">
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-        <Sun size={13} />
-        <span>Lighting &amp; Atmosphere Presets</span>
+      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+        <Sun size={14} />
+        <span>Lighting &amp; Atmosphere</span>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         {STORY_LOOK_PRESETS.map((preset) => {
@@ -112,21 +112,23 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
               key={preset.id}
               type="button"
               onClick={() => onApplyLookPreset(preset.id)}
-              className={`p-2 rounded-xl border-2 text-left space-y-1.5 transition-colors ${
+              className={`p-2 rounded-xl border text-left space-y-1.5 transition-colors ${
                 active
-                  ? 'bg-[#F3C454]/20 border-[#F3C454]'
-                  : 'bg-[#D1E2CE]/70 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#F3C454]/70'
+                  ? 'bg-[#DEC37E]/18 border-[#DEC37E]'
+                  : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/70'
               }`}
             >
               <div
-                className="h-5 w-full rounded-lg border border-[#365B43]"
+                className="h-5 w-full rounded-lg border border-[#BAC4BB] dark:border-[#2C352F]"
                 style={{
                   background: `linear-gradient(120deg, ${preset.swatchA}, ${preset.swatchB})`,
                 }}
               />
               <div>
-                <div className="text-xs font-extrabold leading-tight">{preset.label}</div>
-                <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                <div className="text-xs font-extrabold leading-tight text-slate-900 dark:text-[#ECEFEA]">
+                  {preset.label}
+                </div>
+                <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] truncate">
                   {preset.summary}
                 </div>
               </div>
@@ -155,24 +157,24 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
 
       return (
         <section
-          className={`p-3 rounded-xl border-2 space-y-2.5 transition-colors ${
+          className={`p-3 rounded-2xl border space-y-2.5 transition-colors ${
             isSkyAtmosphereOpen
-              ? 'bg-[#F3C454]/15 border-[#F3C454]'
-              : 'bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-[#365B43]'
+              ? 'bg-[#DEC37E]/15 border-[#DEC37E]'
+              : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F]'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              <CloudSun size={13} />
+            <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+              <CloudSun size={14} />
               <span>Sky &amp; Atmosphere</span>
             </div>
-            <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] truncate">
+            <span className="text-[11px] font-bold text-slate-600 dark:text-[#9AA39C] truncate">
               {activeParts.join(' · ')}
             </span>
           </div>
 
           <div
-            className="h-4 w-full rounded-lg border border-[#365B43]"
+            className="h-4 w-full rounded-lg border border-[#BAC4BB] dark:border-[#2C352F]"
             style={{
               background: skyOn
                 ? `linear-gradient(180deg, ${skyMood.zenithColor} 0%, ${skyMood.midColor} 55%, ${look.skyColor || skyMood.horizonColor} 100%)`
@@ -199,10 +201,10 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
     })()}
 
     {/* Direct Sunlight & Shadow Controls */}
-    <section className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+    <section className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-          <Sun size={13} />
+        <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+          <Sun size={14} />
           <span>Direct Sun &amp; Shadows</span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -215,7 +217,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
                 }
                 toggleSolo(keyLight.id);
               }}
-              className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${EMBOSSED_TAB_BASE} ${
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${EMBOSSED_TAB_BASE} ${
                 soloLightId === keyLight.id ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
               }`}
               title="Solo Direct Sun (turn all other lights off)"
@@ -227,7 +229,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
             <button
               type="button"
               onClick={() => onSelectLight(keyLight.id)}
-              className="text-[10px] font-extrabold text-emerald-800 dark:text-[#8EF0B3] underline underline-offset-2"
+              className="text-[11px] font-extrabold text-[#2D4F3E] dark:text-[#8BB59D] underline underline-offset-2"
             >
               Select Sun
             </button>
@@ -285,14 +287,14 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
             onChange={(intensity) => onUpdateLight(keyLight.id, { intensity })}
           />
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC]">
+            <span className="text-xs font-bold text-slate-800 dark:text-[#E5E8E4]">
               Sun Color
             </span>
             <input
               type="color"
               value={keyLight.color}
               onChange={(e) => onUpdateLight(keyLight.id, { color: e.target.value })}
-              className="w-7 h-6 rounded cursor-pointer border border-[#365B43] bg-transparent p-0"
+              className="w-7 h-6 rounded-lg cursor-pointer border border-[#BAC4BB] dark:border-[#2C352F] bg-transparent p-0"
             />
           </div>
           <button
@@ -337,7 +339,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
           <button
             type="button"
             onClick={() => toggleSolo('ambient')}
-            className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${EMBOSSED_TAB_BASE} ${
+            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${EMBOSSED_TAB_BASE} ${
               soloLightId === 'ambient' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
             }`}
             title="Solo Ambient Fill (turn all other lights off)"
@@ -359,7 +361,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
           <button
             type="button"
             onClick={() => toggleSolo('ibl')}
-            className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${EMBOSSED_TAB_BASE} ${
+            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${EMBOSSED_TAB_BASE} ${
               soloLightId === 'ibl' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
             }`}
             title="Solo Environment Light / IBL (turn all other lights off)"
@@ -381,7 +383,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
           <button
             type="button"
             onClick={() => toggleSolo('rim')}
-            className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${EMBOSSED_TAB_BASE} ${
+            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${EMBOSSED_TAB_BASE} ${
               soloLightId === 'rim' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
             }`}
             title="Solo Cinema Rim Light (turn all other lights off)"
@@ -401,9 +403,9 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
     </section>
 
     {/* Lens Glow & Vignette */}
-    <section className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-        <Sparkles size={13} />
+    <section className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
+      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+        <Sparkles size={14} />
         <span>Glow &amp; Vignette</span>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
@@ -412,18 +414,18 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
           onClick={() =>
             onUpdateLook({ bloomEnabled: !(sceneState.look.bloomEnabled ?? false) })
           }
-          className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold ${EMBOSSED_TAB_BASE} ${
             sceneState.look.bloomEnabled ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
           }`}
         >
-          Bloom Glow: {sceneState.look.bloomEnabled ? 'On' : 'Off'}
+          Bloom: {sceneState.look.bloomEnabled ? 'On' : 'Off'}
         </button>
         <button
           type="button"
           onClick={() =>
             onUpdateLook({ vignetteEnabled: !(sceneState.look.vignetteEnabled ?? true) })
           }
-          className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold ${EMBOSSED_TAB_BASE} ${
             sceneState.look.vignetteEnabled !== false ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
           }`}
         >
@@ -444,10 +446,10 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
     </section>
 
     {/* Camera & Framing */}
-    <section className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-        <Camera size={13} />
-        <span>Camera Framing Helpers</span>
+    <section className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
+      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+        <Camera size={14} />
+        <span>Camera Framing</span>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         {(
@@ -486,13 +488,13 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
         const isSolidMatte = (sceneState.look.framingMatteOpacity ?? 0.72) >= 0.95;
 
         return (
-          <div className="pt-2.5 border-t border-[#365B43]/60 space-y-2">
+          <div className="pt-2.5 border-t border-[#BAC4BB]/70 dark:border-[#262E29] space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-                <Crop size={12} />
+              <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+                <Crop size={13} />
                 <span>Framing</span>
               </div>
-              <span className="text-[10px] font-mono font-extrabold text-emerald-900/80 dark:text-[#9CB0A3] tabular-nums">
+              <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-[#9AA39C] tabular-nums">
                 {resolved.label}
               </span>
             </div>
@@ -543,8 +545,8 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
 
             {activeAspect === 'custom' && (
               <div className="flex items-center gap-1.5">
-                <label className="flex-1 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E4EFE2] dark:bg-[#0B1510] border border-[#365B43]">
-                  <span className="text-[10px] font-black text-emerald-900/80 dark:text-[#9CB0A3]">
+                <label className="flex-1 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
+                  <span className="text-[10px] font-extrabold text-slate-500 dark:text-[#9AA39C]">
                     W
                   </span>
                   <input
@@ -568,12 +570,12 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
                         setCustomWDraft(String(customW));
                       }
                     }}
-                    className="w-full min-w-0 bg-transparent text-xs font-extrabold tabular-nums text-emerald-950 dark:text-[#F3F5FA] focus:outline-none"
+                    className="w-full min-w-0 bg-transparent text-xs font-extrabold tabular-nums text-slate-900 dark:text-[#ECEFEA] focus:outline-none"
                   />
                 </label>
-                <span className="text-xs font-black text-emerald-900/70 dark:text-[#9CB0A3]">:</span>
-                <label className="flex-1 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E4EFE2] dark:bg-[#0B1510] border border-[#365B43]">
-                  <span className="text-[10px] font-black text-emerald-900/80 dark:text-[#9CB0A3]">
+                <span className="text-xs font-extrabold text-slate-500 dark:text-[#9AA39C]">:</span>
+                <label className="flex-1 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
+                  <span className="text-[10px] font-extrabold text-slate-500 dark:text-[#9AA39C]">
                     H
                   </span>
                   <input
@@ -597,7 +599,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
                         setCustomHDraft(String(customH));
                       }
                     }}
-                    className="w-full min-w-0 bg-transparent text-xs font-extrabold tabular-nums text-emerald-950 dark:text-[#F3F5FA] focus:outline-none"
+                    className="w-full min-w-0 bg-transparent text-xs font-extrabold tabular-nums text-slate-900 dark:text-[#ECEFEA] focus:outline-none"
                   />
                 </label>
                 <button
@@ -653,16 +655,16 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
     </section>
 
     {/* Render / Surface Look */}
-    <section className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-        <ImageIcon size={13} />
-        <span>Render / Surface Look</span>
+    <section className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
+      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
+        <ImageIcon size={14} />
+        <span>Surface Look</span>
       </div>
       <div className="grid grid-cols-3 gap-1">
         {(
           [
-            { id: 'pbr', label: 'Standard PBR' },
-            { id: 'matte', label: 'Soft / Matte' },
+            { id: 'pbr', label: 'Standard' },
+            { id: 'matte', label: 'Matte' },
             { id: 'stylized', label: 'Stylized' },
           ] as { id: StoryRenderStyle; label: string }[]
         ).map((style) => (
@@ -670,7 +672,7 @@ export const StoryLeftLookTab: React.FC<StoryLeftLookTabProps> = ({
             key={style.id}
             type="button"
             onClick={() => onUpdateLook({ renderStyle: style.id })}
-            className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+            className={`py-1.5 px-1.5 rounded-xl text-[11px] font-extrabold ${EMBOSSED_TAB_BASE} ${
               sceneState.look.renderStyle === style.id
                 ? EMBOSSED_TAB_YELLOW
                 : EMBOSSED_TAB_DARKER

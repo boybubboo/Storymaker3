@@ -808,7 +808,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
     <div
       aria-label="Live Face Cam"
       style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
-      className="pointer-events-auto absolute bottom-3 right-3 z-30 w-[264px] rounded-2xl overflow-hidden bg-[#0A1710]/92 backdrop-blur-md border border-[#365B43] shadow-[0_14px_34px_rgba(0,0,0,0.55)] text-[#F3F5FA] select-none"
+      className="pointer-events-auto absolute bottom-3 right-3 z-30 w-[264px] rounded-2xl overflow-hidden bg-[#111412]/94 backdrop-blur-md border border-[#2C352F] shadow-[0_14px_34px_rgba(0,0,0,0.55)] text-[#ECEFEA] select-none"
     >
       {/* Slim draggable header */}
       <div
@@ -816,22 +816,22 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
         onPointerMove={handleDragPointerMove}
         onPointerUp={handleDragPointerUp}
         onPointerCancel={handleDragPointerUp}
-        className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-[#0F2217]/90 border-b border-[#2A4936] cursor-grab active:cursor-grabbing"
+        className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-[#161A17]/95 border-b border-[#2C352F] cursor-grab active:cursor-grabbing"
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
               isRecording
-                ? 'bg-[#EF4444] animate-pulse shadow-[0_0_8px_#EF4444]'
+                ? 'bg-[#B4535A] animate-pulse'
                 : countdown !== null
-                ? 'bg-[#F3C454] animate-pulse shadow-[0_0_8px_#F3C454]'
+                ? 'bg-[#DEC37E] animate-pulse'
                 : hasFace
-                ? 'bg-[#22C55E] shadow-[0_0_8px_#22C55E]'
-                : 'bg-[#F3C454]'
+                ? 'bg-[#5A8770]'
+                : 'bg-[#DEC37E]'
             }`}
           />
-          <GripHorizontal size={11} className="text-[#7EA38B] shrink-0" />
-          <span className="text-[11px] font-bold truncate text-[#E7F4EB]">
+          <GripHorizontal size={11} className="text-[#8E9790] shrink-0" />
+          <span className="text-[11px] font-bold truncate text-[#ECEFEA]">
             {characterName}
           </span>
         </div>
@@ -851,15 +851,15 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
               }
               className={`p-1 rounded-md border transition-colors ${
                 tuning?.lowLightBoost
-                  ? 'bg-[#31260F] border-[#F3C454] text-[#F3C454] shadow-[0_0_8px_rgba(243,196,84,0.35)]'
-                  : 'bg-[#152B1E] border-[#2A4E38] text-[#84A992] hover:text-[#F3C454] hover:border-[#F3C454]/60'
+                  ? 'bg-[#2C2515] border-[#DEC37E] text-[#DEC37E]'
+                  : 'bg-[#1A1F1B] border-[#2C352F] text-[#9AA39C] hover:text-[#DEC37E] hover:border-[#DEC37E]/60'
               }`}
             >
               <Sun size={11} />
             </button>
           )}
           <span
-            className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wide bg-[#152B1E] text-[#86EFAC] border border-[#2A4E38]"
+            className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#1A1F1B] text-[#8BB59D] border border-[#2C352F]"
             title={
               onnxModel
                 ? `GNM ONNX (${onnxModel.fileName}) on ${onnxModel.provider.toUpperCase()}`
@@ -885,7 +885,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             }}
             title="Close Live Face Cam"
             aria-label="Close Live Face Cam"
-            className="p-0.5 rounded-md text-[#A6C4B0] hover:text-white hover:bg-[#1B3726] transition-colors"
+            className="p-0.5 rounded-md text-[#9AA39C] hover:text-white hover:bg-[#242B26] transition-colors"
           >
             <X size={13} />
           </button>
@@ -893,7 +893,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
       </div>
 
       {/* Mirrored webcam preview + subtle landmark overlay */}
-      <div className="relative aspect-[4/3] w-full bg-[#050C08] overflow-hidden">
+      <div className="relative aspect-[4/3] w-full bg-[#0A0D0B] overflow-hidden">
         <video
           ref={videoRef}
           playsInline
@@ -910,18 +910,18 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
         />
 
         {status === 'loading' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#07120C]/85 px-4 text-center">
-            <Camera size={18} className="text-[#86EFAC] animate-pulse" />
-            <span className="text-[11px] font-semibold text-[#D6EBDD]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#0E110F]/88 px-4 text-center">
+            <Camera size={18} className="text-[#8BB59D] animate-pulse" />
+            <span className="text-[11px] font-semibold text-[#DCE2DC]">
               Starting local face tracker…
             </span>
           </div>
         )}
 
         {status === 'error' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#07120C]/92 px-4 text-center">
-            <Camera size={18} className="text-[#F3C454]" />
-            <span className="text-[11px] font-semibold text-[#FDE68A] leading-snug">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#0E110F]/92 px-4 text-center">
+            <Camera size={18} className="text-[#DEC37E]" />
+            <span className="text-[11px] font-semibold text-[#DEC37E] leading-snug">
               {errorMsg ?? 'Camera unavailable'}
             </span>
           </div>
@@ -929,35 +929,35 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
 
         {/* 3-2-1 Countdown Overlay */}
         {countdown !== null && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#06110B]/62 backdrop-blur-[2px]">
-            <div className="w-16 h-16 rounded-full border-2 border-[#F3C454]/80 bg-[#0A1910]/85 flex items-center justify-center shadow-[0_0_24px_rgba(243,196,84,0.35)]">
-              <span className="text-4xl font-black text-[#F3C454] leading-none tabular-nums">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#0B0D0C]/68 backdrop-blur-[2px]">
+            <div className="w-16 h-16 rounded-full border-2 border-[#DEC37E]/80 bg-[#161A17]/90 flex items-center justify-center shadow-lg">
+              <span className="text-4xl font-black text-[#DEC37E] leading-none tabular-nums">
                 {countdown}
               </span>
             </div>
-            <span className="mt-2 px-2 py-0.5 rounded-full bg-[#0A1910]/85 border border-[#2D553D] text-[10px] font-bold text-[#D7EDE0]">
+            <span className="mt-2 px-2 py-0.5 rounded-full bg-[#161A17]/90 border border-[#2C352F] text-[10px] font-bold text-[#ECEFEA]">
               {micActiveInTake ? 'Get ready · Face + Voice' : 'Get ready · Face only'}
             </span>
           </div>
         )}
 
         {status === 'ready' && !hasFace && countdown === null && (
-          <div className="pointer-events-none absolute inset-x-2 bottom-2 px-2 py-1 rounded-lg bg-[#08140D]/82 border border-[#F3C454]/50 text-center text-[10px] font-semibold text-[#F3C454]">
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 px-2 py-1 rounded-lg bg-[#111412]/85 border border-[#DEC37E]/45 text-center text-[10px] font-semibold text-[#DEC37E]">
             Center your face in view
           </div>
         )}
 
         {isRecording && (
-          <div className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#7F1D1D]/90 border border-[#EF4444]/80 text-[10px] font-black text-white flex items-center gap-1.5">
+          <div className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#4A1C20]/92 border border-[#B4535A]/80 text-[10px] font-black text-white flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
             <span>REC · {recordedCount}f</span>
             {micActiveInTake && (
               <span className="inline-flex items-center gap-1 pl-1 border-l border-white/25">
-                <Mic size={9} className="text-[#86EFAC]" />
+                <Mic size={9} className="text-[#8BB59D]" />
                 <span className="w-7 h-1.5 rounded-full bg-black/45 overflow-hidden inline-block">
                   <div
                     ref={micMeterFillRef}
-                    className="h-full bg-[#86EFAC] rounded-full transition-[width] duration-75"
+                    className="h-full bg-[#8BB59D] rounded-full transition-[width] duration-75"
                     style={{ width: '12%' }}
                   />
                 </span>
@@ -971,10 +971,10 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             type="button"
             onClick={() => setShowMeshDots((v) => !v)}
             title={showMeshDots ? 'Hide landmark dots' : 'Show landmark dots'}
-            className={`absolute top-2 right-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold border transition-colors ${
+            className={`absolute top-2 right-2 px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
               showMeshDots
-                ? 'bg-[#0C1D13]/82 text-[#86EFAC] border-[#2D583F]'
-                : 'bg-[#0C1D13]/70 text-[#9CB0A3] border-[#264130]'
+                ? 'bg-[#161A17]/88 text-[#8BB59D] border-[#5A8770]/60'
+                : 'bg-[#161A17]/75 text-[#9AA39C] border-[#2C352F]'
             }`}
           >
             <Sparkles size={10} className="inline mr-0.5" />
@@ -983,14 +983,14 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
         )}
 
         {micWarning && (
-          <div className="pointer-events-none absolute inset-x-2 bottom-2 px-2 py-1 rounded-lg bg-[#2A1D0A]/90 border border-[#F3C454]/60 text-center text-[9px] font-semibold text-[#FDE68A]">
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 px-2 py-1 rounded-lg bg-[#241E12]/92 border border-[#DEC37E]/50 text-center text-[10px] font-semibold text-[#DEC37E]">
             {micWarning}
           </div>
         )}
       </div>
 
       {/* Compact contextual control strip */}
-      <div className="p-2 space-y-1.5 bg-[#0B1911]">
+      <div className="p-2 space-y-1.5 bg-[#161A17]">
         {/* Row 1: Primary action bar */}
         <div className="flex items-center gap-1.5">
           <button
@@ -1000,16 +1000,16 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             title="Zero Neutral Face & Head — sets your current relaxed face, closed mouth, and head angle as neutral zero"
             className={`h-7 px-2 rounded-lg disabled:opacity-40 border text-[10px] font-bold inline-flex items-center gap-1 transition-colors shrink-0 ${
               zeroState === 'done'
-                ? 'bg-[#153623] border-[#22C55E] text-[#86EFAC]'
+                ? 'bg-[#1F2F26] border-[#5A8770] text-[#8BB59D]'
                 : zeroState === 'sampling'
-                ? 'bg-[#263C2B] border-[#F3C454] text-[#F3C454]'
-                : 'bg-[#14291D] hover:bg-[#1C3828] border-[#2E543D] text-[#D7EDE0]'
+                ? 'bg-[#2C2515] border-[#DEC37E] text-[#DEC37E]'
+                : 'bg-[#1E2420] hover:bg-[#252D28] border-[#2C352F] text-[#DCE2DC]'
             }`}
           >
             {zeroState === 'done' ? (
-              <Check size={11} className="text-[#86EFAC]" />
+              <Check size={11} className="text-[#8BB59D]" />
             ) : (
-              <Crosshair size={11} className="text-[#86EFAC]" />
+              <Crosshair size={11} className="text-[#8BB59D]" />
             )}
             <span>
               {zeroState === 'done'
@@ -1027,8 +1027,8 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             title="Switch Mirror / Actor mode or invert individual tracking axes"
             className={`h-7 px-2 rounded-lg disabled:opacity-40 border text-[10px] font-bold inline-flex items-center gap-1 transition-colors shrink-0 ${
               invertMenuOpen || anyAxisInverted
-                ? 'bg-[#263C2B] border-[#F3C454]/80 text-[#F3C454]'
-                : 'bg-[#14291D] hover:bg-[#1C3828] border-[#2E543D] text-[#D7EDE0]'
+                ? 'bg-[#2C2515] border-[#DEC37E]/80 text-[#DEC37E]'
+                : 'bg-[#1E2420] hover:bg-[#252D28] border-[#2C352F] text-[#DCE2DC]'
             }`}
           >
             <ArrowLeftRight size={11} />
@@ -1039,12 +1039,12 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             type="button"
             disabled={status !== 'ready' || isCommitting}
             onClick={() => void handleToggleRecord()}
-            className={`flex-1 h-7 px-2 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 border transition-colors disabled:opacity-40 ${
+            className={`flex-1 h-7 px-2 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors disabled:opacity-40 ${
               isRecording
-                ? 'bg-[#EF4444] hover:bg-[#DC2626] text-white border-[#FCA5A5]'
+                ? 'bg-[#B4535A] hover:bg-[#A0454C] text-white border-[#D9888D]/60'
                 : countdown !== null
-                ? 'bg-[#F3C454] hover:bg-[#EAB308] text-[#0A1710] border-[#FDE68A]'
-                : 'bg-[#22C55E] hover:bg-[#16A34A] text-[#052010] border-[#86EFAC]'
+                ? 'bg-[#DEC37E] hover:bg-[#D2B46A] text-[#1B1D19] border-[#9B854B]'
+                : 'bg-[#5A8770] hover:bg-[#4F7762] text-white border-[#3F6351]'
             }`}
           >
             {isCommitting ? (
@@ -1081,8 +1081,8 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             }
             className={`flex-1 h-6 px-2 rounded-lg disabled:opacity-45 border text-[10px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
               recordVoice
-                ? 'bg-[#132C1E] border-[#387551] text-[#86EFAC]'
-                : 'bg-[#101F16] border-[#243D2D] text-[#8FA899] hover:text-[#D7EDE0]'
+                ? 'bg-[#1D2B23] border-[#5A8770]/60 text-[#8BB59D]'
+                : 'bg-[#111412] border-[#262E29] text-[#8E9790] hover:text-[#DCE2DC]'
             }`}
           >
             {recordVoice ? <Mic size={11} /> : <MicOff size={11} />}
@@ -1100,8 +1100,8 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
             }
             className={`h-6 px-2 rounded-lg disabled:opacity-45 border text-[10px] font-bold inline-flex items-center gap-1 transition-colors shrink-0 ${
               countdownEnabled
-                ? 'bg-[#132C1E] border-[#387551] text-[#86EFAC]'
-                : 'bg-[#101F16] border-[#243D2D] text-[#8FA899] hover:text-[#D7EDE0]'
+                ? 'bg-[#1D2B23] border-[#5A8770]/60 text-[#8BB59D]'
+                : 'bg-[#111412] border-[#262E29] text-[#8E9790] hover:text-[#DCE2DC]'
             }`}
           >
             <Timer size={10} />
@@ -1111,18 +1111,17 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
 
         {/* Collapsible Mirror / Actor & per-axis Invert drawer */}
         {invertMenuOpen && (
-          <div className="p-2 rounded-lg bg-[#08130D] border border-[#244330] space-y-2">
+          <div className="p-2 rounded-xl bg-[#0E110F] border border-[#2C352F] space-y-2">
             <div className="flex items-center justify-between gap-1.5">
-              {/* Segmented Mirror / Actor preset toggle */}
-              <div className="inline-flex rounded-md bg-[#0F2217] p-0.5 border border-[#244330]">
+              <div className="inline-flex rounded-lg bg-[#161A17] p-0.5 border border-[#2C352F]">
                 <button
                   type="button"
                   onClick={() => setInvertOpts({ ...MIRROR_PRESET })}
                   title="Character mirrors you like looking in a mirror"
-                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold transition-colors ${
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                     isMirrorPreset
-                      ? 'bg-[#22C55E] text-[#052010]'
-                      : 'text-[#95B8A1] hover:text-white'
+                      ? 'bg-[#5A8770] text-white'
+                      : 'text-[#9AA39C] hover:text-white'
                   }`}
                 >
                   Mirror
@@ -1131,10 +1130,10 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
                   type="button"
                   onClick={() => setInvertOpts({ ...ACTOR_PRESET })}
                   title="Character moves its own anatomical left/right in 3D space"
-                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold transition-colors ${
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                     isActorPreset
-                      ? 'bg-[#F3C454] text-[#0A1710]'
-                      : 'text-[#95B8A1] hover:text-white'
+                      ? 'bg-[#DEC37E] text-[#1B1D19]'
+                      : 'text-[#9AA39C] hover:text-white'
                   }`}
                 >
                   Actor
@@ -1158,13 +1157,13 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
                         };
                   })
                 }
-                className="text-[9px] font-bold text-[#F3C454] hover:underline"
+                className="text-[10px] font-bold text-[#DEC37E] hover:underline"
               >
                 {anyAxisInverted ? 'Reset' : 'Flip All'}
               </button>
             </div>
 
-            <div className="text-[9px] text-[#7FA68D] leading-tight">
+            <div className="text-[10px] text-[#8E9790] leading-tight">
               {isMirrorPreset
                 ? 'Mirrors your movement like a bathroom mirror'
                 : isActorPreset
@@ -1193,10 +1192,10 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
                         [item.key]: !prev[item.key],
                       }))
                     }
-                    className={`py-1 rounded-md text-[9px] font-extrabold border transition-colors ${
+                    className={`py-1 rounded-md text-[10px] font-bold border transition-colors ${
                       active
-                        ? 'bg-[#F3C454] text-[#0A1710] border-[#F3C454]'
-                        : 'bg-[#122419] text-[#B8D7C3] border-[#284935] hover:border-[#F3C454]/60'
+                        ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                        : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]/60'
                     }`}
                   >
                     {item.label}
@@ -1208,7 +1207,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
         )}
 
         {/* Optional local GNM ONNX WebGPU predictor slot */}
-        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#1E3A29]">
+        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#262E29]">
           <input
             ref={fileInputRef}
             type="file"
@@ -1218,8 +1217,8 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
           />
           {onnxModel ? (
             <>
-              <div className="flex items-center gap-1 min-w-0 text-[10px] text-[#A8D5B9]">
-                <Cpu size={11} className="text-[#F3C454] shrink-0" />
+              <div className="flex items-center gap-1 min-w-0 text-[10px] text-[#8BB59D]">
+                <Cpu size={11} className="text-[#DEC37E] shrink-0" />
                 <span className="truncate" title={onnxModel.fileName}>
                   {onnxModel.fileName}
                 </span>
@@ -1231,7 +1230,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
                   setOnnxModel(null);
                   setOnnxError(null);
                 }}
-                className="text-[10px] font-bold text-[#F3C454] hover:underline shrink-0"
+                className="text-[10px] font-bold text-[#DEC37E] hover:underline shrink-0"
               >
                 Reset
               </button>
@@ -1242,7 +1241,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
               disabled={status !== 'ready' || onnxLoading}
               onClick={() => fileInputRef.current?.click()}
               title="Load a locally converted GNM OpenXR blendshape predictor (.onnx) to run on WebGPU"
-              className="w-full h-6 px-2 rounded-lg bg-[#102218] hover:bg-[#173223] disabled:opacity-40 border border-dashed border-[#345C44] text-[#B8D7C3] hover:text-[#F3C454] text-[10px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full h-6 px-2 rounded-lg bg-[#111412] hover:bg-[#1B201C] disabled:opacity-40 border border-dashed border-[#2C352F] text-[#9AA39C] hover:text-[#DEC37E] text-[10px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Upload size={10} />
               <span>{onnxLoading ? 'Loading GNM ONNX…' : 'Load GNM .onnx (WebGPU)'}</span>
@@ -1251,7 +1250,7 @@ export const StoryLiveFaceCamOverlay: React.FC<StoryLiveFaceCamOverlayProps> = (
         </div>
 
         {onnxError && (
-          <div className="text-[10px] font-medium text-[#FCA5A5] leading-tight">
+          <div className="text-[10px] font-medium text-[#D9888D] leading-tight">
             {onnxError}
           </div>
         )}

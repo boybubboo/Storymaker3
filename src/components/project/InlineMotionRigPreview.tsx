@@ -229,10 +229,10 @@ function sampleBonesAtTime(
       addOff('rightUpperArm', -(cal.rightArmFwdDeg ?? 0), 0, -(cal.rightArmOutDeg ?? 0));
     }
     if (cal.leftWristBendDeg || cal.leftWristRotateDeg) {
-      addOff('leftHand', cal.leftWristBendDeg ?? 0, cal.leftWristRotateDeg ?? 0, 0);
+      addOff('leftHand', -(cal.leftWristBendDeg ?? 0), cal.leftWristRotateDeg ?? 0, 0);
     }
     if (cal.rightWristBendDeg || cal.rightWristRotateDeg) {
-      addOff('rightHand', cal.rightWristBendDeg ?? 0, -(cal.rightWristRotateDeg ?? 0), 0);
+      addOff('rightHand', -(cal.rightWristBendDeg ?? 0), -(cal.rightWristRotateDeg ?? 0), 0);
     }
     if (cal.jointOffsets) {
       for (const [bone, off] of Object.entries(cal.jointOffsets)) {

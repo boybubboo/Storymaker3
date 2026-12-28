@@ -24,6 +24,13 @@ import { useStoryToolHelp } from './StoryToolHelpContext';
 import { getActiveTargetLayer } from './storyLayerCurveHelpers';
 import { puppetPartToLimbPin } from '../../three/story/storyFullBodyIK';
 import type { StoryMirrorSideScope } from '../../three/story/storyMarionetteRig';
+import {
+  EMBOSSED_TAB_BASE,
+  EMBOSSED_TAB_DARK,
+  EMBOSSED_TAB_DARKER,
+  EMBOSSED_TAB_GREEN,
+  EMBOSSED_TAB_YELLOW,
+} from '../world/DrawnWorldIcons';
 
 export interface StoryMannequinPoserProps {
   character: StorySceneItem | null;
@@ -115,7 +122,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
 
   if (!character) {
     return (
-      <div className="p-3 rounded-xl bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border-2 border-[#365B43] text-center text-xs text-slate-600 dark:text-[#9CB0A3]">
+      <div className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-center text-xs text-slate-600 dark:text-[#9AA39C]">
         Select or add a character in the scene to use the interactive Poser.
       </div>
     );
@@ -133,14 +140,12 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
     <div className="space-y-3">
       {/* Optional In-Poser Tab Switcher (when not hidden by parent) */}
       {!hideTabSwitcher && (
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#13241A] border border-[#365B43]">
+        <div className="flex items-center gap-1 p-0.5 rounded-xl bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
           <button
             type="button"
             onClick={() => setTab('body')}
-            className={`flex-1 py-1.5 px-2 rounded-md text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors ${
-              currentTab === 'body'
-                ? 'bg-[#F3C454] text-[#171C18] shadow-sm'
-                : 'text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454]'
+            className={`flex-1 py-1.5 px-2 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
+              currentTab === 'body' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
             }`}
           >
             <User size={13} />
@@ -154,10 +159,8 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                 onSelectPart('rightHand');
               }
             }}
-            className={`flex-1 py-1.5 px-2 rounded-md text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors ${
-              currentTab === 'hands'
-                ? 'bg-[#F3C454] text-[#171C18] shadow-sm'
-                : 'text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454]'
+            className={`flex-1 py-1.5 px-2 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
+              currentTab === 'hands' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
             }`}
           >
             <Hand size={13} />
@@ -169,10 +172,10 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
       {/* 1. BODY VIEW: Interactive Anatomical SVG Mannequin Graphic */}
       {currentTab === 'body' && (
         <>
-          <div className="relative rounded-2xl bg-[#E6F0E4]/80 dark:bg-[#15251B] border-2 border-[#365B43] p-2 flex flex-col items-center select-none overflow-hidden">
-            <div className="w-full flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] mb-1 px-1">
+          <div className="relative rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] p-2.5 flex flex-col items-center select-none overflow-hidden">
+            <div className="w-full flex items-center justify-between text-[10.5px] font-bold text-slate-600 dark:text-[#9AA39C] mb-1 px-1">
               <span>Click or drag joint</span>
-              <span className="text-[#D99B26] dark:text-[#F3C454] font-semibold truncate max-w-[130px]">
+              <span className="text-[#856A28] dark:text-[#DEC37E] font-semibold truncate max-w-[140px]">
                 {hoveredPart ||
                   (currentPartDef
                     ? `${currentPartDef.shortLabel} (${Math.round(currentJointPose.rxDeg)}°, ${Math.round(currentJointPose.rzDeg)}°)`
@@ -182,65 +185,61 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
 
             <svg
               viewBox="0 0 200 252"
-              className="w-full max-w-[210px] h-[220px] drop-shadow-md cursor-pointer touch-none"
+              className="w-full max-w-[210px] h-[220px] drop-shadow-sm cursor-pointer touch-none"
             >
               {/* Silhouette Body Underlay */}
               <defs>
                 <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#2BB673" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#13241A" stopOpacity="0.4" />
+                  <stop offset="0%" stopColor="#5A8770" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#161A17" stopOpacity="0.35" />
                 </linearGradient>
                 <filter id="glowGold" x="-30%" y="-30%" width="160%" height="160%">
-                  <feGaussianBlur stdDeviation="2.5" result="blur" />
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
                   <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
               </defs>
 
               {/* Head Silhouette */}
-              <ellipse cx="100" cy="26" rx="14" ry="17" fill="url(#bodyGrad)" stroke="#365B43" strokeWidth="1.5" />
+              <ellipse cx="100" cy="26" rx="14" ry="17" fill="url(#bodyGrad)" stroke="#4C5950" strokeWidth="1.5" />
               {/* Torso Silhouette */}
               <path
                 d="M 72 58 Q 100 54 128 58 L 122 126 Q 100 130 78 126 Z"
                 fill="url(#bodyGrad)"
-                stroke="#365B43"
+                stroke="#4C5950"
                 strokeWidth="1.5"
               />
 
               {/* Skeleton Line Segments */}
-              {/* Head to Neck */}
-              <line x1="100" y1="26" x2="100" y2="48" stroke="#365B43" strokeWidth="2.5" strokeLinecap="round" />
-              {/* Neck to Chest */}
-              <line x1="100" y1="48" x2="100" y2="72" stroke="#365B43" strokeWidth="3" strokeLinecap="round" />
-              {/* Chest to Spine/Torso */}
-              <line x1="100" y1="72" x2="100" y2="98" stroke="#365B43" strokeWidth="3" strokeLinecap="round" />
-              {/* Spine to Hips */}
-              <line x1="100" y1="98" x2="100" y2="124" stroke="#365B43" strokeWidth="3.5" strokeLinecap="round" />
+              <line x1="100" y1="26" x2="100" y2="48" stroke="#4C5950" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="100" y1="48" x2="100" y2="72" stroke="#4C5950" strokeWidth="3" strokeLinecap="round" />
+              <line x1="100" y1="72" x2="100" y2="98" stroke="#4C5950" strokeWidth="3" strokeLinecap="round" />
+              <line x1="100" y1="98" x2="100" y2="124" stroke="#4C5950" strokeWidth="3.5" strokeLinecap="round" />
 
               {/* Clavicles */}
-              <line x1="100" y1="52" x2="74" y2="58" stroke="#365B43" strokeWidth="2.5" strokeLinecap="round" />
-              <line x1="100" y1="52" x2="126" y2="58" stroke="#365B43" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="100" y1="52" x2="74" y2="58" stroke="#4C5950" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="100" y1="52" x2="126" y2="58" stroke="#4C5950" strokeWidth="2.5" strokeLinecap="round" />
 
               {/* Left Arm Chain */}
-              <line x1="74" y1="58" x2="58" y2="88" stroke="#365B43" strokeWidth="2.5" strokeLinecap="round" />
-              <line x1="58" y1="88" x2="46" y2="122" stroke="#365B43" strokeWidth="2.2" strokeLinecap="round" />
-              <line x1="46" y1="122" x2="36" y2="154" stroke="#365B43" strokeWidth="2" strokeLinecap="round" />
+              <line x1="74" y1="58" x2="58" y2="88" stroke="#4C5950" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="58" y1="88" x2="46" y2="122" stroke="#4C5950" strokeWidth="2.2" strokeLinecap="round" />
+              <line x1="46" y1="122" x2="36" y2="154" stroke="#4C5950" strokeWidth="2" strokeLinecap="round" />
 
               {/* Right Arm Chain */}
-              <line x1="126" y1="58" x2="142" y2="88" stroke="#365B43" strokeWidth="2.5" strokeLinecap="round" />
-              <line x1="142" y1="88" x2="154" y2="122" stroke="#365B43" strokeWidth="2.2" strokeLinecap="round" />
-              <line x1="154" y1="122" x2="164" y2="154" stroke="#365B43" strokeWidth="2" strokeLinecap="round" />
+              <line x1="126" y1="58" x2="142" y2="88" stroke="#4C5950" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="142" y1="88" x2="154" y2="122" stroke="#4C5950" strokeWidth="2.2" strokeLinecap="round" />
+              <line x1="154" y1="122" x2="164" y2="154" stroke="#4C5950" strokeWidth="2" strokeLinecap="round" />
 
               {/* Pelvis to Thighs */}
-              <line x1="100" y1="124" x2="82" y2="156" stroke="#365B43" strokeWidth="3" strokeLinecap="round" />
-              <line x1="100" y1="124" x2="118" y2="156" stroke="#365B43" strokeWidth="3" strokeLinecap="round" />
+              <line x1="100" y1="124" x2="82" y2="156" stroke="#4C5950" strokeWidth="3" strokeLinecap="round" />
+              <line x1="100" y1="124" x2="118" y2="156" stroke="#4C5950" strokeWidth="3" strokeLinecap="round" />
 
               {/* Left Leg Chain */}
-              <line x1="82" y1="156" x2="78" y2="196" stroke="#365B43" strokeWidth="2.8" strokeLinecap="round" />
-              <line x1="78" y1="196" x2="72" y2="232" stroke="#365B43" strokeWidth="2.2" strokeLinecap="round" />
+              <line x1="82" y1="156" x2="78" y2="196" stroke="#4C5950" strokeWidth="2.8" strokeLinecap="round" />
+              <line x1="78" y1="196" x2="72" y2="232" stroke="#4C5950" strokeWidth="2.2" strokeLinecap="round" />
 
               {/* Right Leg Chain */}
-              <line x1="118" y1="156" x2="122" y2="196" stroke="#365B43" strokeWidth="2.8" strokeLinecap="round" />
-              <line x1="122" y1="196" x2="128" y2="232" stroke="#365B43" strokeWidth="2.2" strokeLinecap="round" />
+              <line x1="118" y1="156" x2="122" y2="196" stroke="#4C5950" strokeWidth="2.8" strokeLinecap="round" />
+              <line x1="122" y1="196" x2="128" y2="232" stroke="#4C5950" strokeWidth="2.2" strokeLinecap="round" />
 
               {/* Interactive Joint Hotspots */}
               {MANNEQUIN_HOTSPOTS.map((hotspot) => {
@@ -256,15 +255,15 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                     Math.abs(pose.offsetZ) > 0.005);
 
                 const fillColor = isSelected
-                  ? '#F3C454'
+                  ? '#DEC37E'
                   : hasEdits
-                  ? '#2BB673'
-                  : '#23382B';
+                  ? '#5A8770'
+                  : '#242B26';
                 const strokeColor = isSelected
-                  ? '#FFF5C8'
+                  ? '#F4EFE4'
                   : hasEdits
-                  ? '#E7D26A'
-                  : '#365B43';
+                  ? '#DEC37E'
+                  : '#4C5950';
 
                 return (
                   <g
@@ -351,14 +350,14 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                     className="transition-transform duration-100 hover:scale-125 cursor-grab active:cursor-grabbing"
                     style={{ transformOrigin: `${hotspot.x}px ${hotspot.y}px`, touchAction: 'none' }}
                   >
-                    {/* Pulsing ring on selected joint */}
+                    {/* Selection ring on active joint */}
                     {isSelected && (
                       <circle
                         cx={hotspot.x}
                         cy={hotspot.y}
                         r={hotspot.r + 4.5}
                         fill="none"
-                        stroke="#F3C454"
+                        stroke="#DEC37E"
                         strokeWidth="1.8"
                         strokeDasharray="3 2"
                         opacity="0.9"
@@ -380,7 +379,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                       cx={hotspot.x}
                       cy={hotspot.y}
                       r={Math.max(2, hotspot.r * 0.35)}
-                      fill={isSelected ? '#171C18' : '#DCE8DC'}
+                      fill={isSelected ? '#1B1D19' : '#E7ECE5'}
                       opacity={isSelected ? 0.9 : 0.6}
                     />
                   </g>
@@ -391,10 +390,10 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
               {onToggleLimbPin &&
                 (
                   [
-                    { pinId: 'rightHand' as StoryLimbPinId, label: 'R Hand', jx: 36, jy: 154, px: 14, py: 154, color: '#F3C454' },
-                    { pinId: 'leftHand' as StoryLimbPinId, label: 'L Hand', jx: 164, jy: 154, px: 186, py: 154, color: '#F3C454' },
-                    { pinId: 'rightFoot' as StoryLimbPinId, label: 'R Foot', jx: 72, jy: 232, px: 46, py: 232, color: '#2BB673' },
-                    { pinId: 'leftFoot' as StoryLimbPinId, label: 'L Foot', jx: 128, jy: 232, px: 154, py: 232, color: '#2BB673' },
+                    { pinId: 'rightHand' as StoryLimbPinId, label: 'R Hand', jx: 36, jy: 154, px: 14, py: 154, color: '#DEC37E' },
+                    { pinId: 'leftHand' as StoryLimbPinId, label: 'L Hand', jx: 164, jy: 154, px: 186, py: 154, color: '#DEC37E' },
+                    { pinId: 'rightFoot' as StoryLimbPinId, label: 'R Foot', jx: 72, jy: 232, px: 46, py: 232, color: '#5A8770' },
+                    { pinId: 'leftFoot' as StoryLimbPinId, label: 'L Foot', jx: 128, jy: 232, px: 154, py: 232, color: '#5A8770' },
                   ] as const
                 ).map((p) => {
                   const isPinned = Boolean(character.poseAssist?.pins?.[p.pinId]?.pinned);
@@ -427,7 +426,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                         y1={p.jy}
                         x2={p.px}
                         y2={p.py}
-                        stroke={isPinned ? p.color : '#365B43'}
+                        stroke={isPinned ? p.color : '#4C5950'}
                         strokeWidth={isPinned ? 1.6 : 1}
                         strokeDasharray="2 2"
                       />
@@ -435,14 +434,14 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                         cx={p.px}
                         cy={p.py}
                         r={isPinned ? 8.5 : 7}
-                        fill={isPinned ? p.color : '#15251B'}
-                        stroke={isPinned ? '#171C18' : '#365B43'}
+                        fill={isPinned ? p.color : '#161A17'}
+                        stroke={isPinned ? '#1B1D19' : '#4C5950'}
                         strokeWidth={isPinned ? 1.8 : 1.2}
                       />
                       {/* Tiny diamond pin glyph */}
                       <polygon
                         points={`${p.px},${p.py - 3.6} ${p.px + 3.6},${p.py} ${p.px},${p.py + 3.6} ${p.px - 3.6},${p.py}`}
-                        fill={isPinned ? '#171C18' : '#9CB0A3'}
+                        fill={isPinned ? '#1B1D19' : '#9AA39C'}
                       />
                     </g>
                   );
@@ -450,7 +449,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
             </svg>
 
             {/* Quick Helper Labels on the sides */}
-            <div className="w-full flex items-center justify-between text-[10px] text-slate-500 dark:text-[#9CB0A3] px-2 pt-1 border-t border-[#365B43]/50">
+            <div className="w-full flex items-center justify-between text-[10px] text-slate-500 dark:text-[#9AA39C] px-2 pt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
               <span>Character Right</span>
               <span>Character Left</span>
             </div>
@@ -471,12 +470,12 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                   key={part.id}
                   type="button"
                   onClick={() => onSelectPart(part.id)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
+                  className={`px-2 py-1 rounded-lg text-[10px] shrink-0 ${EMBOSSED_TAB_BASE} ${
                     active
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
+                      ? EMBOSSED_TAB_YELLOW
                       : edited
-                      ? 'bg-[#2BB673]/20 text-[#2BB673] border-[#2BB673]'
-                      : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/70 hover:border-[#F3C454]'
+                      ? EMBOSSED_TAB_GREEN
+                      : EMBOSSED_TAB_DARKER
                   }`}
                 >
                   {part.shortLabel}
@@ -510,7 +509,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                     ? `Mirror full ${fromSide === 'left' ? 'Left' : 'Right'} ${scopeNoun.toLowerCase()} pose symmetrically to the ${fromSide === 'left' ? 'Right' : 'Left'} side`
                     : `Mirror ${currentPartDef.label} rotation & position symmetrically to the ${fromSide === 'left' ? 'Right' : 'Left'} side`
                 }
-                className="w-full py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454] inline-flex items-center justify-center gap-1.5 transition-colors"
+                className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
               >
                 <FlipHorizontal2 size={11} />
                 <span>
@@ -537,30 +536,26 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
         return (
           <div className="space-y-2.5">
             {/* Hand Target & Quick Actions */}
-            <div className="flex items-center justify-between gap-1.5 bg-[#E6F0E4]/80 dark:bg-[#15251B] p-1.5 rounded-xl border border-[#365B43]">
+            <div className="flex items-center justify-between gap-1.5 bg-[#E7ECE5]/80 dark:bg-[#161A17] p-1.5 rounded-2xl border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => onSelectPart('leftHand')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 border transition-colors ${
-                    side === 'left'
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                      : 'bg-[#C3D7C0]/60 dark:bg-[#13241A] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]'
+                  className={`px-2.5 py-1 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                    side === 'left' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                   }`}
                 >
-                  <Hand size={11} className={side === 'left' ? 'text-[#171C18]' : 'text-[#D99B26] dark:text-[#F3C454]'} />
+                  <Hand size={11} />
                   <span>Left Hand</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectPart('rightHand')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 border transition-colors ${
-                    side === 'right'
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                      : 'bg-[#C3D7C0]/60 dark:bg-[#13241A] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]'
+                  className={`px-2.5 py-1 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                    side === 'right' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                   }`}
                 >
-                  <Hand size={11} className={side === 'right' ? 'text-[#171C18]' : 'text-[#D99B26] dark:text-[#F3C454]'} />
+                  <Hand size={11} />
                   <span>Right Hand</span>
                 </button>
               </div>
@@ -577,7 +572,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                   }}
                   title={`Apply Mirror from ${side} hand to ${oppositeSide} hand`}
                   aria-label={`Apply mirror to ${oppositeSide} hand`}
-                  className="px-2 py-1 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#13241A] text-slate-700 dark:text-[#DCE8DC] border border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                  className={`px-2 py-1 rounded-lg text-[10px] inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                 >
                   <FlipHorizontal2 size={11} />
                   <span>Mirror → {oppositeSide === 'left' ? 'L' : 'R'}</span>
@@ -596,7 +591,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                   }}
                   title="Reset hand to relaxed pose"
                   aria-label="Reset hand"
-                  className="p-1.5 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#13241A] text-slate-700 dark:text-[#DCE8DC] border border-[#365B43] hover:text-[#F2545B] transition-colors"
+                  className={`p-1.5 rounded-lg hover:text-[#B4535A] dark:hover:text-[#D9888D] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                 >
                   <RotateCcw size={12} />
                 </button>
@@ -604,12 +599,14 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
             </div>
 
             {/* Gesture Presets Grid */}
-            <div className="space-y-1">
-              <div className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#DCE8DC] flex items-center justify-between px-0.5">
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E] flex items-center justify-between px-0.5">
                 <span>Gesture Presets</span>
-                <span className="text-[9px] text-slate-500">1-Click</span>
+                <span className="text-[10px] text-slate-500 dark:text-[#9AA39C] normal-case font-semibold">
+                  1-Click
+                </span>
               </div>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 {STORY_HAND_GESTURE_PRESETS.map((gp) => {
                   const active = handPose.preset === gp.id;
                   return (
@@ -627,14 +624,12 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                         }
                       }}
                       title={gp.description}
-                      className={`flex-[1_1_29%] min-w-0 p-1.5 rounded-lg text-left border transition-colors ${
-                        active
-                          ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                          : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                      className={`flex-[1_1_29%] min-w-0 p-1.5 rounded-xl text-left ${EMBOSSED_TAB_BASE} ${
+                        active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                       }`}
                     >
-                      <div className="text-[10px] font-extrabold truncate">{gp.shortLabel}</div>
-                      <div className="text-[8px] opacity-75 truncate">{gp.label}</div>
+                      <div className="text-[11px] font-extrabold truncate">{gp.shortLabel}</div>
+                      <div className="text-[10px] opacity-75 truncate">{gp.label}</div>
                     </button>
                   );
                 })}
@@ -642,14 +637,14 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
             </div>
 
             {/* Global Hand Curl & Splay */}
-            <div className="p-2 rounded-xl bg-[#E6F0E4]/80 dark:bg-[#15251B] border-2 border-[#365B43] space-y-2">
-              <div className="space-y-0.5">
+            <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
+              <div className="space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="inline-flex items-center gap-1">
-                    <Sparkles size={11} className="text-[#D99B26] dark:text-[#F3C454]" />
+                  <span className="inline-flex items-center gap-1 text-slate-800 dark:text-[#E5E8E4]">
+                    <Sparkles size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
                     <span>Global Finger Curl</span>
                   </span>
-                  <span className="font-mono text-[11px] font-extrabold text-[#D99B26] dark:text-[#F3C454]">
+                  <span className="font-mono tabular-nums text-[11px] font-extrabold text-[#856A28] dark:text-[#DEC37E]">
                     {Math.round(handPose.fingerBend * 100)}%
                   </span>
                 </div>
@@ -678,16 +673,16 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                       );
                     }
                   }}
-                  className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+                  className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#CFD7CE] dark:bg-[#242B26] rounded-lg"
                 />
               </div>
 
               {/* Splay / Together <-> Spread */}
-              <div className="space-y-0.5 pt-1.5 border-t border-[#365B43]/50">
+              <div className="space-y-1 pt-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
                 <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
-                  <span>Fingers Together / Spread</span>
+                  <span className="text-slate-800 dark:text-[#E5E8E4]">Fingers Together / Spread</span>
                   <div className="flex items-center gap-1">
-                    <span className="font-mono text-[10px] text-[#D99B26] dark:text-[#F3C454]">
+                    <span className="font-mono tabular-nums text-[10px] text-[#856A28] dark:text-[#DEC37E]">
                       {(handPose.splay ?? 0) <= -0.05
                         ? `Together ${Math.round(Math.abs(handPose.splay ?? 0) * 200)}%`
                         : `${Math.round((handPose.splay ?? 0) * 200)}%`}
@@ -703,10 +698,8 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                         );
                       }}
                       title="Press fingers close together (no gaps)"
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition-colors ${
-                        (handPose.splay ?? 0) <= -0.4
-                          ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                          : 'bg-[#C3D7C0]/60 dark:bg-[#13241A] border-[#365B43] hover:border-[#F3C454]'
+                      className={`px-1.5 py-0.5 rounded text-[10px] ${EMBOSSED_TAB_BASE} ${
+                        (handPose.splay ?? 0) <= -0.4 ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                       }`}
                     >
                       Together
@@ -722,7 +715,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                         );
                       }}
                       title="Reset finger spacing to 0"
-                      className="px-1 py-0.5 rounded text-[9px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:border-[#F3C454]"
+                      className={`px-1.5 py-0.5 rounded text-[10px] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                     >
                       0
                     </button>
@@ -744,9 +737,9 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                       );
                     }
                   }}
-                  className="w-full accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+                  className="w-full accent-[#DEC37E] cursor-pointer h-1.5 bg-[#CFD7CE] dark:bg-[#242B26] rounded-lg"
                 />
-                <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-[#7E9988]">
+                <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-[#9AA39C]">
                   <span>Together</span>
                   <span>Spread Wide</span>
                 </div>
@@ -754,8 +747,8 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
             </div>
 
             {/* Individual Finger Sliders */}
-            <div className="p-2 rounded-xl bg-[#E6F0E4]/80 dark:bg-[#15251B] border-2 border-[#365B43] space-y-1.5">
-              <div className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#DCE8DC]">
+            <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                 Individual Fingers
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -768,12 +761,12 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                 ].map(({ key, label, val }) => (
                   <div
                     key={key}
-                    className="p-1 rounded-lg bg-[#D1E2CE]/60 dark:bg-[#0F1C14] border border-[#365B43]/70 space-y-0.5"
+                    className="p-1.5 rounded-xl bg-[#DCE3DA]/60 dark:bg-[#101311] border border-[#BAC4BB]/80 dark:border-[#262E29] space-y-1"
                   >
                     <div className="flex items-center justify-between text-[10px] font-bold">
-                      <span>{label}</span>
+                      <span className="text-slate-700 dark:text-[#DCE2DC]">{label}</span>
                       <div className="flex items-center gap-1">
-                        <span className="font-mono text-[10px] text-[#D99B26] dark:text-[#F3C454]">
+                        <span className="font-mono tabular-nums text-[10px] text-[#856A28] dark:text-[#DEC37E]">
                           {Math.round(val * 100)}%
                         </span>
                         <button
@@ -788,7 +781,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                               );
                             }
                           }}
-                          className="px-1 py-0.2 rounded text-[8px] bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43]"
+                          className={`px-1 py-0 rounded text-[10px] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                         >
                           0
                         </button>
@@ -810,7 +803,7 @@ export const StoryMannequinPoser: React.FC<StoryMannequinPoserProps> = ({
                           );
                         }
                       }}
-                      className="w-full accent-[#F3C454] cursor-pointer h-1 bg-[#C3D7C0] dark:bg-[#23382B] rounded"
+                      className="w-full accent-[#DEC37E] cursor-pointer h-1 bg-[#CFD7CE] dark:bg-[#242B26] rounded"
                     />
                   </div>
                 ))}

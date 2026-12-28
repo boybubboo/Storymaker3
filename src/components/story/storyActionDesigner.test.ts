@@ -558,7 +558,7 @@ test('full-body sculpt deltas drive Head, Neck, Hips, Torso, Shoulders, Arms, Fo
   assert.ok(Math.abs(sculpted.bones.rightUpperArm[1] - base.bones.rightUpperArm[1]) >= 34.9);
   assert.ok(Math.abs(sculpted.bones.rightLowerArm[1] - base.bones.rightLowerArm[1]) >= 49.9);
   assert.ok(Math.abs(sculpted.bones.rightLowerArm[2] - base.bones.rightLowerArm[2]) >= 24.9);
-  assert.ok(Math.abs(sculpted.bones.rightHand[0] - base.bones.rightHand[0] - 30) < 0.05);
+  assert.ok(Math.abs(sculpted.bones.rightHand[0] - base.bones.rightHand[0] + 30) < 0.05);
   assert.ok(Math.abs(sculpted.bones.rightHand[1] - base.bones.rightHand[1]) >= 39.9);
   assert.ok(Math.abs(sculpted.bones.rightHand[2] - base.bones.rightHand[2]) >= 19.9);
 
@@ -704,5 +704,125 @@ test('throwObject animates hand grip-to-open by default and supports keyframed, 
   );
 });
 
+test('Action Designer wrist signs match rig convention, mirror cleanly across all 18 presets, and avoid climbOver/landing snaps', () => {
+  const baseThrow = getActionPresetById('throwObject').params;
+  const wristCheck = evaluateActionDesignerFrame({
+    action: baseThrow,
+    u: 0.5,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+    draftHandPoses: {
+      left: {
+        wristBendDeg: 20,
+        wristRotateDeg: 15,
+        wristTiltDeg: 10,
+        fingerBend: 0.3,
+        thumbBend: 0.2,
+        indexBend: 0.3,
+        middleBend: 0.3,
+        ringBend: 0.3,
+        pinkyBend: 0.3,
+      },
+      right: {
+        wristBendDeg: 20,
+        wristRotateDeg: 15,
+        wristTiltDeg: 10,
+        fingerBend: 0.3,
+        thumbBend: 0.2,
+        indexBend: 0.3,
+        middleBend: 0.3,
+        ringBend: 0.3,
+        pinkyBend: 0.3,
+      },
+    },
+  });
+  // Rig convention: left = [-bend, +rot, +tilt], right = [-bend, -rot, -tilt]
+  assert.deepEqual(wristCheck.bones.leftHand, [-20, 15, 10]);
+  assert.deepEqual(wristCheck.bones.rightHand, [-20, -15, -10]);
 
+  // Sculpt wrist twist/bend uses same rig convention
+  const sculptCheck = evaluateActionDesignerFrame({
+    action: { ...baseThrow, leadSide: 'right' },
+    u: 0.5,
+    metrics: DEFAULT_CHARACTER_PIN_METRICS,
+    propHeightMeters: 0.24,
+    propDepthMeters: 0.24,
+    draftSculptDelta: { leadWristBend: 25, leadWristTwist: 18, leadWristTilt: 12 },
+    draftHandPoses: {
+      right: {
+        wristBendDeg: 0,
+        wristRotateDeg: 0,
+        wristTiltDeg: 0,
+        fingerBend: 0.2,
+        thumbBend: 0.2,
+        indexBend: 0.2,
+        middleBend: 0.2,
+        ringBend: 0.2,
+        pinkyBend: 0.2,
+      },
+    },
+  });
+  assert.deepEqual(sculptCheck.bones.rightHand, [-25, -18, -12]);
 
+  // Every preset mirrors L/R antisymmetrically and keeps climbOver arms/knees in safe anatomical range
+  for (const preset of STORY_ACTION_DESIGNER_PRESETS) {
+    const f = evaluateActionDesignerFrame({
+      action: preset.params,
+      u: 0.5,
+      metrics: DEFAULT_CHARACTER_PIN_METRICS,
+      propHeightMeters: Math.max(0.1, preset.defaultPropHeight),
+      propDepthMeters: Math.max(0.2, preset.defaultPropDepth),
+      mirror: false,
+    });
+    const fm = evaluateActionDesignerFrame({
+      action: preset.params,
+      u: 0.5,
+      metrics: DEFAULT_CHARACTER_PIN_METRICS,
+      propHeightMeters: Math.max(0.1, preset.defaultPropHeight),
+      propDepthMeters: Math.max(0.2, preset.defaultPropDepth),
+      mirror: true,
+    });
+    for (const [lb, rb] of [
+      ['leftUpperArm', 'rightUpperArm'],
+      ['leftLowerArm', 'rightLowerArm'],
+      ['leftUpperLeg', 'rightUpperLeg'],
+      ['leftLowerLeg', 'rightLowerLeg'],
+      ['leftFoot', 'rightFoot'],
+      ['leftHand', 'rightHand'],
+    ] as const) {
+      const a = f.bones[lb] ?? [0, 0, 0];
+      const b = fm.bones[rb] ?? [0, 0, 0];
+      assert.ok(
+        Math.abs(a[0] - b[0]) < 0.35 && Math.abs(a[1] + b[1]) < 0.35 && Math.abs(a[2] + b[2]) < 0.35,
+        `${preset.id} mirror mismatch on ${lb}<->${rb}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`
+      );
+    }
+  }
+
+  // climbOver must never double-add arm elevation past -140° or snap knee > 10° in one 0.01 step
+  const climb = getActionPresetById('climbOver');
+  let prevKnee = 0;
+  for (let i = 0; i <= 100; i++) {
+    const f = evaluateActionDesignerFrame({
+      action: climb.params,
+      u: i / 100,
+      metrics: DEFAULT_CHARACTER_PIN_METRICS,
+      propHeightMeters: climb.defaultPropHeight,
+      propDepthMeters: climb.defaultPropDepth,
+    });
+    assert.ok((f.bones.leftUpperArm?.[0] ?? 0) >= -140, `climbOver arm too far back: ${f.bones.leftUpperArm?.[0]}`);
+    const k = f.bones.leftLowerLeg?.[0] ?? 0;
+    assert.ok(k >= 0 && k <= 135, `climbOver knee out of safe range: ${k}`);
+    if (i > 0) {
+      assert.ok(Math.abs(k - prevKnee) < 10, `climbOver knee snapped at u=${i / 100}: ${prevKnee} -> ${k}`);
+    }
+    prevKnee = k;
+  }
+
+  // Spring landing onset ramps smoothly from zero
+  const impact0 = computeSpringLandingImpulse(0, 1, 1.25);
+  const impact01 = computeSpringLandingImpulse(0.01, 1, 1.25);
+  assert.equal(impact0.kneeFlexDeg, 0);
+  assert.ok(impact01.kneeFlexDeg < 2.0, `landing spring jumped too sharply at recovU=0.01: ${impact01.kneeFlexDeg}`);
+});

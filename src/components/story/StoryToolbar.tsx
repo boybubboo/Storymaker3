@@ -4,6 +4,7 @@ import {
   CameraOff,
   ChevronDown,
   Clapperboard,
+  Eye,
   EyeOff,
   Footprints,
   Globe,
@@ -115,10 +116,10 @@ const SymbolButton: React.FC<{
   const { showTips, hoverBind } = useStoryToolHelp();
   const activeStyle =
     accent === 'green'
-      ? 'bg-[#22C55E] text-[#052010] border-[#86EFAC] shadow-[0_0_10px_rgba(34,197,94,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
+      ? 'bg-[#5A8770] text-[#F4F7F4] border-[#3F6351] dark:border-[#2D473A] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1.5px_0_rgba(16,36,26,0.36),0_1.5px_2px_rgba(0,0,0,0.22)]'
       : accent === 'orange'
-      ? 'bg-[#F97316] text-[#171C18] border-[#FED7AA] shadow-[0_0_10px_rgba(249,115,22,0.4),inset_0_1px_0_rgba(255,255,255,0.35)]'
-      : 'bg-[#F3C454] text-[#171C18] border-[#2F503B] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]';
+      ? 'bg-[#CF8B57] text-[#1B1D19] border-[#965F36] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-1.5px_0_rgba(105,60,24,0.32),0_1.5px_2px_rgba(0,0,0,0.22)]'
+      : 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]';
 
   return (
     <div
@@ -132,10 +133,10 @@ const SymbolButton: React.FC<{
         title={showTips && helpId ? undefined : label}
         aria-label={label}
         aria-pressed={active}
-        className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
+        className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-all active:translate-y-[0.5px] disabled:opacity-35 disabled:cursor-not-allowed ${
           active
             ? activeStyle
-            : 'bg-[#122218] border-[#2E503B] text-[#DCE8DC] hover:bg-[#1E3628] hover:border-[#F3C454]/70 hover:text-[#F3C454]'
+            : 'bg-[#E5EAE3] dark:bg-[#1E2420] border-[#BFC8BF] dark:border-[#323B35] text-slate-700 dark:text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
         }`}
       >
         {children}
@@ -143,7 +144,7 @@ const SymbolButton: React.FC<{
       {!(showTips && helpId) && (
         <span
           role="tooltip"
-          className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2 py-0.5 rounded-md bg-[#0B1710] border border-[#F3C454]/70 text-[#F4EFE4] text-[10px] font-extrabold whitespace-nowrap shadow-lg"
+          className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2.5 py-1 rounded-lg bg-[#111412] border border-white/10 text-zinc-100 text-[11px] font-semibold whitespace-nowrap shadow-lg"
         >
           {label}
         </span>
@@ -153,7 +154,7 @@ const SymbolButton: React.FC<{
 };
 
 const ThickDivider: React.FC = () => (
-  <div aria-hidden="true" className="w-[3px] h-5 rounded-full bg-[#365B43] mx-1 shrink-0" />
+  <div aria-hidden="true" className="w-px h-4 bg-black/[0.12] dark:bg-white/[0.1] mx-1.5 shrink-0" />
 );
 
 const ViewLetterGlyph: React.FC<{ letter: StoryViewAngle }> = ({ letter }) => (
@@ -255,6 +256,16 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
     left: 360,
   });
 
+  const [overlaysOpen, setOverlaysOpen] = useState(false);
+  const overlaysBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [overlaysPos, setOverlaysPos] = useState<{ top: number; left: number }>({
+    top: 120,
+    left: 420,
+  });
+
+  const hasCustomOverlayState =
+    showGrid || showCameraIcons === true || showLightIcons === false;
+
   const effectiveStageSense: StoryStageSenseConfig = {
     ...DEFAULT_STAGE_SENSE_CONFIG,
     ...(stageSenseConfig ?? {}),
@@ -262,7 +273,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
   const stageSenseActive = effectiveStageSense.filterMode !== 'off';
   const stageSenseAccentHex =
     effectiveStageSense.filterMode === 'all'
-      ? '#F3C454'
+      ? '#DEC37E'
       : effectiveStageSense.filterMode !== 'off'
       ? STAGE_SENSE_TAG_META[effectiveStageSense.filterMode].colorHex
       : null;
@@ -295,15 +306,15 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
       aria-label="Story Studio Tools"
       className={
         isPhoneViewport
-          ? 'shrink-0 h-11 min-w-max px-2.5 bg-[#9AB695] dark:bg-[#0D1A12] flex items-center justify-between gap-2 select-none z-20'
-          : 'shrink-0 h-9 px-3 bg-[#9AB695] dark:bg-[#0D1A12] border-b-[3px] border-[#365B43] flex items-center justify-between gap-2 select-none z-20'
+          ? 'shrink-0 h-12 min-w-max px-2.5 bg-[#E7ECE5] dark:bg-[#0E110F] flex items-center justify-between gap-2 select-none z-20'
+          : 'shrink-0 h-11 px-3 bg-[#E7ECE5] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-2 select-none z-20'
       }
     >
       <div
         className={
           isPhoneViewport
-            ? 'flex items-center gap-1 shrink-0'
-            : 'min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+            ? 'flex items-center gap-1.5 shrink-0'
+            : 'min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
         }
       >
         {/* Global Story Undo / Redo */}
@@ -431,7 +442,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
             <Plus
               size={8}
               strokeWidth={3.2}
-              className="absolute -top-1 -right-1.5 text-[#F3C454]"
+              className="absolute -top-1 -right-1.5 text-[#DEC37E]"
             />
           </span>
         </SymbolButton>
@@ -449,24 +460,26 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                   left: Math.min(Math.round(r.left), Math.max(8, window.innerWidth - 220)),
                 });
               }
+              setOverlaysOpen(false);
+              setStageSenseOpen(false);
               setSwitcherOpen(next);
             }}
             title={showTips ? undefined : `Camera Switcher (${activeCameraLabel})`}
             aria-label={`Camera Switcher (${activeCameraLabel})`}
             aria-expanded={switcherOpen}
-            className={`h-7 px-1.5 rounded-lg border-2 flex items-center gap-0.5 transition-colors ${
+            className={`h-8 px-2 rounded-lg border flex items-center gap-1 transition-all active:translate-y-[0.5px] ${
               activeCameraId !== 'studio' || switcherOpen
-                ? 'bg-[#F3C454] text-[#171C18] border-[#2F503B]'
-                : 'bg-[#122218] border-[#2E503B] text-[#DCE8DC] hover:bg-[#1E3628] hover:border-[#F3C454]/70 hover:text-[#F3C454]'
+                ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
+                : 'bg-[#E5EAE3] dark:bg-[#1E2420] border-[#BFC8BF] dark:border-[#323B35] text-slate-700 dark:text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
             }`}
           >
-            <Video size={14} strokeWidth={2.3} />
-            <ChevronDown size={11} strokeWidth={2.6} />
+            <Video size={14} strokeWidth={2.2} />
+            <ChevronDown size={11} strokeWidth={2.4} />
           </button>
           {!showTips && (
             <span
               role="tooltip"
-              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2 py-0.5 rounded-md bg-[#0B1710] border border-[#F3C454]/70 text-[#F4EFE4] text-[10px] font-extrabold whitespace-nowrap shadow-lg"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2.5 py-1 rounded-lg bg-[#111412] border border-white/10 text-zinc-100 text-[11px] font-semibold whitespace-nowrap shadow-lg"
             >
               Camera Switcher: {activeCameraLabel}
             </span>
@@ -516,55 +529,9 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
           </SymbolButton>
         )}
 
-        <SymbolButton
-          helpId="toggleGrid"
-          label={showGrid ? 'Hide Yellow Grid' : 'Show Yellow Grid'}
-          active={showGrid}
-          onClick={onToggleGrid}
-        >
-          <Grid3X3 size={14} strokeWidth={2.3} />
-        </SymbolButton>
-
-        {onToggleCameraIcons && (
-          <SymbolButton
-            helpId="toggleCameraIcons"
-            label={
-              !showCameraIcons
-                ? 'Show Selected Camera Icon in Viewport'
-                : 'Hide Camera Icons in Viewport'
-            }
-            active={showCameraIcons === true}
-            onClick={onToggleCameraIcons}
-          >
-            {!showCameraIcons ? (
-              <CameraOff size={14} strokeWidth={2.3} className="opacity-70" />
-            ) : (
-              <Camera size={14} strokeWidth={2.3} />
-            )}
-          </SymbolButton>
-        )}
-
-        {onToggleLightIcons && (
-          <SymbolButton
-            helpId="toggleLightIcons"
-            label={
-              showLightIcons === false
-                ? 'Show Light Source Icons (Selected Only)'
-                : 'Hide All Light Source Icons (Keeps Lights On)'
-            }
-            active={showLightIcons !== false}
-            onClick={onToggleLightIcons}
-          >
-            {showLightIcons === false ? (
-              <LightbulbOff size={14} strokeWidth={2.3} className="text-[#F3C454]" />
-            ) : (
-              <Lightbulb size={14} strokeWidth={2.3} />
-            )}
-          </SymbolButton>
-        )}
-
         <ThickDivider />
 
+        {/* Zoom, Pan & Compact Viewport Overlays Popover */}
         <SymbolButton helpId="zoomIn" label="Zoom In" disabled={viewLocked} onClick={onZoomIn}>
           <ZoomIn size={14} strokeWidth={2.3} />
         </SymbolButton>
@@ -581,6 +548,48 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
           <Hand size={14} strokeWidth={2.3} />
         </SymbolButton>
 
+        <div className="relative group shrink-0">
+          <button
+            ref={overlaysBtnRef}
+            type="button"
+            onClick={() => {
+              const next = !overlaysOpen;
+              if (next && overlaysBtnRef.current) {
+                const r = overlaysBtnRef.current.getBoundingClientRect();
+                setOverlaysPos({
+                  top: Math.round(r.bottom + 6),
+                  left: Math.min(Math.round(r.left), Math.max(8, window.innerWidth - 256)),
+                });
+              }
+              setSwitcherOpen(false);
+              setStageSenseOpen(false);
+              setOverlaysOpen(next);
+            }}
+            title={showTips ? undefined : 'Viewport Overlays (Grid, Camera Icons, Light Icons)'}
+            aria-label="Viewport Overlays"
+            aria-expanded={overlaysOpen}
+            className={`h-8 px-2 rounded-lg border flex items-center gap-1.5 transition-all active:translate-y-[0.5px] ${
+              overlaysOpen
+                ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
+                : 'bg-[#E5EAE3] dark:bg-[#1E2420] border-[#BFC8BF] dark:border-[#323B35] text-slate-700 dark:text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
+            }`}
+          >
+            <Eye size={14} strokeWidth={2.2} />
+            {hasCustomOverlayState && !overlaysOpen && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#DEC37E] shrink-0" />
+            )}
+            <ChevronDown size={11} strokeWidth={2.4} />
+          </button>
+          {!showTips && (
+            <span
+              role="tooltip"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2.5 py-1 rounded-lg bg-[#111412] border border-white/10 text-zinc-100 text-[11px] font-semibold whitespace-nowrap shadow-lg"
+            >
+              Viewport Overlays
+            </span>
+          )}
+        </div>
+
         {onChangeStageSense && (
           <div className="relative group shrink-0">
             <button
@@ -595,6 +604,8 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                     left: Math.min(Math.round(r.left), Math.max(8, window.innerWidth - 268)),
                   });
                 }
+                setSwitcherOpen(false);
+                setOverlaysOpen(false);
                 setStageSenseOpen(next);
               }}
               title={`Stage Sense Interactive Filter (${activeStageSenseLabel})`}
@@ -609,25 +620,25 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                     }
                   : undefined
               }
-              className={`h-7 px-1.5 rounded-lg border-2 flex items-center gap-1 transition-colors ${
+              className={`h-8 px-2 rounded-lg border flex items-center gap-1 transition-all active:translate-y-[0.5px] ${
                 stageSenseActive
                   ? ''
                   : stageSenseOpen
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#2F503B]'
-                  : 'bg-[#122218] border-[#2E503B] text-[#DCE8DC] hover:bg-[#1E3628] hover:border-[#F3C454]/70 hover:text-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
+                  : 'bg-[#E5EAE3] dark:bg-[#1E2420] border-[#BFC8BF] dark:border-[#323B35] text-slate-700 dark:text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
               }`}
             >
-              <ScanSearch size={14} strokeWidth={2.3} />
+              <ScanSearch size={14} strokeWidth={2.2} />
               {stageSenseActive && (
-                <span className="text-[10px] font-black leading-none tabular-nums">
+                <span className="text-[11px] font-bold leading-none tabular-nums">
                   {stageSenseTargets.length}
                 </span>
               )}
-              <ChevronDown size={11} strokeWidth={2.6} />
+              <ChevronDown size={11} strokeWidth={2.4} />
             </button>
             <span
               role="tooltip"
-              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2 py-0.5 rounded-md bg-[#0B1710] border border-[#F3C454]/70 text-[#F4EFE4] text-[10px] font-extrabold whitespace-nowrap shadow-lg"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-100 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 px-2.5 py-1 rounded-lg bg-[#111412] border border-white/10 text-zinc-100 text-[11px] font-semibold whitespace-nowrap shadow-lg"
             >
               Stage Sense: {activeStageSenseLabel}
             </span>
@@ -646,9 +657,9 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                   ? undefined
                   : 'Open Story Director AI — Direct characters, dialogue, layered clips & cameras from a script'
               }
-              className="shrink-0 h-7 px-2 rounded-lg border-2 border-[#2E503B] bg-[#122218] hover:bg-[#1E3628] hover:border-[#F3C454] text-[#F3C454] flex items-center gap-1 text-[11px] font-black transition-colors"
+              className="shrink-0 h-8 px-3 rounded-lg border border-[#BFC8BF] dark:border-[#323B35] bg-[#E5EAE3] dark:bg-[#1E2420] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/75 dark:hover:border-[#DEC37E]/55 text-[#866C2B] dark:text-[#DEC37E] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] active:translate-y-[0.5px] flex items-center gap-1.5 text-xs font-bold transition-all"
             >
-              <Sparkles size={13} strokeWidth={2.4} />
+              <Sparkles size={13} strokeWidth={2.2} />
               <span className="hidden xl:inline">AI Direct</span>
             </button>
           </>
@@ -656,7 +667,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
       </div>
 
       {/* Right-aligned Tips Toggle, Render Settings & Play Show Preview Buttons */}
-      <div className="shrink-0 flex items-center gap-1.5">
+      <div className="shrink-0 flex items-center gap-2 pl-2 border-l border-black/[0.09] dark:border-white/[0.08]">
         <ShowTipsToggleButton
           active={showTips}
           onToggle={toggleShowTips}
@@ -674,15 +685,15 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                 ? undefined
                 : 'Cinema Render Settings — GI, Ambient Occlusion, Contact Shadows, LUT & Color Grade'
             }
-            className={`shrink-0 h-7 px-2.5 rounded-lg border-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide transition-colors ${
+            className={`shrink-0 h-8 px-3 rounded-lg border flex items-center gap-1.5 text-xs font-bold transition-all active:translate-y-[0.5px] ${
               isRenderPanelOpen
-                ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
+                ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
                 : cinemaActive
-                ? 'bg-[#1A3323] text-[#F3C454] border-[#F3C454]/80 hover:bg-[#234430]'
-                : 'bg-[#122218] text-[#DCE8DC] border-[#2E503B] hover:bg-[#1E3628] hover:border-[#F3C454]/70 hover:text-[#F3C454]'
+                ? 'bg-[#DEC37E]/20 text-[#7A6124] dark:text-[#DEC37E] border-[#DEC37E]/45 hover:bg-[#DEC37E]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(0,0,0,0.16)]'
+                : 'bg-[#E5EAE3] dark:bg-[#1E2420] text-slate-700 dark:text-zinc-200 border-[#BFC8BF] dark:border-[#323B35] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:bg-[#ECEFE9] dark:hover:bg-[#262E29] hover:border-[#9B854B]/70 dark:hover:border-[#DEC37E]/50 hover:text-slate-950 dark:hover:text-[#DEC37E]'
             }`}
           >
-            <Clapperboard size={12} strokeWidth={2.4} />
+            <Clapperboard size={13} strokeWidth={2.2} />
             <span>Render</span>
           </button>
         )}
@@ -691,10 +702,10 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
           onClick={onTogglePreviewMode}
           {...hoverBind('playShow')}
           title={showTips ? undefined : 'Play Show — Fullscreen stage playback (Esc to return)'}
-          className={`shrink-0 h-7 px-3 rounded-lg border-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide transition-colors ${
+          className={`shrink-0 h-8 px-4 rounded-lg border flex items-center gap-1.5 text-xs font-extrabold tracking-wide transition-all active:translate-y-[0.5px] ${
             isPreviewMode
-              ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-              : 'bg-[#2BB673] text-[#09150E] border-[#171C18] hover:bg-[#34D085]'
+              ? 'bg-[#DEC37E] hover:bg-[#E5CC8D] text-[#1B1D19] border-[#9B854B]/75 dark:border-[#2C332D] shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1.5px_0_rgba(122,96,30,0.28),0_1.5px_2px_rgba(0,0,0,0.2)]'
+              : 'bg-[#5A8770] hover:bg-[#4F7963] text-[#F4F7F4] border-[#3F6351] dark:border-[#2D473A] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1.5px_0_rgba(16,36,26,0.36),0_1.5px_2px_rgba(0,0,0,0.22)]'
           }`}
         >
           <Play size={12} fill="currentColor" />
@@ -710,16 +721,16 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
             role="menu"
             aria-label="Camera Switcher"
             style={{ top: switcherPos.top, left: switcherPos.left }}
-            className="fixed z-50 w-52 rounded-xl bg-[#15251B] border-2 border-[#365B43] shadow-xl py-1.5"
+            className="fixed z-50 w-52 rounded-xl bg-[#F4F6F3] dark:bg-[#161917] border border-black/[0.1] dark:border-white/[0.1] shadow-2xl py-1.5"
           >
-            <div className="px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#F3C454]">
+            <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C702D] dark:text-[#DEC37E]">
               Active Camera View
             </div>
             <div
               className={`group/studio flex items-center justify-between ${
                 activeCameraId === 'studio'
-                  ? 'bg-[#F3C454]/20 text-[#F3C454]'
-                  : 'text-[#DCE8DC] hover:bg-[#1E3628]'
+                  ? 'bg-[#DEC37E]/15 text-[#7D6325] dark:text-[#DEC37E]'
+                  : 'text-slate-700 dark:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
               }`}
             >
               <button
@@ -729,10 +740,10 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                   onSelectCamera('studio');
                   setSwitcherOpen(false);
                 }}
-                className="flex-1 min-w-0 px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-left"
+                className="flex-1 min-w-0 px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-left"
               >
                 <span className="truncate">Studio Orbit (Free)</span>
-                {activeCameraId === 'studio' && <span className="w-2 h-2 rounded-full bg-[#F3C454] shrink-0" />}
+                {activeCameraId === 'studio' && <span className="w-2 h-2 rounded-full bg-[#DEC37E] shrink-0" />}
               </button>
               {studioCameraMoved && onResetStudioCamera && (
                 <button
@@ -744,7 +755,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                   }}
                   title="Reset Studio Orbit to default view"
                   aria-label="Reset Studio Orbit to default view"
-                  className="mr-1.5 p-1 rounded-md text-[#9CB0A3] hover:text-[#F3C454] hover:bg-white/10 opacity-0 group-hover/studio:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150 shrink-0"
+                  className="mr-1.5 p-1 rounded-md text-slate-500 dark:text-zinc-400 hover:text-[#DEC37E] hover:bg-black/10 dark:hover:bg-white/10 opacity-0 group-hover/studio:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E]/70 transition-opacity duration-150 shrink-0"
                 >
                   <RotateCcw size={11} />
                 </button>
@@ -761,14 +772,14 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                     onSelectCamera(cam.id);
                     setSwitcherOpen(false);
                   }}
-                  className={`w-full px-3 py-1.5 flex items-center justify-between text-xs font-bold text-left ${
+                  className={`w-full px-3 py-1.5 flex items-center justify-between text-xs font-semibold text-left ${
                     active
-                      ? 'bg-[#F3C454]/20 text-[#F3C454]'
-                      : 'text-[#DCE8DC] hover:bg-[#1E3628]'
+                      ? 'bg-[#DEC37E]/15 text-[#7D6325] dark:text-[#DEC37E]'
+                      : 'text-slate-700 dark:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   <span className="truncate">{cam.name}</span>
-                  {active && <span className="w-2 h-2 rounded-full bg-[#F3C454] shrink-0" />}
+                  {active && <span className="w-2 h-2 rounded-full bg-[#DEC37E] shrink-0" />}
                 </button>
               );
             })}
@@ -784,14 +795,14 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
             role="menu"
             aria-label="Stage Sense Interactive Filter"
             style={{ top: stageSensePos.top, left: stageSensePos.left }}
-            className="fixed z-50 w-64 rounded-xl bg-[#15251B] border-2 border-[#365B43] shadow-xl p-2.5 space-y-2.5"
+            className="fixed z-50 w-64 rounded-xl bg-[#F4F6F3] dark:bg-[#161917] border border-black/[0.1] dark:border-white/[0.1] shadow-2xl p-2.5 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 px-0.5">
               <div>
-                <div className="text-[10px] font-black uppercase tracking-wider text-[#F3C454]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8C702D] dark:text-[#DEC37E]">
                   Stage Sense Filter
                 </div>
-                <div className="text-[10px] text-[#9CB0A3]">
+                <div className="text-[10px] text-slate-500 dark:text-zinc-400">
                   Interactive objects in camera view
                 </div>
               </div>
@@ -800,7 +811,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                   type="button"
                   onClick={() => onRescanStageSense()}
                   title="Rescan interactive objects inside current camera frame"
-                  className="px-2 py-1 rounded-lg bg-[#1E3628] hover:bg-[#274634] border border-[#365B43] text-[#F4EFE4] text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                  className="px-2 py-1 rounded-md bg-black/[0.05] dark:bg-white/[0.06] hover:bg-black/[0.1] dark:hover:bg-white/[0.12] border border-black/[0.08] dark:border-white/[0.08] text-slate-800 dark:text-zinc-200 text-[10px] font-medium inline-flex items-center gap-1 transition-colors"
                 >
                   <RefreshCw size={10} />
                   <span>Rescan</span>
@@ -812,11 +823,11 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
             <div className="space-y-1">
               {(
                 [
-                  { id: 'off', label: 'Off (Clean Stage)', color: '#6E8876', count: null },
+                  { id: 'off', label: 'Off (Clean Stage)', color: '#7D8B81', count: null },
                   {
                     id: 'all',
                     label: 'All Interactive',
-                    color: '#F3C454',
+                    color: '#DEC37E',
                     count: stageSenseTargets.length,
                   },
                   ...STAGE_SENSE_TAG_ORDER.map((tag) => ({
@@ -845,10 +856,10 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                         onRescanStageSense?.();
                       }
                     }}
-                    className={`w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-xs font-bold text-left transition-colors ${
+                    className={`w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-xs font-medium text-left transition-colors ${
                       active
-                        ? 'bg-[#1F3A2A] border-[#F3C454]/80 text-[#F4EFE4]'
-                        : 'bg-[#101D15] border-transparent text-[#C8DBD0] hover:bg-[#1B3123]'
+                        ? 'bg-[#DEC37E]/15 border-[#DEC37E]/60 text-slate-900 dark:text-zinc-100'
+                        : 'bg-black/[0.025] dark:bg-white/[0.03] border-transparent text-slate-700 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
@@ -859,7 +870,7 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                       <span className="truncate">{opt.label}</span>
                     </span>
                     {opt.count !== null && (
-                      <span className="text-[10px] font-mono tabular-nums text-[#9CB0A3] shrink-0">
+                      <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-zinc-400 shrink-0">
                         {stageSenseActive ? opt.count : '—'}
                       </span>
                     )}
@@ -869,10 +880,10 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
             </div>
 
             {/* Camera Distance Radius */}
-            <div className="pt-2 border-t border-[#365B43]/70 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] font-extrabold text-[#C8DBD0]">
+            <div className="pt-2 border-t border-black/[0.08] dark:border-white/[0.08] space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-700 dark:text-zinc-300">
                 <span>Frame Scan Distance</span>
-                <span className="font-mono tabular-nums text-[#F3C454]">
+                <span className="font-mono tabular-nums text-[#8C702D] dark:text-[#DEC37E]">
                   {Math.round(effectiveStageSense.scanRadiusMeters)}m
                 </span>
               </div>
@@ -885,12 +896,12 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                 onChange={(e) =>
                   onChangeStageSense({ scanRadiusMeters: parseFloat(e.target.value) })
                 }
-                className="w-full h-1.5 accent-[#F3C454] cursor-pointer"
+                className="w-full h-1.5 accent-[#DEC37E] cursor-pointer"
               />
             </div>
 
             {/* Terrain Foot-IK Toggle */}
-            <div className="pt-2 border-t border-[#365B43]/70">
+            <div className="pt-2 border-t border-black/[0.08] dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() =>
@@ -901,8 +912,8 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                 aria-pressed={effectiveStageSense.terrainAwarenessEnabled !== false}
                 className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
                   effectiveStageSense.terrainAwarenessEnabled !== false
-                    ? 'bg-[#22C55E]/15 border-[#4ADE80]/80 text-[#F4EFE4]'
-                    : 'bg-[#101D15] border-[#2E503B] text-[#9CB0A3]'
+                    ? 'bg-[#5A8770]/15 border-[#5A8770]/50 text-slate-900 dark:text-zinc-100'
+                    : 'bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-slate-500 dark:text-zinc-400'
                 }`}
               >
                 <span className="flex items-center gap-2 text-left min-w-0">
@@ -910,30 +921,139 @@ export const StoryToolbar: React.FC<StoryToolbarProps> = ({
                     size={13}
                     className={
                       effectiveStageSense.terrainAwarenessEnabled !== false
-                        ? 'text-[#4ADE80] shrink-0'
-                        : 'text-[#73907D] shrink-0'
+                        ? 'text-[#4F7963] dark:text-[#7FA992] shrink-0'
+                        : 'text-slate-400 dark:text-zinc-500 shrink-0'
                     }
                   />
                   <span className="min-w-0">
-                    <span className="block text-[11px] font-extrabold leading-tight">
+                    <span className="block text-[11px] font-semibold leading-tight">
                       Terrain Foot-IK
                     </span>
-                    <span className="block text-[9.5px] text-[#9CB0A3] truncate">
+                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400 truncate">
                       Adapts feet &amp; lean on slopes
                     </span>
                   </span>
                 </span>
                 <span
-                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase shrink-0 ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
                     effectiveStageSense.terrainAwarenessEnabled !== false
-                      ? 'bg-[#4ADE80] text-[#052010]'
-                      : 'bg-[#1E3628] text-[#8DA794]'
+                      ? 'bg-[#5A8770] text-[#F4F7F4]'
+                      : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-zinc-400'
                   }`}
                 >
                   {effectiveStageSense.terrainAwarenessEnabled !== false ? 'On' : 'Off'}
                 </span>
               </button>
             </div>
+          </div>
+        </>
+      )}
+      {/* Fixed Viewport Overlays Menu */}
+      {overlaysOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOverlaysOpen(false)} />
+          <div
+            role="menu"
+            aria-label="Viewport Overlays"
+            style={{ top: overlaysPos.top, left: overlaysPos.left }}
+            className="fixed z-50 w-60 rounded-xl bg-[#F4F6F3] dark:bg-[#161917] border border-black/[0.1] dark:border-white/[0.1] shadow-2xl p-2 space-y-1.5"
+          >
+            <div className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8C702D] dark:text-[#DEC37E]">
+              Viewport Overlays
+            </div>
+
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={showGrid}
+              onClick={onToggleGrid}
+              {...hoverBind('toggleGrid')}
+              className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                showGrid
+                  ? 'bg-[#DEC37E]/15 border-[#DEC37E]/60 text-slate-900 dark:text-zinc-100'
+                  : 'bg-black/[0.025] dark:bg-white/[0.03] border-transparent text-slate-700 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Grid3X3 size={14} strokeWidth={2.2} className={showGrid ? 'text-[#8C702D] dark:text-[#DEC37E]' : 'opacity-70'} />
+                <span className="truncate">Yellow Floor Grid</span>
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                  showGrid
+                    ? 'bg-[#DEC37E] text-[#1B1D19]'
+                    : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-zinc-400'
+                }`}
+              >
+                {showGrid ? 'On' : 'Off'}
+              </span>
+            </button>
+
+            {onToggleCameraIcons && (
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showCameraIcons === true}
+                onClick={onToggleCameraIcons}
+                {...hoverBind('toggleCameraIcons')}
+                className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                  showCameraIcons
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]/60 text-slate-900 dark:text-zinc-100'
+                    : 'bg-black/[0.025] dark:bg-white/[0.03] border-transparent text-slate-700 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {showCameraIcons ? (
+                    <Camera size={14} strokeWidth={2.2} className="text-[#8C702D] dark:text-[#DEC37E]" />
+                  ) : (
+                    <CameraOff size={14} strokeWidth={2.2} className="opacity-70" />
+                  )}
+                  <span className="truncate">Camera Icons</span>
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                    showCameraIcons
+                      ? 'bg-[#DEC37E] text-[#1B1D19]'
+                      : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {showCameraIcons ? 'On' : 'Off'}
+                </span>
+              </button>
+            )}
+
+            {onToggleLightIcons && (
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showLightIcons !== false}
+                onClick={onToggleLightIcons}
+                {...hoverBind('toggleLightIcons')}
+                className={`w-full px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                  showLightIcons !== false
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]/60 text-slate-900 dark:text-zinc-100'
+                    : 'bg-black/[0.025] dark:bg-white/[0.03] border-transparent text-slate-700 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {showLightIcons !== false ? (
+                    <Lightbulb size={14} strokeWidth={2.2} className="text-[#8C702D] dark:text-[#DEC37E]" />
+                  ) : (
+                    <LightbulbOff size={14} strokeWidth={2.2} className="opacity-70" />
+                  )}
+                  <span className="truncate">Light Icons</span>
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                    showLightIcons !== false
+                      ? 'bg-[#DEC37E] text-[#1B1D19]'
+                      : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {showLightIcons !== false ? 'On' : 'Off'}
+                </span>
+              </button>
+            )}
           </div>
         </>
       )}

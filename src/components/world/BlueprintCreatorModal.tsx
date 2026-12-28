@@ -563,23 +563,23 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
-      <div className="w-full max-w-5xl rounded-2xl border border-sky-400/35 bg-[#091930] text-sky-50 shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+    <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+      <div className="w-full max-w-5xl rounded-2xl border border-[#2C352F] bg-[#111412] text-[#EEF0EC] shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
         {/* Header Bar */}
-        <div className="px-4 py-2.5 border-b border-sky-400/25 bg-[#0D2344] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 border-b border-[#2C352F] bg-[#161A17] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#78AFC9]">
               📐 2D Blueprint Designer
             </span>
             <input
               type="text"
               value={doc.title}
               onChange={(e) => setDoc((prev) => ({ ...prev, title: e.target.value }))}
-              className="px-2 py-0.5 rounded bg-[#08172E] border border-sky-400/30 text-xs font-bold text-white focus:outline-none focus:border-sky-300"
+              className="px-2 py-0.5 rounded bg-[#0E110F] border border-[#2C352F] text-xs font-bold text-[#EEF0EC] focus:outline-none focus:border-[#78AFC9]"
             />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] text-sky-300/80 font-bold uppercase mr-1">Starters:</span>
+            <span className="text-[10px] text-[#9CA69D] font-bold uppercase mr-1">Starters:</span>
             {(
               [
                 ['castle', '🏰 Castle'],
@@ -592,7 +592,7 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
                 key={key}
                 type="button"
                 onClick={() => commitDoc(() => structuredClone(STARTER_BLUEPRINTS_2D[key]))}
-                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-sky-100 transition"
+                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-[#6398B5]/18 hover:bg-[#6398B5]/30 border border-[#6398B5]/30 text-[#CBD4CC] transition"
               >
                 {lbl}
               </button>
@@ -601,7 +601,7 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
               type="button"
               onClick={handleUndo}
               disabled={history.length === 0}
-              className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 disabled:opacity-40 text-sky-200"
+              className="p-1.5 rounded-lg bg-[#1E2420] hover:bg-[#232925] disabled:opacity-40 text-[#CBD4CC]"
               title="Undo"
             >
               <RotateCcw size={13} />
@@ -609,7 +609,7 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
             <button
               type="button"
               onClick={() => commitDoc(() => createEmptyBlueprint2D(doc.title))}
-              className="p-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 text-rose-200"
+              className="p-1.5 rounded-lg bg-[#C95E5E]/25 hover:bg-[#C95E5E]/40 text-[#E6B0B0]"
               title="Clear Blueprint"
             >
               <Trash2 size={13} />
@@ -617,7 +617,7 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-sky-200"
+              className="p-1.5 rounded-lg bg-[#1E2420] hover:bg-[#232925] text-[#CBD4CC]"
               title="Close"
             >
               <X size={14} />
@@ -628,8 +628,8 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
         {/* Main Drafting Area */}
         <div className="flex flex-1 min-h-0 overflow-hidden">
           {/* Left Tool Strip */}
-          <div className="w-44 shrink-0 border-r border-sky-400/20 bg-[#0A1C36] p-2.5 flex flex-col gap-2 overflow-y-auto">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300/80">
+          <div className="w-44 shrink-0 border-r border-[#2C352F] bg-[#161A17] p-2.5 flex flex-col gap-2 overflow-y-auto">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#9CA69D]">
               Blueprint Tools
             </div>
             <div className="grid grid-cols-1 gap-1">
@@ -640,8 +640,8 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
                   onClick={() => setTool(t.id)}
                   className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition text-left ${
                     tool === t.id
-                      ? 'bg-sky-500 text-slate-950 border-sky-300 shadow-sm'
-                      : 'bg-[#0E274A] text-sky-100 border-sky-400/20 hover:border-sky-400/50'
+                      ? 'bg-[#6398B5] text-white border-[#78AFC9] shadow-sm'
+                      : 'bg-[#1E2420] text-[#CBD4CC] border-[#2C352F] hover:border-[#6398B5]/50'
                   }`}
                 >
                   {t.icon}
@@ -651,13 +651,13 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
             </div>
 
             {tool === 'label' && (
-              <div className="pt-2 border-t border-sky-400/20 space-y-1.5">
-                <div className="text-[10px] font-bold text-amber-300">Room / Prop Tag:</div>
+              <div className="pt-2 border-t border-[#2C352F] space-y-1.5">
+                <div className="text-[10px] font-bold text-[#DEC37E]">Room / Prop Tag:</div>
                 <input
                   type="text"
                   value={activeLabelText}
                   onChange={(e) => setActiveLabelText(e.target.value)}
-                  className="w-full px-2 py-1 rounded bg-[#07152B] border border-amber-400/40 text-[11px] text-amber-100"
+                  className="w-full px-2 py-1 rounded bg-[#0E110F] border border-[#DEC37E]/40 text-[11px] text-[#EEF0EC]"
                 />
                 <div className="flex flex-wrap gap-1">
                   {QUICK_LABELS.map((ql) => (
@@ -665,7 +665,7 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
                       key={ql}
                       type="button"
                       onClick={() => setActiveLabelText(ql)}
-                      className="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/30"
+                      className="px-1.5 py-0.5 rounded text-[9px] bg-[#DEC37E]/15 hover:bg-[#DEC37E]/25 text-[#DEC37E] border border-[#DEC37E]/30"
                     >
                       {ql}
                     </button>
@@ -676,9 +676,9 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
           </div>
 
           {/* Center Canvas & Floor Tabs */}
-          <div className="flex-1 flex flex-col min-w-0 bg-[#08172E]">
+          <div className="flex-1 flex flex-col min-w-0 bg-[#0E110F]">
             {/* Floor Tabs */}
-            <div className="px-3 py-1.5 border-b border-sky-400/20 flex items-center justify-between gap-2 bg-[#0B203F]">
+            <div className="px-3 py-1.5 border-b border-[#2C352F] flex items-center justify-between gap-2 bg-[#161A17]">
               <div className="flex gap-1">
                 {FLOORS.map((fl) => (
                   <button
@@ -687,15 +687,15 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
                     onClick={() => setActiveFloor(fl.id)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition ${
                       activeFloor === fl.id
-                        ? 'bg-amber-400 text-slate-950 border-amber-200'
-                        : 'bg-[#0E274A] text-sky-200 border-sky-400/25 hover:border-sky-300'
+                        ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                        : 'bg-[#1E2420] text-[#CBD4CC] border-[#2C352F] hover:border-[#DEC37E]/50'
                     }`}
                   >
                     {fl.label}
                   </button>
                 ))}
               </div>
-              <span className="text-[10px] text-sky-300/80">
+              <span className="text-[10px] text-[#9CA69D]">
                 Placement only — tell the AI your style &amp; materials next!
               </span>
             </div>
@@ -709,29 +709,29 @@ export const BlueprintCreatorModal: React.FC<BlueprintCreatorModalProps> = ({
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerLeave={handlePointerUp}
-                className="w-full h-full max-w-[880px] max-h-[620px] object-contain rounded-xl border border-sky-400/35 cursor-crosshair touch-none shadow-inner"
+                className="w-full h-full max-w-[880px] max-h-[620px] object-contain rounded-xl border border-[#6398B5]/35 cursor-crosshair touch-none shadow-inner"
               />
             </div>
           </div>
         </div>
 
         {/* Footer Stats & Apply */}
-        <div className="px-4 py-2.5 border-t border-sky-400/25 bg-[#0D2344] flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-bold text-sky-200">
+        <div className="px-4 py-2.5 border-t border-[#2C352F] bg-[#161A17] flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold text-[#CBD4CC]">
             {stats.summaryText}
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-100"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1E2420] hover:bg-[#232925] text-[#CBD4CC]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleApplyBlueprint}
-              className="px-4 py-1.5 rounded-lg text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center gap-1.5 shadow-md transition"
+              className="px-4 py-1.5 rounded-lg text-xs font-extrabold bg-[#DEC37E] hover:bg-[#E5CC8D] text-[#1B1D19] flex items-center gap-1.5 shadow-md transition"
             >
               <Check size={14} />
               Apply Blueprint to AI →

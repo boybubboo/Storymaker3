@@ -47,8 +47,8 @@ export function computeThrowReleaseOrigin(
   const rad = (yawDeg * Math.PI) / 180;
   const fwdX = Math.sin(rad);
   const fwdZ = Math.cos(rad);
-  const rightX = Math.cos(rad);
-  const rightZ = -Math.sin(rad);
+  const rightX = -Math.cos(rad);
+  const rightZ = Math.sin(rad);
   const sideSign = handSide === 'left' ? -1 : 1;
   return [
     r3(rootPos[0] + fwdX * 0.42 + rightX * 0.24 * sideSign),

@@ -6427,7 +6427,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
         >
           <Hand
             size={14}
-            className={isPanning ? 'text-[#20B46A] scale-95' : 'text-[#EFD170]'}
+            className={isPanning ? 'text-[#5A8770] scale-95' : 'text-[#DEC37E]'}
           />
           <span>
             {cameraNavMode === 'pan'
@@ -6498,7 +6498,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           </div>
         )}
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#162C1E] border-[3px] border-[#365B43] shadow-[inset_0_2px_0_rgba(255,255,255,0.18),inset_0_-3px_0_rgba(0,0,0,0.4),0_5px_0_rgba(10,20,14,0.55)] text-white">
+          <div className="inline-flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#111412] border-[3px] border-[#2C352F] shadow-[inset_0_2px_0_rgba(255,255,255,0.12),inset_0_-3px_0_rgba(0,0,0,0.45),0_5px_0_rgba(0,0,0,0.45)] text-[#EEF0EC]">
             <button
               type="button"
               onClick={() => {
@@ -6598,8 +6598,8 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
               }}
               className={`h-7 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-extrabold transition-all ${
                 isLocalView
-                  ? 'bg-[#EFD170] text-[#17281E] border border-[#17281E] shadow-[0_2px_0_rgba(0,0,0,0.45)]'
-                  : 'text-[#C8D6CD] hover:text-white hover:bg-white/10'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border border-[#1B1D19] shadow-[0_2px_0_rgba(0,0,0,0.45)]'
+                  : 'text-[#CBD4CC] hover:text-white hover:bg-white/10'
               }`}
               title="LOCAL VIEW: Zoom in close to the area you are sculpting or painting and smoothly follow your brush!"
             >
@@ -6655,12 +6655,12 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           style={{
             borderColor:
               dragKind === 'asset' || dragKind === 'platformer'
-                ? '#20B46A'
-                : draggingFxTemplate?.accentHex ?? '#7C5CFF',
+                ? '#5A8770'
+                : draggingFxTemplate?.accentHex ?? '#DEC37E',
             boxShadow: `inset 0 0 36px ${
               dragKind === 'asset' || dragKind === 'platformer'
-                ? '#20B46A33'
-                : `${draggingFxTemplate?.accentHex ?? '#7C5CFF'}33`
+                ? '#5A877033'
+                : `${draggingFxTemplate?.accentHex ?? '#DEC37E'}33`
             }`,
           }}
         >

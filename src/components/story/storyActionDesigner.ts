@@ -1420,7 +1420,9 @@ export function computeSpringLandingImpulse(
   const envEnd = 1 - smoothstep(clampNum((t - 0.8) / 0.2, 0, 1));
   const springWave = (phaseShift: number, damp: number, freq: number) => {
     const shifted = Math.max(0, t - phaseShift);
-    return Math.exp(-damp * shifted) * Math.sin(freq * shifted) * envEnd;
+    // Smooth attack onset prevents single-frame knee/hip snaps right at landing impact (u = p2).
+    const attack = smoothstep(clampNum(shifted / 0.1, 0, 1));
+    return Math.exp(-damp * shifted) * Math.sin(freq * shifted) * attack * envEnd;
   };
 
   // Primary hip/knee absorption wave (positive = compression, tiny negative = elastic rebound)
@@ -1996,12 +1998,14 @@ export function evaluateActionDesignerFrame(params: {
       bones.chest = b(10 * crouch + spring.torsoWhipDeg * 0.4, 0, 0);
       bones.head = b(-12 * crouch - 6 * airArc + spring.headBobDeg, 0, 0);
 
-      bones.leftUpperLeg = b(-crouchLeg - tuck, 0, 4 * airArc);
-      bones.leftLowerLeg = b(crouchLeg * 1.85 + tuck * 1.25, 0, 0);
-      bones.leftFoot = b(18 * airArc - 14 * crouch - Math.max(0, spring.kneeFlexDeg * 0.2), 0, 0);
-      bones.rightUpperLeg = b(-crouchLeg - tuck * 0.92, 0, -4 * airArc);
-      bones.rightLowerLeg = b(crouchLeg * 1.85 + tuck * 1.18, 0, 0);
-      bones.rightFoot = b(18 * airArc - 14 * crouch - Math.max(0, spring.kneeFlexDeg * 0.2), 0, 0);
+      setLeadTrailLegs(
+        b(-crouchLeg - tuck, 0, sideSign * 4 * airArc),
+        b(crouchLeg * 1.85 + tuck * 1.25, 0, 0),
+        b(18 * airArc - 14 * crouch - Math.max(0, spring.kneeFlexDeg * 0.2), 0, 0),
+        b(-crouchLeg - tuck * 0.92, 0, -sideSign * 4 * airArc),
+        b(crouchLeg * 1.85 + tuck * 1.18, 0, 0),
+        b(18 * airArc - 14 * crouch - Math.max(0, spring.kneeFlexDeg * 0.2), 0, 0)
+      );
 
       const armSwing = 42 * crouch - 92 * airArc + spring.armRecoilDeg;
       bones.leftUpperArm = b(armSwing, 0, (16 + 18 * spread) * airArc + Math.abs(spring.armRecoilDeg) * 0.35);
@@ -2277,10 +2281,28 @@ export function evaluateActionDesignerFrame(params: {
         const trailArmFlight = lerp(34 * pushOff - 38 * midAir, takeoffTrailArm, launchBlend);
         const trailElbowFlight = lerp(-52 * midAir, -68, launchBlend);
 
+        const leadArmFlightZBase = lerp(
+          sideSign * (14 + 12 * spread) * midAir,
+          sideSign * (6 + 4 * spread * endRunBlend),
+          launchBlend
+        );
+        const trailArmFlightZBase = lerp(
+          -sideSign * (12 + 12 * spread) * midAir,
+          -sideSign * (6 + 4 * spread * endRunBlend),
+          launchBlend
+        );
         setLeadTrailArms(
-          b(lerp(leadArmFlight, atTouchdown.leadArmRx, landBlend), 0, sideSign * (14 + 12 * spread) * midAir * (1 - landBlend * 0.65)),
+          b(
+            lerp(leadArmFlight, atTouchdown.leadArmRx, landBlend),
+            0,
+            lerp(leadArmFlightZBase, sideSign * (6 + 5 * spread), landBlend)
+          ),
           b(lerp(leadElbowFlight, atTouchdown.leadElbowRx, landBlend), 0, 0),
-          b(lerp(trailArmFlight, atTouchdown.trailArmRx, landBlend), 0, -sideSign * (12 + 12 * spread) * midAir * (1 - landBlend * 0.65)),
+          b(
+            lerp(trailArmFlight, atTouchdown.trailArmRx, landBlend),
+            0,
+            lerp(trailArmFlightZBase, -sideSign * (6 + 5 * spread), landBlend)
+          ),
           b(lerp(trailElbowFlight, atTouchdown.trailElbowRx, landBlend), 0, 0)
         );
       } else {
@@ -2351,10 +2373,14 @@ export function evaluateActionDesignerFrame(params: {
 
       // Legs tuck & sweep sideways over the barrier, then compress softly on landing
       const tuck = 76 * vaultArc + 32 * crouch + Math.max(0, spring.kneeFlexDeg * 0.72);
-      bones.leftUpperLeg = b(-tuck, 0, sideSign * 18 * vaultArc);
-      bones.leftLowerLeg = b(tuck * 1.25 + Math.max(0, spring.kneeFlexDeg * 0.5), 0, 0);
-      bones.rightUpperLeg = b(-tuck * 0.88, 0, sideSign * 14 * vaultArc);
-      bones.rightLowerLeg = b(tuck * 1.15 + Math.max(0, spring.kneeFlexDeg * 0.45), 0, 0);
+      setLeadTrailLegs(
+        b(-tuck, 0, sideSign * 18 * vaultArc),
+        b(tuck * 1.25 + Math.max(0, spring.kneeFlexDeg * 0.5), 0, 0),
+        b(0, 0, 0),
+        b(-tuck * 0.88, 0, sideSign * 14 * vaultArc),
+        b(tuck * 1.15 + Math.max(0, spring.kneeFlexDeg * 0.45), 0, 0),
+        b(0, 0, 0)
+      );
       break;
     }
 
@@ -2378,20 +2404,27 @@ export function evaluateActionDesignerFrame(params: {
           : lerp(targetTopY * 0.86, targetTopY, topOut);
       hipsOffsetY = -0.06 * bell(entryU) * ant - 0.1 * (1 - topOut) * climb;
 
-      const reachHigh = lerp(0, -135, grab) * (1 - climb) + lerp(-135, -35, climb) * (1 - topOut) + lerp(-35, 0, topOut);
-      const pullElbow = -25 * grab - 72 * bell(peakU) - 18 * (1 - topOut);
-      bones.leftUpperArm = b(reachHigh, 0, 12 * spread * (1 - topOut));
+      // Clean piecewise arm elevation (avoids double-adding grab+climb terms past -180°)
+      const reachHigh =
+        u < p1
+          ? lerp(0, -135, grab)
+          : u < p2
+          ? lerp(-135, -45, climb)
+          : lerp(-45, 0, topOut);
+      const pullElbow = -25 * grab - 72 * bell(peakU) - 18 * (1 - topOut) * grab;
+      bones.leftUpperArm = b(reachHigh, 0, 12 * spread * (1 - topOut) * grab);
       bones.leftLowerArm = b(pullElbow, 0, 0);
-      bones.rightUpperArm = b(reachHigh, 0, -12 * spread * (1 - topOut));
+      bones.rightUpperArm = b(reachHigh, 0, -12 * spread * (1 - topOut) * grab);
       bones.rightLowerArm = b(pullElbow, 0, 0);
 
-      bones.spine = b(16 * grab + 34 * lean * bell(peakU) + 18 * (1 - topOut), 0, 0);
-      bones.head = b(-22 * grab - 10 * bell(peakU), 0, 0);
+      bones.spine = b(16 * grab * (1 - topOut) + 34 * lean * bell(peakU), 0, 0);
+      bones.head = b(-22 * grab * (1 - topOut) - 10 * bell(peakU), 0, 0);
 
-      const kneeClimb = 82 * bell(peakU) + 38 * (1 - topOut) * (u > p1 ? 1 : 0);
+      // Use smooth grab envelope instead of hard step `u > p1 ? 1 : 0` to eliminate the knee snap
+      const kneeClimb = Math.min(106, 78 * bell(peakU) + 32 * (1 - topOut) * grab);
       setLeadTrailLegs(
         b(-kneeClimb, 0, sideSign * 6 * bell(peakU)),
-        b(kneeClimb * 1.22, 0, 0),
+        b(Math.min(132, kneeClimb * 1.2), 0, 0),
         b(-12 * bell(peakU), 0, 0),
         b(-kneeClimb * 0.55, 0, -sideSign * 4 * bell(peakU)),
         b(kneeClimb * 0.85, 0, 0),
@@ -2419,10 +2452,14 @@ export function evaluateActionDesignerFrame(params: {
       bones.spine = b(12 * air + spring.torsoWhipDeg * clampNum(lean, 0.4, 1.4), 0, 0);
       bones.chest = b(spring.torsoWhipDeg * 0.4, 0, 0);
       bones.head = b(spring.headBobDeg, 0, 0);
-      bones.leftUpperLeg = b(-24 * air - landFlex, 0, 4 * air);
-      bones.leftLowerLeg = b(40 * air + landFlex * 1.65, 0, 0);
-      bones.rightUpperLeg = b(-18 * air - landFlex, 0, -4 * air);
-      bones.rightLowerLeg = b(32 * air + landFlex * 1.65, 0, 0);
+      setLeadTrailLegs(
+        b(-24 * air - landFlex, 0, sideSign * 4 * air),
+        b(40 * air + landFlex * 1.65, 0, 0),
+        b(0, 0, 0),
+        b(-18 * air - landFlex, 0, -sideSign * 4 * air),
+        b(32 * air + landFlex * 1.65, 0, 0),
+        b(0, 0, 0)
+      );
       bones.leftUpperArm = b(-28 * air + spring.armRecoilDeg, 0, (24 + 20 * spread) * air + Math.abs(spring.armRecoilDeg) * 0.35);
       bones.rightUpperArm = b(-28 * air + spring.armRecoilDeg, 0, -(24 + 20 * spread) * air - Math.abs(spring.armRecoilDeg) * 0.35);
       bones.leftLowerArm = b(-26 * air - Math.max(0, spring.armRecoilDeg * 0.75), 0, 0);
@@ -2544,10 +2581,14 @@ export function evaluateActionDesignerFrame(params: {
       bones.head = b(bendDeg * 0.25 - 24 * highFactor * reachPeak, sideSign * 8 * reachPeak, 0);
 
       const kneeSq = 56 * lowFactor * reachPeak;
-      bones.leftUpperLeg = b(-kneeSq * 0.8, 0, 4 * lowFactor * reachPeak);
-      bones.leftLowerLeg = b(kneeSq * 1.35, 0, 0);
-      bones.rightUpperLeg = b(-kneeSq * 0.72, 0, -4 * lowFactor * reachPeak);
-      bones.rightLowerLeg = b(kneeSq * 1.25, 0, 0);
+      setLeadTrailLegs(
+        b(-kneeSq * 0.8, 0, sideSign * 4 * lowFactor * reachPeak),
+        b(kneeSq * 1.35, 0, 0),
+        b(0, 0, 0),
+        b(-kneeSq * 0.72, 0, -sideSign * 4 * lowFactor * reachPeak),
+        b(kneeSq * 1.25, 0, 0),
+        b(0, 0, 0)
+      );
 
       const reachArmX = (-58 - 72 * highFactor + 18 * lowFactor) * reachPeak - 32 * holdAfter;
       const carryElbow = -18 * reachPeak - 68 * holdAfter;
@@ -2831,10 +2872,12 @@ export function evaluateActionDesignerFrame(params: {
         b(24 * brake, 0, 0),
         b(10 * brake, 0, 0)
       );
-      bones.leftUpperArm = b(22 * brake, 0, 16 * spread * brake);
-      bones.rightUpperArm = b(-16 * brake, 0, -16 * spread * brake);
-      bones.leftLowerArm = b(-26 * brake, 0, 0);
-      bones.rightLowerArm = b(-26 * brake, 0, 0);
+      setLeadTrailArms(
+        b(22 * brake, 0, sideSign * 16 * spread * brake),
+        b(-26 * brake, 0, 0),
+        b(-16 * brake, 0, -sideSign * 16 * spread * brake),
+        b(-26 * brake, 0, 0)
+      );
       break;
     }
 
@@ -2992,10 +3035,11 @@ export function evaluateActionDesignerFrame(params: {
       );
     }
     if (sculpt.leadWristBend || sculpt.leadWristTwist || sculpt.leadWristTilt) {
+      // Match rig wrist convention: left = [-bend, +rot, +tilt], right = [-bend, -rot, -tilt]
       bones[leadHandBone] = addBone(
         bones[leadHandBone],
-        sculpt.leadWristBend ?? 0,
-        -leadSign * (sculpt.leadWristTwist ?? 0),
+        -(sculpt.leadWristBend ?? 0),
+        leadSign * (sculpt.leadWristTwist ?? 0),
         leadSign * (sculpt.leadWristTilt ?? 0)
       );
     }
@@ -3027,8 +3071,8 @@ export function evaluateActionDesignerFrame(params: {
     if (sculpt.trailWristBend || sculpt.trailWristTwist || sculpt.trailWristTilt) {
       bones[trailHandBone] = addBone(
         bones[trailHandBone],
-        sculpt.trailWristBend ?? 0,
-        -trailSign * (sculpt.trailWristTwist ?? 0),
+        -(sculpt.trailWristBend ?? 0),
+        trailSign * (sculpt.trailWristTwist ?? 0),
         trailSign * (sculpt.trailWristTilt ?? 0)
       );
     }
@@ -3219,9 +3263,10 @@ export function evaluateActionDesignerFrame(params: {
     Math.abs(resolvedHandPoses.left.wristRotateDeg ?? 0) > 0.1 ||
     Math.abs(resolvedHandPoses.left.wristTiltDeg ?? 0) > 0.1
   ) {
+    // Match rig wrist convention: left = [-bend, +rot, +tilt], right = [-bend, -rot, -tilt]
     bones.leftHand = addBone(
       bones.leftHand,
-      resolvedHandPoses.left.wristBendDeg ?? 0,
+      -(resolvedHandPoses.left.wristBendDeg ?? 0),
       resolvedHandPoses.left.wristRotateDeg ?? 0,
       resolvedHandPoses.left.wristTiltDeg ?? 0
     );
@@ -3233,8 +3278,8 @@ export function evaluateActionDesignerFrame(params: {
   ) {
     bones.rightHand = addBone(
       bones.rightHand,
-      resolvedHandPoses.right.wristBendDeg ?? 0,
-      resolvedHandPoses.right.wristRotateDeg ?? 0,
+      -(resolvedHandPoses.right.wristBendDeg ?? 0),
+      -(resolvedHandPoses.right.wristRotateDeg ?? 0),
       -(resolvedHandPoses.right.wristTiltDeg ?? 0)
     );
   }

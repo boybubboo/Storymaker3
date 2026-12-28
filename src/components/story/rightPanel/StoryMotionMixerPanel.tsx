@@ -147,9 +147,9 @@ const LOWER_PARTS: MotionMixPartId[] = [
   'rightFoot',
 ];
 
-const SLOT_A_COLOR = '#38BDF8';
-const SLOT_B_COLOR = '#F59E0B';
-const STILL_COLOR = '#24392C';
+const SLOT_A_COLOR = '#6398B5';
+const SLOT_B_COLOR = '#C9945A';
+const STILL_COLOR = '#2C352F';
 
 function defaultSlotSettings(preset: CustomMotionPreset): MotionMixSlotSettings {
   return {
@@ -373,15 +373,15 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
   const ownerColor = (owner: 'A' | 'B' | undefined): string => {
     if (owner === 'A') return SLOT_A_COLOR;
     if (owner === 'B') return SLOT_B_COLOR;
-    return '#4A6857';
+    return '#6C766E';
   };
 
   const lineSegmentColor = (p1: MotionMixPartId, p2: MotionMixPartId): string => {
     const o1 = partAssignments[p1];
     const o2 = partAssignments[p2];
     if (o1 && o1 === o2) return ownerColor(o1);
-    if (o1 && o2) return '#A3E635';
-    return '#365B43';
+    if (o1 && o2) return '#8BB59D';
+    return '#47524A';
   };
 
   const saveBakedPreset = async (): Promise<CustomMotionPreset | null> => {
@@ -414,20 +414,20 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-20 flex flex-col bg-[#E8F2E6] dark:bg-[#0D1A12] overflow-hidden"
+      className="absolute inset-0 z-20 flex flex-col bg-[#E4E7E3] dark:bg-[#0B0D0C] overflow-hidden"
       onPointerUp={() => {
         setIsPaintingDrag(false);
         paintedInStrokeRef.current.clear();
       }}
     >
       {/* Top Mixer Header */}
-      <div className="px-3.5 py-2.5 border-b-2 border-[#365B43] bg-[#C8DEC4]/90 dark:bg-[#0A150E] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] bg-[#DCE3DA]/90 dark:bg-[#0E110F] flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#0284C7] dark:text-[#38BDF8]">
+          <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3F6B82] dark:text-[#8EB6CD]">
             <Layers size={12} />
-            <span>BODY-PART MOTION MIXER</span>
+            <span>Body-Part Motion Mixer</span>
           </div>
-          <div className="text-[11px] font-extrabold truncate text-slate-900 dark:text-white mt-0.5">
+          <div className="text-[11px] font-extrabold truncate text-slate-900 dark:text-[#DCE2DC] mt-0.5">
             Paint joints to blend two animations
           </div>
         </div>
@@ -435,7 +435,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
           type="button"
           onClick={onClose}
           title="Close Motion Mixer"
-          className="px-2 py-1 rounded-lg bg-[#15251B] text-[#DCE8DC] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-black inline-flex items-center gap-1 shrink-0"
+          className="px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"
         >
           <X size={12} />
           <span>Close</span>
@@ -446,32 +446,32 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-2.5 space-y-2.5">
         {/* Two Motion Slot Cards + Still Brush */}
         <div className="grid grid-cols-2 gap-1.5">
-          {/* Slot A (Cyan) */}
+          {/* Slot A */}
           <div
             onClick={() => setBrush('A')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => e.key === 'Enter' && setBrush('A')}
-            className={`p-2 rounded-xl border-2 cursor-pointer transition-colors space-y-1 ${
+            className={`p-2 rounded-xl border cursor-pointer transition-colors space-y-1 ${
               brush === 'A'
-                ? 'bg-[#0C2D3D]/80 border-[#38BDF8] shadow-sm'
-                : 'bg-[#0F1C14]/85 border-[#365B43] hover:border-[#38BDF8]/60'
+                ? 'bg-[#6398B5]/18 border-[#6398B5] shadow-sm'
+                : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5]/60'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-[#38BDF8]">
-                <span className="w-2 h-2 rounded-full bg-[#38BDF8]" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-[#3F6B82] dark:text-[#8EB6CD]">
+                <span className="w-2 h-2 rounded-full bg-[#6398B5]" />
                 <span>Slot A · {counts.a}</span>
               </span>
               <span
-                className={`px-1 py-0.2 rounded text-[8px] font-black border ${getFormatBadgeStyle(
+                className={`px-1 py-0.2 rounded text-[10px] font-extrabold border ${getFormatBadgeStyle(
                   slotABadge
                 )}`}
               >
                 {slotABadge}
               </span>
             </div>
-            <div className="text-[11px] font-extrabold text-white truncate">
+            <div className="text-[11px] font-extrabold text-slate-900 dark:text-[#DCE2DC] truncate">
               {slotA.preset.name}
             </div>
             <button
@@ -480,13 +480,13 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 e.stopPropagation();
                 setPickerTarget((p) => (p === 'A' ? null : 'A'));
               }}
-              className="w-full py-0.5 px-1.5 rounded bg-[#162C20] border border-[#365B43] hover:border-[#38BDF8] text-[9px] font-bold text-[#DCE8DC]"
+              className="w-full py-0.5 px-1.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5] text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC]"
             >
               {pickerTarget === 'A' ? 'Close Picker' : 'Swap Motion A'}
             </button>
           </div>
 
-          {/* Slot B (Amber) */}
+          {/* Slot B */}
           <div
             onClick={() => {
               if (slotB) setBrush('B');
@@ -500,20 +500,20 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 else setPickerTarget('B');
               }
             }}
-            className={`p-2 rounded-xl border-2 cursor-pointer transition-colors space-y-1 ${
+            className={`p-2 rounded-xl border cursor-pointer transition-colors space-y-1 ${
               brush === 'B'
-                ? 'bg-[#3A250A]/80 border-[#F59E0B] shadow-sm'
-                : 'bg-[#0F1C14]/85 border-[#365B43] hover:border-[#F59E0B]/60'
+                ? 'bg-[#C9945A]/18 border-[#C9945A] shadow-sm'
+                : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#C9945A]/60'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-[#F59E0B]">
-                <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-[#8E5B28] dark:text-[#DFB684]">
+                <span className="w-2 h-2 rounded-full bg-[#C9945A]" />
                 <span>Slot B · {counts.b}</span>
               </span>
               {slotBBadge && (
                 <span
-                  className={`px-1 py-0.2 rounded text-[8px] font-black border ${getFormatBadgeStyle(
+                  className={`px-1 py-0.2 rounded text-[10px] font-extrabold border ${getFormatBadgeStyle(
                     slotBBadge
                   )}`}
                 >
@@ -521,7 +521,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 </span>
               )}
             </div>
-            <div className="text-[11px] font-extrabold text-white truncate">
+            <div className="text-[11px] font-extrabold text-slate-900 dark:text-[#DCE2DC] truncate">
               {slotB ? slotB.preset.name : 'Select Motion B...'}
             </div>
             <div className="grid grid-cols-2 gap-1">
@@ -532,7 +532,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   onTogglePickSlotB(false);
                   setPickerTarget((p) => (p === 'B' ? null : 'B'));
                 }}
-                className="py-0.5 px-1 rounded bg-[#162C20] border border-[#365B43] hover:border-[#F59E0B] text-[9px] font-bold text-[#DCE8DC]"
+                className="py-0.5 px-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#C9945A] text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC]"
               >
                 {slotB ? 'Change' : 'Choose'}
               </button>
@@ -544,13 +544,13 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   onTogglePickSlotB(!isPickingSlotB);
                 }}
                 title="Pick any animation directly from the Left Assets panel"
-                className={`py-0.5 px-1 rounded border text-[9px] font-black inline-flex items-center justify-center gap-0.5 ${
+                className={`py-0.5 px-1 rounded border text-[10px] font-extrabold inline-flex items-center justify-center gap-0.5 ${
                   isPickingSlotB
-                    ? 'bg-[#F59E0B] text-[#171C18] border-[#171C18]'
-                    : 'bg-[#162C20] border-[#365B43] text-[#F59E0B] hover:border-[#F59E0B]'
+                    ? 'bg-[#C9945A] text-[#171C18] border-[#8E5B28]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] text-[#8E5B28] dark:text-[#DFB684] hover:border-[#C9945A]'
                 }`}
               >
-                <MousePointerClick size={9} />
+                <MousePointerClick size={10} />
                 <span>Left</span>
               </button>
             </div>
@@ -559,35 +559,35 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
 
         {/* Inline Catalog Browser Drawer when picking Slot A or Slot B */}
         {pickerTarget && (
-          <div className="p-2 rounded-xl bg-[#0B1710] border-2 border-[#38BDF8] space-y-1.5">
-            <div className="flex items-center justify-between text-[10px] font-black text-[#38BDF8]">
+          <div className="p-2 rounded-xl bg-[#DCE3DA]/75 dark:bg-[#0E110F] border border-[#6398B5] space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-extrabold text-[#3F6B82] dark:text-[#8EB6CD]">
               <span>Pick Motion for Slot {pickerTarget}</span>
               <button
                 type="button"
                 onClick={() => setPickerTarget(null)}
-                className="text-[#9CB0A3] hover:text-white"
+                className="text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
               >
                 <X size={12} />
               </button>
             </div>
             <div className="relative">
-              <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[#9CB0A3]" />
+              <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#9AA39C]" />
               <input
                 type="text"
                 value={pickerQuery}
                 onChange={(e) => setPickerQuery(e.target.value)}
                 placeholder="Filter by name, slot, FBX/MIXAMO/NATIVE..."
-                className="w-full pl-6 pr-2 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[10px] font-semibold text-white focus:outline-none focus:border-[#F3C454]"
+                className="w-full pl-6 pr-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-semibold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
               />
             </div>
             <div className="flex flex-wrap gap-1">
               <button
                 type="button"
                 onClick={() => setPickerCat('all')}
-                className={`px-1.5 py-0.5 rounded text-[8px] font-black border ${
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${
                   pickerCat === 'all'
-                    ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                    : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                 }`}
               >
                 All
@@ -597,10 +597,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   key={c.id}
                   type="button"
                   onClick={() => setPickerCat(c.id)}
-                  className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold border ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${
                     pickerCat === c.id
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                      : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                      ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                      : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                   }`}
                 >
                   {c.label}
@@ -613,18 +613,18 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   key={`${item.formatBadge}_${item.preset.id}`}
                   type="button"
                   onClick={() => handleLoadCatalogPreset(pickerTarget, item)}
-                  className="w-full px-2 py-1 rounded-lg bg-[#13241A] hover:bg-[#1E3929] border border-[#365B43] flex items-center justify-between gap-2 text-left"
+                  className="w-full px-2 py-1 rounded-lg bg-[#E7ECE5]/80 dark:bg-[#161A17] hover:bg-[#DCE3DA] dark:hover:bg-[#1F2521] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-2 text-left"
                 >
                   <div className="min-w-0">
-                    <div className="text-[10px] font-extrabold text-white truncate">
+                    <div className="text-[10px] font-extrabold text-slate-900 dark:text-[#DCE2DC] truncate">
                       {item.preset.name}
                     </div>
-                    <div className="text-[8px] text-[#9CB0A3] truncate">
+                    <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] truncate">
                       {item.preset.duration.toFixed(1)}s · {item.preset.slot}
                     </div>
                   </div>
                   <span
-                    className={`px-1 py-0.2 rounded text-[8px] font-black border shrink-0 ${getFormatBadgeStyle(
+                    className={`px-1 py-0.2 rounded text-[10px] font-extrabold border shrink-0 ${getFormatBadgeStyle(
                       item.formatBadge
                     )}`}
                   >
@@ -641,10 +641,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
           <button
             type="button"
             onClick={() => setBrush('A')}
-            className={`flex-1 py-1 px-1.5 rounded-lg text-[9px] font-black border inline-flex items-center justify-center gap-1 ${
+            className={`flex-1 py-1 px-1.5 rounded-lg text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 ${
               brush === 'A'
-                ? 'bg-[#38BDF8] text-[#082032] border-[#082032]'
-                : 'bg-[#13241A] text-[#38BDF8] border-[#365B43]'
+                ? 'bg-[#6398B5] text-white border-[#4A7791]'
+                : 'bg-[#F3F5F2] dark:bg-[#111412] text-[#3F6B82] dark:text-[#8EB6CD] border-[#BAC4BB] dark:border-[#2C352F]'
             }`}
           >
             <span className="w-2 h-2 rounded-full bg-current" />
@@ -654,10 +654,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             type="button"
             disabled={!slotB}
             onClick={() => slotB && setBrush('B')}
-            className={`flex-1 py-1 px-1.5 rounded-lg text-[9px] font-black border inline-flex items-center justify-center gap-1 ${
+            className={`flex-1 py-1 px-1.5 rounded-lg text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 ${
               brush === 'B'
-                ? 'bg-[#F59E0B] text-[#1C1202] border-[#1C1202]'
-                : 'bg-[#13241A] text-[#F59E0B] border-[#365B43]'
+                ? 'bg-[#C9945A] text-[#171C18] border-[#8E5B28]'
+                : 'bg-[#F3F5F2] dark:bg-[#111412] text-[#8E5B28] dark:text-[#DFB684] border-[#BAC4BB] dark:border-[#2C352F]'
             } ${!slotB ? 'opacity-45 cursor-not-allowed' : ''}`}
           >
             <span className="w-2 h-2 rounded-full bg-current" />
@@ -666,10 +666,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
           <button
             type="button"
             onClick={() => setBrush('erase')}
-            className={`py-1 px-2 rounded-lg text-[9px] font-black border inline-flex items-center gap-1 ${
+            className={`py-1 px-2 rounded-lg text-[10px] font-extrabold border inline-flex items-center gap-1 ${
               brush === 'erase'
-                ? 'bg-[#E2E8F0] text-[#0F172A] border-[#0F172A]'
-                : 'bg-[#13241A] text-[#9CB0A3] border-[#365B43]'
+                ? 'bg-[#DCE2DC] text-[#171C18] border-[#6C766E]'
+                : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
             }`}
             title="Unassign joint so it stays stationary (follows only root motion)"
           >
@@ -680,10 +680,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             type="button"
             onClick={() => setMirrorPaint((m) => !m)}
             title="Mirror left/right paint strokes"
-            className={`py-1 px-1.5 rounded-lg text-[9px] font-black border inline-flex items-center gap-1 ${
+            className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold border inline-flex items-center gap-1 ${
               mirrorPaint
-                ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                : 'bg-[#13241A] text-[#9CB0A3] border-[#365B43]'
+                ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
             }`}
           >
             <FlipHorizontal2 size={10} />
@@ -691,10 +691,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
         </div>
 
         {/* Color-Coded Interactive Mannequin */}
-        <div className="rounded-2xl bg-[#102117] border-2 border-[#365B43] p-2 flex flex-col items-center select-none">
-          <div className="w-full flex items-center justify-between text-[9px] font-bold text-[#9CB0A3] mb-1 px-1">
-            <span>Touch or drag joints to assign</span>
-            <span className="text-[#F3C454] font-extrabold truncate max-w-[140px]">
+        <div className="rounded-xl bg-[#DCE3DA]/75 dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] p-2 flex flex-col items-center select-none">
+          <div className="w-full flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] mb-1 px-1">
+            <span>Touch or drag joints</span>
+            <span className="text-[#856A28] dark:text-[#DEC37E] font-extrabold truncate max-w-[140px]">
               {hoveredPart ??
                 (brush === 'A'
                   ? `Brush: A (${slotA.preset.name})`
@@ -715,18 +715,18 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
               ry="17"
               fill={
                 partAssignments.head === 'A'
-                  ? 'rgba(56,189,248,0.18)'
+                  ? 'rgba(99,152,181,0.2)'
                   : partAssignments.head === 'B'
-                  ? 'rgba(245,158,11,0.18)'
-                  : 'rgba(19,36,26,0.55)'
+                  ? 'rgba(201,148,90,0.2)'
+                  : 'rgba(22,26,23,0.45)'
               }
               stroke={ownerColor(partAssignments.head)}
               strokeWidth="1.5"
             />
             <path
               d="M 72 58 Q 100 54 128 58 L 122 126 Q 100 130 78 126 Z"
-              fill="rgba(19,36,26,0.6)"
-              stroke="#365B43"
+              fill="rgba(22,26,23,0.45)"
+              stroke="#6C766E"
               strokeWidth="1.4"
             />
 
@@ -761,7 +761,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
               const fill =
                 owner === 'A' ? SLOT_A_COLOR : owner === 'B' ? SLOT_B_COLOR : STILL_COLOR;
               const stroke =
-                owner === 'A' ? '#E0F2FE' : owner === 'B' ? '#FEF3C7' : '#4E7A5C';
+                owner === 'A' ? '#D6E6F0' : owner === 'B' ? '#EFE0CD' : '#6C766E';
               return (
                 <g
                   key={hs.id}
@@ -799,7 +799,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                       textAnchor="middle"
                       fontSize="8.5"
                       fontWeight="900"
-                      fill="#0A131A"
+                      fill="#111412"
                       style={{ pointerEvents: 'none' }}
                     >
                       {owner}
@@ -811,7 +811,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
           </svg>
 
           {/* Quick Region Presets */}
-          <div className="w-full flex flex-wrap gap-1 pt-1.5 mt-1 border-t border-[#365B43]/60 justify-center">
+          <div className="w-full flex flex-wrap gap-1 pt-1.5 mt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F] justify-center">
             <button
               type="button"
               onClick={() => {
@@ -820,7 +820,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 for (const p of UPPER_PARTS) next[p] = slotB ? 'B' : 'A';
                 setPartAssignments(next);
               }}
-              className="px-1.5 py-0.5 rounded bg-[#162C20] border border-[#365B43] hover:border-[#F3C454] text-[9px] font-bold text-[#DCE8DC]"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC]"
             >
               A Legs / B Upper
             </button>
@@ -837,7 +837,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 }
                 setPartAssignments(next);
               }}
-              className="px-1.5 py-0.5 rounded bg-[#162C20] border border-[#365B43] hover:border-[#F3C454] text-[9px] font-bold text-[#DCE8DC]"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC]"
             >
               A Base / B R-Arm
             </button>
@@ -848,7 +848,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 for (const p of ALL_MIX_PARTS) next[p] = 'A';
                 setPartAssignments(next);
               }}
-              className="px-1.5 py-0.5 rounded bg-[#162C20] border border-[#365B43] hover:border-[#38BDF8] text-[9px] font-bold text-[#38BDF8]"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5] text-[10px] font-bold text-[#3F6B82] dark:text-[#8EB6CD]"
             >
               All A
             </button>
@@ -871,28 +871,28 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                     return swapped;
                   });
                 }}
-                className="px-1.5 py-0.5 rounded bg-[#162C20] border border-[#365B43] hover:border-[#F3C454] text-[9px] font-bold text-[#DCE8DC] inline-flex items-center gap-0.5"
+                className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC] inline-flex items-center gap-0.5"
               >
-                <ArrowLeftRight size={9} />
+                <ArrowLeftRight size={10} />
                 <span>Swap</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setPartAssignments({})}
-              className="px-1.5 py-0.5 rounded bg-[#162C20] border border-[#365B43] hover:border-[#FF9B9B] text-[9px] font-bold text-[#9CB0A3] inline-flex items-center gap-0.5"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#B4535A] text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] inline-flex items-center gap-0.5"
             >
-              <RotateCcw size={9} />
+              <RotateCcw size={10} />
               <span>Clear</span>
             </button>
           </div>
         </div>
 
         {/* Selected Slot Timing & Strength Controls */}
-        <div className="p-2 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-1.5">
+        <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5">
           <div className="flex items-center justify-between">
             <span
-              className="text-[10px] font-black uppercase tracking-wider"
+              className="text-[10px] font-extrabold uppercase tracking-wider"
               style={{ color: activeSlotBeingEdited === 'B' ? SLOT_B_COLOR : SLOT_A_COLOR }}
             >
               Slot {activeSlotBeingEdited} Controls · {editedSlot.preset.name}
@@ -900,13 +900,13 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             <button
               type="button"
               onClick={() => updateEditedSlot({ mirror: !editedSlot.mirror })}
-              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 ${
+              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center gap-1 ${
                 editedSlot.mirror
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                  : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                  ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                  : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
               }`}
             >
-              <FlipHorizontal2 size={9} />
+              <FlipHorizontal2 size={10} />
               <span>Mirror</span>
             </button>
           </div>
@@ -940,15 +940,15 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
         </div>
 
         {/* Seam Feather, Root Motion & Duration Sync */}
-        <div className="p-2 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] flex items-center gap-1">
+        <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E] flex items-center gap-1">
             <Sparkles size={10} />
             <span>Root Motion &amp; Seam Blending</span>
           </div>
 
           <div className="space-y-1">
-            <div className="text-[9px] font-bold text-slate-600 dark:text-[#9CB0A3]">
-              Root Motion Source (carries unassigned limbs)
+            <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
+              Root Motion Source
             </div>
             <div className="grid grid-cols-4 gap-1">
               {(
@@ -964,10 +964,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   type="button"
                   disabled={rm.id === 'B' && !slotB}
                   onClick={() => setRootMotionSource(rm.id)}
-                  className={`py-1 rounded text-[9px] font-extrabold border ${
+                  className={`py-1 rounded text-[10px] font-extrabold border ${
                     rootMotionSource === rm.id
-                      ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                      : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                      ? 'bg-[#5A8770] text-white border-[#4A705C]'
+                      : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                   } ${rm.id === 'B' && !slotB ? 'opacity-40 cursor-not-allowed' : ''}`}
                 >
                   {rm.label}
@@ -987,9 +987,9 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
           />
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[9px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
               <span>Mix Duration Sync</span>
-              <span className="font-mono text-[#F3C454]">{totalMixDuration.toFixed(2)}s</span>
+              <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">{totalMixDuration.toFixed(2)}s</span>
             </div>
             <div className="grid grid-cols-4 gap-1">
               {(
@@ -1005,10 +1005,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   type="button"
                   disabled={dm.id === 'slotB' && !slotB}
                   onClick={() => setDurationMode(dm.id)}
-                  className={`py-1 rounded text-[9px] font-extrabold border ${
+                  className={`py-1 rounded text-[10px] font-extrabold border ${
                     durationMode === dm.id
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                      : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                      ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                      : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                   } ${dm.id === 'slotB' && !slotB ? 'opacity-40 cursor-not-allowed' : ''}`}
                 >
                   {dm.label}
@@ -1019,12 +1019,12 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
         </div>
 
         {/* Live 3D Viewport Preview Transport */}
-        <div className="p-2 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+        <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
           {characters.length > 0 && (
             <select
               value={resolvedCharId}
               onChange={(e) => setTargetCharId(e.target.value)}
-              className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none"
+              className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
             >
               {characters.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -1052,7 +1052,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   });
                 }
               }}
-              className={`py-1.5 px-1.5 rounded-lg text-[9px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+              className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
                 isPreviewing ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
               } ${!resolvedCharId ? 'opacity-50' : ''}`}
             >
@@ -1066,7 +1066,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 mixPreview &&
                 onChangeMixPreview({ ...mixPreview, playing: !mixPreview.playing })
               }
-              className={`py-1.5 px-1.5 rounded-lg text-[9px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} ${
+              className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} ${
                 !isPreviewing ? 'opacity-50' : ''
               }`}
             >
@@ -1076,7 +1076,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             <button
               type="button"
               onClick={() => setSaveLoop((v) => !v)}
-              className={`py-1.5 px-1.5 rounded-lg text-[9px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+              className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
                 saveLoop ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
               }`}
             >
@@ -1086,7 +1086,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
           </div>
           {isPreviewing && mixPreview && (
             <div className="pt-1 space-y-0.5">
-              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#9CB0A3]">
+              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#9AA39C]">
                 <span>Mix Scrub</span>
                 <span>{Math.round(mixPreview.timeNorm * 100)}%</span>
               </div>
@@ -1106,8 +1106,8 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
         </div>
 
         {/* Save New Mixed Animation & Category */}
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+        <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
             Save As New Motion
           </div>
           <input
@@ -1118,7 +1118,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
               setSaveName(e.target.value);
             }}
             placeholder="Name your mixed animation..."
-            className="w-full px-2.5 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:outline-none focus:border-[#F3C454]"
+            className="w-full px-2.5 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
           />
           <div className="grid grid-cols-3 gap-1">
             {MOTION_LIBRARY_CATEGORIES.map((c) => (
@@ -1126,10 +1126,10 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                 key={c.id}
                 type="button"
                 onClick={() => setSaveCategory(c.id)}
-                className={`py-1 px-1 rounded text-[9px] font-extrabold border inline-flex items-center justify-center gap-1 ${
+                className={`py-1 px-1 rounded text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 ${
                   saveCategory === c.id
-                    ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                    : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                 }`}
               >
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: c.accent }} />
@@ -1142,7 +1142,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             <button
               type="button"
               onClick={() => void saveBakedPreset()}
-              className={`py-2 px-2 rounded-xl text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+              className={`py-2 px-2 rounded-xl text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
             >
               <Save size={12} />
               <span>Save Motion</span>
@@ -1158,7 +1158,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
                   }
                 })();
               }}
-              className={`py-2 px-2 rounded-xl text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN} ${
+              className={`py-2 px-2 rounded-xl text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN} ${
                 !resolvedCharId ? 'opacity-50' : ''
               }`}
             >
@@ -1167,7 +1167,7 @@ export const StoryMotionMixerPanel: React.FC<StoryMotionMixerPanelProps> = ({
             </button>
           </div>
           {statusMsg && (
-            <div className="text-[10px] font-semibold text-emerald-900 dark:text-[#F3C454] text-center">
+            <div className="text-[10px] font-semibold text-[#2D4F3E] dark:text-[#DEC37E] text-center">
               {statusMsg}
             </div>
           )}

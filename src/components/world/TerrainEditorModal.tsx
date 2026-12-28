@@ -282,19 +282,19 @@ export const TerrainEditorModal: React.FC<{
   return (
     <aside
       aria-label="Terrain Maker"
-      className="fixed top-16 right-4 bottom-4 w-[368px] max-w-[calc(100vw-2rem)] z-40 flex flex-col rounded-2xl bg-white dark:bg-[#151822] border border-slate-200 dark:border-white/[0.12] shadow-2xl overflow-hidden"
+      className="fixed top-16 right-4 bottom-4 w-[368px] max-w-[calc(100vw-2rem)] z-40 flex flex-col rounded-2xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] shadow-2xl overflow-hidden"
     >
       {/* Header */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.08]">
+      <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-[#BAC4BB]/70 dark:border-white/[0.08]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#20B46A]/15 text-[#20B46A] flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-[#5A8770]/15 text-[#3E6450] dark:text-[#7FA992] flex items-center justify-center shrink-0">
             <Mountain size={16} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-extrabold leading-tight truncate">
+            <h2 className="text-sm font-extrabold leading-tight truncate text-[#1A201B] dark:text-[#EEF0EC]">
               Terrain Maker
             </h2>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-[#949BB0] truncate">
+            <p className="text-[11px] font-semibold text-[#5F6960] dark:text-[#9CA69D] truncate">
               {level.name} · High-Res Heightmap
             </p>
           </div>
@@ -306,7 +306,7 @@ export const TerrainEditorModal: React.FC<{
             disabled={!store.canUndo}
             onClick={() => store.undo()}
             title="Undo last stroke"
-            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#C5CCE0] hover:text-slate-900 dark:hover:text-white disabled:opacity-35 flex items-center justify-center"
+            className="w-7 h-7 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC] disabled:opacity-35 flex items-center justify-center"
           >
             <Undo2 size={13} />
           </button>
@@ -315,7 +315,7 @@ export const TerrainEditorModal: React.FC<{
             disabled={!store.canRedo}
             onClick={() => store.redo()}
             title="Redo"
-            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#C5CCE0] hover:text-slate-900 dark:hover:text-white disabled:opacity-35 flex items-center justify-center"
+            className="w-7 h-7 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC] disabled:opacity-35 flex items-center justify-center"
           >
             <Redo2 size={13} />
           </button>
@@ -324,7 +324,7 @@ export const TerrainEditorModal: React.FC<{
               type="button"
               onClick={() => store.resetTerrain()}
               title="Reset terrain to default island"
-              className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#C5CCE0] hover:text-[#F2545B] flex items-center justify-center"
+              className="w-7 h-7 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#C95E5E] flex items-center justify-center"
             >
               <RotateCcw size={13} />
             </button>
@@ -333,7 +333,7 @@ export const TerrainEditorModal: React.FC<{
             type="button"
             onClick={onClose}
             title="Close Terrain Maker"
-            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1F2430] text-slate-500 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
+            className="w-7 h-7 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] text-[#5F6960] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC] flex items-center justify-center"
           >
             <X size={14} />
           </button>
@@ -343,11 +343,11 @@ export const TerrainEditorModal: React.FC<{
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-4 space-y-4">
         {!isOpenWorld ? (
-          <div className="p-4 rounded-2xl bg-slate-100 dark:bg-[#1D2230] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
-            <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+          <div className="p-4 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-3">
+            <div className="text-xs font-extrabold text-[#1A201B] dark:text-[#EEF0EC]">
               Terrain sculpting requires Open World mode
             </div>
-            <p className="text-[11px] text-slate-600 dark:text-[#9AA3BA] leading-relaxed">
+            <p className="text-[11px] text-[#555F56] dark:text-[#9CA69D] leading-relaxed">
               This level currently uses the <strong className="capitalize">{envType}</strong> layout. Switch it to Open World to sculpt hills, valleys, riverbanks, and custom heightmaps.
             </p>
             <button
@@ -360,7 +360,7 @@ export const TerrainEditorModal: React.FC<{
                 }));
                 store.setWorldTool('terrain');
               }}
-              className="w-full py-2 px-3 rounded-xl bg-[#20B46A] text-white text-xs font-extrabold hover:opacity-95"
+              className="w-full py-2 px-3 rounded-xl bg-[#5A8770] text-[#F4F7F4] text-xs font-extrabold hover:bg-[#4F7963]"
             >
               Switch Level to Open World
             </button>
@@ -368,8 +368,8 @@ export const TerrainEditorModal: React.FC<{
         ) : (
           <>
             {/* Sculpt Mode Active Banner */}
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1C212E] border border-slate-200/70 dark:border-white/[0.07]">
-              <div className="text-[11px] font-bold text-slate-700 dark:text-[#D1D7E8]">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
+              <div className="text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                 {store.worldTool === 'terrain'
                   ? `Active: ${getTerrainBrushLabel(activeBrush)} Brush`
                   : 'Brush paused (Move / Select mode)'}
@@ -381,8 +381,8 @@ export const TerrainEditorModal: React.FC<{
                 }
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                   store.worldTool === 'terrain'
-                    ? 'bg-[#20B46A]/18 text-[#20B46A]'
-                    : 'bg-[#7C5CFF] text-white'
+                    ? 'bg-[#5A8770]/18 text-[#3E6450] dark:text-[#7FA992]'
+                    : 'bg-[#DEC37E] text-[#1B1D19]'
                 }`}
               >
                 {store.worldTool === 'terrain' ? 'Sculpting On' : 'Resume Brush'}
@@ -392,10 +392,10 @@ export const TerrainEditorModal: React.FC<{
             {/* Primary Heightmap Sculpting Brushes */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                   Heightmap Sculpt
                 </span>
-                <span className="text-[11px] font-semibold text-slate-400 dark:text-[#6B7285]">
+                <span className="text-[11px] font-semibold text-[#6F7970] dark:text-[#8E9690]">
                   1.0m curved mesh
                 </span>
               </div>
@@ -410,8 +410,8 @@ export const TerrainEditorModal: React.FC<{
                       onClick={() => selectBrush(b.id)}
                       className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
                         active
-                          ? 'bg-slate-900 text-white dark:bg-white/[0.09] border-transparent shadow-xs'
-                          : 'bg-slate-50 dark:bg-[#1C212E] border-slate-200/70 dark:border-white/[0.06] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                          ? 'bg-[#1A201B] text-[#EEF0EC] dark:bg-white/[0.09] border-transparent shadow-xs'
+                          : 'bg-[#E7ECE5] dark:bg-[#161A17] border-[#BAC4BB]/70 dark:border-[#2C352F] hover:border-[#5F6960] dark:hover:border-white/[0.16]'
                       }`}
                       style={active ? { boxShadow: `inset 0 0 0 1.5px ${b.accent}` } : undefined}
                     >
@@ -431,8 +431,8 @@ export const TerrainEditorModal: React.FC<{
                         <span
                           className={`block text-[10px] mt-0.5 leading-snug ${
                             active
-                              ? 'text-slate-300 dark:text-[#B6C0D6]'
-                              : 'text-slate-500 dark:text-[#8E96AB]'
+                              ? 'text-[#CBD4CC]'
+                              : 'text-[#5F6960] dark:text-[#9CA69D]'
                           }`}
                         >
                           {b.shortDesc}
@@ -455,7 +455,7 @@ export const TerrainEditorModal: React.FC<{
                       className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border transition-colors whitespace-nowrap ${
                         active
                           ? 'text-white border-transparent'
-                          : 'bg-slate-100 dark:bg-[#1C212E] border-transparent text-slate-600 dark:text-[#A8B1C6] hover:text-slate-900 dark:hover:text-white'
+                          : 'bg-[#E7ECE5] dark:bg-[#161A17] border-transparent text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                       style={active ? { backgroundColor: b.accent } : undefined}
                     >
@@ -468,10 +468,10 @@ export const TerrainEditorModal: React.FC<{
               {/* Procedural Noise Stamp Brushes */}
               <div className="pt-1.5 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-[#7D859B]">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                     Procedural Stamps
                   </span>
-                  <span className="text-[10px] font-semibold text-slate-400 dark:text-[#6B7285]">
+                  <span className="text-[10px] font-semibold text-[#6F7970] dark:text-[#8E9690]">
                     Seeded noise
                   </span>
                 </div>
@@ -487,7 +487,7 @@ export const TerrainEditorModal: React.FC<{
                         className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors ${
                           active
                             ? 'text-white border-transparent'
-                            : 'bg-slate-100 dark:bg-[#1C212E] border-transparent text-slate-600 dark:text-[#A8B1C6] hover:text-slate-900 dark:hover:text-white'
+                            : 'bg-[#E7ECE5] dark:bg-[#161A17] border-transparent text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                         }`}
                         style={active ? { backgroundColor: b.accent } : undefined}
                       >
@@ -505,19 +505,19 @@ export const TerrainEditorModal: React.FC<{
 
             {/* Flatten Target Elevation Controls (visible when Flatten is selected) */}
             {activeBrush === 'flattenGround' && (
-              <section className="p-3 rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/25 space-y-2.5">
+              <section className="p-3 rounded-2xl bg-[#6398B5]/10 border border-[#6398B5]/25 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-[#0284C7] dark:text-[#38BDF8] uppercase tracking-wider">
+                  <span className="text-[11px] font-extrabold text-[#3A6882] dark:text-[#78AFC9] uppercase tracking-wider">
                     Flatten Target Height
                   </span>
-                  <div className="inline-flex rounded-lg bg-white/80 dark:bg-[#151822] p-0.5 border border-[#38BDF8]/25">
+                  <div className="inline-flex rounded-lg bg-[#F3F5F2]/85 dark:bg-[#111412] p-0.5 border border-[#6398B5]/25">
                     <button
                       type="button"
                       onClick={() => store.setTerrainFlattenHeight(null)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
                         store.terrainFlattenHeight === null
-                          ? 'bg-[#38BDF8] text-white'
-                          : 'text-slate-500 dark:text-[#949BB0]'
+                          ? 'bg-[#6398B5] text-white'
+                          : 'text-[#5F6960] dark:text-[#9CA69D]'
                       }`}
                     >
                       <Pipette size={10} />
@@ -530,8 +530,8 @@ export const TerrainEditorModal: React.FC<{
                       }
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
                         store.terrainFlattenHeight !== null
-                          ? 'bg-[#38BDF8] text-white'
-                          : 'text-slate-500 dark:text-[#949BB0]'
+                          ? 'bg-[#6398B5] text-white'
+                          : 'text-[#5F6960] dark:text-[#9CA69D]'
                       }`}
                     >
                       <Lock size={10} />
@@ -541,14 +541,14 @@ export const TerrainEditorModal: React.FC<{
                 </div>
 
                 {store.terrainFlattenHeight === null ? (
-                  <p className="text-[11px] text-slate-600 dark:text-[#B0BCD4] leading-snug">
+                  <p className="text-[11px] text-[#555F56] dark:text-[#CBD4CC] leading-snug">
                     Samples elevation where your stroke begins and levels everything you drag over to match that exact height.
                   </p>
                 ) : (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span>Locked Elevation</span>
-                      <span className="tabular-nums text-[#0284C7] dark:text-[#38BDF8]">
+                      <span className="tabular-nums text-[#3A6882] dark:text-[#78AFC9]">
                         {store.terrainFlattenHeight >= 0 ? '+' : ''}
                         {store.terrainFlattenHeight.toFixed(1)}m
                       </span>
@@ -560,7 +560,7 @@ export const TerrainEditorModal: React.FC<{
                       step={0.2}
                       value={store.terrainFlattenHeight}
                       onChange={(e) => store.setTerrainFlattenHeight(Number(e.target.value))}
-                      className="w-full accent-[#38BDF8]"
+                      className="w-full accent-[#6398B5]"
                     />
                     <div className="grid grid-cols-4 gap-1">
                       {FLATTEN_PRESETS.map((p) => (
@@ -570,8 +570,8 @@ export const TerrainEditorModal: React.FC<{
                           onClick={() => store.setTerrainFlattenHeight(p.height)}
                           className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
                             Math.abs((store.terrainFlattenHeight ?? 0) - p.height) < 0.15
-                              ? 'bg-[#38BDF8] text-white border-[#38BDF8]'
-                              : 'bg-white dark:bg-[#151822] border-slate-200/70 dark:border-white/[0.08] text-slate-600 dark:text-[#A8B1C6]'
+                              ? 'bg-[#6398B5] text-white border-[#6398B5]'
+                              : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB]/70 dark:border-white/[0.08] text-[#555F56] dark:text-[#CBD4CC]'
                           }`}
                         >
                           {p.label}
@@ -584,12 +584,12 @@ export const TerrainEditorModal: React.FC<{
             )}
 
             {/* Brush Size, Strength & Falloff Curve */}
-            <section className="p-3 rounded-2xl bg-slate-50 dark:bg-[#1C212E] border border-slate-200/70 dark:border-white/[0.06] space-y-3">
+            <section className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-3">
               {/* Radius */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>Brush Size</span>
-                  <span className="tabular-nums text-[#7C5CFF]">
+                  <span className="tabular-nums text-[#856A28] dark:text-[#DEC37E]">
                     {store.terrainBrushRadius.toFixed(1)}m
                   </span>
                 </div>
@@ -600,7 +600,7 @@ export const TerrainEditorModal: React.FC<{
                   step={0.5}
                   value={store.terrainBrushRadius}
                   onChange={(e) => store.setTerrainBrushRadius(Number(e.target.value))}
-                  className="w-full accent-[#7C5CFF]"
+                  className="w-full accent-[#DEC37E]"
                 />
                 <div className="grid grid-cols-4 gap-1.5">
                   {QUICK_SIZES.map((sz) => (
@@ -610,8 +610,8 @@ export const TerrainEditorModal: React.FC<{
                       onClick={() => store.setTerrainBrushRadius(sz)}
                       className={`py-1 rounded-lg text-[10px] font-bold tabular-nums transition-colors ${
                         Math.abs(store.terrainBrushRadius - sz) < 0.3
-                          ? 'bg-[#7C5CFF] text-white'
-                          : 'bg-white dark:bg-[#151822] text-slate-500 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-[#DEC37E] text-[#1B1D19]'
+                          : 'bg-[#F3F5F2] dark:bg-[#111412] text-[#5F6960] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       {sz}m
@@ -621,10 +621,10 @@ export const TerrainEditorModal: React.FC<{
               </div>
 
               {/* Strength */}
-              <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
+              <div className="space-y-1.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06]">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>Strength</span>
-                  <span className="tabular-nums text-[#20B46A]">
+                  <span className="tabular-nums text-[#3E6450] dark:text-[#7FA992]">
                     {Math.round(store.terrainBrushStrength * 100)}%
                   </span>
                 </div>
@@ -635,15 +635,15 @@ export const TerrainEditorModal: React.FC<{
                   step={0.05}
                   value={store.terrainBrushStrength}
                   onChange={(e) => store.setTerrainBrushStrength(Number(e.target.value))}
-                  className="w-full accent-[#20B46A]"
+                  className="w-full accent-[#5A8770]"
                 />
               </div>
 
               {/* Falloff Profile */}
-              <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
+              <div className="space-y-1.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06]">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>Curve Falloff</span>
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-[#949BB0] capitalize">
+                  <span className="text-[11px] font-semibold text-[#5F6960] dark:text-[#9CA69D] capitalize">
                     {store.terrainBrushFalloff}
                   </span>
                 </div>
@@ -657,8 +657,8 @@ export const TerrainEditorModal: React.FC<{
                         onClick={() => store.setTerrainBrushFalloff(fp.id)}
                         className={`flex flex-col items-center gap-1 py-1.5 px-1 rounded-xl border transition-colors ${
                           active
-                            ? 'border-[#7C5CFF] bg-[#7C5CFF]/14 text-[#7C5CFF]'
-                            : 'border-transparent bg-white dark:bg-[#151822] text-slate-500 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                            ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                            : 'border-transparent bg-[#F3F5F2] dark:bg-[#111412] text-[#5F6960] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                         }`}
                       >
                         <svg width="36" height="20" viewBox="0 0 36 20" fill="none">
@@ -681,8 +681,8 @@ export const TerrainEditorModal: React.FC<{
             {/* Surface Paint (Feathered Multi-Material Splatting) */}
             <section className="space-y-2">
               <div className="flex items-center gap-1.5">
-                <Paintbrush size={12} className="text-[#F59E0B]" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                <Paintbrush size={12} className="text-[#856A28] dark:text-[#DEC37E]" />
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                   Surface Paint (Feathered Blend)
                 </span>
               </div>
@@ -700,8 +700,8 @@ export const TerrainEditorModal: React.FC<{
                       onClick={() => selectBrush(pb.id)}
                       className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
                         active
-                          ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#D97706] dark:text-[#FBBF24]'
-                          : 'border-transparent bg-slate-100 dark:bg-[#1C212E] text-slate-600 dark:text-[#A8B1C6] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                          : 'border-transparent bg-[#E7ECE5] dark:bg-[#161A17] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       <span
@@ -714,7 +714,7 @@ export const TerrainEditorModal: React.FC<{
                 })}
               </div>
               {/* Custom Color Selector for Long Grass Patches */}
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1C212E] border border-slate-200/60 dark:border-white/[0.06]">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/60 dark:border-white/[0.06]">
                 <span className="text-[11px] font-bold text-slate-600 dark:text-[#A8B1C6]">
                   Long Grass Patch Color
                 </span>
@@ -772,15 +772,15 @@ export const TerrainEditorModal: React.FC<{
             </section>
 
             {/* Weather & Degrade Ground / Hills / Mountains / Caves */}
-            <section className="p-3 rounded-2xl bg-slate-50 dark:bg-[#1C212E] border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
+            <section className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles size={12} className="text-[#20B46A]" />
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                  <Sparkles size={12} className="text-[#3E6450] dark:text-[#7FA992]" />
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                     Weather &amp; Degrade Surfaces
                   </span>
                 </div>
-                <span className="text-[10px] font-semibold text-slate-400 dark:text-[#7D859B]">
+                <span className="text-[10px] font-semibold text-[#6F7970] dark:text-[#8E9690]">
                   Hills · Cliffs · Caves
                 </span>
               </div>
@@ -796,8 +796,8 @@ export const TerrainEditorModal: React.FC<{
                       onClick={() => selectBrush(wb.id)}
                       className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
                         active
-                          ? 'border-[#20B46A] bg-[#20B46A]/18 text-[#20B46A]'
-                          : 'border-transparent bg-white dark:bg-[#151822] text-slate-600 dark:text-[#A8B1C6] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#5A8770] bg-[#5A8770]/18 text-[#3E6450] dark:text-[#7FA992]'
+                          : 'border-transparent bg-[#F3F5F2] dark:bg-[#111412] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       <span
@@ -822,7 +822,7 @@ export const TerrainEditorModal: React.FC<{
                       ),
                     }))
                   }
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#20B46A]/15 hover:bg-[#20B46A]/25 text-[#20B46A] text-[11px] font-extrabold transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#5A8770]/15 hover:bg-[#5A8770]/25 text-[#3E6450] dark:text-[#7FA992] text-[11px] font-extrabold transition-colors"
                 >
                   <Wand2 size={12} />
                   <span>Auto-Weather Cliffs &amp; Caves</span>
@@ -836,7 +836,7 @@ export const TerrainEditorModal: React.FC<{
                         terrain: clearTerrainWeathering(lvl.terrain ?? createInitialTerrain()),
                       }))
                     }
-                    className="py-1.5 px-2.5 rounded-xl bg-white dark:bg-[#151822] hover:text-[#F2545B] text-slate-500 dark:text-[#949BB0] text-[11px] font-bold"
+                    className="py-1.5 px-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] hover:text-[#C95E5E] text-[#5F6960] dark:text-[#9CA69D] text-[11px] font-bold"
                   >
                     Clear
                   </button>
@@ -847,8 +847,8 @@ export const TerrainEditorModal: React.FC<{
             {/* Foliage & Prop Scatter */}
             <section className="space-y-2">
               <div className="flex items-center gap-1.5">
-                <Sparkles size={12} className="text-[#20B46A]" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                <Sparkles size={12} className="text-[#3E6450] dark:text-[#7FA992]" />
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                   Scatter Flora & Props
                 </span>
               </div>
@@ -862,8 +862,8 @@ export const TerrainEditorModal: React.FC<{
                       onClick={() => selectBrush(sb.id)}
                       className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
                         active
-                          ? 'border-[#20B46A] bg-[#20B46A]/15 text-[#20B46A]'
-                          : 'border-transparent bg-slate-100 dark:bg-[#1C212E] text-slate-600 dark:text-[#A8B1C6] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#5A8770] bg-[#5A8770]/15 text-[#3E6450] dark:text-[#7FA992]'
+                          : 'border-transparent bg-[#E7ECE5] dark:bg-[#161A17] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       {sb.icon}
@@ -877,7 +877,7 @@ export const TerrainEditorModal: React.FC<{
                 <select
                   value={activeScatterAssetId}
                   onChange={(e) => store.setTerrainScatterAssetId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1C212E] border border-[#7C5CFF]/40 text-xs font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#DEC37E]/40 text-xs font-bold"
                 >
                   {store.customAssets.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -925,15 +925,15 @@ export const TerrainEditorModal: React.FC<{
               };
 
               return (
-                <section className="p-3 rounded-2xl bg-slate-50 dark:bg-[#1C212E] border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
+                <section className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <Wand2 size={12} className="text-[#EA580C]" />
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                      <Wand2 size={12} className="text-[#CF8B57]" />
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                         Procedural Landform
                       </span>
                     </div>
-                    <span className="text-[10px] font-semibold text-slate-400 dark:text-[#7D859B]">
+                    <span className="text-[10px] font-semibold text-[#6F7970] dark:text-[#8E9690]">
                       Erosion · Triplanar
                     </span>
                   </div>
@@ -951,7 +951,7 @@ export const TerrainEditorModal: React.FC<{
                           className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-left text-[11px] font-bold transition-colors ${
                             active
                               ? 'text-white border-transparent'
-                              : 'bg-white dark:bg-[#151822] border-transparent text-slate-600 dark:text-[#A8B1C6] hover:text-slate-900 dark:hover:text-white'
+                              : 'bg-[#F3F5F2] dark:bg-[#111412] border-transparent text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                           }`}
                           style={active ? { backgroundColor: preset.accent } : undefined}
                         >
@@ -967,7 +967,7 @@ export const TerrainEditorModal: React.FC<{
 
                   {/* Seed */}
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#A8B1C6] shrink-0">
+                    <span className="text-[11px] font-bold text-[#555F56] dark:text-[#CBD4CC] shrink-0">
                       Seed
                     </span>
                     <input
@@ -978,7 +978,7 @@ export const TerrainEditorModal: React.FC<{
                           seed: Number.isFinite(Number(e.target.value)) ? Math.round(Number(e.target.value)) : 1337,
                         })
                       }
-                      className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white dark:bg-[#151822] border border-slate-200/70 dark:border-white/[0.08] text-xs font-mono font-bold tabular-nums"
+                      className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-white/[0.08] text-xs font-mono font-bold tabular-nums"
                     />
                     <button
                       type="button"
@@ -987,7 +987,7 @@ export const TerrainEditorModal: React.FC<{
                           seed: Math.floor(1000 + Math.random() * 90000),
                         })
                       }
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#151822] hover:text-[#7C5CFF] text-[11px] font-bold border border-slate-200/70 dark:border-white/[0.08]"
+                      className="px-2.5 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] hover:text-[#856A28] dark:hover:text-[#DEC37E] text-[11px] font-bold border border-[#BAC4BB]/70 dark:border-white/[0.08]"
                     >
                       Random
                     </button>
@@ -998,7 +998,7 @@ export const TerrainEditorModal: React.FC<{
                     <label className="block space-y-0.5">
                       <div className="flex justify-between text-[11px] font-semibold">
                         <span>Triplanar Cliff Strata</span>
-                        <span className="tabular-nums text-[#EA580C]">
+                        <span className="tabular-nums text-[#CF8B57]">
                           {Math.round(pCfg.triplanarStrength * 100)}%
                         </span>
                       </div>
@@ -1013,14 +1013,14 @@ export const TerrainEditorModal: React.FC<{
                             triplanarStrength: Number(e.target.value),
                           })
                         }
-                        className="w-full accent-[#EA580C]"
+                        className="w-full accent-[#CF8B57]"
                       />
                     </label>
 
                     <label className="block space-y-0.5">
                       <div className="flex justify-between text-[11px] font-semibold">
                         <span>Micro-Normal Relief</span>
-                        <span className="tabular-nums text-[#7C5CFF]">
+                        <span className="tabular-nums text-[#856A28] dark:text-[#DEC37E]">
                           {Math.round(pCfg.microNormalStrength * 100)}%
                         </span>
                       </div>
@@ -1035,14 +1035,14 @@ export const TerrainEditorModal: React.FC<{
                             microNormalStrength: Number(e.target.value),
                           })
                         }
-                        className="w-full accent-[#7C5CFF]"
+                        className="w-full accent-[#DEC37E]"
                       />
                     </label>
 
                     <label className="block space-y-0.5">
                       <div className="flex justify-between text-[11px] font-semibold">
                         <span>Cliff Slope Threshold</span>
-                        <span className="tabular-nums text-[#F59E0B]">
+                        <span className="tabular-nums text-[#856A28] dark:text-[#DEC37E]">
                           {Math.round(pCfg.cliffSlopeThreshold * 100)}%
                         </span>
                       </div>
@@ -1057,14 +1057,14 @@ export const TerrainEditorModal: React.FC<{
                             cliffSlopeThreshold: Number(e.target.value),
                           })
                         }
-                        className="w-full accent-[#F59E0B]"
+                        className="w-full accent-[#DEC37E]"
                       />
                     </label>
 
                     <label className="block space-y-0.5">
                       <div className="flex justify-between text-[11px] font-semibold">
                         <span>Curvature Moss &amp; Erosion</span>
-                        <span className="tabular-nums text-[#20B46A]">
+                        <span className="tabular-nums text-[#3E6450] dark:text-[#7FA992]">
                           {Math.round(pCfg.curvatureMoss * 100)}% / {Math.round(pCfg.erosionStrength * 100)}%
                         </span>
                       </div>
@@ -1081,7 +1081,7 @@ export const TerrainEditorModal: React.FC<{
                               curvatureMoss: Number(e.target.value),
                             })
                           }
-                          className="w-full accent-[#20B46A]"
+                          className="w-full accent-[#5A8770]"
                         />
                         <input
                           type="range"
@@ -1095,14 +1095,14 @@ export const TerrainEditorModal: React.FC<{
                               erosionStrength: Number(e.target.value),
                             })
                           }
-                          className="w-full accent-[#0284C7]"
+                          className="w-full accent-[#6398B5]"
                         />
                       </div>
                     </label>
                   </div>
 
                   <label className="flex items-center justify-between gap-2 pt-0.5 cursor-pointer">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#A8B1C6]">
+                    <span className="text-[11px] font-bold text-[#555F56] dark:text-[#CBD4CC]">
                       Preserve Villages, Caves &amp; Roads
                     </span>
                     <input
@@ -1113,7 +1113,7 @@ export const TerrainEditorModal: React.FC<{
                           preserveSettlements: e.target.checked,
                         })
                       }
-                      className="accent-[#20B46A] w-3.5 h-3.5"
+                      className="accent-[#5A8770] w-3.5 h-3.5"
                     />
                   </label>
 
@@ -1128,7 +1128,7 @@ export const TerrainEditorModal: React.FC<{
                         };
                       })
                     }
-                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#EA580C] hover:opacity-95 text-white text-xs font-extrabold transition-opacity"
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#CF8B57] hover:opacity-95 text-white text-xs font-extrabold transition-opacity"
                   >
                     <Sparkles size={13} />
                     <span>Generate Procedural Landform</span>
@@ -1142,13 +1142,13 @@ export const TerrainEditorModal: React.FC<{
               const g = resolveGrassConfig(level.grass);
               const activeQ: GrassQuality = g.enabled ? g.quality : 'off';
               return (
-                <section className="p-3 rounded-2xl bg-slate-50 dark:bg-[#1C212E] border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
+                <section className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-2.5">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                         Meadow Grass &amp; Distance
                       </span>
-                      <span className="text-[10px] font-bold text-[#20B46A] tabular-nums">
+                      <span className="text-[10px] font-bold text-[#3E6450] dark:text-[#7FA992] tabular-nums">
                         {activeQ === 'off' ? 'Off' : `${Math.round(g.viewDistance)}m`}
                       </span>
                     </div>
@@ -1169,8 +1169,8 @@ export const TerrainEditorModal: React.FC<{
                           }
                           className={`py-1 rounded-lg text-[10px] font-bold capitalize border transition-colors ${
                             activeQ === q
-                              ? 'bg-[#20B46A] text-white border-[#20B46A]'
-                              : 'bg-white dark:bg-[#151822] border-transparent text-slate-600 dark:text-[#A8B1C6]'
+                              ? 'bg-[#5A8770] text-[#F4F7F4] border-[#5A8770]'
+                              : 'bg-[#F3F5F2] dark:bg-[#111412] border-transparent text-[#555F56] dark:text-[#CBD4CC]'
                           }`}
                         >
                           {q}
@@ -1179,12 +1179,12 @@ export const TerrainEditorModal: React.FC<{
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
+                  <div className="space-y-1.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06]">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                         Terrain LOD &amp; Shader Tier
                       </span>
-                      <span className="text-[10px] font-bold text-[#7C5CFF] capitalize">
+                      <span className="text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E] capitalize">
                         {store.terrainQuality}
                       </span>
                     </div>
@@ -1202,8 +1202,8 @@ export const TerrainEditorModal: React.FC<{
                           onClick={() => store.setTerrainQuality(opt.id)}
                           className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                             store.terrainQuality === opt.id
-                              ? 'bg-[#7C5CFF] text-white border-[#7C5CFF]'
-                              : 'bg-white dark:bg-[#151822] border-transparent text-slate-600 dark:text-[#A8B1C6]'
+                              ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                              : 'bg-[#F3F5F2] dark:bg-[#111412] border-transparent text-[#555F56] dark:text-[#CBD4CC]'
                           }`}
                         >
                           {opt.label}
@@ -1219,8 +1219,8 @@ export const TerrainEditorModal: React.FC<{
       </div>
 
       {/* Footer Hint */}
-      <div className="shrink-0 px-4 py-2.5 bg-slate-50 dark:bg-[#11141D] border-t border-slate-200/80 dark:border-white/[0.08] flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-[#8E96AB]">
-        <Layers size={12} className="shrink-0 text-[#7C5CFF]" />
+      <div className="shrink-0 px-4 py-2.5 bg-[#E7ECE5] dark:bg-[#0E110F] border-t border-[#BAC4BB]/70 dark:border-white/[0.08] flex items-center gap-2 text-[11px] font-semibold text-[#5F6960] dark:text-[#9CA69D]">
+        <Layers size={12} className="shrink-0 text-[#856A28] dark:text-[#DEC37E]" />
         <span>Left-drag terrain to sculpt · Right-drag or drag sky to orbit</span>
       </div>
     </aside>

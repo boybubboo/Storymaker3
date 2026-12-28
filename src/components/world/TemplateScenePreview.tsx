@@ -1,10 +1,10 @@
 import React from 'react';
 import type { GameTemplate } from '../../types/maker';
 
-const GREEN_PANEL = '#22402E';
-const GREEN_DEEP = '#162A1E';
-const GOLD_TINT = 'rgba(243, 196, 84, 0.18)';
-const GOLD_TINT_STRONG = 'rgba(243, 196, 84, 0.32)';
+const GREEN_PANEL = '#1E2A22';
+const GREEN_DEEP = '#141B17';
+const GOLD_TINT = 'rgba(222, 195, 126, 0.18)';
+const GOLD_TINT_STRONG = 'rgba(222, 195, 126, 0.32)';
 
 const GreenEmbossedPlate: React.FC<{
   filterId: string;
@@ -17,9 +17,9 @@ const GreenEmbossedPlate: React.FC<{
       className="relative w-full h-full overflow-hidden select-none"
       style={{
         background:
-          'linear-gradient(180deg, #2B503A 0%, #1F3B2A 56%, #162B1E 100%)',
+          'linear-gradient(180deg, #243329 0%, #1B251E 56%, #131915 100%)',
         boxShadow:
-          'inset 0 2px 0 rgba(255,255,255,0.18), inset 0 -4px 0 rgba(8,18,12,0.55)',
+          'inset 0 2px 0 rgba(255,255,255,0.14), inset 0 -4px 0 rgba(8,14,10,0.55)',
       }}
     >
       <svg viewBox="0 0 320 200" aria-hidden="true" className="w-full h-full">
@@ -30,21 +30,21 @@ const GreenEmbossedPlate: React.FC<{
               dx="0"
               dy="3.2"
               stdDeviation="0"
-              floodColor="#09140D"
+              floodColor="#09110B"
               floodOpacity="0.92"
             />
           </filter>
 
-          {/* Raised 3D metallic gold stroke gradient (bright highlight top -> warm gold -> deep bevel bottom) */}
+          {/* Raised 3D metallic gold stroke gradient (bright highlight top -> warm butter -> deep bevel bottom) */}
           <linearGradient id={goldGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FFF1AC" />
-            <stop offset="48%" stopColor="#F3C454" />
-            <stop offset="100%" stopColor="#C48614" />
+            <stop offset="0%" stopColor="#EFE1B6" />
+            <stop offset="48%" stopColor="#DEC37E" />
+            <stop offset="100%" stopColor="#A98C47" />
           </linearGradient>
 
           <linearGradient id={goldFillId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FBE082" />
-            <stop offset="100%" stopColor="#D69922" />
+            <stop offset="0%" stopColor="#E6D096" />
+            <stop offset="100%" stopColor="#B89B54" />
           </linearGradient>
 
           <pattern
@@ -53,7 +53,7 @@ const GreenEmbossedPlate: React.FC<{
             height="16"
             patternUnits="userSpaceOnUse"
           >
-            <circle cx="8" cy="8" r="1.15" fill="#F3C454" fillOpacity="0.09" />
+            <circle cx="8" cy="8" r="1.15" fill="#DEC37E" fillOpacity="0.09" />
           </pattern>
         </defs>
 
@@ -68,7 +68,7 @@ const GreenEmbossedPlate: React.FC<{
           height="180"
           rx="12"
           fill="none"
-          stroke="#F3C454"
+          stroke="#DEC37E"
           strokeOpacity="0.22"
           strokeWidth="2"
         />
@@ -111,7 +111,7 @@ export const TemplateScenePreview: React.FC<{ template: GameTemplate }> = ({
   const artworkUrl = TEMPLATE_ARTWORK_URLS[template.id];
   if (artworkUrl) {
     return (
-      <div className="relative w-full h-full overflow-hidden bg-[#0D1810] select-none flex items-center justify-center">
+      <div className="relative w-full h-full overflow-hidden bg-[#111412] select-none flex items-center justify-center">
         <img
           src={artworkUrl}
           alt={template.name}

@@ -59,7 +59,12 @@ import type {
   StoryVoiceSourceKind,
 } from '../../types/maker';
 import { useAudioLibrary } from '../../utils/audio/useAudioLibrary';
-import { EMBOSSED_PANEL_CLASS } from '../world/DrawnWorldIcons';
+import {
+  EMBOSSED_PANEL_CLASS,
+  EMBOSSED_TAB_BASE,
+  EMBOSSED_TAB_DARKER,
+  EMBOSSED_TAB_YELLOW,
+} from '../world/DrawnWorldIcons';
 import {
   STORY_PUPPET_PARTS,
   STORY_VISEME_CHART,
@@ -1045,167 +1050,180 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
     }
   }, [faceStudioActive, selectedFaceRegion, activeCharacter?.name, inspectorChar, charInspectorTab, activePuppetPart, resolvedContext, sceneItem, sceneLight, sceneLightShaft, sceneCamera, sceneState.items, sceneState.cameraLookCues, sceneState.beats, storyboardShots, stageSenseTargets]);
 
+  const jumpBtnPrimary =
+    `px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`;
+  const jumpBtnSecondary =
+    `px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`;
+  const jumpBtnAccent =
+    'px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#8C702D] dark:text-[#DEC37E] bg-[#DEC37E]/15 hover:bg-[#DEC37E]/25 border border-[#DEC37E]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.16)] active:translate-y-[0.5px] inline-flex items-center gap-1 whitespace-nowrap transition-all';
+
+  const contextualJumpLinks = (
+    <>
+      {!faceStudioActive &&
+        resolvedContext?.kind === 'actionDesigner' &&
+        (resolvedContext.returnToPinPath || onOpenPinPath || onOpenWalkDesigner) && (
+          <div className="flex items-center gap-1 shrink-0">
+            {resolvedContext.returnToPinPath && onReturnToPinPath ? (
+              <button
+                type="button"
+                onClick={onReturnToPinPath}
+                title="Back to Action Chain"
+                className={jumpBtnPrimary}
+              >
+                <ArrowLeft size={9.5} />
+                <span>Action Chain</span>
+              </button>
+            ) : onOpenPinPath ? (
+              <button
+                type="button"
+                onClick={onOpenPinPath}
+                title="Open Action Chain"
+                className={jumpBtnSecondary}
+              >
+                <span>Action Chain</span>
+                <ArrowRight size={9.5} />
+              </button>
+            ) : null}
+            {onOpenWalkDesigner && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenWalkDesigner({
+                    returnToPinPath: resolvedContext.returnToPinPath,
+                  })
+                }
+                title="Open Walk Designer"
+                className={jumpBtnAccent}
+              >
+                <span>Walk Designer</span>
+                <ArrowRight size={9.5} />
+              </button>
+            )}
+          </div>
+        )}
+      {!faceStudioActive &&
+        resolvedContext?.kind === 'motionPreset' &&
+        (resolvedContext.preset.slot === 'walk' || resolvedContext.preset.slot === 'run') &&
+        (resolvedContext.returnToPinPath || onOpenPinPath || onOpenActionDesigner) && (
+          <div className="flex items-center gap-1 shrink-0">
+            {resolvedContext.returnToPinPath && onReturnToPinPath ? (
+              <button
+                type="button"
+                onClick={onReturnToPinPath}
+                title="Back to Action Chain"
+                className={jumpBtnPrimary}
+              >
+                <ArrowLeft size={9.5} />
+                <span>Action Chain</span>
+              </button>
+            ) : onOpenPinPath ? (
+              <button
+                type="button"
+                onClick={onOpenPinPath}
+                title="Open Action Chain"
+                className={jumpBtnSecondary}
+              >
+                <span>Action Chain</span>
+                <ArrowRight size={9.5} />
+              </button>
+            ) : null}
+            {onOpenActionDesigner && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenActionDesigner({
+                    characterId: activeCharacter?.id,
+                    returnToPinPath: resolvedContext.returnToPinPath,
+                  })
+                }
+                title="Open Action Designer"
+                className={jumpBtnAccent}
+              >
+                <span>Action Designer</span>
+                <ArrowRight size={9.5} />
+              </button>
+            )}
+          </div>
+        )}
+      {!faceStudioActive &&
+        resolvedContext?.kind === 'gestureDesigner' &&
+        (onOpenActionDesigner || onOpenHeadPuppeteer) && (
+          <div className="flex items-center gap-1 shrink-0">
+            {onOpenActionDesigner && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenActionDesigner({
+                    characterId: activeCharacter?.id,
+                  })
+                }
+                title="Open Action Designer"
+                className={jumpBtnSecondary}
+              >
+                <span>Actions</span>
+                <ArrowRight size={9.5} />
+              </button>
+            )}
+            {onOpenHeadPuppeteer && (
+              <button
+                type="button"
+                onClick={() => onOpenHeadPuppeteer(activeCharacter?.id)}
+                title="Open Head Puppeteer"
+                className={jumpBtnAccent}
+              >
+                <span>Head Puppet</span>
+                <ArrowRight size={9.5} />
+              </button>
+            )}
+          </div>
+        )}
+      {!faceStudioActive &&
+        resolvedContext?.kind === 'headPuppeteer' &&
+        onOpenGestureDesigner && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onOpenGestureDesigner({
+                  characterId: activeCharacter?.id,
+                })
+              }
+              title="Open Gesture Designer"
+              className={jumpBtnAccent}
+            >
+              <span>Gestures</span>
+              <ArrowRight size={9.5} />
+            </button>
+          </div>
+        )}
+    </>
+  );
+
   return (
     <aside
       aria-label="MODIFY Inspector Panel"
       className={
         mobileDrawerMode
-          ? `relative w-full flex-1 h-full min-h-0 flex flex-col rounded-xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
-          : `relative w-full lg:w-80 xl:w-[340px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+          ? `relative w-full flex-1 h-full min-h-0 flex flex-col rounded-2xl overflow-hidden text-slate-900 dark:text-[#ECEFEA] ${EMBOSSED_PANEL_CLASS}`
+          : `relative w-full lg:w-80 xl:w-[340px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden text-slate-900 dark:text-[#ECEFEA] ${EMBOSSED_PANEL_CLASS}`
       }
     >
-      {/* Clean Contextual MODIFY Header */}
-      <div className="px-3.5 py-2.5 border-b-2 border-[#365B43] bg-[#C8DEC4]/85 dark:bg-[#0D1A12] flex items-center justify-between gap-2 shrink-0">
+      {/* Contextual Inspector Header */}
+      <div className="px-3.5 py-3 border-b border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#0E110F] flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-900 dark:text-[#F3C454]">
+          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
             <SlidersHorizontal size={12} />
-            <span className="truncate">MODIFY · {contextHeaderLabel.type}</span>
+            <span className="truncate">Modify · {contextHeaderLabel.type}</span>
           </div>
           <div className="flex items-center justify-between gap-1.5 mt-0.5">
-            <div className="text-xs font-extrabold truncate text-slate-900 dark:text-white">
+            <div className="text-sm font-display font-extrabold truncate text-slate-900 dark:text-[#ECEFEA]">
               {contextHeaderLabel.name}
             </div>
-            {!faceStudioActive &&
-              resolvedContext?.kind === 'actionDesigner' &&
-              (resolvedContext.returnToPinPath || onOpenPinPath || onOpenWalkDesigner) && (
-                <div className="flex items-center gap-1 shrink-0">
-                  {resolvedContext.returnToPinPath && onReturnToPinPath ? (
-                    <button
-                      type="button"
-                      onClick={onReturnToPinPath}
-                      title="Back to Action Chain"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-400/50 transition-colors"
-                    >
-                      <ArrowLeft size={9.5} />
-                      <span>Action Chain</span>
-                    </button>
-                  ) : onOpenPinPath ? (
-                    <button
-                      type="button"
-                      onClick={onOpenPinPath}
-                      title="Open Action Chain"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                    >
-                      <span>Action Chain</span>
-                      <ArrowRight size={9.5} />
-                    </button>
-                  ) : null}
-                  {onOpenWalkDesigner && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenWalkDesigner({
-                          returnToPinPath: resolvedContext.returnToPinPath,
-                        })
-                      }
-                      title="Open Walk Designer"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                    >
-                      <span>Walk Designer</span>
-                      <ArrowRight size={9.5} />
-                    </button>
-                  )}
-                </div>
-              )}
-            {!faceStudioActive &&
-              resolvedContext?.kind === 'motionPreset' &&
-              (resolvedContext.preset.slot === 'walk' || resolvedContext.preset.slot === 'run') &&
-              (resolvedContext.returnToPinPath || onOpenPinPath || onOpenActionDesigner) && (
-                <div className="flex items-center gap-1 shrink-0">
-                  {resolvedContext.returnToPinPath && onReturnToPinPath ? (
-                    <button
-                      type="button"
-                      onClick={onReturnToPinPath}
-                      title="Back to Action Chain"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-400/50 transition-colors"
-                    >
-                      <ArrowLeft size={9.5} />
-                      <span>Action Chain</span>
-                    </button>
-                  ) : onOpenPinPath ? (
-                    <button
-                      type="button"
-                      onClick={onOpenPinPath}
-                      title="Open Action Chain"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                    >
-                      <span>Action Chain</span>
-                      <ArrowRight size={9.5} />
-                    </button>
-                  ) : null}
-                  {onOpenActionDesigner && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenActionDesigner({
-                          characterId: activeCharacter?.id,
-                          returnToPinPath: resolvedContext.returnToPinPath,
-                        })
-                      }
-                      title="Open Action Designer"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                    >
-                      <span>Action Designer</span>
-                      <ArrowRight size={9.5} />
-                    </button>
-                  )}
-                </div>
-              )}
-            {!faceStudioActive &&
-              resolvedContext?.kind === 'gestureDesigner' &&
-              (onOpenActionDesigner || onOpenHeadPuppeteer) && (
-                <div className="flex items-center gap-1 shrink-0">
-                  {onOpenActionDesigner && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenActionDesigner({
-                          characterId: activeCharacter?.id,
-                        })
-                      }
-                      title="Open Action Designer"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                    >
-                      <span>Actions</span>
-                      <ArrowRight size={9.5} />
-                    </button>
-                  )}
-                  {onOpenHeadPuppeteer && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenHeadPuppeteer(activeCharacter?.id)}
-                      title="Open Head Puppeteer"
-                      className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                    >
-                      <span>Head Puppet</span>
-                      <ArrowRight size={9.5} />
-                    </button>
-                  )}
-                </div>
-              )}
-            {!faceStudioActive &&
-              resolvedContext?.kind === 'headPuppeteer' &&
-              onOpenGestureDesigner && (
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenGestureDesigner({
-                        characterId: activeCharacter?.id,
-                      })
-                    }
-                    title="Open Gesture Designer"
-                    className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-amber-900 dark:text-[#F3C454] hover:bg-[#F3C454]/15 hover:border-[#F3C454]/70 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
-                  >
-                    <span>Gestures</span>
-                    <ArrowRight size={9.5} />
-                  </button>
-                </div>
-              )}
+            {contextualJumpLinks}
           </div>
         </div>
         {selectedIds.length > 1 && resolvedContext?.kind === 'sceneItem' && (
-          <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] shrink-0">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-[#9AA39C] tabular-nums shrink-0">
             {selectedIds.length} selected
           </span>
         )}
@@ -1216,7 +1234,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
         <div
           role="tablist"
           aria-label="Character Modify Mode"
-          className="px-2.5 py-1.5 border-b border-[#365B43]/80 bg-[#D1E2CE]/70 dark:bg-[#0A150E] grid grid-cols-3 gap-1 shrink-0"
+          className="p-2 border-b border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5]/70 dark:bg-[#0E110F] grid grid-cols-3 gap-1.5 shrink-0"
         >
           {(
             [
@@ -1233,13 +1251,11 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => handleSwitchCharTab(id)}
-                className={`px-2 py-1.5 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1 border transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/70 shadow-sm'
-                    : 'bg-[#E6F0E4]/80 dark:bg-[#13241A] text-slate-700 dark:text-[#A4BFA9] border-[#365B43]/70 hover:border-[#F3C454]/70 hover:text-slate-900 dark:hover:text-[#F4EFE4]'
+                className={`px-2 py-2 rounded-xl text-[11px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                  isActive ? `${EMBOSSED_TAB_YELLOW} font-black` : `${EMBOSSED_TAB_DARKER} font-extrabold`
                 }`}
               >
-                <Icon size={11} />
+                <Icon size={12} />
                 <span>{label}</span>
               </button>
             );
@@ -1295,10 +1311,10 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
         ) : (
           <>
             {!resolvedContext && (
-              <div className="p-3.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs text-slate-700 dark:text-[#9CB0A3] leading-relaxed">
-                Select any item in <span className="font-bold text-slate-900 dark:text-white">SCENE</span>,{' '}
-                <span className="font-bold text-slate-900 dark:text-white">ASSETS</span>,{' '}
-                <span className="font-bold text-slate-900 dark:text-white">ANIMATE</span>, or click directly inside the 3D viewport to edit its controls here.
+              <div className="p-3.5 rounded-xl bg-white/60 dark:bg-[#161917] border border-black/[0.08] dark:border-white/[0.07] text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                Select any item in <span className="font-semibold text-slate-900 dark:text-zinc-100">SCENE</span>,{' '}
+                <span className="font-semibold text-slate-900 dark:text-zinc-100">ASSETS</span>,{' '}
+                <span className="font-semibold text-slate-900 dark:text-zinc-100">ANIMATE</span>, or click directly inside the 3D viewport to edit its controls here.
               </div>
             )}
 
@@ -1376,23 +1392,23 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
               return (
                 <div className="space-y-2.5">
                   {activePartDef && (
-                    <div className="px-2.5 py-1.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border border-[#365B43] flex items-center justify-between gap-2">
+                    <div className="px-3 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-[9px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
-                          Active Dot
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
+                          Active Joint
                         </div>
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-[#F4EFE4] truncate">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-[#ECEFEA] truncate">
                           {activePartDef.label}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleSwitchCharTab('joint')}
-                        className="px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-extrabold text-slate-800 dark:text-[#F3C454] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold text-[#856A28] dark:text-[#DEC37E] inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                         title="Open exact rotation sliders for the active joint"
                       >
                         <span>Fine-tune</span>
-                        <ArrowRight size={10} />
+                        <ArrowRight size={11} />
                       </button>
                     </div>
                   )}

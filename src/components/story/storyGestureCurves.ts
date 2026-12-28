@@ -304,10 +304,14 @@ export function evaluateGestureEnvelope(
     lagShift > 0.005
       ? (main.weight - wristSample.weight) * (0.28 * clamp01(feel.followThrough))
       : 0;
-  const wristWeight = wristSample.weight - wristWhip;
+  const wristEndTaper = t > 0.86 ? smoothstep01((1 - t) / 0.14) : 1;
+  const wristWeight = (wristSample.weight - wristWhip) * wristEndTaper;
+
+  // Taper phase offsets to 0 at gesture boundaries (u=0 and u=1) so clips start and end seamlessly at rest.
+  const shiftEnv = Math.sin(t * Math.PI);
 
   // Head-leads-hand advance (~5-7% early anticipation on head turn/nod)
-  const headLeadShift = feel.headLead ? 0.065 : 0;
+  const headLeadShift = feel.headLead ? 0.065 * shiftEnv : 0;
   const headSample = evaluateSingleCurveChannel(
     clamp01(t + headLeadShift),
     {
@@ -324,7 +328,7 @@ export function evaluateGestureEnvelope(
   let leftContactWeight = main.contact;
   let rightContactWeight = main.contact;
   if (feel.humanize && hasTwoHands) {
-    const lrShift = 0.028;
+    const lrShift = 0.028 * shiftEnv;
     const rightCh = evaluateSingleCurveChannel(clamp01(t + lrShift * 0.5), feel, presetDef);
     const leftCh = evaluateSingleCurveChannel(clamp01(t - lrShift), feel, presetDef);
     rightArmWeight = rightCh.weight;

@@ -178,12 +178,12 @@ export const WaterCrossSectionPreview: React.FC<WaterCrossSectionPreviewProps> =
   const surfaceMidY = waterScreenY;
 
   return (
-    <div className="rounded-xl bg-[#0F1722] border border-white/10 p-2 space-y-1.5 select-none">
+    <div className="rounded-xl bg-[#111412] border border-[#2C352F] p-2 space-y-1.5 select-none">
       <div className="flex items-center justify-between text-[10px]">
-        <span className="font-extrabold uppercase tracking-wider text-sky-300/95">
+        <span className="font-extrabold uppercase tracking-wider text-[#78AFC9]">
           Water &amp; Bank Cross-Section
         </span>
-        <span className="tabular-nums font-bold text-slate-300">
+        <span className="tabular-nums font-bold text-[#CBD4CC]">
           {depth.toFixed(1)}m deep · {config.lockDepth !== false ? 'Locked' : 'Free'}
         </span>
       </div>
@@ -191,7 +191,7 @@ export const WaterCrossSectionPreview: React.FC<WaterCrossSectionPreviewProps> =
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-[120px] rounded-lg bg-gradient-to-b from-[#132234] via-[#172C42] to-[#0D141E] touch-none"
+        className="w-full h-[120px] rounded-lg bg-gradient-to-b from-[#16201D] via-[#17282A] to-[#0E1311] touch-none"
         onPointerMove={handlePointerMove}
         onPointerUp={stopDrag}
         onPointerLeave={stopDrag}
@@ -462,8 +462,8 @@ export const WaterCrossSectionPreview: React.FC<WaterCrossSectionPreviewProps> =
             cx={depthHandleX}
             cy={depthHandleY}
             r={dragging === 'depth' ? 6 : 4.8}
-            fill="#0EA5E9"
-            stroke="#FFFFFF"
+            fill="#6398B5"
+            stroke="#EEF0EC"
             strokeWidth={1.6}
           />
         </g>
@@ -481,8 +481,8 @@ export const WaterCrossSectionPreview: React.FC<WaterCrossSectionPreviewProps> =
             cx={benchHandleX}
             cy={benchHandleY}
             r={dragging === 'bench' ? 6 : 4.6}
-            fill="#10B981"
-            stroke="#FFFFFF"
+            fill="#5A8770"
+            stroke="#EEF0EC"
             strokeWidth={1.5}
           />
         </g>
@@ -503,22 +503,22 @@ export const WaterCrossSectionPreview: React.FC<WaterCrossSectionPreviewProps> =
             height={8.8}
             rx={2}
             transform={`rotate(45 ${slopeHandleX} ${slopeHandleY})`}
-            fill="#FBBF24"
-            stroke="#FFFFFF"
+            fill="#DEC37E"
+            stroke="#EEF0EC"
             strokeWidth={1.5}
           />
         </g>
       </svg>
 
-      <div className="flex items-center justify-between text-[9px] text-slate-400 px-0.5">
+      <div className="flex items-center justify-between text-[9px] text-[#9CA69D] px-0.5">
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Shallow Shelf
+          <span className="w-2 h-2 rounded-full bg-[#5A8770] inline-block" /> Shallow Shelf
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-sky-500 inline-block" /> Water Depth
+          <span className="w-2 h-2 rounded-full bg-[#6398B5] inline-block" /> Water Depth
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rotate-45 bg-amber-400 inline-block" /> Bank Slope
+          <span className="w-2 h-2 rotate-45 bg-[#DEC37E] inline-block" /> Bank Slope
         </span>
       </div>
     </div>

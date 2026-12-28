@@ -4,6 +4,7 @@ import {
   ACTION_CHAIN_COLORS,
   buildGraspHandPose,
   computeActionChainTotalSec,
+  computeThrowReleaseOrigin,
   resolveActionChainLinks,
   solveThrowBallistics,
 } from './storyActionChainPhysics';
@@ -586,5 +587,11 @@ test('saved Action Designer defaults for Overhand Throw and Pick Up drive Action
   );
 });
 
-
+test('computeThrowReleaseOrigin matches Three.js right-handed character coordinates (+X left, -X right at yaw=0)', () => {
+  const rightHand = computeThrowReleaseOrigin([0, 0, 0], 0, 'right');
+  const leftHand = computeThrowReleaseOrigin([0, 0, 0], 0, 'left');
+  assert.ok(rightHand[0] < 0, `Right hand at yaw=0 must be on -X side, got ${rightHand[0]}`);
+  assert.ok(leftHand[0] > 0, `Left hand at yaw=0 must be on +X side, got ${leftHand[0]}`);
+  assert.ok(rightHand[2] > 0 && leftHand[2] > 0, 'Release origin must be in front (+Z) of character');
+});
 

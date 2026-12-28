@@ -27,7 +27,7 @@ export const MakerBrandLogo: React.FC<MakerBrandLogoProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden shrink-0 select-none bg-[#102418] border-[2.5px] border-[#2F503B] dark:border-[#3D6B4E] shadow-[inset_0_1px_0_rgba(243,196,84,0.34),0_3px_0_rgba(10,20,14,0.48)] ${dims} ${className}`}
+      className={`relative overflow-hidden shrink-0 select-none bg-[#161A17] border-2 border-[#BAC4BB] dark:border-[#2C352F] shadow-[inset_0_1px_0_rgba(222,195,126,0.28),0_3px_0_rgba(0,0,0,0.42)] ${dims} ${className}`}
     >
       {!imgFailed ? (
         <>
@@ -37,16 +37,15 @@ export const MakerBrandLogo: React.FC<MakerBrandLogoProps> = ({
             referrerPolicy="no-referrer"
             draggable={false}
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-center scale-[1.32] brightness-[1.09] contrast-[1.06] saturate-[1.06] hue-rotate-[5deg] pointer-events-none"
+            className="w-full h-full object-cover object-center scale-[1.32] brightness-[1.06] contrast-[1.04] saturate-[0.88] pointer-events-none"
           />
-          {/* Subtle forest-green edge tint + warm gold inner bevel to harmonize with app chrome */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-[#F3C454]/25 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(13,31,20,0.46)_100%)]"
+            className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-[#DEC37E]/25 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(14,17,15,0.48)_100%)]"
           />
         </>
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-[#13261B] text-[#F3C454] font-display font-black tracking-wider text-xs">
+        <div className="w-full h-full flex flex-col items-center justify-center bg-[#161A17] text-[#DEC37E] font-display font-black tracking-wider text-xs">
           <span>MAKER</span>
         </div>
       )}

@@ -219,7 +219,7 @@ const StoryAssetAnimatedThumb: React.FC<{ preset: CustomMotionPreset }> = React.
         ref={hostRef}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className="w-full h-full bg-gradient-to-br from-[#102819] via-[#0B1E13] to-[#192F22] flex items-center justify-center"
+        className="w-full h-full bg-gradient-to-br from-[#171D19] via-[#101412] to-[#1D2420] flex items-center justify-center"
       >
         {sprite ? (
           <div
@@ -231,7 +231,7 @@ const StoryAssetAnimatedThumb: React.FC<{ preset: CustomMotionPreset }> = React.
             }}
           />
         ) : (
-          <div className="w-10 h-10 rounded-xl bg-[#1A3524] border border-[#3F6B4E] flex items-center justify-center text-[#F3C454]">
+          <div className="w-10 h-10 rounded-xl bg-[#191E1B] border border-[#2C352F] flex items-center justify-center text-[#DEC37E]">
             <Activity size={19} />
           </div>
         )}
@@ -971,10 +971,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
   return (
     <div className="space-y-2.5">
       {isPickingMixSlotB && (
-        <div className="p-2 rounded-xl bg-[#0C2D3D] border-2 border-[#38BDF8] text-[#E0F2FE] flex items-center gap-2">
-          <Layers size={14} className="text-[#F59E0B] shrink-0" />
-          <div className="text-[10px] font-bold leading-snug">
-            <span className="font-black text-[#F59E0B]">Mixer Slot B Picker:</span> Click any animation below to load it into Slot B.
+        <div className="p-2.5 rounded-xl bg-[#6398B5]/15 border border-[#6398B5] text-[#3F6B82] dark:text-[#C5DFEC] flex items-center gap-2">
+          <Layers size={14} className="text-[#856A28] dark:text-[#DEC37E] shrink-0" />
+          <div className="text-[10px] font-semibold leading-snug">
+            <span className="font-bold text-[#856A28] dark:text-[#DEC37E]">Mixer Slot B Picker:</span> Click any animation below to load it into Slot B.
           </div>
         </div>
       )}
@@ -982,14 +982,14 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
       <div className="relative">
         <Search
           size={14}
-          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#9CB0A3]"
+          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#96A299]"
         />
         <input
           type="text"
           value={assetQuery}
           onChange={(e) => setAssetQuery(e.target.value)}
           placeholder="Search characters, props, particle FX, clips..."
-          className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs font-semibold focus:outline-none focus:border-[#F3C454]"
+          className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-medium text-slate-900 dark:text-[#ECEFEB] focus:outline-none focus:border-[#DEC37E]"
         />
       </div>
 
@@ -1014,7 +1014,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
             key={tab.id}
             type="button"
             onClick={() => onChangeAssetTab(tab.id)}
-            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+            className={`px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
               assetTab === tab.id ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
             }`}
           >
@@ -1025,15 +1025,15 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
 
       {/* Curated Forest-Glade Particle FX Sub-Category Filter Bar */}
       {assetTab === 'fx' && (
-        <div className="p-2 rounded-xl bg-[#C6DAC2]/70 dark:bg-[#0E1B13] border border-[#365B43]/80 space-y-1.5">
+        <div className="p-2.5 rounded-xl bg-[#DCE3DA]/60 dark:bg-[#101311] border border-[#BAC4BB] dark:border-[#262E29] space-y-1.5">
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setFxSubFilter('all')}
-              className={`px-2 py-0.5 rounded text-[9px] font-black border whitespace-nowrap transition-colors ${
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-colors ${
                 fxSubFilter === 'all'
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                  : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                  : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               All FX ({fxAssets.length})
@@ -1045,10 +1045,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => setFxSubFilter(cat.id)}
-                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap transition-colors ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                      : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                      : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                   }`}
                 >
                   {cat.label}
@@ -1056,7 +1056,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               );
             })}
           </div>
-          <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug">
+          <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug">
             Drag any FX straight onto the forest floor or click + to place. Attach to characters or props on the right.
           </div>
         </div>
@@ -1064,7 +1064,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
 
       {/* Animation Sound Buckets Filter Bar */}
       {assetTab === 'audio' && (
-        <div className="p-2 rounded-xl bg-[#C6DAC2]/70 dark:bg-[#0E1B13] border border-[#365B43]/80 space-y-1.5">
+        <div className="p-2.5 rounded-xl bg-[#DCE3DA]/60 dark:bg-[#101311] border border-[#BAC4BB] dark:border-[#262E29] space-y-1.5">
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
@@ -1081,10 +1081,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => setAudioSubFilter(cat.id)}
-                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap transition-colors ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                      : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                      : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                   }`}
                 >
                   {cat.label}
@@ -1092,7 +1092,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               );
             })}
           </div>
-          <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug">
+          <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug">
             Edit, trim, record voice lines, or build loops in the top <strong>Sound</strong> tab.
           </div>
         </div>
@@ -1100,15 +1100,15 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
 
       {/* Unified 9-Category + Mood + Source Filter Bar */}
       {(assetTab === 'animation' || assetTab === 'all') && (
-        <div className="p-2 rounded-xl bg-[#C6DAC2]/70 dark:bg-[#0E1B13] border border-[#365B43]/80 space-y-1.5">
+        <div className="p-2.5 rounded-xl bg-[#DCE3DA]/60 dark:bg-[#101311] border border-[#BAC4BB] dark:border-[#262E29] space-y-1.5">
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setAnimCategoryFilter('all')}
-              className={`px-1.5 py-0.5 rounded text-[9px] font-black border whitespace-nowrap transition-colors ${
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-colors ${
                 animCategoryFilter === 'all'
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                  : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                  : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               All Types
@@ -1121,10 +1121,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   type="button"
                   onClick={() => setAnimCategoryFilter(cat.id)}
                   title={cat.description}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap transition-colors ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                      : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                      : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                   }`}
                 >
                   {cat.shortLabel}
@@ -1135,10 +1135,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               type="button"
               onClick={() => setAnimCategoryFilter('poses')}
               title="Saved character poses — save & load poses anytime without changing Character Default"
-              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap tabular-nums transition-colors ${
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap tabular-nums transition-colors ${
                 animCategoryFilter === 'poses'
-                  ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                  : 'bg-[#13241A]/80 text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                  : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               Poses ({activeCharacterPoseKey ? activeCharacterPosesCount : allCastSavedPoses.length})
@@ -1146,16 +1146,16 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
           </div>
 
           {animCategoryFilter === 'poses' ? (
-            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#365B43]/50">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-[#BAC4BB]/50 dark:border-[#262E29]">
               {activeCharacterPoseKey ? (
                 <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setPoseScope('active')}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap tabular-nums transition-colors ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap tabular-nums transition-colors ${
                       poseScope === 'active'
-                        ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                        : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                        ? 'bg-[#5A8770] text-white border-[#446A56]'
+                        : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-600 dark:text-[#96A299] border-[#BAC4BB] dark:border-[#2C352F] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {activeCharacter?.name} ({activeCharacterPosesCount})
@@ -1163,17 +1163,17 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setPoseScope('all')}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap tabular-nums transition-colors ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap tabular-nums transition-colors ${
                       poseScope === 'all'
-                        ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                        : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                        ? 'bg-[#5A8770] text-white border-[#446A56]'
+                        : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-600 dark:text-[#96A299] border-[#BAC4BB] dark:border-[#2C352F] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     All Cast ({allCastSavedPoses.length})
                   </button>
                 </div>
               ) : (
-                <span className="text-[9.5px] font-semibold text-[#9CB0A3]">
+                <span className="text-[10px] font-medium text-slate-600 dark:text-[#96A299]">
                   All saved cast poses ({allCastSavedPoses.length})
                 </span>
               )}
@@ -1184,7 +1184,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     setPoseNameDraft(`Pose ${activeCharacterPosesCount + 1}`);
                     setSavingPoseInline((v) => !v);
                   }}
-                  className="px-2 py-0.5 rounded text-[9px] font-black inline-flex items-center gap-1 bg-[#2BB673] hover:bg-[#34C882] text-[#07150D] whitespace-nowrap"
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                 >
                   <BookmarkPlus size={10} />
                   <span>+ Save Current Pose</span>
@@ -1192,7 +1192,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               )}
             </div>
           ) : assetTab === 'animation' ? (
-            <div className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-[#365B43]/50">
+            <div className="flex flex-wrap items-center justify-between gap-1 pt-1.5 border-t border-[#BAC4BB]/50 dark:border-[#262E29]">
               <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
@@ -1208,10 +1208,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     key={cf.id}
                     type="button"
                     onClick={() => setAnimCreatorFilter(cf.id)}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap transition-colors ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap transition-colors ${
                       animCreatorFilter === cf.id
-                        ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                        : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                        ? 'bg-[#5A8770] text-white border-[#446A56]'
+                        : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-600 dark:text-[#96A299] border-[#BAC4BB] dark:border-[#2C352F] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {cf.label}
@@ -1222,13 +1222,13 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     type="button"
                     onClick={() => setAnimStarredOnly((v) => !v)}
                     aria-pressed={animStarredOnly}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap tabular-nums transition-colors ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1 whitespace-nowrap tabular-nums transition-colors ${
                       animStarredOnly
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                        : 'bg-[#102017] text-[#F3C454] border-[#365B43]/80 hover:border-[#F3C454]'
+                        ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                        : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-[#856A28] dark:text-[#DEC37E] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
-                    <Star size={9} className="fill-current" />
+                    <Star size={10} className="fill-current" />
                     <span>Starred ({starredAnimCount})</span>
                   </button>
                 )}
@@ -1238,7 +1238,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   value={animMoodFilter}
                   onChange={(e) => setAnimMoodFilter(e.target.value)}
                   aria-label="Filter animations by mood"
-                  className="px-1.5 py-0.5 rounded bg-[#102017] border border-[#365B43] text-[9px] font-bold text-[#DCE8DC] capitalize"
+                  className="px-2 py-0.5 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-800 dark:text-[#C5CFC7] capitalize"
                 >
                   <option value="all">All Moods</option>
                   {availableAnimMoods.map(([m, c]) => (
@@ -1250,7 +1250,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#365B43]/50">
+            <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-[#BAC4BB]/50 dark:border-[#262E29]">
               {(
                 [
                   { id: 'all', label: 'All Creators' },
@@ -1262,10 +1262,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   key={sf.id}
                   type="button"
                   onClick={() => setGeneralSourceFilter(sf.id)}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition-colors ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors ${
                     generalSourceFilter === sf.id
-                      ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                      : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                      ? 'bg-[#5A8770] text-white border-[#446A56]'
+                      : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-600 dark:text-[#96A299] border-[#BAC4BB] dark:border-[#2C352F] hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {sf.label}
@@ -1277,7 +1277,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
       )}
 
       {(assetTab === 'character' || assetTab === 'prop') && (
-        <div className="flex flex-wrap items-center gap-1 px-1">
+        <div className="flex flex-wrap items-center gap-1 px-0.5">
           {(
             [
               { id: 'all', label: 'All Sources' },
@@ -1289,10 +1289,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               key={sf.id}
               type="button"
               onClick={() => setGeneralSourceFilter(sf.id)}
-              className={`px-2 py-0.5 rounded text-[9px] font-extrabold border transition-colors ${
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors ${
                 generalSourceFilter === sf.id
-                  ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                  : 'bg-[#102017] text-[#9CB0A3] border-[#365B43]/80 hover:text-white'
+                  ? 'bg-[#5A8770] text-white border-[#446A56]'
+                  : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-600 dark:text-[#96A299] border-[#BAC4BB] dark:border-[#2C352F] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {sf.label}
@@ -1303,7 +1303,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
 
       {/* Dedicated Animation Importer + Full Visual Library Launcher */}
       {(assetTab === 'animation' || assetTab === 'import') && !isPosesView && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-dashed border-[#365B43] space-y-2 text-center">
+        <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] space-y-2 text-center">
           <input
             ref={animImportInputRef}
             type="file"
@@ -1317,7 +1317,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               type="button"
               disabled={isImportingAnim}
               onClick={() => animImportInputRef.current?.click()}
-              className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW} ${
+              className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW} ${
                 isImportingAnim ? 'opacity-60 cursor-wait' : ''
               }`}
             >
@@ -1329,7 +1329,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                 type="button"
                 onClick={onOpenFullVisualBrowser}
                 title="Open full-page animated thumbnail grid & category sorter"
-                className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
               >
                 <Maximize2 size={12} />
                 <span>Full Visual Library</span>
@@ -1341,17 +1341,17 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
               type="button"
               onClick={() => void handleCreateBlankMotion()}
               title="Create a blank 2.0s editable motion to rename, key poses on its mini timeline, and commit"
-              className="w-full py-1.5 px-2.5 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1.5 bg-[#15251B] hover:bg-[#1D3526] text-[#F3C454] border border-[#365B43] hover:border-[#F3C454] transition-colors"
+              className="w-full py-1.5 px-2.5 rounded-xl text-[10px] font-bold inline-flex items-center justify-center gap-1.5 bg-[#F3F5F2] dark:bg-[#191E1B] hover:border-[#DEC37E] text-[#856A28] dark:text-[#DEC37E] border border-[#BAC4BB] dark:border-[#2C352F] transition-colors"
             >
               <Plus size={12} />
               <span>Blank Motion (2.0s)</span>
             </button>
           )}
-          <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
+          <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299]">
             Select any clip below to preview or drop onto timeline, or create a blank motion to key yourself.
           </div>
           {animImportStatus && (
-            <div className="text-[11px] font-semibold text-emerald-900 dark:text-[#F3C454]">
+            <div className="text-[11px] font-semibold text-[#2D4F3E] dark:text-[#DEC37E]">
               {animImportStatus}
             </div>
           )}
@@ -1359,7 +1359,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
       )}
 
       {assetTab === 'import' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-dashed border-[#365B43] space-y-2 text-center">
+        <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] space-y-2 text-center">
           <input
             ref={importInputRef}
             type="file"
@@ -1371,13 +1371,13 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
           >
             <Upload size={14} />
             <span>Upload .character.zip / .GLB / Audio</span>
           </button>
           {importStatus && (
-            <div className="text-[11px] font-semibold text-emerald-900 dark:text-[#F3C454]">
+            <div className="text-[11px] font-semibold text-[#2D4F3E] dark:text-[#DEC37E]">
               {importStatus}
             </div>
           )}
@@ -1397,9 +1397,9 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   window.setTimeout(() => setPoseFeedback(null), 2200);
                 }
               }}
-              className="p-2.5 rounded-xl bg-[#D1E2CE]/80 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-1.5"
+              className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5"
             >
-              <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-800 dark:text-[#F3C454]">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E]">
                 <span className="inline-flex items-center gap-1 truncate">
                   <Bookmark size={11} />
                   <span>Save Pose · {activeCharacter.name}</span>
@@ -1408,7 +1408,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   type="button"
                   onClick={() => setSavingPoseInline(false)}
                   aria-label="Cancel saving pose"
-                  className="p-0.5 text-slate-500 hover:text-slate-900 dark:text-[#9CB0A3] dark:hover:text-white"
+                  className="p-0.5 text-slate-500 hover:text-slate-900 dark:text-[#96A299] dark:hover:text-white"
                 >
                   <X size={12} />
                 </button>
@@ -1420,31 +1420,31 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                   value={poseNameDraft}
                   onChange={(e) => setPoseNameDraft(e.target.value)}
                   placeholder="Pose name"
-                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-white dark:bg-[#15251B] border border-[#365B43] focus:border-[#F3C454] focus:outline-none text-xs font-bold text-slate-900 dark:text-white"
+                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] focus:border-[#DEC37E] focus:outline-none text-xs font-bold text-slate-900 dark:text-[#ECEFEB]"
                 />
                 <button
                   type="submit"
-                  className={`px-3 py-1 rounded-lg text-[11px] font-black whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                 >
                   Save
                 </button>
               </div>
-              <p className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3]">
+              <p className="text-[10px] text-slate-600 dark:text-[#96A299]">
                 Saves current viewport joints &amp; hand grips for {activeCharacter.name} without changing Character Default.
               </p>
             </form>
           )}
 
           {poseFeedback && (
-            <div className="px-2.5 py-1.5 rounded-lg bg-[#2BB673]/15 border border-[#2BB673]/50 text-[10.5px] font-bold text-emerald-800 dark:text-[#6EE7B7] inline-flex items-center gap-1.5 w-full">
+            <div className="px-2.5 py-1.5 rounded-xl bg-[#5A8770]/15 border border-[#5A8770]/45 text-[11px] font-bold text-[#2D4F3E] dark:text-[#8BB59D] inline-flex items-center gap-1.5 w-full">
               <Check size={12} />
               <span>{poseFeedback}</span>
             </div>
           )}
 
           {visibleSavedPoses.length === 0 ? (
-            <div className="p-4 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-center space-y-2">
-              <p className="text-xs text-slate-600 dark:text-[#9CB0A3]">
+            <div className="p-4 rounded-2xl bg-[#E7ECE5]/60 dark:bg-[#161A17] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-center space-y-2">
+              <p className="text-xs text-slate-600 dark:text-[#96A299]">
                 {activeCharacter
                   ? `No saved poses yet for ${activeCharacter.name}.`
                   : 'Select a character in the scene to save or load poses.'}
@@ -1456,7 +1456,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     setPoseNameDraft(`Pose ${activeCharacterPosesCount + 1}`);
                     setSavingPoseInline(true);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                 >
                   <BookmarkPlus size={12} />
                   <span>Save Current Pose</span>
@@ -1507,9 +1507,9 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                         ? `Click to load "${pose.name}" onto ${activeCharacter.name}`
                         : `Select a character in the scene to load "${pose.name}"`
                     }
-                    className="group rounded-xl border-2 border-[#365B43]/80 hover:border-[#F3C454] bg-[#D1E2CE]/75 dark:bg-[#0F1C14] overflow-hidden flex flex-col cursor-pointer transition-colors"
+                    className="group rounded-xl border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] bg-[#E7ECE5]/80 dark:bg-[#161A17] overflow-hidden flex flex-col cursor-pointer transition-colors"
                   >
-                    <div className="relative aspect-square w-full bg-[#0A1F13] flex items-center justify-center overflow-hidden">
+                    <div className="relative aspect-square w-full bg-[#101412] flex items-center justify-center overflow-hidden">
                       {pose.thumbnailDataUrl ? (
                         <img
                           src={pose.thumbnailDataUrl}
@@ -1518,7 +1518,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-12 h-12 rounded-2xl bg-[#152D1E] border border-[#365B43] flex items-center justify-center text-[#F3C454]">
+                        <div className="w-12 h-12 rounded-2xl bg-[#191E1B] border border-[#2C352F] flex items-center justify-center text-[#DEC37E]">
                           <User size={24} />
                         </div>
                       )}
@@ -1535,7 +1535,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                             }}
                             title={`Load "${pose.name}" mirrored (Left ↔ Right)`}
                             aria-label={`Load ${pose.name} mirrored`}
-                            className="w-6 h-6 rounded-lg bg-[#0A1F13]/90 border border-[#365B43] hover:border-[#F3C454] text-[#F3C454] flex items-center justify-center shadow"
+                            className="w-6 h-6 rounded-lg bg-[#101412]/90 border border-[#2C352F] hover:border-[#DEC37E] text-[#DEC37E] flex items-center justify-center shadow"
                           >
                             <FlipHorizontal2 size={11} />
                           </button>
@@ -1556,7 +1556,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                             }}
                             title={`Update "${pose.name}" with current pose`}
                             aria-label={`Update ${pose.name}`}
-                            className="w-6 h-6 rounded-lg bg-[#0A1F13]/90 border border-[#365B43] hover:border-[#6EE7B7] text-[#6EE7B7] flex items-center justify-center shadow"
+                            className="w-6 h-6 rounded-lg bg-[#101412]/90 border border-[#2C352F] hover:border-[#8BB59D] text-[#8BB59D] flex items-center justify-center shadow"
                           >
                             <RefreshCw size={11} />
                           </button>
@@ -1572,7 +1572,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                           }}
                           title={`Delete "${pose.name}"`}
                           aria-label={`Delete ${pose.name}`}
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#0A1F13]/90 border border-[#365B43] hover:border-[#F87171] text-[#F87171] flex items-center justify-center shadow"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#101412]/90 border border-[#2C352F] hover:border-[#B4535A] text-[#D9888D] flex items-center justify-center shadow"
                         >
                           <Trash2 size={11} />
                         </button>
@@ -1580,10 +1580,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     </div>
 
                     <div className="p-2 space-y-0.5">
-                      <div className="text-xs font-extrabold truncate leading-tight">
+                      <div className="text-xs font-bold truncate leading-tight">
                         {pose.name}
                       </div>
-                      <div className="text-[10px] font-medium text-slate-600 dark:text-[#9CB0A3] truncate leading-tight tabular-nums">
+                      <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] truncate leading-tight tabular-nums">
                         {subtitle}
                       </div>
                     </div>
@@ -1594,7 +1594,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
           )}
         </div>
       ) : filteredAssets.length === 0 ? (
-        <div className="p-4 rounded-xl bg-[#D1E2CE]/50 dark:bg-[#0F1C14]/60 border border-dashed border-[#365B43] text-center text-xs text-slate-600 dark:text-[#9CB0A3]">
+        <div className="p-4 rounded-2xl bg-[#E7ECE5]/60 dark:bg-[#161A17] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-center text-xs text-slate-600 dark:text-[#96A299]">
           {assetTab === 'animation'
             ? 'No animations match this filter. Try Resetting filters or importing a clip above.'
             : assetTab === 'import'
@@ -1662,16 +1662,16 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                     ? `${asset.name} (${asset.formatBadge} · ${catLabel ?? 'Motion'}) — Click to inspect, calibrate, or Mix`
                     : `${asset.name} — Click to preview, drag onto viewport or + to add`
                 }
-                className={`group rounded-xl border-2 overflow-hidden flex flex-col cursor-pointer transition-colors ${
+                className={`group rounded-xl border overflow-hidden flex flex-col cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-[#F3C454]/20 border-[#F3C454]'
+                    ? 'bg-[#DEC37E]/20 border-[#DEC37E]'
                     : isPickingMixSlotB && asset.kind === 'animation'
-                    ? 'bg-[#0C2D3D]/40 border-[#38BDF8]/70 hover:border-[#F59E0B]'
-                    : 'bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-[#365B43]/80 hover:border-[#F3C454]/70'
+                    ? 'bg-[#6398B5]/15 border-[#6398B5]/70 hover:border-[#DEC37E]'
+                    : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/75'
                 }`}
               >
                 {/* Clean Thumbnail */}
-                <div className="relative aspect-square w-full bg-[#0A1F13] flex items-center justify-center overflow-hidden">
+                <div className="relative aspect-square w-full bg-[#101412] flex items-center justify-center overflow-hidden">
                   {asset.kind === 'backdrop' ? (
                     <div
                       className="w-full h-full flex items-center justify-center"
@@ -1691,45 +1691,45 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                       className="w-full h-full object-cover"
                     />
                   ) : asset.kind === 'character' ? (
-                    <div className="w-12 h-12 rounded-2xl bg-[#152D1E] border border-[#365B43] flex items-center justify-center text-[#F3C454]">
+                    <div className="w-12 h-12 rounded-2xl bg-[#191E1B] border border-[#2C352F] flex items-center justify-center text-[#DEC37E]">
                       <User size={24} />
                     </div>
                   ) : asset.kind === 'fx' ? (
                     <div
                       className="relative w-full h-full flex flex-col items-center justify-center p-2"
                       style={{
-                        background: `radial-gradient(circle at 50% 42%, ${asset.fxItem.accentHex}38 0%, #0D2015 68%, #07130C 100%)`,
+                        background: `radial-gradient(circle at 50% 42%, ${asset.fxItem.accentHex}30 0%, #161A17 68%, #0E110F 100%)`,
                       }}
                     >
                       <div
-                        className="w-12 h-12 rounded-2xl border-2 flex items-center justify-center shadow-lg"
+                        className="w-12 h-12 rounded-2xl border flex items-center justify-center shadow-lg"
                         style={{
                           backgroundColor: `${asset.fxItem.accentHex}22`,
-                          borderColor: `${asset.fxItem.accentHex}AA`,
+                          borderColor: `${asset.fxItem.accentHex}99`,
                           color: asset.fxItem.accentHex,
                         }}
                       >
                         {renderStoryFxIcon(asset.fxItem.iconKey, 24)}
                       </div>
                       {asset.fxItem.layers.length > 1 && (
-                        <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#07130C]/85 border border-[#365B43] text-[9px] font-black text-[#F3C454]">
+                        <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#0E110F]/85 border border-[#2C352F] text-[10px] font-bold text-[#DEC37E]">
                           {asset.fxItem.layers.length} layers
                         </span>
                       )}
                       {asset.fxItem.recommendedAttachJoint && (
-                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[#07130C]/85 border border-[#365B43] text-[8px] font-bold text-[#9CB0A3] uppercase">
-                          Attachable
+                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#0E110F]/85 border border-[#2C352F] text-[10px] font-bold text-[#96A299] uppercase">
+                          Attach
                         </span>
                       )}
                     </div>
                   ) : asset.kind === 'audio' ? (
-                    <div className="w-12 h-12 rounded-2xl bg-[#152D1E] border border-[#365B43] flex items-center justify-center text-[#2BB673]">
+                    <div className="w-12 h-12 rounded-2xl bg-[#191E1B] border border-[#2C352F] flex items-center justify-center text-[#8BB59D]">
                       <Music size={24} />
                     </div>
                   ) : (
                     <div
-                      className="w-12 h-12 rounded-2xl bg-[#152D1E] border border-[#365B43] flex items-center justify-center"
-                      style={{ color: asset.styleTint ?? '#F3C454' }}
+                      className="w-12 h-12 rounded-2xl bg-[#191E1B] border border-[#2C352F] flex items-center justify-center"
+                      style={{ color: asset.styleTint ?? '#DEC37E' }}
                     >
                       <Box size={24} />
                     </div>
@@ -1743,10 +1743,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                           : 'Saved character default — auto-applies when added'
                       }
                       aria-label="Saved character default"
-                      className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#07130C]/85 border border-[#2BB673]/65 shadow pointer-events-none"
+                      className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#0E110F]/85 border border-[#5A8770]/60 shadow pointer-events-none"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#2BB673] shadow-[0_0_5px_rgba(43,182,115,0.9)]" />
-                      <span className="text-[8.5px] font-black uppercase tracking-wide text-[#A7F3D0] leading-none">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#5A8770]" />
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#8BB59D] leading-none">
                         Ready
                       </span>
                     </span>
@@ -1772,8 +1772,8 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                       }
                       className={`absolute top-1.5 left-1.5 w-6 h-6 rounded-lg border flex items-center justify-center shadow transition-opacity ${
                         asset.preset.isFavorite
-                          ? 'opacity-100 bg-[#F3C454] border-[#171C18] text-[#171C18]'
-                          : 'opacity-0 group-hover:opacity-100 focus:opacity-100 bg-[#0A1F13]/85 border-[#365B43] text-[#F3C454]'
+                          ? 'opacity-100 bg-[#DEC37E] border-[#C4A65E] text-[#171B18]'
+                          : 'opacity-0 group-hover:opacity-100 focus:opacity-100 bg-[#101412]/85 border-[#2C352F] text-[#DEC37E]'
                       }`}
                     >
                       <Star size={11} className={asset.preset.isFavorite ? 'fill-current' : undefined} />
@@ -1793,7 +1793,7 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                           ? `Add ${asset.name} to timeline`
                           : `Add ${asset.name}`
                       }
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#2BB673] border border-[#171C18] text-white flex items-center justify-center shadow"
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#5A8770] border border-[#3F6351] text-white flex items-center justify-center shadow"
                     >
                       <Plus size={13} strokeWidth={3} />
                     </button>
@@ -1801,10 +1801,10 @@ export const StoryLeftAssetsTab: React.FC<StoryLeftAssetsTabProps> = ({
                 </div>
 
                 <div className="p-2 space-y-0.5">
-                  <div className="text-xs font-extrabold truncate leading-tight">
+                  <div className="text-xs font-bold truncate leading-tight">
                     {asset.name}
                   </div>
-                  <div className="text-[10px] font-medium text-slate-600 dark:text-[#9CB0A3] truncate leading-tight">
+                  <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] truncate leading-tight">
                     {asset.subtitle}
                   </div>
                 </div>

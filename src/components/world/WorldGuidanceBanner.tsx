@@ -202,7 +202,7 @@ export const WorldGuidanceBanner: React.FC<WorldGuidanceBannerProps> = ({
       className={`shrink-0 flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl ${EMBOSSED_PANEL_CLASS}`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className="w-8 h-8 rounded-xl bg-[#F3C454] border-2 border-[#2F503B] text-[#171C18] flex items-center justify-center shrink-0">
+        <span className="w-8 h-8 rounded-xl bg-[#DEC37E] border border-[#9B854B]/75 dark:border-[#2C332D] text-[#1B1D19] flex items-center justify-center shrink-0">
           {showScopeArrow ? (
             <Compass size={16} />
           ) : activeWorldDomain === 'atmosphere' ? (
@@ -212,13 +212,13 @@ export const WorldGuidanceBanner: React.FC<WorldGuidanceBannerProps> = ({
           )}
         </span>
         <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="px-2 py-0.5 rounded-lg bg-[#D1E2CE] dark:bg-[#0F1C14] border border-[#365B43] text-[10px] font-black uppercase tracking-wide text-slate-800 dark:text-[#F3C454] whitespace-nowrap">
+          <span className="px-2 py-0.5 rounded-lg bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-black uppercase tracking-wide text-[#856A28] dark:text-[#DEC37E] whitespace-nowrap">
             {badge}
           </span>
-          <span className="text-xs font-extrabold text-slate-900 dark:text-[#F7F3E9] whitespace-nowrap">
+          <span className="text-xs font-extrabold text-slate-900 dark:text-[#ECEFEA] whitespace-nowrap">
             {title}
           </span>
-          <span className="text-xs font-medium text-slate-600 dark:text-[#A9BCB0] truncate max-w-[62ch]">
+          <span className="text-xs font-medium text-slate-600 dark:text-[#9AA39C] truncate max-w-[62ch]">
             {detail}
           </span>
         </div>
@@ -238,7 +238,7 @@ export const WorldGuidanceBanner: React.FC<WorldGuidanceBannerProps> = ({
         )}
         {showScopeArrow && (
           <span
-            className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-[#B87D14] dark:text-[#F3C454] whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-[#856A28] dark:text-[#DEC37E] whitespace-nowrap"
             title="Look at the World Map dropdown above"
           >
             <span>Above</span>
@@ -250,7 +250,7 @@ export const WorldGuidanceBanner: React.FC<WorldGuidanceBannerProps> = ({
           onClick={onDismiss}
           title="Hide hints"
           aria-label="Hide hints"
-          className="p-1.5 rounded-xl border border-transparent hover:border-[#365B43] text-slate-500 hover:text-slate-900 dark:text-[#9CB0A3] dark:hover:text-white hover:bg-[#EFECE2] dark:hover:bg-[#192B20] transition-colors"
+          className="p-1.5 rounded-xl border border-transparent hover:border-[#BAC4BB] dark:hover:border-[#2C352F] text-slate-500 hover:text-slate-900 dark:text-[#9AA39C] dark:hover:text-white hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420] transition-colors"
         >
           <X size={14} />
         </button>

@@ -49,13 +49,13 @@ export interface WorldGuideCopy {
 }
 
 export const SKEUO_CHROME_BAR =
-  'bg-[#162D1F] border-[3px] border-[#3F6E51] text-[#F7F3E9] shadow-[inset_0_2px_0_rgba(255,255,255,0.22),inset_0_-3px_0_rgba(0,0,0,0.45),0_6px_0_rgba(7,16,11,0.62),0_14px_28px_rgba(0,0,0,0.42)]';
+  'bg-[#111412]/95 border-2 border-[#2C352F] text-[#ECEFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-2px_0_rgba(0,0,0,0.45),0_4px_0_rgba(0,0,0,0.45),0_10px_22px_rgba(0,0,0,0.38)]';
 
 export const SKEUO_LIGHT_PANEL =
-  'bg-[#E6F0E4] dark:bg-[#13261B] border-[3px] border-[#365B43] dark:border-[#3F6E51] text-[#17281E] dark:text-[#F7F3E9] shadow-[inset_0_2px_0_rgba(255,255,255,0.45),dark:inset_0_2px_0_rgba(255,255,255,0.14),0_7px_0_rgba(10,20,14,0.52),0_18px_36px_rgba(0,0,0,0.42)]';
+  'bg-[#F3F5F2] dark:bg-[#111412] border-2 border-[#BAC4BB] dark:border-[#2C352F] text-slate-900 dark:text-[#ECEFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),dark:inset_0_1px_0_rgba(255,255,255,0.06),0_5px_0_rgba(0,0,0,0.35),0_14px_28px_rgba(0,0,0,0.38)]';
 
 export const SKEUO_YELLOW_SPOTLIGHT =
-  'ring-[4px] ring-[#F3C454] ring-offset-[3px] ring-offset-[#0B1C12] shadow-[0_0_28px_rgba(243,196,84,0.72)]';
+  'ring-[3px] ring-[#DEC37E] ring-offset-[2px] ring-offset-[#111412] shadow-[0_0_20px_rgba(222,195,126,0.48)]';
 
 /**
  * Friendly animated yellow cartoon pointing hand for kid-first guided tutorials.
@@ -75,7 +75,7 @@ export const FriendlyPointHand: React.FC<{
           : '👇';
   return (
     <div
-      className={`pointer-events-none z-40 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#FDE047] to-[#F59E0B] border-[2.5px] border-[#1B3324] text-[#171C18] shadow-[0_6px_18px_rgba(0,0,0,0.5)] animate-bounce ${className}`}
+      className={`pointer-events-none z-40 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#E5CC8D] to-[#DEC37E] border-2 border-[#2C352F] text-[#1B1D19] shadow-[0_6px_16px_rgba(0,0,0,0.45)] animate-bounce ${className}`}
     >
       <span className="text-lg leading-none drop-shadow-sm">{emoji}</span>
       {label && (
@@ -98,10 +98,10 @@ export function renderEmphasisText(
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   const strongClass =
     tone === 'panel'
-      ? 'font-black text-[#0F2618] dark:text-[#FBE08B]'
+      ? 'font-black text-[#1B1D19] dark:text-[#DEC37E]'
       : tone === 'darkHint'
-      ? 'font-black text-[#FFF1B8]'
-      : 'font-black text-[#FBE08B]';
+      ? 'font-black text-[#EAE0C3]'
+      : 'font-black text-[#DEC37E]';
 
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
@@ -158,16 +158,16 @@ export const SkeuoHoverTip: React.FC<SkeuoHoverTipProps> = ({
       {open && (
         <div
           role="tooltip"
-          className={`pointer-events-none absolute ${posClass} z-50 w-64 rounded-2xl bg-[#13291C] border-[3px] border-[#F3C454] px-3.5 py-3 text-left shadow-[inset_0_2px_0_rgba(255,255,255,0.18),0_10px_28px_rgba(0,0,0,0.65)]`}
+          className={`pointer-events-none absolute ${posClass} z-50 w-64 rounded-2xl bg-[#111412] border-2 border-[#DEC37E]/80 px-3.5 py-3 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_10px_24px_rgba(0,0,0,0.62)]`}
         >
-          <div className="text-[13px] font-display font-black uppercase tracking-wide text-[#F3C454] leading-snug">
+          <div className="text-[13px] font-display font-black uppercase tracking-wide text-[#DEC37E] leading-snug">
             {title}
           </div>
-          <p className="mt-1 text-xs font-medium text-[#E4ECE6] leading-relaxed">
+          <p className="mt-1 text-xs font-medium text-[#DCDFD9] leading-relaxed">
             {renderEmphasisText(description, 'dark')}
           </p>
           {tip && (
-            <p className="mt-1.5 pt-1.5 border-t border-white/15 text-[11px] font-semibold text-[#8CE6B8] leading-snug">
+            <p className="mt-1.5 pt-1.5 border-t border-white/12 text-[11px] font-semibold text-[#8BB69F] leading-snug">
               {renderEmphasisText(tip, 'darkHint')}
             </p>
           )}
@@ -209,16 +209,16 @@ export const SkeuoToolButton: React.FC<SkeuoToolButtonProps> = ({
   testId,
 }) => {
   const surfaceClass = active
-    ? 'bg-gradient-to-b from-[#FBE08B] via-[#F3C454] to-[#E2AD34] border-[#294734] text-[#171C18] shadow-[inset_0_2px_0_rgba(255,255,255,0.85),inset_0_-4px_0_rgba(155,100,10,0.48),0_6px_0_rgba(8,18,12,0.68),0_12px_20px_rgba(0,0,0,0.38)]'
+    ? 'bg-gradient-to-b from-[#E5CC8D] via-[#DEC37E] to-[#C8AB63] border-[#2C332D] text-[#1B1D19] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.65),inset_0_-3px_0_rgba(122,96,30,0.36),0_4px_0_rgba(0,0,0,0.45),0_10px_18px_rgba(0,0,0,0.32)]'
     : variant === 'green'
-    ? 'bg-gradient-to-b from-[#34CF85] via-[#2BB673] to-[#21965D] border-[#1F402C] text-white shadow-[inset_0_2px_0_rgba(255,255,255,0.45),inset_0_-4px_0_rgba(12,68,39,0.55),0_6px_0_rgba(8,18,12,0.68),0_12px_20px_rgba(0,0,0,0.38)]'
-    : 'bg-gradient-to-b from-[#254733] via-[#1C3827] to-[#142A1D] hover:from-[#2C543D] hover:via-[#224430] hover:to-[#193323] border-[#3F6E51] text-[#F5F1E6] shadow-[inset_0_2px_0_rgba(255,255,255,0.24),inset_0_-4px_0_rgba(0,0,0,0.48),0_6px_0_rgba(8,18,12,0.68),0_12px_20px_rgba(0,0,0,0.38)]';
+    ? 'bg-gradient-to-b from-[#699880] via-[#5A8770] to-[#4A725E] border-[#2D473A] text-[#F4F7F4] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.3),inset_0_-3px_0_rgba(16,36,26,0.42),0_4px_0_rgba(0,0,0,0.45),0_10px_18px_rgba(0,0,0,0.32)]'
+    : 'bg-gradient-to-b from-[#262D28] via-[#1E2420] to-[#161A17] hover:from-[#2E3731] hover:via-[#242C27] hover:to-[#1B201C] border-[#37423B] text-[#E5E8E4] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.14),inset_0_-3px_0_rgba(0,0,0,0.45),0_4px_0_rgba(0,0,0,0.45),0_10px_18px_rgba(0,0,0,0.32)]';
 
   const wellClass = active
-    ? 'bg-[#D9A32A]/45 border-[#9E6E0C]/45 shadow-[inset_0_2px_4px_rgba(92,58,0,0.32),0_1px_0_rgba(255,255,255,0.65)]'
+    ? 'bg-[#B89747]/35 border-[#8F722C]/40 shadow-[inset_0_2px_3px_rgba(68,48,0,0.28),0_1px_0_rgba(255,255,255,0.5)]'
     : variant === 'green'
-    ? 'bg-[#176E43]/45 border-white/20 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35),0_1px_0_rgba(255,255,255,0.28)]'
-    : 'bg-[#0E1E15]/65 border-[#497B5C]/45 shadow-[inset_0_3px_5px_rgba(0,0,0,0.55),0_1px_0_rgba(255,255,255,0.16)]';
+    ? 'bg-[#365746]/45 border-white/18 shadow-[inset_0_2px_3px_rgba(0,0,0,0.3),0_1px_0_rgba(255,255,255,0.22)]'
+    : 'bg-[#101311]/75 border-[#3A463E]/55 shadow-[inset_0_2px_4px_rgba(0,0,0,0.5),0_1px_0_rgba(255,255,255,0.08)]';
 
   return (
     <SkeuoHoverTip
@@ -244,7 +244,7 @@ export const SkeuoToolButton: React.FC<SkeuoToolButtonProps> = ({
             compact
               ? 'w-[80px] sm:w-[84px] py-1.5 px-1 gap-1'
               : 'w-[86px] sm:w-[92px] py-2.5 px-1.5 gap-1.5'
-          } rounded-2xl border-[3px] flex flex-col items-center justify-center transition-transform duration-150 active:translate-y-[3px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F3C454] ${surfaceClass} ${
+          } rounded-2xl border-2 flex flex-col items-center justify-center transition-transform duration-150 active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#DEC37E] ${surfaceClass} ${
             highlighted ? SKEUO_YELLOW_SPOTLIGHT : ''
           }`}
         >
@@ -441,13 +441,13 @@ export const WorldGuideCard: React.FC<WorldGuideCardProps> = ({
           onPointerMove={handleDragMove}
           onPointerUp={handleDragEnd}
           onPointerCancel={handleDragEnd}
-          className={`inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1.5 rounded-2xl border-[3px] border-[#264231] bg-gradient-to-b from-[#FBE08B] via-[#F3C454] to-[#E2AD34] text-[#171C18] shadow-[inset_0_2px_0_rgba(255,255,255,0.8),inset_0_-3px_0_rgba(155,100,10,0.45),0_5px_0_rgba(8,18,12,0.62)] select-none ${
+          className={`inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1.5 rounded-2xl border-2 border-[#2C332D] bg-gradient-to-b from-[#E5CC8D] via-[#DEC37E] to-[#C8AB63] text-[#1B1D19] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.65),inset_0_-2px_0_rgba(122,96,30,0.36),0_4px_0_rgba(0,0,0,0.45)] select-none ${
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
           <span
             title="Drag to move guide"
-            className="p-1 text-[#4A3204]/70 hover:text-[#171C18] shrink-0"
+            className="p-1 text-[#4A3A12]/70 hover:text-[#1B1D19] shrink-0"
           >
             <GripHorizontal size={15} />
           </span>
@@ -476,7 +476,7 @@ export const WorldGuideCard: React.FC<WorldGuideCardProps> = ({
       ref={cardRef}
       data-testid="world-guide-card"
       style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
-      className="pointer-events-auto absolute top-3 left-3 z-30 w-[290px] sm:w-[325px] max-w-[calc(100vw-24px)] rounded-3xl bg-gradient-to-b from-[#1B3827] to-[#112419] border-[3px] border-[#F3C454] text-[#F7F3E9] shadow-[inset_0_2px_0_rgba(255,255,255,0.22),0_8px_0_rgba(8,18,12,0.65),0_18px_36px_rgba(0,0,0,0.48)]"
+      className="pointer-events-auto absolute top-3 left-3 z-30 w-[290px] sm:w-[325px] max-w-[calc(100vw-24px)] rounded-3xl bg-gradient-to-b from-[#1A1F1C] to-[#111412] border-2 border-[#DEC37E]/80 text-[#ECEFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_0_rgba(0,0,0,0.5),0_16px_32px_rgba(0,0,0,0.45)]"
     >
       {/* Clean Bold Mission Headline (Draggable) */}
       <div
@@ -490,7 +490,7 @@ export const WorldGuideCard: React.FC<WorldGuideCardProps> = ({
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="text-[11px] font-black uppercase tracking-widest text-[#F3C454]">
+          <div className="text-[11px] font-black uppercase tracking-widest text-[#DEC37E]">
             Step {guide.stepIndex}
           </div>
           <button
@@ -498,7 +498,7 @@ export const WorldGuideCard: React.FC<WorldGuideCardProps> = ({
             onClick={onToggleCollapsed}
             title="Collapse tutorial"
             aria-label="Collapse tutorial"
-            className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#DCE8DF] transition-colors shrink-0"
+            className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#CFD6D0] transition-colors shrink-0"
           >
             <ChevronUp size={13} />
           </button>
@@ -509,20 +509,20 @@ export const WorldGuideCard: React.FC<WorldGuideCardProps> = ({
         </h2>
 
         {tutorialEnabled && guide.body && (
-          <p className="mt-1.5 text-[12px] font-bold text-[#CBE0D2] leading-snug">
+          <p className="mt-1.5 text-[12px] font-bold text-[#BAC4BD] leading-snug">
             {renderEmphasisText(guide.body, 'dark')}
           </p>
         )}
       </div>
 
       {/* Compact Footer: Tutorial Tick Box + Optional Demo World */}
-      <div className="px-4 py-2 bg-[#0F2116]/75 rounded-b-[21px] border-t border-[#355D44]/70 flex items-center justify-between gap-2">
-        <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-extrabold text-[#DCE8DF]">
+      <div className="px-4 py-2 bg-[#0E110F]/85 rounded-b-[22px] border-t border-[#2C352F] flex items-center justify-between gap-2">
+        <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-extrabold text-[#CFD6D0]">
           <input
             type="checkbox"
             checked={tutorialEnabled}
             onChange={() => onToggleTutorial?.()}
-            className="w-3.5 h-3.5 rounded accent-[#F3C454] cursor-pointer"
+            className="w-3.5 h-3.5 rounded accent-[#DEC37E] cursor-pointer"
           />
           <span>Tutorial</span>
         </label>
@@ -531,7 +531,7 @@ export const WorldGuideCard: React.FC<WorldGuideCardProps> = ({
           <button
             type="button"
             onClick={extraAction.onClick}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/18 text-[10px] font-extrabold text-[#DCE8DF] transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/18 text-[10px] font-extrabold text-[#CFD6D0] transition-colors"
             title={extraAction.hoverTitle}
           >
             {extraAction.icon}
@@ -571,10 +571,10 @@ export const PaintWorldRightPanel: React.FC<PaintWorldRightPanelProps> = ({
     <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-4 space-y-4">
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase tracking-wider text-[#2E523B] dark:text-[#A4C7B0]">
+          <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
             {isErasingOcean ? 'Ocean Eraser Size' : 'Land Brush Size'}
           </span>
-          <span className="text-sm font-black tabular-nums text-[#B47706] dark:text-[#F3C454]">
+          <span className="text-sm font-black tabular-nums text-[#856A28] dark:text-[#DEC37E]">
             {brushRadius}m
           </span>
         </div>
@@ -605,15 +605,15 @@ export const PaintWorldRightPanel: React.FC<PaintWorldRightPanelProps> = ({
           value={brushRadius}
           onChange={(e) => setBrushRadius(Number(e.target.value))}
           aria-label="Brush size"
-          className="w-full h-3 accent-[#F3C454] cursor-pointer"
+          className="w-full h-3 accent-[#DEC37E] cursor-pointer"
         />
       </div>
 
-      <div className="border-t-2 border-[#365B43]/30 dark:border-white/12 pt-4 space-y-2.5">
-        <div className="text-xs font-black uppercase tracking-wider text-[#2E523B] dark:text-[#A4C7B0]">
+      <div className="border-t-2 border-[#BAC4BB] dark:border-white/10 pt-4 space-y-2.5">
+        <div className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
           Your World Canvas
         </div>
-        <p className="text-xs font-medium text-[#274231] dark:text-[#D5E3D9] leading-relaxed">
+        <p className="text-xs font-medium text-slate-700 dark:text-[#CDD4CE] leading-relaxed">
           {renderEmphasisText(
             hasPaintedLand
               ? 'Your golden land is ready! Keep drawing new islands with **PAINT LAND**, carve coastlines with **PAINT OCEAN**, or click **NEXT: PAINT YOUR LANDS**.'
@@ -633,7 +633,7 @@ export const PaintWorldRightPanel: React.FC<PaintWorldRightPanelProps> = ({
               onClick={onStartEmptyOcean}
               className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl text-xs ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
             >
-              <RotateCcw size={14} className="text-[#E04F5F]" />
+              <RotateCcw size={14} className="text-rose-400" />
               <span>Clear to Empty Ocean</span>
             </button>
           </SkeuoHoverTip>
@@ -679,7 +679,7 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
       {/* Compact switcher if multiple lands exist + Add Neighbor Land */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase tracking-wider text-[#2E523B] dark:text-[#A4C7B0]">
+          <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
             Your Lands ({regions.length})
           </span>
         </div>
@@ -693,10 +693,10 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
                   key={reg.id}
                   type="button"
                   onClick={() => onSelectRegion(reg.code)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border-[2.5px] font-black transition-all ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border-2 font-black transition-all ${
                     active
-                      ? 'bg-[#F3C454] border-[#264231] text-[#171C18] shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_3px_0_rgba(10,20,14,0.4)]'
-                      : 'bg-[#D5E4D2] dark:bg-[#1C3526] border-[#365B43] text-[#17281E] dark:text-[#EFE9DB] hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E] border-[#9B854B]/75 dark:border-[#2C332D] text-[#1B1D19] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_2px_0_rgba(0,0,0,0.3)]'
+                      : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-slate-900 dark:text-[#ECEFEA] hover:border-[#DEC37E]'
                   }`}
                 >
                   <span
@@ -717,7 +717,7 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
         >
           <div className="relative">
             {spotlight === 'addNeighborLand' && (
-              <div className="pointer-events-none absolute -top-3 right-3 z-20 px-2 py-0.5 rounded-md bg-[#F3C454] border-2 border-[#1B3324] text-[9px] font-black uppercase tracking-wider text-[#171C18] shadow-md">
+              <div className="pointer-events-none absolute -top-3 right-3 z-20 px-2 py-0.5 rounded-md bg-[#DEC37E] border-2 border-[#2C352F] text-[9px] font-black uppercase tracking-wider text-[#1B1D19] shadow-md">
                 Try This
               </div>
             )}
@@ -738,14 +738,14 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
       {/* Focused Single-Land Editor */}
       {selectedRegion ? (
         <div
-          className={`rounded-2xl p-3.5 bg-[#D4E4D1] dark:bg-[#0F2116] border-[3px] border-[#365B43] space-y-3.5 ${
+          className={`rounded-2xl p-3.5 bg-[#E7ECE5] dark:bg-[#161A17] border-2 border-[#BAC4BB] dark:border-[#2C352F] space-y-3.5 ${
             spotlight === 'landNameColorCard' ? SKEUO_YELLOW_SPOTLIGHT : ''
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <DrawnFlagLandIcon size={22} accent={selectedRegion.colorHex} />
-              <span className="text-xs font-black uppercase tracking-wider text-[#264632] dark:text-[#A4C7B0] truncate">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-[#9AA39C] truncate">
                 Selected Land
               </span>
             </div>
@@ -759,7 +759,7 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
                   type="button"
                   onClick={() => onDeleteRegion(selectedRegion.id)}
                   aria-label={`Remove ${selectedRegion.name}`}
-                  className={`p-1.5 rounded-xl ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:text-rose-500`}
+                  className={`p-1.5 rounded-xl ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:text-rose-400`}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -769,7 +769,7 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
 
           {/* Bold Land Name Input */}
           <label className="block space-y-1.5">
-            <span className="text-xs font-black text-[#1E3B29] dark:text-[#DCE8DF]">
+            <span className="text-xs font-black text-slate-800 dark:text-[#CFD6D0]">
               Name Your Land
             </span>
             <input
@@ -777,13 +777,13 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
               value={selectedRegion.name}
               onChange={(e) => onRenameRegion(selectedRegion.id, e.target.value)}
               placeholder="e.g. Emerald Woods, Coral Bay…"
-              className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#1A3324] border-[3px] border-[#365B43] focus:border-[#F3C454] text-sm font-black text-[#17281E] dark:text-[#F7F3E9] outline-none shadow-[inset_0_2px_4px_rgba(0,0,0,0.12)]"
+              className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#1E2420] border-2 border-[#BAC4BB] dark:border-[#2C352F] focus:border-[#DEC37E] text-sm font-black text-slate-900 dark:text-[#ECEFEA] outline-none shadow-[inset_0_2px_4px_rgba(0,0,0,0.12)]"
             />
           </label>
 
           {/* Tactile Land Color Swatches */}
           <div className="space-y-1.5">
-            <span className="text-xs font-black text-[#1E3B29] dark:text-[#DCE8DF]">
+            <span className="text-xs font-black text-slate-800 dark:text-[#CFD6D0]">
               Pick Its Map Color
             </span>
             <div className="grid grid-cols-5 gap-2">
@@ -795,10 +795,10 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
                     type="button"
                     onClick={() => onChangeRegionColor(selectedRegion.id, hex)}
                     aria-label={`Pick color ${hex}`}
-                    className={`h-9 rounded-xl border-[3px] flex items-center justify-center transition-transform active:scale-95 ${
+                    className={`h-9 rounded-xl border-2 flex items-center justify-center transition-transform active:scale-95 ${
                       picked
-                        ? 'border-white ring-[3px] ring-[#F3C454] scale-105 shadow-md'
-                        : 'border-black/35 hover:scale-105 shadow-[inset_0_2px_0_rgba(255,255,255,0.35),0_3px_0_rgba(0,0,0,0.35)]'
+                        ? 'border-white ring-2 ring-[#DEC37E] scale-105 shadow-md'
+                        : 'border-black/35 hover:scale-105 shadow-[inset_0_2px_0_rgba(255,255,255,0.28),0_2px_0_rgba(0,0,0,0.35)]'
                     }`}
                     style={{ backgroundColor: hex }}
                   >
@@ -812,8 +812,8 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
           {/* Paint Brush Size for Land Boundaries */}
           <div className="pt-1 space-y-1.5">
             <div className="flex items-center justify-between text-xs font-black">
-              <span className="text-[#1E3B29] dark:text-[#DCE8DF]">Paint Brush Size</span>
-              <span className="tabular-nums text-[#B47706] dark:text-[#F3C454]">{brushRadius}m</span>
+              <span className="text-slate-800 dark:text-[#CFD6D0]">Paint Brush Size</span>
+              <span className="tabular-nums text-[#856A28] dark:text-[#DEC37E]">{brushRadius}m</span>
             </div>
             <input
               type="range"
@@ -823,7 +823,7 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
               value={brushRadius}
               onChange={(e) => setBrushRadius(Number(e.target.value))}
               aria-label="Land brush size"
-              className="w-full h-3 accent-[#F3C454] cursor-pointer"
+              className="w-full h-3 accent-[#DEC37E] cursor-pointer"
             />
           </div>
 
@@ -846,9 +846,9 @@ export const PaintLandsRightPanel: React.FC<PaintLandsRightPanelProps> = ({
           </SkeuoHoverTip>
         </div>
       ) : (
-        <div className="rounded-2xl p-4 bg-[#D4E4D1] dark:bg-[#0F2116] border-[3px] border-[#365B43] text-center space-y-2">
+        <div className="rounded-2xl p-4 bg-[#E7ECE5] dark:bg-[#161A17] border-2 border-[#BAC4BB] dark:border-[#2C352F] text-center space-y-2">
           <DrawnFlagLandIcon size={30} accent={WORLD_TERRAIN_YELLOW} className="mx-auto" />
-          <p className="text-xs font-medium text-[#274231] dark:text-[#D5E3D9] leading-relaxed">
+          <p className="text-xs font-medium text-slate-700 dark:text-[#CDD4CE] leading-relaxed">
             {renderEmphasisText(
               'Tap **CREATE FIRST LAND** above, then brush its color onto your golden world!',
               'panel'

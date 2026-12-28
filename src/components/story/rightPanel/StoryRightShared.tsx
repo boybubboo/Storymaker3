@@ -1,6 +1,38 @@
 import React from 'react';
 import type { CustomClipSlot, StoryMaterialFinish } from '../../../types/maker';
 import { clampNum } from '../storyHelpers';
+import {
+  EMBOSSED_TAB_BASE,
+  EMBOSSED_TAB_DARK,
+  EMBOSSED_TAB_DARKER,
+  EMBOSSED_TAB_YELLOW,
+} from '../../world/DrawnWorldIcons';
+
+export const INSPECTOR_SURFACE_CLASSES = {
+  card: 'rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden',
+  cardPad:
+    'p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5',
+  subCard:
+    'p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#BAC4BB]/80 dark:border-[#262E29] space-y-2',
+  subCardTight:
+    'p-2.5 rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#BAC4BB]/80 dark:border-[#262E29]',
+  subCardFlush:
+    'rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#BAC4BB]/80 dark:border-[#262E29] overflow-hidden',
+  dividerTop: 'border-t border-[#BAC4BB]/70 dark:border-[#262E29]',
+  dividerSub: 'border-t border-[#BAC4BB]/50 dark:border-[#222824]',
+  segTrack:
+    'bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]',
+  segTrackAlt:
+    'bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]',
+  segTrackSm:
+    'bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]',
+  input:
+    'bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-900 dark:text-[#ECEFEA] placeholder:text-slate-400 dark:placeholder:text-[#7E8881] focus:outline-none focus:border-[#DEC37E]',
+  chipIdle:
+    'bg-[#E7ECE5] dark:bg-[#191E1B] text-slate-700 dark:text-[#CDD4CE] border-[#C1CBC2] dark:border-[#2D3630] hover:border-[#9B854B]/70 hover:text-[#8C702D] dark:hover:text-[#DEC37E] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_1.5px_rgba(0,0,0,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_1px_1.5px_rgba(0,0,0,0.25)]',
+  miniBtn:
+    'bg-[#E7ECE5] dark:bg-[#1D231F] border border-[#C1CBC2] dark:border-[#323C35] text-slate-700 dark:text-[#D5DCD6] hover:text-slate-950 dark:hover:text-[#F0F2EF] hover:border-[#9B854B]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_1px_1.5px_rgba(0,0,0,0.1)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_1.5px_rgba(0,0,0,0.25)]',
+} as const;
 
 export const MOTION_SLOTS: { slot: CustomClipSlot; label: string }[] = [
   { slot: 'idle', label: 'Idle' },
@@ -72,16 +104,16 @@ export const SliderNumericPair: React.FC<{
   };
 
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-xs font-bold">
         <span
           onDoubleClick={handleReset}
           title={`Double-click to reset to ${resetTarget}${unit}`}
-          className="text-slate-700 dark:text-[#DCE8DC] truncate cursor-pointer select-none hover:text-[#8B5E00] dark:hover:text-[#F3C454] transition-colors"
+          className="text-slate-800 dark:text-[#E5E8E4] truncate cursor-pointer select-none hover:text-[#8C702D] dark:hover:text-[#DEC37E] transition-colors"
         >
           {label}
         </span>
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <input
             type="number"
             min={min}
@@ -92,19 +124,19 @@ export const SliderNumericPair: React.FC<{
               const parsed = Number(e.target.value);
               if (Number.isFinite(parsed)) onChange(clampNum(parsed, min, max));
             }}
-            className="w-16 px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-right font-mono tabular-nums text-[11px] text-[#8B5E00] dark:text-[#F3C454] focus:outline-none focus:border-[#F3C454]"
+            className="w-16 px-2 py-0.5 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-right font-mono tabular-nums text-xs text-[#8C702D] dark:text-[#DEC37E] focus:outline-none focus:border-[#DEC37E]"
           />
-          {unit && <span className="text-[10px] text-slate-500 dark:text-[#9CB0A3]">{unit}</span>}
+          {unit && <span className="text-[11px] text-slate-500 dark:text-[#9AA39C]">{unit}</span>}
         </div>
       </div>
       <div className="relative flex items-center">
         {calibratedSafeTrack && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-2.5 rounded-full border border-[#2BB673]/35 bg-gradient-to-r from-[#2BB673]/25 via-[#F3C454]/28 to-[#2BB673]/25 shadow-inner"
+            className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-2.5 rounded-full border border-[#5A8770]/35 bg-gradient-to-r from-[#5A8770]/22 via-[#DEC37E]/25 to-[#5A8770]/22 shadow-inner"
           >
-            <span className="absolute left-0 inset-y-0 w-[2px] rounded-l-full bg-[#2BB673]/70" />
-            <span className="absolute right-0 inset-y-0 w-[2px] rounded-r-full bg-[#2BB673]/70" />
+            <span className="absolute left-0 inset-y-0 w-[2px] rounded-l-full bg-[#5A8770]/65" />
+            <span className="absolute right-0 inset-y-0 w-[2px] rounded-r-full bg-[#5A8770]/65" />
           </div>
         )}
         {zeroPct !== null && (
@@ -113,8 +145,8 @@ export const SliderNumericPair: React.FC<{
             style={{ left: `${zeroPct}%` }}
             className={`pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[2px] h-3 rounded-full ${
               calibratedSafeTrack
-                ? 'bg-[#D99B26] dark:bg-[#F3C454]/90'
-                : 'bg-slate-500/70 dark:bg-[#DCE8DC]/55'
+                ? 'bg-[#B09346] dark:bg-[#DEC37E]/85'
+                : 'bg-slate-500/65 dark:bg-[#D5DCD6]/50'
             }`}
           />
         )}
@@ -126,11 +158,11 @@ export const SliderNumericPair: React.FC<{
           value={clamped}
           onDoubleClick={handleReset}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="relative z-10 w-full bg-transparent accent-[#F3C454] cursor-pointer"
+          className="relative z-10 w-full bg-transparent accent-[#DEC37E] cursor-pointer"
         />
       </div>
       {quickStops && quickStops.length > 0 && (
-        <div className="grid grid-cols-3 gap-1 pt-0.5">
+        <div className="grid grid-cols-3 gap-1.5 pt-0.5">
           {quickStops.map((stop) => {
             const active = stop.isActive
               ? stop.isActive(value)
@@ -141,10 +173,8 @@ export const SliderNumericPair: React.FC<{
                 type="button"
                 title={stop.title}
                 onClick={() => (onQuickStop ? onQuickStop(stop.value) : onChange(stop.value))}
-                className={`py-0.5 px-1.5 rounded text-[9.5px] font-extrabold border transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-[#F3C454] text-[#121A14] border-[#F3C454]'
-                    : 'bg-[#E6F0E4]/80 dark:bg-[#132319] text-slate-700 dark:text-[#C7DBC9] border-[#365B43]/75 hover:border-[#F3C454] hover:text-[#8B5E00] dark:hover:text-[#F3C454]'
+                className={`py-1 px-2 rounded-lg text-[11px] whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                  active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                 }`}
               >
                 {stop.label}
@@ -171,17 +201,17 @@ export const Vec3Inputs: React.FC<{
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
           {label}
         </span>
         {(onPlaceAtCenter || onSnapToGround) && (
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {onPlaceAtCenter && (
               <button
                 type="button"
                 onClick={onPlaceAtCenter}
                 title="Place at Center (0, 0, 0)"
-                className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#15251B] text-[#DCE8DC] border border-[#365B43] hover:bg-[#1E3527] hover:text-[#F3C454]"
+                className={`px-2.5 py-1 rounded-lg text-[11px] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
               >
                 Center
               </button>
@@ -190,7 +220,7 @@ export const Vec3Inputs: React.FC<{
               <button
                 type="button"
                 onClick={onSnapToGround}
-                className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#15251B] text-[#F3C454] border border-[#365B43] hover:bg-[#1E3527]"
+                className={`px-2.5 py-1 rounded-lg text-[11px] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} text-[#8C702D] dark:text-[#DEC37E]`}
               >
                 Snap to Ground
               </button>
@@ -202,9 +232,9 @@ export const Vec3Inputs: React.FC<{
         {axes.map((axis, idx) => (
           <label
             key={axis}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]"
+            className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]"
           >
-            <span className="text-[10px] font-black text-[#D99B26] dark:text-[#F3C454]">
+            <span className="text-[11px] font-extrabold text-[#8C702D] dark:text-[#DEC37E]">
               {axis}
             </span>
             <input
@@ -224,7 +254,7 @@ export const Vec3Inputs: React.FC<{
                 next[idx] = clamped;
                 onChange(next);
               }}
-              className="w-full min-w-0 bg-transparent text-[11px] font-mono tabular-nums font-bold focus:outline-none text-right"
+              className="w-full min-w-0 bg-transparent text-xs font-mono tabular-nums font-bold focus:outline-none text-right"
             />
           </label>
         ))}
@@ -262,12 +292,12 @@ export const DesignerMainStageBar: React.FC<{
 }) => {
   if (!characterName) {
     return (
-      <div className="rounded-xl bg-[#D1E2CE]/80 dark:bg-[#0F1C14] border border-dashed border-[#365B43] px-2.5 py-2 flex items-center justify-between gap-2">
+      <div className="rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] px-3 py-2.5 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[10.5px] font-black text-slate-900 dark:text-[#DCE8DC] truncate">
+          <div className="text-xs font-bold truncate text-slate-900 dark:text-[#ECEFEA]">
             {title} · Main Stage Preview
           </div>
-          <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">
+          <div className="text-[11px] text-slate-600 dark:text-[#9AA39C]">
             Add a character to the scene to preview live on stage.
           </div>
         </div>
@@ -275,7 +305,7 @@ export const DesignerMainStageBar: React.FC<{
           <button
             type="button"
             onClick={onEmptyAction}
-            className="px-2.5 py-1 rounded-lg bg-[#F3C454] text-[#171C18] text-[10px] font-black shrink-0 hover:brightness-105 transition"
+            className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
           >
             {emptyActionLabel}
           </button>
@@ -285,7 +315,7 @@ export const DesignerMainStageBar: React.FC<{
   }
 
   return (
-    <div className="rounded-xl bg-[#D1E2CE]/85 dark:bg-[#0F1C14] border border-[#365B43] px-2 py-1.5 space-y-1.5">
+    <div className="rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] px-2.5 py-2 space-y-2">
       <div className="flex items-center justify-between gap-1.5">
         <button
           type="button"
@@ -295,15 +325,15 @@ export const DesignerMainStageBar: React.FC<{
               ? 'Live temporary preview active in main viewport — click to pause override'
               : 'Stage preview paused (showing scene timeline) — click to resume live preview'
           }
-          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-black transition-colors min-w-0 ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] min-w-0 ${EMBOSSED_TAB_BASE} ${
             stageActive
-              ? 'bg-[#173020] text-[#F3C454] border-[#F3C454]/70'
-              : 'bg-[#132018] text-[#9CB0A3] border-[#365B43]/70 hover:text-white'
+              ? 'bg-[#DEC37E]/22 hover:bg-[#DEC37E]/30 text-[#8C702D] dark:text-[#DEC37E] border-[#9B854B]/55 dark:border-[#DEC37E]/35 font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_1.5px_rgba(0,0,0,0.16)]'
+              : EMBOSSED_TAB_DARKER
           }`}
         >
           <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-              stageActive ? 'bg-[#F3C454] shadow-[0_0_6px_#F3C454]' : 'bg-[#647B6C]'
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              stageActive ? 'bg-[#DEC37E]' : 'bg-slate-400 dark:bg-zinc-600'
             }`}
           />
           <span className="truncate">
@@ -312,7 +342,7 @@ export const DesignerMainStageBar: React.FC<{
         </button>
 
         {onFocusAngle && (
-          <div className="inline-flex items-center rounded-md p-0.5 bg-[#E6F0E4]/80 dark:bg-[#08120C] border border-[#365B43]/80 shrink-0">
+          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] gap-0.5 shrink-0">
             {(
               [
                 { id: 'front', label: 'Front' },
@@ -325,7 +355,7 @@ export const DesignerMainStageBar: React.FC<{
                 type="button"
                 onClick={() => onFocusAngle(ang.id)}
                 title={`Frame character ${ang.label} view in main viewport`}
-                className="px-1.5 py-0.5 rounded text-[9.5px] font-black text-slate-700 dark:text-[#DCE8DC] hover:bg-[#365B43]/30 hover:text-[#8B5E00] dark:hover:text-[#F3C454] transition-colors whitespace-nowrap"
+                className={`px-2 py-1 rounded-md text-[11px] whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
               >
                 {ang.label}
               </button>
@@ -334,9 +364,9 @@ export const DesignerMainStageBar: React.FC<{
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-1 flex-wrap">
+      <div className="flex items-center justify-between gap-1.5 flex-wrap">
         {onChangeSlowMo && (
-          <div className="inline-flex items-center rounded-md p-0.5 bg-[#E6F0E4]/80 dark:bg-[#08120C] border border-[#365B43]/80 shrink-0">
+          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] gap-0.5 shrink-0">
             {([1, 0.5, 0.25, 0.1] as const).map((rate) => {
               const activeRate = Math.abs(slowMo - rate) < 0.02;
               return (
@@ -345,10 +375,8 @@ export const DesignerMainStageBar: React.FC<{
                   type="button"
                   onClick={() => onChangeSlowMo(rate)}
                   title={`Slow-mo playback rate ${rate}x`}
-                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-black transition-colors ${
-                    activeRate
-                      ? 'bg-[#F3C454] text-[#171C18]'
-                      : 'text-slate-700 dark:text-[#B8CEBF] hover:text-[#8B5E00] dark:hover:text-[#F3C454]'
+                  className={`px-2 py-1 rounded-md text-[11px] font-mono tabular-nums ${EMBOSSED_TAB_BASE} ${
+                    activeRate ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                   }`}
                 >
                   {rate === 1 ? '1x' : `${rate}x`}
@@ -358,7 +386,7 @@ export const DesignerMainStageBar: React.FC<{
           </div>
         )}
 
-        <div className="flex items-center gap-1 ml-auto">
+        <div className="flex items-center gap-1.5 ml-auto">
           {extraControls}
           {onToggleSoloStage && (
             <button
@@ -369,10 +397,8 @@ export const DesignerMainStageBar: React.FC<{
                   ? 'Restore full scene props & other actors'
                   : 'Temporarily hide other props/actors to inspect silhouettes clearly'
               }
-              className={`px-2 py-0.5 rounded-md text-[9.5px] font-black border transition-colors ${
-                soloStage
-                  ? 'bg-[#F97316] text-[#171C18] border-[#FDBA74]'
-                  : 'bg-[#E6F0E4]/80 dark:bg-[#132319] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+              className={`px-2.5 py-1 rounded-lg text-[11px] ${EMBOSSED_TAB_BASE} ${
+                soloStage ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
               }`}
             >
               Solo

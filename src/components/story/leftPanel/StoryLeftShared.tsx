@@ -9,10 +9,10 @@ export const CompactSliderRow: React.FC<{
   unit?: string;
   onChange: (v: number) => void;
 }> = ({ label, value, min, max, step, unit = '', onChange }) => (
-  <div className="space-y-1">
-    <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-      <span className="text-slate-700 dark:text-[#DCE8DC] truncate">{label}</span>
-      <div className="flex items-center gap-0.5 shrink-0">
+  <div className="space-y-1.5">
+    <div className="flex items-center justify-between gap-2 text-xs font-bold">
+      <span className="text-slate-800 dark:text-[#E5E8E4] truncate">{label}</span>
+      <div className="flex items-center gap-1 shrink-0">
         <input
           type="number"
           min={min}
@@ -23,9 +23,9 @@ export const CompactSliderRow: React.FC<{
             const parsed = Number(e.target.value);
             if (Number.isFinite(parsed)) onChange(Math.min(max, Math.max(min, parsed)));
           }}
-          className="w-14 px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-right font-mono tabular-nums text-[11px] text-[#8B5E00] dark:text-[#F3C454] focus:outline-none focus:border-[#F3C454]"
+          className="w-16 px-2 py-1 rounded-lg bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-right font-mono tabular-nums text-xs text-[#856A28] dark:text-[#DEC37E] focus:outline-none focus:border-[#DEC37E]"
         />
-        {unit && <span className="text-[10px] text-slate-500 dark:text-[#9CB0A3]">{unit}</span>}
+        {unit && <span className="text-[11px] text-slate-500 dark:text-[#9AA39C]">{unit}</span>}
       </div>
     </div>
     <input
@@ -35,7 +35,7 @@ export const CompactSliderRow: React.FC<{
       step={step}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full accent-[#F3C454]"
+      className="w-full accent-[#DEC37E]"
     />
   </div>
 );
@@ -56,8 +56,8 @@ export const VisemeMouthGlyph: React.FC<{
         width="34"
         height="20"
         rx="6"
-        fill="#0B1710"
-        stroke="#365B43"
+        fill="#161A17"
+        stroke="#2C352F"
         strokeWidth="1.2"
       />
       <rect
@@ -67,7 +67,7 @@ export const VisemeMouthGlyph: React.FC<{
         height={ry * 2}
         rx={Math.max(1.2, cornerR)}
         fill="#8E2936"
-        stroke="#F3C454"
+        stroke="#DEC37E"
         strokeWidth="1.2"
       />
       {height > 0.25 && (
@@ -76,7 +76,7 @@ export const VisemeMouthGlyph: React.FC<{
           y1={11 - ry * 0.55}
           x2={18 + rx * 0.65}
           y2={11 - ry * 0.55}
-          stroke="#F4EFE4"
+          stroke="#F0F2EF"
           strokeWidth="1.5"
           strokeLinecap="round"
         />

@@ -62,6 +62,7 @@ import {
   EMBOSSED_PANEL_CLASS,
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
+  EMBOSSED_TAB_DARKER,
   EMBOSSED_TAB_GREEN,
   EMBOSSED_TAB_YELLOW,
 } from '../world/DrawnWorldIcons';
@@ -690,50 +691,50 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
         label: 'CAM / LOOK',
         icon: Camera,
         count: camLookCount,
-        color: '#38BDF8',
-        activeBg: 'bg-[#0E2838]',
-        activeBorder: 'border-[#38BDF8]',
-        activeText: 'text-[#7DD3FC]',
+        color: '#6398B5',
+        activeBg: 'bg-[#6398B5]/18',
+        activeBorder: 'border-[#6398B5]/75',
+        activeText: 'text-[#315D75] dark:text-[#98C2D8]',
       },
       {
         key: 'audio' as const,
         label: 'AUDIO / SPEECH',
         icon: Music,
         count: audioCount,
-        color: '#F3C454',
-        activeBg: 'bg-[#2B210E]',
-        activeBorder: 'border-[#F3C454]',
-        activeText: 'text-[#FDE68A]',
+        color: '#DEC37E',
+        activeBg: 'bg-[#DEC37E]/22',
+        activeBorder: 'border-[#DEC37E]/80',
+        activeText: 'text-[#735A1F] dark:text-[#EDE0B8]',
       },
       {
         key: 'character' as const,
         label: 'CHARACTER',
         icon: User,
         count: characterCount,
-        color: '#2BB673',
-        activeBg: 'bg-[#0E2619]',
-        activeBorder: 'border-[#2BB673]',
-        activeText: 'text-[#86EFAC]',
+        color: '#5A8770',
+        activeBg: 'bg-[#5A8770]/22',
+        activeBorder: 'border-[#5A8770]/80',
+        activeText: 'text-[#2D4F3E] dark:text-[#9BC2AC]',
       },
       {
         key: 'emotions' as const,
         label: 'EMOTIONS',
         icon: Smile,
         count: emotionCount,
-        color: '#F472B6',
-        activeBg: 'bg-[#2E1324]',
-        activeBorder: 'border-[#F472B6]',
-        activeText: 'text-[#F9A8D4]',
+        color: '#B07D8E',
+        activeBg: 'bg-[#B07D8E]/20',
+        activeBorder: 'border-[#B07D8E]/75',
+        activeText: 'text-[#6E3F50] dark:text-[#D9B1BE]',
       },
       {
         key: 'prop' as const,
         label: 'PROP',
         icon: Package,
         count: propCount,
-        color: '#A78BFA',
-        activeBg: 'bg-[#221636]',
-        activeBorder: 'border-[#A78BFA]',
-        activeText: 'text-[#DDD6FE]',
+        color: '#7E82A8',
+        activeBg: 'bg-[#7E82A8]/20',
+        activeBorder: 'border-[#7E82A8]/75',
+        activeText: 'text-[#464B70] dark:text-[#B5B9D6]',
       },
     ],
     [camLookCount, audioCount, characterCount, emotionCount, propCount]
@@ -1381,8 +1382,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
       style={isPhoneViewport ? undefined : { height: heightPx }}
       className={
         isPhoneViewport
-          ? `w-full h-full min-h-0 flex flex-col overflow-hidden bg-[#E5EFE3] dark:bg-[#0B1710]`
-          : `shrink-0 w-full flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+          ? 'w-full h-full min-h-0 flex flex-col overflow-hidden bg-[#F4F6F3] dark:bg-[#111412]'
+          : 'shrink-0 w-full flex flex-col rounded-xl overflow-hidden bg-[#F4F6F3] dark:bg-[#111412] border border-black/[0.08] dark:border-white/[0.08]'
       }
     >
       {/* Top Drag-Resize Handle */}
@@ -1406,9 +1407,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             }
             resizeDragRef.current = null;
           }}
-          className="shrink-0 h-2.5 bg-[#9AB695] dark:bg-[#0D1A12] border-b border-[#365B43] flex items-center justify-center cursor-ns-resize hover:bg-[#F3C454]/25 transition-colors touch-none"
+          className="shrink-0 h-2 bg-black/[0.03] dark:bg-[#0D100E] border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center cursor-ns-resize hover:bg-[#DEC37E]/25 transition-colors touch-none"
         >
-          <GripHorizontal size={12} className="text-[#365B43] dark:text-[#6EE7B7]/60" />
+          <GripHorizontal size={12} className="text-slate-400 dark:text-zinc-500" />
         </div>
       )}
 
@@ -1416,27 +1417,27 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
       <div
         className={
           isPhoneViewport
-            ? 'shrink-0 px-2 py-1.5 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-            : 'shrink-0 px-2.5 py-1.5 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex flex-wrap items-center justify-between gap-1.5'
+            ? 'shrink-0 px-2.5 py-2 bg-[#E7ECE5]/90 dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+            : 'shrink-0 px-3 py-2 bg-[#E7ECE5]/90 dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] flex flex-wrap items-center justify-between gap-2'
         }
       >
         {/* Left: TIMELINE | CURVES Switcher + Transport + Step Frames + Record */}
         <div
           className={
             isPhoneViewport
-              ? 'flex flex-nowrap items-center gap-1 shrink-0'
-              : 'flex flex-wrap items-center gap-1'
+              ? 'flex flex-nowrap items-center gap-1.5 shrink-0'
+              : 'flex flex-wrap items-center gap-1.5'
           }
         >
-          <div className="inline-flex items-center rounded-lg bg-[#0B1710] border border-[#365B43] p-0.5 mr-0.5">
+          <div className="inline-flex items-center gap-0.5 rounded-xl bg-[#DCE3DA] dark:bg-[#141916] border border-[#BAC4BB] dark:border-[#2C352F] p-0.5 mr-0.5">
             <button
               type="button"
               onClick={() => setBottomTab('timeline')}
               {...hoverBind('tlTimelineTab')}
-              className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wide whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap ${
                 bottomTab === 'timeline'
-                  ? 'bg-[#F3C454] text-[#171C18]'
-                  : 'text-[#9CB0A3] hover:text-white'
+                  ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
+                  : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#ECEFEA]'
               }`}
             >
               Timeline
@@ -1448,10 +1449,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 setHeightPx((h) => Math.max(h, 260));
               }}
               {...hoverBind('tlCurvesTab')}
-              className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wide whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap ${
                 bottomTab === 'curves'
-                  ? 'bg-[#F3C454] text-[#171C18]'
-                  : 'text-[#9CB0A3] hover:text-white'
+                  ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
+                  : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#ECEFEA]'
               }`}
             >
               Curves
@@ -1461,11 +1462,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             type="button"
             onClick={onTogglePlay}
             {...hoverBind('tlPlay')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-black uppercase inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
+            className={`px-3 py-1.5 rounded-lg text-xs inline-flex items-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
               isPlaying ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
             }`}
           >
-            {isPlaying ? <Pause size={11} /> : <Play size={11} />}
+            {isPlaying ? <Pause size={12} /> : <Play size={12} />}
             <span>{isPlaying ? 'Pause' : 'Play'}</span>
           </button>
 
@@ -1474,9 +1475,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             onClick={onStop}
             {...hoverBind('tlStop')}
             title={showTips ? undefined : 'Stop & Return to Start'}
-            className={`px-2 py-1 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+            className={`px-2.5 py-1.5 rounded-lg text-xs inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
           >
-            <Square size={10} />
+            <Square size={11} />
           </button>
 
           <button
@@ -1484,16 +1485,16 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             onClick={onToggleLoop}
             {...hoverBind('tlLoop')}
             title={showTips ? undefined : 'Loop Playback'}
-            className={`px-2 py-1 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 border-2 ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
               sceneState.loop
-                ? 'bg-[#2BB673]/20 border-[#2BB673] text-[#15803D] dark:text-[#6EE7B7]'
-                : 'bg-[#D1E2CE] dark:bg-[#1B2F23] border-[#365B43] text-[#3C5C47] dark:text-[#A4BFA9]'
+                ? EMBOSSED_TAB_GREEN
+                : EMBOSSED_TAB_DARKER
             }`}
           >
-            <Repeat size={10} />
+            <Repeat size={11} />
           </button>
 
-          <div className="w-px h-5 bg-[#365B43] mx-0.5" />
+          <div className="w-px h-5 bg-[#BAC4BB] dark:bg-[#2C352F] mx-0.5" />
 
           {/* Step Frame & Key Jump */}
           <button
@@ -1501,39 +1502,39 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             onClick={stepPrevKey}
             {...hoverBind('tlPrevKey')}
             title={showTips ? undefined : 'Previous Keyframe'}
-            className="px-1.5 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold"
+            className={`px-2 py-1.5 rounded-lg text-xs ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
           >
-            <ChevronFirst size={12} />
+            <ChevronFirst size={13} />
           </button>
           <button
             type="button"
             onClick={() => onScrub(stepTimelineFrame(playhead, durationSec, fps, -1))}
             {...hoverBind('tlStepBack')}
             title={showTips ? undefined : 'Step -1 Frame (←, Shift+← for 10)'}
-            className="px-1.5 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold inline-flex items-center"
+            className={`px-2 py-1.5 rounded-lg text-xs inline-flex items-center ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
           >
-            <ChevronLeft size={12} />
+            <ChevronLeft size={13} />
           </button>
           <button
             type="button"
             onClick={() => onScrub(stepTimelineFrame(playhead, durationSec, fps, 1))}
             {...hoverBind('tlStepFwd')}
             title={showTips ? undefined : 'Step +1 Frame (→, Shift+→ for 10)'}
-            className="px-1.5 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold inline-flex items-center"
+            className={`px-2 py-1.5 rounded-lg text-xs inline-flex items-center ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
           >
-            <ChevronRight size={12} />
+            <ChevronRight size={13} />
           </button>
           <button
             type="button"
             onClick={stepNextKey}
             {...hoverBind('tlNextKey')}
             title={showTips ? undefined : 'Next Keyframe'}
-            className="px-1.5 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold"
+            className={`px-2 py-1.5 rounded-lg text-xs ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
           >
-            <ChevronLast size={12} />
+            <ChevronLast size={13} />
           </button>
 
-          <div className="w-px h-5 bg-[#365B43] mx-0.5" />
+          <div className="w-px h-5 bg-[#BAC4BB] dark:bg-[#2C352F] mx-0.5" />
 
           {/* Undo / Redo */}
           <span className="inline-flex" {...hoverBind('tlUndo')}>
@@ -1543,9 +1544,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               onClick={onUndo}
               title={showTips ? undefined : undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
               aria-label="Undo"
-              className="p-1.5 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] disabled:opacity-35"
+              className={`p-1.5 rounded-lg disabled:opacity-35 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
-              <Undo2 size={11} />
+              <Undo2 size={12} />
             </button>
           </span>
           <span className="inline-flex" {...hoverBind('tlRedo')}>
@@ -1555,13 +1556,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               onClick={onRedo}
               title={showTips ? undefined : redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
               aria-label="Redo"
-              className="p-1.5 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] disabled:opacity-35"
+              className={`p-1.5 rounded-lg disabled:opacity-35 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
-              <Redo2 size={11} />
+              <Redo2 size={12} />
             </button>
           </span>
 
-          <div className="w-px h-5 bg-[#365B43] mx-0.5" />
+          <div className="w-px h-5 bg-[#BAC4BB] dark:bg-[#2C352F] mx-0.5" />
 
           {/* Auto-Key + Keyframe Pin */}
           <button
@@ -1573,13 +1574,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 ? undefined
                 : 'Auto-Key: moving characters, joints, or expressions drops a keyframe automatically'
             }
-            className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 border-2 ${
-              sceneState.autoKey
-                ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
+              sceneState.autoKey ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
             }`}
           >
-            <KeyRound size={11} />
+            <KeyRound size={12} />
             <span>Auto-Key</span>
           </button>
 
@@ -1589,7 +1588,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               disabled={!motionTargetItem}
               onClick={onAddKeyframeForSelected}
               title={showTips ? undefined : 'Pin Keyframe at Playhead'}
-              className="px-2 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#F3C454] hover:border-[#F3C454] text-[10px] font-black disabled:opacity-40"
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] disabled:opacity-40 text-[#856A28] dark:text-[#DEC37E] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
               + Key
             </button>
@@ -1600,13 +1599,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             type="button"
             onClick={onToggleRecord}
             {...hoverBind('tlRecordMove')}
-            className={`px-2.5 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 border-2 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
               isRecording || recordCountdown !== null
-                ? 'bg-[#E11D48] text-white border-[#881337]'
-                : 'bg-[#1C1215] text-[#FDA4AF] border-[#9F1239] hover:border-[#F43F5E]'
+                ? 'bg-[#B8455A] text-white border-[#862F3F] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1.5px_0_rgba(64,14,24,0.4),0_1.5px_2px_rgba(0,0,0,0.25)]'
+                : 'bg-[#F5E6EA] dark:bg-[#24181B] text-[#9A3348] dark:text-[#E598A8] border-[#D7B2BC] dark:border-[#62333E] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-1px_0_rgba(0,0,0,0.16),0_1px_2px_rgba(0,0,0,0.15)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-1px_0_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.25)] hover:border-[#C0687C]'
             }`}
           >
-            <Circle size={9} fill="currentColor" />
+            <Circle size={10} fill="currentColor" />
             <span>
               {recordCountdown !== null
                 ? `Rec in ${recordCountdown}`
@@ -1621,10 +1620,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             onClick={onToggleUseCountdown}
             {...hoverBind('tlCountdown')}
             title={showTips ? undefined : 'Toggle 3-2-1 countdown before recording'}
-            className={`px-1.5 py-1 rounded-lg text-[10px] font-bold border ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] ${EMBOSSED_TAB_BASE} ${
               useCountdown
-                ? 'bg-[#3C1C22] border-[#F43F5E] text-[#FDA4AF]'
-                : 'bg-[#15251B] border-[#365B43] text-[#9CB0A3]'
+                ? 'bg-[#F2DFE4] dark:bg-[#331E23] border-[#C0687C] text-[#9A3348] dark:text-[#E598A8]'
+                : EMBOSSED_TAB_DARKER
             }`}
           >
             3-2-1
@@ -1636,9 +1635,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               disabled={!motionTargetItem || activeLayerKeyframes.length < 3}
               onClick={onSmoothRecordedPath}
               title={showTips ? undefined : 'Smooth jitter on recorded keyframes'}
-              className="px-2 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] text-[10px] font-bold inline-flex items-center gap-1 disabled:opacity-35"
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 disabled:opacity-35 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
-              <Sparkles size={10} className="text-[#F3C454]" />
+              <Sparkles size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
               <span>Smooth</span>
             </button>
           </span>
@@ -1650,7 +1649,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
           <div
             role="group"
             aria-label="Timeline track visibility tabs"
-            className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0B1710] border border-[#365B43]"
+            className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#DCE3DA] dark:bg-[#141916] border border-[#BAC4BB] dark:border-[#2C352F]"
           >
             {/* All Tracks Button */}
             <button
@@ -1658,16 +1657,16 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               onClick={handleShowAllTracks}
               {...hoverBind('tlTrackAll')}
               title={showTips ? undefined : 'Show all timeline rows'}
-              className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight transition-colors ${
+              className={`px-2 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-tight transition-colors ${
                 allTracksVisible
-                  ? 'bg-[#2BB673] text-[#0A160F]'
-                  : 'text-[#9CB0A3] hover:text-white'
+                  ? 'bg-[#5A8770] text-[#F4F7F4]'
+                  : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#ECEFEA]'
               }`}
             >
               All
             </button>
 
-            <div className="w-px h-3.5 bg-[#365B43] mx-0.5 shrink-0" />
+            <div className="w-px h-4 bg-[#BAC4BB] dark:bg-[#2C352F] mx-0.5 shrink-0" />
 
             {/* Major Object Tabs */}
             {trackCategories.map((cat) => {
@@ -1692,33 +1691,33 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       ? `Hide ${cat.label} row (Alt+click to solo)`
                       : `Show ${cat.label} row (Alt+click to solo)`
                   }
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight inline-flex items-center gap-1 transition-all border shrink-0 ${
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight inline-flex items-center gap-1 transition-all border shrink-0 ${
                     isVisible
                       ? `${cat.activeBg} ${cat.activeBorder} ${cat.activeText} shadow-sm`
-                      : 'bg-[#101C14] border-transparent text-slate-500 dark:text-[#5B7163] opacity-60 hover:opacity-90'
+                      : 'bg-transparent border-transparent text-slate-500 dark:text-[#6B756D] opacity-60 hover:opacity-90'
                   }`}
                 >
-                  <Icon size={9} className="shrink-0" />
+                  <Icon size={10} className="shrink-0" />
                   <span className={isVisible ? '' : 'line-through'}>{cat.label}</span>
                   <span
-                    className={`px-1 py-0 rounded text-[8px] font-mono font-black ${
+                    className={`px-1 py-0 rounded text-[10px] font-mono font-bold ${
                       isVisible
-                        ? 'bg-black/30 text-current'
-                        : 'bg-black/20 text-slate-500 dark:text-[#5B7163]'
+                        ? 'bg-black/15 dark:bg-black/30 text-current'
+                        : 'bg-black/10 dark:bg-black/20 text-slate-500 dark:text-[#6B756D]'
                     }`}
                   >
                     {cat.count}
                   </span>
                   {isVisible ? (
-                    <Eye size={9} className="opacity-80 shrink-0" />
+                    <Eye size={10} className="opacity-80 shrink-0" />
                   ) : (
-                    <EyeOff size={9} className="opacity-50 shrink-0" />
+                    <EyeOff size={10} className="opacity-50 shrink-0" />
                   )}
                 </button>
               );
             })}
 
-            <div className="w-px h-3.5 bg-[#365B43] mx-0.5 shrink-0" />
+            <div className="w-px h-4 bg-[#BAC4BB] dark:bg-[#2C352F] mx-0.5 shrink-0" />
 
             <button
               type="button"
@@ -1729,17 +1728,17 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   ? undefined
                   : 'Hide all rows with 0 items (e.g. empty audio or prop tracks)'
               }
-              className="px-1 py-0.5 rounded text-[8px] font-black uppercase tracking-tight text-[#9CB0A3] hover:text-[#F3C454] transition-colors"
+              className="px-1.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-tight text-slate-600 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E] transition-colors"
             >
               Hide Empty
             </button>
           </div>
-          {/* Very Small Motion-Clip Edge Stretch Mode Switcher: Speed | Loop | Size */}
+          {/* Motion-Clip Edge Stretch Mode Switcher: Speed | Loop | Size */}
           <div
             role="group"
             aria-label="Motion clip stretch mode"
             title={showTips ? undefined : 'Choose what dragging a motion clip edge does'}
-            className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-[#0B1710] border border-[#365B43]"
+            className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#DCE3DA] dark:bg-[#141916] border border-[#BAC4BB] dark:border-[#2C352F]"
           >
             <button
               type="button"
@@ -1751,13 +1750,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   ? undefined
                   : 'Speed: shorten or lengthen clip to speed up or slow down playback'
               }
-              className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight inline-flex items-center gap-0.5 transition-colors ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight inline-flex items-center gap-1 transition-colors ${
                 stretchMode === 'speed'
-                  ? 'bg-[#F3C454] text-[#171C18]'
-                  : 'text-[#9CB0A3] hover:text-white'
+                  ? 'bg-[#DEC37E] text-[#1B1D19]'
+                  : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#ECEFEA]'
               }`}
             >
-              <Gauge size={9} />
+              <Gauge size={10} />
               <span>Speed</span>
             </button>
             <button
@@ -1770,13 +1769,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   ? undefined
                   : 'Loop: stretch clip edge to repeat/loop the motion for as long as you drag'
               }
-              className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight inline-flex items-center gap-0.5 transition-colors ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight inline-flex items-center gap-1 transition-colors ${
                 stretchMode === 'loop'
-                  ? 'bg-[#2BB673] text-[#09150E]'
-                  : 'text-[#9CB0A3] hover:text-white'
+                  ? 'bg-[#5A8770] text-[#F4F7F4]'
+                  : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#ECEFEA]'
               }`}
             >
-              <Repeat size={9} />
+              <Repeat size={10} />
               <span>Loop</span>
             </button>
             <button
@@ -1789,22 +1788,22 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   ? undefined
                   : 'Size: trim or reveal more of a shortened clip at normal speed without looping'
               }
-              className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight inline-flex items-center gap-0.5 transition-colors ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight inline-flex items-center gap-1 transition-colors ${
                 stretchMode === 'size'
-                  ? 'bg-[#38BDF8] text-[#082032]'
-                  : 'text-[#9CB0A3] hover:text-white'
+                  ? 'bg-[#6398B5] text-[#0E1820]'
+                  : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#ECEFEA]'
               }`}
             >
-              <MoveHorizontal size={9} />
+              <MoveHorizontal size={10} />
               <span>Size</span>
             </button>
           </div>
 
-          {/* Compact Cut / Copy / Paste (to Playhead) Bar */}
+          {/* Cut / Copy / Paste Bar */}
           <div
             role="group"
             aria-label="Timeline clipboard"
-            className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-[#0B1710] border border-[#365B43]"
+            className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#DCE3DA] dark:bg-[#141916] border border-[#BAC4BB] dark:border-[#2C352F]"
           >
             <span className="inline-flex" {...hoverBind('tlCut')}>
               <button
@@ -1812,9 +1811,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 disabled={effectiveSelection.length === 0}
                 onClick={() => handleActionCut()}
                 title={showTips ? undefined : 'Cut selected clips (Ctrl+X)'}
-                className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight text-[#DCE8DC] hover:text-[#F3C454] disabled:opacity-35 inline-flex items-center gap-0.5"
+                className="px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight text-slate-700 dark:text-[#D5DCD6] hover:text-[#856A28] dark:hover:text-[#DEC37E] disabled:opacity-35 inline-flex items-center gap-1"
               >
-                <Scissors size={9} />
+                <Scissors size={10} />
                 <span>Cut</span>
               </button>
             </span>
@@ -1824,9 +1823,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 disabled={effectiveSelection.length === 0}
                 onClick={() => handleActionCopy()}
                 title={showTips ? undefined : 'Copy selected clips (Ctrl+C)'}
-                className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight text-[#DCE8DC] hover:text-[#F3C454] disabled:opacity-35 inline-flex items-center gap-0.5"
+                className="px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight text-slate-700 dark:text-[#D5DCD6] hover:text-[#856A28] dark:hover:text-[#DEC37E] disabled:opacity-35 inline-flex items-center gap-1"
               >
-                <Copy size={9} />
+                <Copy size={10} />
                 <span>Copy</span>
               </button>
             </span>
@@ -1836,19 +1835,19 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 disabled={clipboardCount === 0}
                 onClick={() => handleActionPaste()}
                 title={showTips ? undefined : 'Paste copied clips at Playhead (Ctrl+V)'}
-                className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight disabled:opacity-35 inline-flex items-center gap-0.5 ${
+                className={`px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-tight disabled:opacity-35 inline-flex items-center gap-1 ${
                   clipboardCount > 0
-                    ? 'bg-[#2BB673]/25 text-[#6EE7B7] hover:bg-[#2BB673]/40'
-                    : 'text-[#DCE8DC]'
+                    ? 'bg-[#5A8770]/25 text-[#2D4F3E] dark:text-[#8BB59D] hover:bg-[#5A8770]/40'
+                    : 'text-slate-700 dark:text-[#D5DCD6]'
                 }`}
               >
-                <ClipboardPaste size={9} />
+                <ClipboardPaste size={10} />
                 <span>{clipboardCount > 1 ? `Paste (${clipboardCount})` : 'Paste'}</span>
               </button>
             </span>
           </div>
 
-          {/* Dedicated Split at Playhead Button (works on selected clip OR active clip under playhead) */}
+          {/* Dedicated Split at Playhead Button */}
           <span className="inline-flex" {...hoverBind('tlSplitClip')}>
             <button
               type="button"
@@ -1863,13 +1862,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     ).toFixed(2)}s) [S]`
                   : 'Move playhead inside a motion clip to Split (S)'
               }
-              className={`px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-tight inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold uppercase tracking-tight inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                 playheadSplitTarget
-                  ? 'bg-[#1D2D22] border-[#F3C454]/70 text-[#F3C454] hover:bg-[#F3C454] hover:text-[#171C18]'
-                  : 'bg-[#0B1710] border-[#365B43] text-[#7D9685] opacity-55 cursor-not-allowed'
+                  ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
+                  : 'bg-[#E7ECE5] dark:bg-[#141916] border-[#BAC4BB] dark:border-[#2C352F] text-slate-400 dark:text-[#6B756D] opacity-55 cursor-not-allowed'
               }`}
             >
-              <SplitSquareHorizontal size={10} />
+              <SplitSquareHorizontal size={11} />
               <span>
                 {playheadSplitTarget && playheadSplitTarget.stepIds.length > 1
                   ? `Split (${playheadSplitTarget.stepIds.length})`
@@ -1880,9 +1879,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
           {/* Selected Clip/Key Action Bar */}
           {effectiveSelection.length > 0 && (
-            <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-[#0B1710] border border-[#365B43]">
+            <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#DCE3DA] dark:bg-[#141916] border border-[#BAC4BB] dark:border-[#2C352F]">
               {effectiveSelection.length > 1 && (
-                <span className="px-1 py-0.5 rounded bg-[#F3C454]/20 text-[9px] font-black text-[#F3C454]">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#DEC37E]/25 text-[10px] font-extrabold text-[#856A28] dark:text-[#DEC37E]">
                   {effectiveSelection.length} sel
                 </span>
               )}
@@ -1895,13 +1894,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   onClick={() => handleActionHoldPose()}
                   {...hoverBind('tlHoldPose')}
                   title={showTips ? undefined : 'Hold Pose across span'}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5 ${
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${
                     selectedMotionStep?.holdPose || selectedKf?.holdPose
-                      ? 'bg-[#F3C454] text-[#171C18]'
-                      : 'text-[#DCE8DC] hover:text-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#1B1D19]'
+                      : 'text-slate-700 dark:text-[#D5DCD6] hover:text-[#856A28] dark:hover:text-[#DEC37E]'
                   }`}
                 >
-                  <Pin size={10} />
+                  <Pin size={11} />
                   <span>Hold</span>
                 </button>
               )}
@@ -1914,13 +1913,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   onClick={() => handleActionLoop()}
                   {...hoverBind('tlLoopClip')}
                   title={showTips ? undefined : 'Loop Clip'}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5 ${
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${
                     selectedMotionStep?.loop || selectedAudioClip?.loop
-                      ? 'bg-[#2BB673] text-[#09150E]'
-                      : 'text-[#DCE8DC] hover:text-[#2BB673]'
+                      ? 'bg-[#5A8770] text-[#F4F7F4]'
+                      : 'text-slate-700 dark:text-[#D5DCD6] hover:text-[#5A8770] dark:hover:text-[#8BB59D]'
                   }`}
                 >
-                  <Repeat size={10} />
+                  <Repeat size={11} />
                   <span>Loop</span>
                 </button>
               )}
@@ -1934,9 +1933,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   onClick={() => handleActionDuplicate()}
                   {...hoverBind('tlDuplicateClip')}
                   title={showTips ? undefined : 'Duplicate'}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#DCE8DC] hover:text-[#F3C454]"
+                  className="px-1.5 py-0.5 rounded-lg text-[11px] font-bold text-slate-700 dark:text-[#D5DCD6] hover:text-[#856A28] dark:hover:text-[#DEC37E]"
                 >
-                  <Copy size={10} />
+                  <Copy size={11} />
                 </button>
               )}
               <button
@@ -1950,9 +1949,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     ? `Delete ${effectiveSelection.length} Selected (Del)`
                     : 'Delete Selected (Del)'
                 }
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#F2545B] hover:bg-[#3A161A]"
+                className="px-1.5 py-0.5 rounded-lg text-[11px] font-bold text-[#9A3C42] dark:text-[#D9888D] hover:bg-[#B4535A]/15"
               >
-                <Trash2 size={10} />
+                <Trash2 size={11} />
               </button>
             </div>
           )}
@@ -1963,9 +1962,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             onClick={onAddBeatAtPlayhead}
             {...hoverBind('tlAddBeat')}
             title={showTips ? undefined : 'Add Story Beat Marker at Playhead'}
-            className="px-2 py-1 rounded-lg bg-[#15251B] border border-[#365B43] text-[#2BB673] hover:border-[#2BB673] text-[10px] font-black inline-flex items-center gap-1"
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 text-[#3D6A52] dark:text-[#8BB59D] ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
           >
-            <Flag size={10} />
+            <Flag size={11} />
             <span>+ Beat</span>
           </button>
 
@@ -1975,7 +1974,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             value={fps}
             onChange={(e) => onChangeFps(Number(e.target.value) as StoryFps)}
             {...hoverBind('tlFps')}
-            className="px-1.5 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-[10px] font-black text-[#17281E] dark:text-[#F3C454] focus:outline-none"
+            className="px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-extrabold text-slate-900 dark:text-[#DEC37E] focus:outline-none"
           >
             <option value={24}>24 FPS</option>
             <option value={30}>30 FPS</option>
@@ -1984,7 +1983,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
           {/* Duration Input */}
           <label
-            className="inline-flex items-center gap-1 text-[10px] font-bold"
+            className="inline-flex items-center gap-1 text-[11px] font-bold"
             {...hoverBind('tlDuration')}
           >
             <input
@@ -1994,13 +1993,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               step={0.5}
               value={durationSec}
               onChange={(e) => onChangeDuration(clampNum(Number(e.target.value) || 8, 1, 60))}
-              className="w-11 px-1 py-0.5 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] font-mono tabular-nums text-center text-[10px]"
+              className="w-12 px-1.5 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] font-mono tabular-nums text-center text-[11px] font-bold text-slate-900 dark:text-[#ECEFEA]"
             />
-            <span className="text-slate-600 dark:text-[#9CB0A3]">s</span>
+            <span className="text-slate-600 dark:text-[#9AA39C]">s</span>
           </label>
 
           {/* Timecode Readout */}
-          <span className="font-mono text-[11px] font-extrabold tabular-nums text-[#17281E] dark:text-[#F3C454] px-1">
+          <span className="font-mono text-xs font-extrabold tabular-nums text-slate-900 dark:text-[#DEC37E] px-1">
             {formatFrameTimecode(playhead, durationSec, fps)}
           </span>
 
@@ -2012,9 +2011,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               disabled={zoom <= MIN_TIMELINE_ZOOM + 0.01}
               onClick={() => applyPlayheadAnchoredZoom(zoom / 1.5)}
               title={showTips ? undefined : 'Zoom Out (-)'}
-              className="p-0.5 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] disabled:opacity-40"
+              className={`p-1 rounded-lg disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
-              <ZoomOut size={11} />
+              <ZoomOut size={12} />
             </button>
             <input
               type="range"
@@ -2026,7 +2025,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               onChange={(e) =>
                 applyPlayheadAnchoredZoom(sliderPctToTimelineZoom(Number(e.target.value)))
               }
-              className="w-20 accent-[#F3C454] cursor-pointer"
+              className="w-20 accent-[#DEC37E] cursor-pointer"
             />
             <button
               type="button"
@@ -2034,11 +2033,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               disabled={zoom >= MAX_TIMELINE_ZOOM - 0.01}
               onClick={() => applyPlayheadAnchoredZoom(zoom * 1.5)}
               title={showTips ? undefined : 'Zoom In (+)'}
-              className="p-0.5 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] disabled:opacity-40"
+              className={`p-1 rounded-lg disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
-              <ZoomIn size={11} />
+              <ZoomIn size={12} />
             </button>
-            <span className="font-mono text-[10px] font-extrabold tabular-nums text-[#17281E] dark:text-[#F3C454] min-w-[30px] text-center">
+            <span className="font-mono text-[11px] font-extrabold tabular-nums text-slate-900 dark:text-[#DEC37E] min-w-[32px] text-center">
               {zoom >= 10 ? `${zoom.toFixed(0)}x` : `${zoom.toFixed(1)}x`}
             </span>
             <button
@@ -2049,9 +2048,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               }}
               {...hoverBind('tlFit')}
               title={showTips ? undefined : 'Fit All'}
-              className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-bold text-[#DCE8DC] hover:border-[#F3C454] inline-flex items-center gap-0.5"
+              className={`px-2 py-1 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
-              <Maximize2 size={9} />
+              <Maximize2 size={10} />
               <span>Fit</span>
             </button>
           </div>
@@ -2080,11 +2079,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
           onUpdateLayerKeyframes={onUpdateLayerKeyframes}
         />
       ) : (
-      <div className="flex-1 min-h-0 flex bg-[#E6F0E4] dark:bg-[#0E1B13] overflow-hidden">
+      <div className="flex-1 min-h-0 flex bg-[#E7ECE5] dark:bg-[#0E110F] overflow-hidden">
         {/* Sticky Left Track Labels Column */}
-        <div className="w-40 sm:w-44 shrink-0 border-r-2 border-[#365B43] bg-[#D3E3D0] dark:bg-[#122218] flex flex-col">
+        <div className="w-42 sm:w-46 shrink-0 border-r-2 border-[#BAC4BB] dark:border-[#2C352F] bg-[#DCE3DA] dark:bg-[#141916] flex flex-col">
             {/* Ruler Header Spacer */}
-            <div className="h-7 px-2.5 border-b border-[#365B43] flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+            <div className="h-7 px-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
               <span>Time Ruler</span>
               <span>{zoom >= 10 ? `${zoom.toFixed(0)}x` : `${zoom.toFixed(1)}x`}</span>
             </div>
@@ -2094,15 +2093,15 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               <div
                 className={`flex-1 ${
                   allSpeechClips.length > 0 ? 'min-h-[92px]' : 'min-h-[38px]'
-                } px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1`}
+                } px-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-1`}
               >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <Music size={12} className="text-[#F3C454] shrink-0" />
+                  <Music size={13} className="text-[#856A28] dark:text-[#DEC37E] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-extrabold truncate text-slate-800 dark:text-[#FDE68A]">
+                    <div className="text-xs font-extrabold truncate text-slate-900 dark:text-[#EDE0B8]">
                       Audio &amp; Speech
                     </div>
-                    <div className="text-[9px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9AA39C] truncate">
                       {audioItems.length} audio
                       {allSpeechClips.length > 0
                         ? ` · ${allSpeechClips.length} speech`
@@ -2121,36 +2120,36 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         ? 'Audio Scrubbing ON — Hear syllables while scrubbing playhead (click to mute)'
                         : 'Audio Scrubbing OFF — Click to hear audio grains while scrubbing'
                     }
-                    className={`p-1 rounded border transition-colors shrink-0 ${
+                    className={`p-1 rounded-lg border transition-colors shrink-0 ${
                       audioScrubEnabled
-                        ? 'bg-[#2B210E] border-[#F3C454]/70 text-[#F3C454] hover:border-[#F3C454]'
-                        : 'bg-[#0B1710] border-[#365B43]/60 text-[#6F8777] hover:text-white'
+                        ? 'bg-[#DEC37E]/25 border-[#DEC37E]/75 text-[#856A28] dark:text-[#DEC37E]'
+                        : 'bg-[#E7ECE5] dark:bg-[#0E110F] border-[#BAC4BB] dark:border-[#2C352F] text-slate-500 dark:text-[#6B756D] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {audioScrubEnabled ? <Volume2 size={11} /> : <VolumeX size={11} />}
+                    {audioScrubEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => handleToggleTrackCategory('audio')}
                   title="Hide Audio & Speech row"
-                  className="p-1 rounded text-[#9CB0A3] hover:text-white hover:bg-black/30 shrink-0"
+                  className="p-1 rounded text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-black/30 shrink-0"
                 >
-                  <Eye size={11} />
+                  <Eye size={12} />
                 </button>
               </div>
             )}
 
             {/* 2. Character Motion & Pose Label */}
             {visibleTracks.character !== false && (
-              <div className="flex-1 min-h-[54px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
+              <div className="flex-1 min-h-[54px] px-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <User size={12} className="text-[#2BB673] shrink-0" />
+                  <User size={13} className="text-[#4F7963] dark:text-[#8BB59D] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-extrabold truncate text-slate-800 dark:text-[#86EFAC]">
+                    <div className="text-xs font-extrabold truncate text-slate-900 dark:text-[#9BC2AC]">
                       {characterTargetItem?.name ?? 'Character Motion'}
                     </div>
-                    <div className="text-[9px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9AA39C] truncate">
                       {activeLayer && !activeLayer.isBase ? `${activeLayer.name} · ` : ''}
                       {motionSpans.length} clips · {activeLayerKeyframes.length} keys
                     </div>
@@ -2160,23 +2159,23 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   type="button"
                   onClick={() => handleToggleTrackCategory('character')}
                   title="Hide Character row"
-                  className="p-1 rounded text-[#9CB0A3] hover:text-white hover:bg-black/30 shrink-0"
+                  className="p-1 rounded text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-black/30 shrink-0"
                 >
-                  <Eye size={11} />
+                  <Eye size={12} />
                 </button>
               </div>
             )}
 
             {/* 2B. Emotions & Facial Expressions Label */}
             {visibleTracks.emotions !== false && (
-              <div className="flex-1 min-h-[38px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
+              <div className="flex-1 min-h-[38px] px-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <Smile size={12} className="text-[#F472B6] shrink-0" />
+                  <Smile size={13} className="text-[#B07D8E] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-extrabold truncate text-slate-800 dark:text-[#F9A8D4]">
+                    <div className="text-xs font-extrabold truncate text-slate-900 dark:text-[#D9B1BE]">
                       Emotions
                     </div>
-                    <div className="text-[9px] text-slate-500 dark:text-[#9CB0A3] truncate">
+                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9AA39C] truncate">
                       {emotionKeyframes.length} emotion key{emotionKeyframes.length === 1 ? '' : 's'}
                     </div>
                   </div>
@@ -2211,7 +2210,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       onUpdateLayerKeyframes(characterTargetItem.id, activeLayer?.id ?? 'layer_base', nextKfs);
                     }}
                     title="Add Emotion Key at current playhead"
-                    className="px-1.5 py-0.5 rounded bg-[#2E1324] border border-[#F472B6]/70 text-[#F9A8D4] hover:border-[#F3C454] text-[9px] font-black shrink-0"
+                    className="px-2 py-0.5 rounded-lg bg-[#B07D8E]/20 border border-[#B07D8E]/70 text-[#6E3F50] dark:text-[#D9B1BE] hover:border-[#DEC37E] text-[10px] font-extrabold shrink-0"
                   >
                     + Key
                   </button>
@@ -2220,23 +2219,23 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   type="button"
                   onClick={() => handleToggleTrackCategory('emotions')}
                   title="Hide Emotions row"
-                  className="p-1 rounded text-[#9CB0A3] hover:text-white hover:bg-black/30 shrink-0"
+                  className="p-1 rounded text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-black/30 shrink-0"
                 >
-                  <Eye size={11} />
+                  <Eye size={12} />
                 </button>
               </div>
             )}
 
             {/* 3. Prop / Object Keyframes Label */}
             {visibleTracks.prop !== false && (
-              <div className="flex-1 min-h-[46px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
+              <div className="flex-1 min-h-[46px] px-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <Package size={12} className="text-[#A78BFA] shrink-0" />
+                  <Package size={13} className="text-[#7E82A8] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-extrabold truncate text-slate-800 dark:text-[#DDD6FE]">
+                    <div className="text-xs font-extrabold truncate text-slate-900 dark:text-[#B5B9D6]">
                       {propTargetItem?.name ?? (propItems.length > 0 ? 'Props & Objects' : 'Props (Empty)')}
                     </div>
-                    <div className="text-[9px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9AA39C] truncate">
                       {propItems.length} prop{propItems.length === 1 ? '' : 's'} · {propKeyframes.length} keys
                     </div>
                   </div>
@@ -2245,20 +2244,20 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   type="button"
                   onClick={() => handleToggleTrackCategory('prop')}
                   title="Hide Prop row"
-                  className="p-1 rounded text-[#9CB0A3] hover:text-white hover:bg-black/30 shrink-0"
+                  className="p-1 rounded text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-black/30 shrink-0"
                 >
-                  <Eye size={11} />
+                  <Eye size={12} />
                 </button>
               </div>
             )}
 
             {/* 4. Camera & Look Label + Live Camera Dropdown */}
             {visibleTracks.camLook !== false && (
-              <div className="flex-1 min-h-[54px] px-2.5 py-1.5 flex flex-col justify-center gap-1 border-t border-[#365B43]/35">
+              <div className="flex-1 min-h-[54px] px-2.5 py-1.5 flex flex-col justify-center gap-1 border-t border-[#BAC4BB]/50 dark:border-[#2C352F]/50">
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Camera size={12} className="text-[#38BDF8] shrink-0" />
-                    <span className="text-[11px] font-extrabold truncate text-slate-800 dark:text-[#7DD3FC]">
+                    <Camera size={13} className="text-[#6398B5] shrink-0" />
+                    <span className="text-xs font-extrabold truncate text-slate-900 dark:text-[#98C2D8]">
                       Cam &amp; Look
                     </span>
                   </div>
@@ -2274,17 +2273,17 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                           ? 'Save moved camera view as key at playhead'
                           : 'Key active camera view at playhead'
                       }
-                      className={`relative p-1 rounded border transition-colors ${
+                      className={`relative p-1 rounded-lg border transition-colors ${
                         cameraPoseDirty
-                          ? 'bg-[#3C2C0E] border-[#F3C454] text-[#F3C454] shadow-[0_0_8px_rgba(243,196,84,0.45)]'
-                          : 'bg-[#0B1710] border-[#365B43] text-[#38BDF8] hover:border-[#38BDF8]'
+                          ? 'bg-[#DEC37E]/25 border-[#DEC37E] text-[#856A28] dark:text-[#DEC37E]'
+                          : 'bg-[#E7ECE5] dark:bg-[#0E110F] border-[#BAC4BB] dark:border-[#2C352F] text-[#315D75] dark:text-[#98C2D8] hover:border-[#6398B5]'
                       }`}
                     >
-                      <Camera size={10} />
+                      <Camera size={11} />
                       {cameraPoseDirty && (
                         <span
                           aria-hidden="true"
-                          className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#F3C454]"
+                          className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#DEC37E]"
                         />
                       )}
                     </button>
@@ -2293,17 +2292,17 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       onClick={() => onAddCameraLookCue('look')}
                       {...hoverBind('tlLookCue')}
                       title={showTips ? undefined : 'Add Look/Mood Cue at Playhead'}
-                      className="p-1 rounded bg-[#0B1710] border border-[#365B43] text-[#F3C454] hover:border-[#F3C454]"
+                      className="p-1 rounded-lg bg-[#E7ECE5] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[#856A28] dark:text-[#DEC37E] hover:border-[#DEC37E]"
                     >
-                      <Sun size={10} />
+                      <Sun size={11} />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleTrackCategory('camLook')}
                       title="Hide Cam & Look row"
-                      className="p-1 rounded text-[#9CB0A3] hover:text-white hover:bg-black/30"
+                      className="p-1 rounded text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-black/30"
                     >
-                      <Eye size={11} />
+                      <Eye size={12} />
                     </button>
                   </div>
                 </div>
@@ -2313,10 +2312,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   onPointerDown={(e) => e.stopPropagation()}
                   onChange={(e) => onSelectActiveCamera?.(e.target.value)}
                   {...hoverBind('tlCameraSelect')}
-                  className={`relative z-20 w-full h-5 px-1.5 rounded-md border text-[9px] font-black truncate focus:outline-none cursor-pointer transition-colors ${
+                  className={`relative z-20 w-full h-6 px-1.5 rounded-lg border text-[10px] font-bold truncate focus:outline-none cursor-pointer transition-colors ${
                     sceneState.activeCameraId !== 'studio'
-                      ? 'bg-[#0F2636] border-[#38BDF8]/80 text-[#E0F2FE]'
-                      : 'bg-[#E6F0E4] dark:bg-[#0B1710] border-[#365B43] text-slate-700 dark:text-[#9CB0A3]'
+                      ? 'bg-[#6398B5]/20 border-[#6398B5]/80 text-[#224457] dark:text-[#CBE4F2]'
+                      : 'bg-[#F3F5F2] dark:bg-[#0E110F] border-[#BAC4BB] dark:border-[#2C352F] text-slate-700 dark:text-[#D5DCD6]'
                   }`}
                 >
                   <option value="studio">Studio Orbit (Free)</option>
@@ -2331,9 +2330,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
             {/* Empty State when all tracks hidden */}
             {visibleTrackCount === 0 && (
-              <div className="flex-1 flex flex-col items-center justify-center p-3 text-center text-[#9CB0A3]">
-                <Layers size={18} className="text-[#365B43] mb-1" />
-                <span className="text-[10px] font-bold">Tracks Hidden</span>
+              <div className="flex-1 flex flex-col items-center justify-center p-3 text-center text-[#9AA39C]">
+                <Layers size={18} className="text-[#5A8770] mb-1" />
+                <span className="text-xs font-bold">Tracks Hidden</span>
               </div>
             )}
           </div>
@@ -2386,7 +2385,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 dragActionRef.current = null;
               }}
-              className="h-7 shrink-0 bg-[#C7DAC3] dark:bg-[#0B1710] border-b border-[#365B43] relative cursor-ew-resize select-none touch-none"
+              className="h-7 shrink-0 bg-[#DCE3DA] dark:bg-[#141916] border-b border-[#BAC4BB] dark:border-[#2C352F] relative cursor-ew-resize select-none touch-none"
             >
               {rulerTicks.map((t, i) => (
                 <div
@@ -2396,11 +2395,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 >
                   <div
                     className={`w-px ${
-                      t.major ? 'h-3 bg-[#365B43]' : 'h-2 bg-[#365B43]/60'
+                      t.major ? 'h-3 bg-[#7E8980] dark:bg-[#3A453D]' : 'h-2 bg-[#7E8980]/60 dark:bg-[#3A453D]/60'
                     }`}
                   />
                   {t.major && i < rulerTicks.length && (
-                    <span className="absolute top-3 left-1 text-[9px] font-mono tabular-nums text-slate-700 dark:text-[#9CB0A3] whitespace-nowrap">
+                    <span className="absolute top-3 left-1 text-[10px] font-mono tabular-nums text-slate-700 dark:text-[#9AA39C] whitespace-nowrap">
                       {t.label}
                     </span>
                   )}
@@ -2414,13 +2413,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     left: `${seamLoopWindow.startNorm * 100}%`,
                     width: `${Math.max(1.2, (seamLoopWindow.endNorm - seamLoopWindow.startNorm) * 100)}%`,
                   }}
-                  className="absolute top-0 bottom-0 bg-[#F3C454]/22 border-x-2 border-[#F3C454] z-20 pointer-events-none"
+                  className="absolute top-0 bottom-0 bg-[#DEC37E]/22 border-x-2 border-[#DEC37E] z-20 pointer-events-none"
                 >
                   <div
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="absolute top-0.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#141E18]/92 border border-[#F3C454]/75 shadow-sm pointer-events-auto whitespace-nowrap"
+                    className="absolute top-0.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#141916]/95 border border-[#DEC37E]/75 shadow-sm pointer-events-auto whitespace-nowrap"
                   >
-                    <Repeat size={8} className="text-[#F3C454] shrink-0" />
+                    <Repeat size={8} className="text-[#DEC37E] shrink-0" />
                     <button
                       type="button"
                       onClick={(e) => {
@@ -2428,7 +2427,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         onCycleSeamLoopSpeed?.();
                       }}
                       title="Click to cycle Seam Loop slow-motion speed (0.35× / 0.2× / 0.5×)"
-                      className="text-[9px] font-black font-mono text-[#F3C454] hover:text-white cursor-pointer"
+                      className="text-[10px] font-black font-mono text-[#DEC37E] hover:text-white cursor-pointer"
                     >
                       {seamLoopWindow.speed.toFixed(2).replace(/0$/, '')}×
                     </button>
@@ -2439,7 +2438,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         onClearSeamLoop?.();
                       }}
                       title="Stop Seam Loop (Esc)"
-                      className="text-[10px] leading-none font-bold text-[#9CB0A3] hover:text-white pl-0.5 cursor-pointer"
+                      className="text-[10px] leading-none font-bold text-[#9AA39C] hover:text-white pl-0.5 cursor-pointer"
                     >
                       ×
                     </button>
@@ -2468,10 +2467,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       };
                     }}
                     title={`Beat: ${beat.name} — Click to jump, drag to move`}
-                    className={`absolute top-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded text-[9px] font-black inline-flex items-center gap-0.5 cursor-pointer z-20 border ${
+                    className={`absolute top-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-black inline-flex items-center gap-0.5 cursor-pointer z-20 ${EMBOSSED_TAB_BASE} ${
                       isSel
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                        : 'bg-[#173323] text-[#6EE7B7] border-[#2BB673]'
+                        ? EMBOSSED_TAB_YELLOW
+                        : 'bg-[#1B2A21] text-[#8BB59D] border-[#5A8770]'
                     }`}
                   >
                     <Flag size={8} />
@@ -2657,7 +2656,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               }}
               className={`flex-1 ${
                 allSpeechClips.length > 0 ? 'min-h-[92px]' : 'min-h-[38px]'
-              } bg-[#D1E2CE]/65 dark:bg-[#0B1710] border-b border-[#365B43]/70 relative select-none touch-none`}
+              } bg-[#F3F5F2] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] relative select-none touch-none`}
             >
               {/* Multi-Clip Voice Audio (with Real Waveform) + Draggable Word & Phoneme/Viseme Breakdown */}
               {allSpeechClips.map(({ charId, charName, clip }) => {
@@ -2708,8 +2707,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     }}
                     className={`absolute top-1 bottom-1 rounded-lg bg-[#121614]/95 overflow-hidden flex flex-col z-10 transition-shadow ${
                       isSpeechSel
-                        ? 'border-2 border-[#F3C454] ring-2 ring-[#F3C454]/40 shadow-[0_0_12px_rgba(243,196,84,0.3)]'
-                        : 'border border-emerald-500/45 shadow-sm hover:border-[#34D399]'
+                        ? 'border border-[#DEC37E] ring-2 ring-[#DEC37E]/35 shadow-[0_0_10px_rgba(222,195,126,0.22)]'
+                        : 'border border-[#5A8770]/50 shadow-sm hover:border-[#6EA086]'
                     }`}
                   >
                     {/* Glowing Cyan Magnetic Snap Guide Line across Waveform & Words */}
@@ -2758,11 +2757,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       title={`${charName} · ${clip.name} (${clipDurSec.toFixed(1)}s) — Click to select · Drag header to move · Del to remove`}
                       className={`relative h-8 px-1.5 border-b flex items-center gap-1 cursor-grab active:cursor-grabbing shrink-0 overflow-hidden ${
                         isSpeechSel
-                          ? 'bg-[#262010]/95 border-[#F3C454]/70'
-                          : 'bg-[#122D1E]/95 border-[#2BB673]/45'
+                          ? 'bg-[#262217]/95 border-[#DEC37E]/65'
+                          : 'bg-[#16261D]/95 border-[#5A8770]/45'
                       }`}
                     >
-                      {/* Crisp Mint-Green High-Density Audio Waveform aligned 1:1 with words & phonemes */}
+                      {/* Crisp Sage-Green High-Density Audio Waveform aligned 1:1 with words & phonemes */}
                       {clip.audioClipId && (
                         <div
                           aria-hidden="true"
@@ -2776,7 +2775,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                 key={i}
                                 style={{ height: `${hPct}%` }}
                                 className={`flex-1 min-w-[1px] rounded-full ${
-                                  isHot ? 'bg-[#F3C454]/95' : 'bg-[#34D399]/80'
+                                  isHot ? 'bg-[#DEC37E]/90' : 'bg-[#6DA085]/75'
                                 }`}
                               />
                             );
@@ -2798,21 +2797,21 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       )}
 
                       <div className="relative z-10 flex items-center gap-1 min-w-0 flex-1 bg-gradient-to-r from-[#121614]/88 via-[#121614]/50 to-transparent pr-2 py-0.5 rounded">
-                        <Mic size={10} className="text-[#F3C454] shrink-0" />
-                        <span className="text-[9.5px] font-black text-[#FDE68A] truncate drop-shadow-sm">
+                        <Mic size={10} className="text-[#DEC37E] shrink-0" />
+                        <span className="text-[10px] font-black text-[#E8D9B0] truncate drop-shadow-sm">
                           {charName}
                         </span>
-                        <span className="text-[9px] font-bold text-[#DCE8DC]/85 truncate">
+                        <span className="text-[10px] font-bold text-[#DCE2DC]/85 truncate">
                           · {clip.name}
                         </span>
                         {clip.alignedBy === 'ai' && (
-                          <span className="ml-0.5 px-1 py-px rounded bg-emerald-500/20 border border-emerald-400/40 text-[7px] font-mono font-black tracking-wider text-[#34D399] shrink-0">
+                          <span className="ml-0.5 px-1 py-px rounded bg-[#5A8770]/25 border border-[#6DA085]/45 text-[10px] font-mono font-black tracking-wider text-[#8BB59D] shrink-0">
                             AI
                           </span>
                         )}
                       </div>
 
-                      <div className="relative z-10 flex items-center gap-0.5 shrink-0 bg-[#0B1B12]/75 rounded px-0.5 py-0.5">
+                      <div className="relative z-10 flex items-center gap-0.5 shrink-0 bg-[#101311]/75 rounded px-0.5 py-0.5">
                         {onGenerateSpeechClipReactions && (
                           <button
                             type="button"
@@ -2822,9 +2821,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                               onGenerateSpeechClipReactions(charId, clip.id);
                             }}
                             title="Auto-generate facial expressions (brow/squint/head accents) from vocal cues & loud peaks"
-                            className="p-0.5 rounded text-[#F9A8D4] hover:text-[#F3C454] hover:bg-black/30 shrink-0"
+                            className="p-0.5 rounded text-[#D9B1BE] hover:text-[#DEC37E] hover:bg-black/30 shrink-0"
                           >
-                            <Sparkles size={9.5} />
+                            <Sparkles size={10} />
                           </button>
                         )}
                         {onDeleteSpeechClip && (
@@ -2836,18 +2835,18 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                               onDeleteSpeechClip(charId, clip.id);
                             }}
                             title="Remove voice & phoneme clip from timeline"
-                            className="p-0.5 rounded text-[#9CB0A3] hover:text-rose-400 hover:bg-black/30 shrink-0"
+                            className="p-0.5 rounded text-[#9AA39C] hover:text-[#D9888D] hover:bg-black/30 shrink-0"
                           >
-                            <Trash2 size={9.5} />
+                            <Trash2 size={10} />
                           </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Bottom Lane: Dialogue Words (emerald-framed with Magnetic Draggable Edges) + Phoneme Chips */}
+                    {/* Bottom Lane: Dialogue Words (sage-framed with Magnetic Draggable Edges) + Phoneme Chips */}
                     <div className="relative flex-1 min-h-[46px] bg-[#121614]/95 overflow-hidden">
                       {clip.words.length === 0 ? (
-                        <div className="h-full px-2 flex items-center text-[9px] text-[#9CB0A3] italic truncate">
+                        <div className="h-full px-2 flex items-center text-[10px] text-[#9AA39C] italic truncate">
                           Voice audio only (transcribe &amp; insert phonemes for lip-sync)
                         </div>
                       ) : (
@@ -2902,7 +2901,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                               {/* Crisp Dialogue Word Label */}
                               <div
                                 title={`${word.text} (${word.start.toFixed(2)}s–${word.end.toFixed(2)}s) — Drag edges to snap to waveform (hold Shift for free drag)`}
-                                className="text-[9px] font-medium font-mono text-white/70 leading-tight truncate px-1 select-none"
+                                className="text-[10px] font-medium font-mono text-white/70 leading-tight truncate px-1 select-none"
                               >
                                 {word.text}
                               </div>
@@ -3005,12 +3004,12 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                           });
                                         }}
                                         title={`Word "${word.text}" · Phoneme ${vLabel}${chip.custom ? ' (custom)' : ''} — Click to sculpt · Double-click to split · Right-click for more`}
-                                        className={`min-w-0 px-0.5 rounded-[3px] text-[8.5px] font-black leading-none tracking-tight flex items-center justify-center truncate transition-colors border ${
+                                        className={`min-w-0 px-0.5 rounded-[3px] text-[10px] font-black leading-none tracking-tight flex items-center justify-center truncate transition-colors border ${
                                           isChipSel
-                                            ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] shadow-sm z-10'
+                                            ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B] shadow-sm z-10'
                                             : chip.custom
-                                            ? 'bg-[#2BB673]/55 text-white border-[#86EFAC]/80 hover:border-[#F3C454]'
-                                            : 'bg-[#193A27] text-white border-[#365B43] hover:bg-[#245238] hover:border-[#F3C454]'
+                                            ? 'bg-[#5A8770]/55 text-white border-[#8BB59D]/75 hover:border-[#DEC37E]'
+                                            : 'bg-[#1D2E25] text-white border-[#385244] hover:bg-[#273E32] hover:border-[#DEC37E]'
                                         }`}
                                       >
                                         <span className="truncate">
@@ -3051,7 +3050,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                           title={`Drag to resize ${phonemeShortBadge(chip.phoneme)} / ${phonemeShortBadge(nextChip.phoneme)} · Click + to insert phoneme`}
                                           className="relative w-[5px] -mx-[1.5px] shrink-0 cursor-col-resize z-20 flex items-center justify-center group/pdiv"
                                         >
-                                          <span className="w-[1.5px] h-3 rounded-full bg-white/15 group-hover/pdiv:bg-[#F3C454] group-hover/pdiv:h-full transition-all pointer-events-none" />
+                                          <span className="w-[1.5px] h-3 rounded-full bg-white/15 group-hover/pdiv:bg-[#DEC37E] group-hover/pdiv:h-full transition-all pointer-events-none" />
                                           <button
                                             type="button"
                                             aria-label={`Insert phoneme between ${phonemeShortBadge(chip.phoneme)} and ${phonemeShortBadge(nextChip.phoneme)}`}
@@ -3076,7 +3075,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                               });
                                             }}
                                             title="Insert breath (·), MBP closure, or phoneme here"
-                                            className="absolute top-0 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#0E2419] border border-[#F3C454] text-[#F3C454] hover:bg-[#F3C454] hover:text-[#171C18] flex items-center justify-center opacity-0 group-hover/word:opacity-80 group-hover/pdiv:!opacity-100 hover:!opacity-100 transition-opacity shadow-sm z-30"
+                                            className="absolute top-0 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#151D18] border border-[#DEC37E] text-[#DEC37E] hover:bg-[#DEC37E] hover:text-[#1B1D19] flex items-center justify-center opacity-0 group-hover/word:opacity-80 group-hover/pdiv:!opacity-100 hover:!opacity-100 transition-opacity shadow-sm z-30"
                                           >
                                             <Plus size={8} strokeWidth={3} />
                                           </button>
@@ -3137,10 +3136,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 return (
                   <div
                     style={{ left: `${startNorm * 100}%`, width: `${Math.max(4, durNorm * 100)}%` }}
-                    className="absolute top-1.5 bottom-1.5 rounded-lg border border-dashed border-[#2BB673]/80 bg-[#2BB673]/15 px-2 flex items-center gap-1 pointer-events-none"
+                    className="absolute top-1.5 bottom-1.5 rounded-lg border border-dashed border-[#5A8770]/75 bg-[#5A8770]/15 px-2 flex items-center gap-1 pointer-events-none"
                   >
-                    <Mic size={10} className="text-[#2BB673] shrink-0" />
-                    <span className="text-[9px] font-bold truncate text-[#6EE7B7]">
+                    <Mic size={10} className="text-[#6DA085] shrink-0" />
+                    <span className="text-[10px] font-bold truncate text-[#8BB59D]">
                       “{activeCharacter.dialogueText}”
                     </span>
                   </div>
@@ -3200,10 +3199,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         target: auTarget,
                       });
                     }}
-                    className={`absolute top-1 bottom-1 rounded-lg border-2 flex items-center px-2 gap-1.5 cursor-grab active:cursor-grabbing overflow-hidden ${
+                    className={`absolute top-1 bottom-1 rounded-lg border flex items-center px-2 gap-1.5 cursor-grab active:cursor-grabbing overflow-hidden ${
                       isSel
-                        ? 'bg-[#F3C454]/30 border-[#F3C454] shadow-[0_0_0_1px_rgba(243,196,84,0.45)]'
-                        : 'bg-[#F3C454]/18 border-[#D99B26]/80 hover:border-[#F3C454]'
+                        ? 'bg-[#DEC37E]/26 border-[#DEC37E] shadow-[0_0_0_1px_rgba(222,195,126,0.38)]'
+                        : 'bg-[#DEC37E]/15 border-[#B09346]/70 hover:border-[#DEC37E]'
                     }`}
                   >
                     {/* Left Trim Handle */}
@@ -3224,10 +3223,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         };
                       }}
                       title="Drag to trim start"
-                      className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#F3C454]/60 hover:bg-[#F3C454] cursor-ew-resize"
+                      className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#DEC37E]/55 hover:bg-[#DEC37E] cursor-ew-resize"
                     />
 
-                    <span className="text-[9px] font-black text-slate-900 dark:text-[#FFF2C6] truncate z-10 pointer-events-none">
+                    <span className="text-[10px] font-black text-slate-900 dark:text-[#EDE2C4] truncate z-10 pointer-events-none">
                       {au.name}
                     </span>
 
@@ -3239,7 +3238,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             style={{
                               height: `${Math.round(clampNum(amp, 0.1, 1) * Math.max(0.25, au.volume) * 100)}%`,
                             }}
-                            className="flex-1 min-w-[1px] rounded-full bg-[#F3C454]"
+                            className="flex-1 min-w-[1px] rounded-full bg-[#DEC37E]"
                           />
                         )
                       )}
@@ -3262,7 +3261,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         };
                       }}
                       title="Drag to trim end"
-                      className="absolute right-0 top-0 bottom-0 w-1.5 bg-[#F3C454]/60 hover:bg-[#F3C454] cursor-ew-resize"
+                      className="absolute right-0 top-0 bottom-0 w-1.5 bg-[#DEC37E]/55 hover:bg-[#DEC37E] cursor-ew-resize"
                     />
                   </div>
                 );
@@ -3389,7 +3388,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 dragActionRef.current = null;
               }}
-              className="flex-1 min-h-[54px] bg-[#DCEAD9] dark:bg-[#09140E] border-b border-[#365B43]/70 relative select-none touch-none"
+              className="flex-1 min-h-[54px] bg-[#E7ECE5]/60 dark:bg-[#111412] border-b border-[#BAC4BB] dark:border-[#2C352F] relative select-none touch-none"
             >
               {/* Chained Motion Clips */}
               {motionTargetItem &&
@@ -3468,10 +3467,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     );
                     const handleColorClass =
                       stretchMode === 'speed'
-                        ? 'bg-[#F3C454]/75 hover:bg-[#F3C454]'
+                        ? 'bg-[#DEC37E]/75 hover:bg-[#DEC37E]'
                         : stretchMode === 'loop'
-                        ? 'bg-[#2BB673]/80 hover:bg-[#4ADE80]'
-                        : 'bg-[#38BDF8]/80 hover:bg-[#7DD3FC]';
+                        ? 'bg-[#5A8770]/80 hover:bg-[#6DA085]'
+                        : 'bg-[#6398B5]/80 hover:bg-[#82B4CE]';
                     const edgeActionHint =
                       stretchMode === 'speed'
                         ? 'Drag edge to speed-stretch (shorter = faster, longer = slower)'
@@ -3548,20 +3547,20 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         title={`${step.label}${badge ? ` [${badge}]` : ''}${step.alignToPrev ? ' · Auto-Aligned to Prev' : ''}${hasCustomOverrides ? ' ★ (Personalized)' : ''} (${step.speed.toFixed(2)}x · Blend In ${step.blendIn.toFixed(2)}s / Out ${(step.blendOut ?? 0).toFixed(2)}s${
                           step.loop ? ' · Loop' : isTrimmedShorter ? ' · Trimmed' : ''
                         }) — Drag body to move or overlap · Drag corner dots for blend in/out · ${edgeActionHint}`}
-                        className={`group absolute ${laneClass} rounded-lg border-2 flex ${
+                        className={`group absolute ${laneClass} rounded-lg border flex ${
                           hasMaskedOverlays ? 'items-center' : 'items-start pt-1'
                         } gap-1 px-2 cursor-grab active:cursor-grabbing overflow-hidden ${
                           step.holdPose
                             ? isSel
-                              ? 'bg-[#6366F1]/35 border-[#F3C454] shadow-[0_0_0_1px_rgba(243,196,84,0.45)]'
-                              : 'bg-[#6366F1]/25 border-[#818CF8]'
+                              ? 'bg-[#7E82A8]/35 border-[#DEC37E] shadow-[0_0_0_1px_rgba(222,195,126,0.4)]'
+                              : 'bg-[#7E82A8]/22 border-[#7E82A8]'
                             : isOverlayMask
                             ? isSel
-                              ? 'bg-[#0EA5E9]/35 border-[#F3C454] shadow-[0_0_0_1px_rgba(243,196,84,0.45)]'
-                              : 'bg-[#0EA5E9]/22 border-[#38BDF8]'
+                              ? 'bg-[#6398B5]/35 border-[#DEC37E] shadow-[0_0_0_1px_rgba(222,195,126,0.4)]'
+                              : 'bg-[#6398B5]/22 border-[#6398B5]'
                             : isSel
-                            ? 'bg-[#2BB673]/35 border-[#F3C454] shadow-[0_0_0_1px_rgba(243,196,84,0.45)]'
-                            : 'bg-[#2BB673]/22 border-[#2BB673]'
+                            ? 'bg-[#5A8770]/35 border-[#DEC37E] shadow-[0_0_0_1px_rgba(222,195,126,0.4)]'
+                            : 'bg-[#5A8770]/22 border-[#5A8770]'
                         }`}
                       >
                         {/* Diagonal Smooth Blend-In / Overlap X-Crossfade Zone */}
@@ -3575,13 +3574,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                               preserveAspectRatio="none"
                               className="w-full h-full block"
                             >
-                              <polygon points="0,100 100,0 0,0" fill="rgba(243,196,84,0.2)" />
+                              <polygon points="0,100 100,0 0,0" fill="rgba(222,195,126,0.18)" />
                               <line
                                 x1="0"
                                 y1="100"
                                 x2="100"
                                 y2="0"
-                                stroke="rgba(243,196,84,0.85)"
+                                stroke="rgba(222,195,126,0.8)"
                                 strokeWidth="2.5"
                                 vectorEffect="non-scaling-stroke"
                               />
@@ -3591,7 +3590,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                   y1="0"
                                   x2="100"
                                   y2="100"
-                                  stroke="rgba(243,196,84,0.55)"
+                                  stroke="rgba(222,195,126,0.5)"
                                   strokeWidth="2"
                                   strokeDasharray="4 3"
                                   vectorEffect="non-scaling-stroke"
@@ -3612,13 +3611,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                               preserveAspectRatio="none"
                               className="w-full h-full block"
                             >
-                              <polygon points="0,0 100,100 100,0" fill="rgba(243,196,84,0.16)" />
+                              <polygon points="0,0 100,100 100,0" fill="rgba(222,195,126,0.15)" />
                               <line
                                 x1="0"
                                 y1="0"
                                 x2="100"
                                 y2="100"
-                                stroke="rgba(243,196,84,0.75)"
+                                stroke="rgba(222,195,126,0.72)"
                                 strokeWidth="2.5"
                                 vectorEffect="non-scaling-stroke"
                               />
@@ -3648,7 +3647,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             left: blendPct > 2 ? `${blendPct}%` : '7px',
                           }}
                           title={`Transition Blend In: ${step.blendIn.toFixed(2)}s — drag horizontally to adjust`}
-                          className="absolute top-0.5 -translate-x-1/2 w-2.5 h-2.5 rounded-sm bg-[#F3C454] border border-[#171C18] shadow-sm cursor-ew-resize z-30 opacity-80 hover:opacity-100 hover:scale-110 transition-transform"
+                          className="absolute top-0.5 -translate-x-1/2 w-2.5 h-2.5 rounded-sm bg-[#DEC37E] border border-[#1B1D19] shadow-sm cursor-ew-resize z-30 opacity-80 hover:opacity-100 hover:scale-110 transition-transform"
                         />
 
                         {/* Draggable Corner Blend-Out Handle */}
@@ -3673,7 +3672,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             right: blendOutPct > 2 ? `${blendOutPct}%` : '7px',
                           }}
                           title={`Transition Blend Out: ${(step.blendOut ?? 0).toFixed(2)}s — drag horizontally to adjust`}
-                          className={`absolute top-0.5 translate-x-1/2 w-2.5 h-2.5 rounded-sm bg-[#F3C454] border border-[#171C18] shadow-sm cursor-ew-resize z-30 transition-all hover:opacity-100 hover:scale-110 ${
+                          className={`absolute top-0.5 translate-x-1/2 w-2.5 h-2.5 rounded-sm bg-[#DEC37E] border border-[#1B1D19] shadow-sm cursor-ew-resize z-30 transition-all hover:opacity-100 hover:scale-110 ${
                             isSel ? 'opacity-85' : 'opacity-0 group-hover:opacity-80'
                           }`}
                         />
@@ -3719,14 +3718,14 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         />
 
                         {badge && (
-                          <span className="px-1 py-0 rounded bg-black/35 text-[8px] font-black tracking-wider text-[#BAE6FD] shrink-0 pointer-events-none z-10">
+                          <span className="px-1 py-0 rounded bg-black/35 text-[10px] font-black tracking-wider text-[#98C2D8] shrink-0 pointer-events-none z-10">
                             {badge}
                           </span>
                         )}
 
                         {hasCustomOverrides && (
                           <span
-                            className="w-1.5 h-1.5 rounded-full bg-[#F3C454] shadow-[0_0_6px_rgba(243,196,84,0.9)] ring-1 ring-[#F3C454]/50 shrink-0 pointer-events-none z-10"
+                            className="w-1.5 h-1.5 rounded-full bg-[#DEC37E] ring-1 ring-[#DEC37E]/50 shrink-0 pointer-events-none z-10"
                             title={
                               clipHasPuppetOverrides
                                 ? 'Personalized clip: active limb pose / hand overrides applied'
@@ -3738,23 +3737,23 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         {step.alignToPrev && (
                           <Link2
                             size={10}
-                            className="text-[#22D3EE] drop-shadow-[0_0_4px_rgba(34,211,238,0.8)] shrink-0 pointer-events-none z-10"
+                            className="text-[#6398B5] shrink-0 pointer-events-none z-10"
                           />
                         )}
 
-                        <span className="text-[10px] font-black truncate text-slate-900 dark:text-[#E8F5EC] pointer-events-none z-10">
+                        <span className="text-[11px] font-extrabold truncate text-slate-900 dark:text-[#ECEFEA] pointer-events-none z-10">
                           {step.holdPose ? `Hold · ${step.label}` : step.label} ({step.speed.toFixed(1)}x)
                         </span>
 
                         {step.loop && loopMarkers.length > 0 && (
                           <Repeat
-                            size={9}
-                            className="shrink-0 text-[#6EE7B7] pointer-events-none z-10"
+                            size={10}
+                            className="shrink-0 text-[#8BB59D] pointer-events-none z-10"
                           />
                         )}
 
                         {isTrimmedShorter && (
-                          <span className="px-1 rounded bg-[#082032]/70 text-[8px] font-black text-[#7DD3FC] shrink-0 pointer-events-none z-10">
+                          <span className="px-1 rounded bg-[#141916]/75 text-[10px] font-extrabold text-[#98C2D8] shrink-0 pointer-events-none z-10">
                             +{Math.max(0.1, (step.sourceDurationSec ?? 0) - (step.trimStartSec ?? 0) - visibleSourceSec).toFixed(1)}s
                           </span>
                         )}
@@ -3850,13 +3849,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         >
                           {/* Subtle hairline indicator at rest so seams stay clean yet discoverable */}
                           {!isActiveSeam && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#F3C454]/55 group-hover/seam:opacity-0 transition-opacity duration-150 mb-0.5" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#DEC37E]/55 group-hover/seam:opacity-0 transition-opacity duration-150 mb-0.5" />
                           )}
                           <span
                             className={`absolute bottom-0.5 w-5 h-5 rounded-full flex items-center justify-center border transition-all duration-150 ${
                               isActiveSeam
-                                ? 'opacity-100 scale-100 bg-[#F3C454] text-[#171C18] border-[#171C18] shadow-[0_0_10px_rgba(243,196,84,0.75)]'
-                                : 'opacity-0 scale-75 group-hover/seam:opacity-100 group-hover/seam:scale-100 hover:scale-110 bg-[#122018]/92 text-[#F3C454] border-[#F3C454]/80 shadow-md'
+                                ? 'opacity-100 scale-100 bg-[#DEC37E] text-[#1B1D19] border-[#9B854B] shadow-[0_0_8px_rgba(222,195,126,0.55)]'
+                                : 'opacity-0 scale-75 group-hover/seam:opacity-100 group-hover/seam:scale-100 hover:scale-110 bg-[#151D18]/92 text-[#DEC37E] border-[#DEC37E]/70 shadow-md'
                             }`}
                           >
                             <Repeat size={10} strokeWidth={2.5} />
@@ -3878,12 +3877,12 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 const isSel = isTargetSelected(kfTarget);
                 const diamondColor =
                   kf.kind === 'face'
-                    ? 'bg-[#EC4899]'
+                    ? 'bg-[#B07D8E]'
                     : kf.kind === 'pose'
-                    ? 'bg-[#2BB673]'
+                    ? 'bg-[#5A8770]'
                     : kf.holdPose
-                    ? 'bg-[#818CF8]'
-                    : 'bg-[#F3C454]';
+                    ? 'bg-[#7E82A8]'
+                    : 'bg-[#DEC37E]';
                 return (
                   <div
                     key={kf.id}
@@ -3938,7 +3937,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     <span
                       className={`w-2.5 h-2.5 rotate-45 rounded-[2px] border-[1.5px] transition-transform ${diamondColor} ${
                         isSel
-                          ? 'border-white scale-125 shadow-[0_0_8px_#F3C454]'
+                          ? 'border-white scale-125 shadow-[0_0_8px_rgba(222,195,126,0.85)]'
                           : 'border-[#171C18]'
                       }`}
                     />
@@ -3950,7 +3949,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
             {/* TRACK 2B: EMOTIONS & FACIAL EXPRESSIONS (Labeled Keys + Seamless Blend Spans) */}
             {visibleTracks.emotions !== false && (
-              <div className="flex-1 min-h-[38px] border-b border-[#365B43]/70 relative">
+              <div className="flex-1 min-h-[38px] bg-[#F3F5F2] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] relative">
                 {/* Seamless Blend Spans between consecutive emotion keys */}
                 {emotionKeyframes.map((kf, idx) => {
                   const nextKf = emotionKeyframes[idx + 1];
@@ -3964,7 +3963,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         width: `${spanW}%`,
                       }}
                       title="Smooth facial blend between emotions"
-                      className="absolute top-1/2 -translate-y-1/2 h-3 rounded-full bg-gradient-to-r from-[#F472B6]/45 via-[#C084FC]/35 to-[#F472B6]/45 border border-[#F472B6]/40 pointer-events-none"
+                      className="absolute top-1/2 -translate-y-1/2 h-3 rounded-full bg-gradient-to-r from-[#B07D8E]/40 via-[#7E82A8]/35 to-[#B07D8E]/40 border border-[#B07D8E]/45 pointer-events-none"
                     />
                   );
                 })}
@@ -4021,17 +4020,17 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                         className="absolute top-1/2 -translate-y-1/2 -translate-x-2 flex items-center gap-1 cursor-grab active:cursor-grabbing z-20"
                       >
                         <span
-                          className={`w-3 h-3 rotate-45 rounded-[2px] border-2 shrink-0 bg-[#F472B6] ${
+                          className={`w-3 h-3 rotate-45 rounded-[2px] border shrink-0 bg-[#B07D8E] ${
                             isSel
-                              ? 'border-white scale-125 shadow-[0_0_8px_#F3C454]'
+                              ? 'border-white scale-125 shadow-[0_0_8px_rgba(222,195,126,0.85)]'
                               : 'border-[#171C18]'
                           }`}
                         />
                         <span
-                          className={`px-1.5 py-0.5 rounded-md text-[9px] font-black leading-none whitespace-nowrap border shadow-sm ${
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold leading-none whitespace-nowrap border shadow-sm ${
                             isSel
-                              ? 'bg-[#F3C454] text-[#0B1710] border-white'
-                              : 'bg-[#2E1324]/95 text-[#F9A8D4] border-[#F472B6]/70'
+                              ? 'bg-[#DEC37E] text-[#1B1D19] border-white'
+                              : 'bg-[#E7ECE5] dark:bg-[#1E171B] text-[#6E3F50] dark:text-[#D9B1BE] border-[#B07D8E]/70'
                           }`}
                         >
                           {expLabel}
@@ -4083,10 +4082,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   }
                   dragActionRef.current = null;
                 }}
-                className="flex-1 min-h-[46px] bg-[#D7E2DC]/60 dark:bg-[#0B1510] border-b border-[#365B43]/70 relative select-none touch-none"
+                className="flex-1 min-h-[46px] bg-[#E7ECE5]/60 dark:bg-[#111412] border-b border-[#BAC4BB] dark:border-[#2C352F] relative select-none touch-none"
               >
                 {propItems.length === 0 ? (
-                  <div className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-slate-500 dark:text-[#748C7B] pointer-events-none select-none">
+                  <div className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-slate-500 dark:text-[#6B756D] pointer-events-none select-none">
                     No props in scene · Drag props from Assets or Scene tab
                   </div>
                 ) : (
@@ -4094,7 +4093,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     {propKeyframes.length === 0 &&
                       (!propTargetItem?.attachmentKeys ||
                         propTargetItem.attachmentKeys.length === 0) && (
-                        <div className="absolute inset-0 flex items-center justify-between px-3 text-[9px] font-bold text-slate-500 dark:text-[#748C7B] pointer-events-none select-none">
+                        <div className="absolute inset-0 flex items-center justify-between px-3 text-[11px] font-bold text-slate-500 dark:text-[#6B756D] pointer-events-none select-none">
                           <span>{propTargetItem?.name ?? 'Prop'}</span>
                           <span className="italic">
                             No keyframes · Click &quot;+ Key&quot; or Attach in Modify panel
@@ -4146,7 +4145,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                 )}s – ${(sp.end * durationSec).toFixed(2)}s`}
                                 className="absolute top-1 bottom-1 rounded-md bg-emerald-500/20 border border-emerald-400/50 pointer-events-none flex items-start pt-1 px-2 overflow-hidden z-10"
                               >
-                                <span className="text-[8.5px] font-black uppercase tracking-wider text-emerald-300/90 truncate leading-none">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-[#8BB59D] truncate leading-none">
                                   {sp.label}
                                 </span>
                               </div>
@@ -4174,8 +4173,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                   }
                                   className={`absolute bottom-[3px] -translate-x-1/2 w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shadow-sm transition-transform hover:scale-115 z-30 ${
                                     isAttach
-                                      ? 'bg-[#2BB673] border-[#07140C] text-[#07140C]'
-                                      : 'bg-[#F3C454] border-[#07140C] text-[#07140C]'
+                                      ? 'bg-[#5A8770] border-[#1B1D19] text-[#F4F7F4]'
+                                      : 'bg-[#DEC37E] border-[#1B1D19] text-[#1B1D19]'
                                   }`}
                                 >
                                   {isAttach ? <Link2 size={9} /> : <Unlink size={9} />}
@@ -4246,9 +4245,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             className="absolute bottom-[3px] -translate-x-1/2 w-4 h-4 flex items-center justify-center cursor-grab active:cursor-grabbing z-20"
                           >
                             <span
-                              className={`w-2.5 h-2.5 rotate-45 rounded-[2px] border-[1.5px] transition-transform bg-[#A78BFA] ${
+                              className={`w-2.5 h-2.5 rotate-45 rounded-[2px] border-[1.5px] transition-transform bg-[#7E82A8] ${
                                 isSel
-                                  ? 'border-white scale-125 shadow-[0_0_8px_#A78BFA]'
+                                  ? 'border-white scale-125 shadow-[0_0_8px_#7E82A8]'
                                   : 'border-[#171C18]'
                               }`}
                             />
@@ -4285,7 +4284,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 dragActionRef.current = null;
               }}
-              className="flex-1 min-h-[54px] bg-[#D1E2CE]/65 dark:bg-[#0B1710] relative select-none touch-none border-t border-[#365B43]/35"
+              className="flex-1 min-h-[54px] bg-[#F3F5F2] dark:bg-[#0E110F] relative select-none touch-none border-t border-[#BAC4BB]/50 dark:border-[#2C352F]/50"
             >
               {/* Connected Moving / Static camera shot spans between consecutive keys on the same camera */}
               {cameraTimeline.spans.map((span) => {
@@ -4297,11 +4296,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                     className={`pointer-events-none absolute top-2 bottom-2 rounded-lg border flex items-center justify-center px-2 overflow-hidden z-10 ${
                       span.isMoving
-                        ? 'bg-[#0C4A6E]/55 border-[#38BDF8]/80 text-[#E0F2FE]'
-                        : 'bg-[#102820]/45 border-[#2E503B] text-[#9CB0A3]'
+                        ? 'bg-[#6398B5]/25 border-[#6398B5]/75 text-[#224457] dark:text-[#CBE4F2]'
+                        : 'bg-[#DCE3DA]/65 dark:bg-[#191E1B]/80 border-[#BAC4BB] dark:border-[#2C352F] text-slate-600 dark:text-[#9AA39C]'
                     }`}
                   >
-                    <span className="text-[9px] font-black tracking-wide truncate">
+                    <span className="text-[10px] font-extrabold tracking-wide truncate">
                       {span.cameraName} · {span.isMoving ? 'Moving' : 'Static'}
                     </span>
                   </div>
@@ -4376,18 +4375,18 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                           }`
                         : cue.label
                     }
-                    className={`absolute top-2.5 bottom-2.5 -translate-x-1/2 px-2 rounded-lg border-2 flex items-center gap-1 cursor-grab active:cursor-grabbing z-20 ${
+                    className={`absolute top-2.5 bottom-2.5 -translate-x-1/2 px-2 rounded-lg border flex items-center gap-1 cursor-grab active:cursor-grabbing z-20 ${
                       isSel
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
+                        ? `${EMBOSSED_TAB_YELLOW}`
                         : cue.kind === 'camera'
                         ? role === 'moving'
-                          ? 'bg-[#075985] text-[#E0F2FE] border-[#7DD3FC]'
-                          : 'bg-[#0F2636] text-[#7DD3FC] border-[#38BDF8]'
-                        : 'bg-[#2B210E] text-[#FDE68A] border-[#F3C454]'
+                          ? 'bg-[#1D4A66] text-[#D8ECF7] border-[#6398B5]'
+                          : 'bg-[#142733] text-[#88B8D4] border-[#4A7691]'
+                        : 'bg-[#272216] text-[#E6D6AE] border-[#DEC37E]/75'
                     }`}
                   >
                     {cue.kind === 'camera' ? <Camera size={10} /> : <Sun size={10} />}
-                    <span className="text-[9px] font-black whitespace-nowrap">
+                    <span className="text-[10px] font-black whitespace-nowrap">
                       {cue.kind === 'camera'
                         ? `${camDisplayName} · ${role === 'moving' ? 'Moving' : 'Static'}`
                         : cue.label}
@@ -4400,16 +4399,16 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
             {/* Empty State when all tracks hidden */}
             {visibleTrackCount === 0 && (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#9CB0A3] select-none">
-                <Layers size={22} className="text-[#365B43] mb-2" />
-                <div className="text-xs font-black uppercase tracking-wider text-[#DCE8DC]">All Timeline Tracks Hidden</div>
-                <div className="text-[11px] text-[#9CB0A3] mt-1 mb-3">
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#9AA39C] select-none">
+                <Layers size={22} className="text-[#5A8770] mb-2" />
+                <div className="text-xs font-black uppercase tracking-wider text-[#E5E8E4]">All Timeline Tracks Hidden</div>
+                <div className="text-[11px] text-[#9AA39C] mt-1 mb-3">
                   Click any tab above (Character, Cam/Look, Audio, Prop) or click Show All.
                 </div>
                 <button
                   type="button"
                   onClick={handleShowAllTracks}
-                  className="px-3 py-1 rounded-lg bg-[#2BB673] text-[#0B1710] font-black text-xs hover:bg-[#4ADE80]"
+                  className={`px-3 py-1 rounded-lg text-xs ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                 >
                   Show All Tracks
                 </button>
@@ -4427,7 +4426,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     width: Math.abs(marquee.curX - marquee.startX),
                     height: Math.abs(marquee.curY - marquee.startY),
                   }}
-                  className="absolute border border-[#F3C454] bg-[#F3C454]/18 rounded-sm pointer-events-none z-40"
+                  className="absolute border border-[#DEC37E] bg-[#DEC37E]/18 rounded-sm pointer-events-none z-40"
                 />
               )}
             </div>
@@ -4435,11 +4434,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
             {/* Full-Height Playhead Needle */}
             <div
               style={{ left: `${playhead * 100}%` }}
-              className="absolute top-0 bottom-0 w-0.5 bg-[#F3C454] -translate-x-1/2 pointer-events-none z-30"
+              className="absolute top-0 bottom-0 w-0.5 bg-[#DEC37E] -translate-x-1/2 pointer-events-none z-30"
             >
               <div
-                className={`w-3 h-3 rounded-full bg-[#F3C454] border-2 border-[#171C18] -translate-x-[5px] -translate-y-0.5 ${
-                  playheadSplitTarget ? 'ring-2 ring-[#F3C454]/45' : ''
+                className={`w-3 h-3 rounded-full bg-[#DEC37E] border border-[#1B1D19] -translate-x-[5px] -translate-y-0.5 ${
+                  playheadSplitTarget ? 'ring-2 ring-[#DEC37E]/45' : ''
                 }`}
               />
             </div>
@@ -4457,7 +4456,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               top: Math.min(contextMenu.y, window.innerHeight - 230),
               left: Math.min(contextMenu.x, window.innerWidth - 175),
             }}
-            className="fixed z-50 w-44 rounded-xl bg-[#15251B] border-2 border-[#365B43] shadow-xl py-1 text-xs font-bold text-[#DCE8DC]"
+            className="fixed z-50 w-48 rounded-xl bg-[#161A17] border border-[#2C352F] shadow-xl py-1 text-xs font-bold text-[#ECEFEA]"
           >
             {(contextMenu.target.kind === 'motionClip' ||
               contextMenu.target.kind === 'keyframe') && (
@@ -4467,9 +4466,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   handleActionHoldPose(contextMenu.target);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
               >
-                <Pin size={12} className="text-[#F3C454]" />
+                <Pin size={12} className="text-[#DEC37E]" />
                 <span>Toggle Hold Pose</span>
               </button>
             )}
@@ -4481,9 +4480,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   handleActionLoop(contextMenu.target);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
               >
-                <Repeat size={12} className="text-[#2BB673]" />
+                <Repeat size={12} className="text-[#6DA085]" />
                 <span>Toggle Loop</span>
               </button>
             )}
@@ -4499,9 +4498,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   }
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
               >
-                <Sparkles size={12} className="text-[#F9A8D4]" />
+                <Sparkles size={12} className="text-[#B07D8E]" />
                 <span>Auto-React Face</span>
               </button>
             )}
@@ -4527,9 +4526,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       handleActionSnapToPrevious(ctxTarget);
                       setContextMenu(null);
                     }}
-                    className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
                   >
-                    <Sparkles size={12} className="text-[#6EE7B7]" />
+                    <Sparkles size={12} className="text-[#8BB59D]" />
                     <span>Snap Seamless to Previous</span>
                   </button>
                   <button
@@ -4538,9 +4537,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                       handleActionSplit(ctxTarget);
                       setContextMenu(null);
                     }}
-                    className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
                   >
-                    <SplitSquareHorizontal size={12} className="text-[#F3C454]" />
+                    <SplitSquareHorizontal size={12} className="text-[#DEC37E]" />
                     <span>{canCutAtPlayhead ? 'Split at Playhead (S)' : 'Split Clip in Half'}</span>
                   </button>
                 </>
@@ -4556,9 +4555,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 handleActionCut(targets);
                 setContextMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
             >
-              <Scissors size={12} className="text-[#FDA4AF]" />
+              <Scissors size={12} className="text-[#D99B9F]" />
               <span>
                 {isTargetSelected(contextMenu.target) && effectiveSelection.length > 1
                   ? `Cut ${effectiveSelection.length} Selected`
@@ -4575,7 +4574,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 handleActionCopy(targets);
                 setContextMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
             >
               <Copy size={12} />
               <span>
@@ -4591,7 +4590,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   handleActionPaste();
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] text-[#6EE7B7] flex items-center gap-2"
+                className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] text-[#8BB59D] flex items-center gap-2"
               >
                 <ClipboardPaste size={12} />
                 <span>Paste at Playhead</span>
@@ -4606,7 +4605,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   handleActionDuplicate(contextMenu.target);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+                className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
               >
                 <Copy size={12} />
                 <span>Duplicate</span>
@@ -4618,7 +4617,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 handleActionDelete(contextMenu.target);
                 setContextMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[#3A161A] text-[#F2545B] flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[#B4535A]/15 text-[#D9888D] flex items-center gap-2"
             >
               <Trash2 size={12} />
               <span>
@@ -4647,11 +4646,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               left: Math.min(window.innerWidth - 216, Math.max(8, phonemeInsertMenu.x - 104)),
               top: Math.max(8, phonemeInsertMenu.y - 88),
             }}
-            className="fixed z-[71] w-[208px] p-2 rounded-xl bg-[#0D1A12] border-2 border-[#365B43] shadow-2xl space-y-1.5"
+            className="fixed z-[71] w-[208px] p-2 rounded-xl bg-[#161A17] border border-[#2C352F] shadow-2xl space-y-1.5"
           >
-            <div className="flex items-center justify-between gap-1 px-0.5 text-[9px] font-black uppercase tracking-wider text-[#F3C454]">
+            <div className="flex items-center justify-between gap-1 px-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#DEC37E]">
               <span className="truncate">Insert in “{phonemeInsertMenu.wordText}”</span>
-              <span className="text-[#9CB0A3] font-mono shrink-0">ESC</span>
+              <span className="text-[#9AA39C] font-mono shrink-0">ESC</span>
             </div>
             <div className="grid grid-cols-5 gap-1">
               {QUICK_INSERT_PHONEMES.map((qp) => (
@@ -4687,10 +4686,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     }
                     setPhonemeInsertMenu(null);
                   }}
-                  className={`py-1 rounded text-[9px] font-black border transition-colors ${
+                  className={`py-1 rounded text-[10px] ${EMBOSSED_TAB_BASE} ${
                     qp.id === 'rest' || qp.id === 'mbp'
-                      ? 'bg-[#2BB673]/25 text-[#86EFAC] border-[#2BB673]/70 hover:bg-[#F3C454] hover:text-[#171C18] hover:border-[#171C18]'
-                      : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:bg-[#F3C454] hover:text-[#171C18] hover:border-[#171C18]'
+                      ? 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]/70 hover:bg-[#DEC37E] hover:text-[#1B1D19] hover:border-[#9B854B]'
+                      : `${EMBOSSED_TAB_DARKER} hover:bg-[#DEC37E] hover:text-[#1B1D19] hover:border-[#9B854B]`
                   }`}
                 >
                   {qp.badge}
@@ -4717,9 +4716,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
               left: Math.min(window.innerWidth - 196, Math.max(8, phonemeChipMenu.x)),
               top: Math.min(window.innerHeight - 168, Math.max(8, phonemeChipMenu.y)),
             }}
-            className="fixed z-[71] w-[188px] py-1 rounded-xl bg-[#0D1A12] border-2 border-[#365B43] shadow-2xl text-[11px] font-bold text-[#DCE8DC]"
+            className="fixed z-[71] w-[196px] py-1 rounded-xl bg-[#161A17] border border-[#2C352F] shadow-2xl text-xs font-bold text-[#ECEFEA]"
           >
-            <div className="px-3 py-1 text-[9px] font-black uppercase tracking-wider text-[#F3C454] border-b border-[#365B43]/60 truncate">
+            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#DEC37E] border-b border-white/[0.08] truncate">
               “{phonemeChipMenu.wordText}” · {phonemeShortBadge(phonemeChipMenu.phoneme)}
             </div>
             <button
@@ -4742,9 +4741,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 setPhonemeChipMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
             >
-              <Scissors size={12} className="text-[#F3C454]" />
+              <Scissors size={12} className="text-[#DEC37E]" />
               <span>Split Phoneme</span>
             </button>
             <button
@@ -4772,9 +4771,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 setPhonemeChipMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
             >
-              <Plus size={12} className="text-[#86EFAC]" />
+              <Plus size={12} className="text-[#8BB59D]" />
               <span>Insert Rest (·) After</span>
             </button>
             <button
@@ -4802,9 +4801,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 setPhonemeChipMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[#1E3628] flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[#1E2420] flex items-center gap-2"
             >
-              <Plus size={12} className="text-[#86EFAC]" />
+              <Plus size={12} className="text-[#8BB59D]" />
               <span>Insert MBP Closure After</span>
             </button>
             {phonemeChipMenu.chipCount > 1 && (
@@ -4827,7 +4826,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   }
                   setPhonemeChipMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-[#3A161A] text-[#F2545B] flex items-center gap-2 border-t border-[#365B43]/50"
+                className="w-full px-3 py-1.5 text-left hover:bg-[#B4535A]/15 text-[#D9888D] flex items-center gap-2 border-t border-[#2C352F]"
               >
                 <Trash2 size={12} />
                 <span>Delete Phoneme</span>

@@ -268,17 +268,17 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
   return (
     <aside
       aria-label="Skybox and Atmospheric Lighting Editor"
-      className="fixed top-16 right-4 bottom-4 z-40 w-[372px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl bg-white dark:bg-[#171A23] border border-slate-200/90 dark:border-white/[0.11] shadow-2xl overflow-hidden"
+      className="fixed top-16 right-4 bottom-4 z-40 w-[372px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] shadow-2xl overflow-hidden"
     >
       {/* Header */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.08]">
+      <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-[#BAC4BB]/70 dark:border-white/[0.08]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#38BDF8]/15 text-[#0EA5E9] dark:text-[#38BDF8] flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-[#6398B5]/15 text-[#3A6882] dark:text-[#78AFC9] flex items-center justify-center shrink-0">
             <CloudSun size={17} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-extrabold truncate">Skybox & Lighting</h2>
-            <p className="text-[11px] text-slate-500 dark:text-[#949BB0] truncate">
+            <h2 className="text-sm font-extrabold truncate text-[#1A201B] dark:text-[#EEF0EC]">Skybox & Lighting</h2>
+            <p className="text-[11px] text-[#5F6960] dark:text-[#9CA69D] truncate">
               {level.name}
             </p>
           </div>
@@ -289,7 +289,7 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
             type="button"
             onClick={resetAtmosphere}
             title="Reset atmosphere to default noon"
-            className="w-8 h-8 rounded-xl text-slate-500 dark:text-[#949BB0] hover:bg-slate-100 dark:hover:bg-[#232838] flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-xl text-[#5F6960] dark:text-[#9CA69D] hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420] flex items-center justify-center transition-colors"
           >
             <RotateCcw size={14} />
           </button>
@@ -297,7 +297,7 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
             type="button"
             onClick={onClose}
             title="Close Skybox & Lighting Editor"
-            className="w-8 h-8 rounded-xl text-slate-500 dark:text-[#949BB0] hover:bg-slate-100 dark:hover:bg-[#232838] flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-xl text-[#5F6960] dark:text-[#9CA69D] hover:bg-[#E7ECE5] dark:hover:bg-[#1E2420] flex items-center justify-center transition-colors"
           >
             <X size={16} />
           </button>
@@ -408,17 +408,17 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
         {/* Time-of-Day Presets */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#949BB0]">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
               Time of Day Presets
             </h3>
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-[#C5CBE0] cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#555F56] dark:text-[#CBD4CC] cursor-pointer">
               <input
                 type="checkbox"
                 checked={!!level.autoCycleTime}
                 onChange={(e) =>
                   patchLevel('toggle day/night cycle', { autoCycleTime: e.target.checked }, true)
                 }
-                className="accent-[#7C5CFF] rounded"
+                className="accent-[#DEC37E] rounded"
               />
               <span>Auto cycle</span>
             </label>
@@ -434,8 +434,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
                   onClick={() => applyTimePreset(preset)}
                   className={`group relative flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
                     isSelected
-                      ? 'border-[#7C5CFF] bg-[#7C5CFF]/10 ring-1 ring-[#7C5CFF]/40'
-                      : 'border-slate-200/80 dark:border-white/[0.08] bg-slate-50 dark:bg-[#1E2230] hover:border-[#7C5CFF]/50'
+                      ? 'border-[#DEC37E] bg-[#DEC37E]/12 ring-1 ring-[#DEC37E]/40'
+                      : 'border-[#BAC4BB]/70 dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#161A17] hover:border-[#DEC37E]/50'
                   }`}
                 >
                   <div
@@ -457,11 +457,11 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
                       <TimeOfDayIcon
                         preset={preset.id}
                         size={13}
-                        className={isSelected ? 'text-[#7C5CFF]' : 'text-slate-500 dark:text-[#949BB0]'}
+                        className={isSelected ? 'text-[#856A28] dark:text-[#DEC37E]' : 'text-[#5F6960] dark:text-[#9CA69D]'}
                       />
                       <span>{preset.label}</span>
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-[#949BB0] tabular-nums">
+                    <div className="text-[11px] font-semibold text-[#5F6960] dark:text-[#9CA69D] tabular-nums">
                       {preset.clockLabel}
                     </div>
                   </div>
@@ -473,8 +473,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
           {/* 24h Scrubber */}
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-slate-600 dark:text-[#C5CBE0]">Solar Clock</span>
-              <span className="tabular-nums font-bold text-[#7C5CFF]">
+              <span className="text-[#555F56] dark:text-[#CBD4CC]">Solar Clock</span>
+              <span className="tabular-nums font-bold text-[#856A28] dark:text-[#DEC37E]">
                 {formatClock24(effectiveHour)}
               </span>
             </div>
@@ -487,7 +487,7 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
               onChange={(e) =>
                 patchLevel('time of day', { timeOfDay: Number(e.target.value) }, false)
               }
-              className="w-full accent-[#7C5CFF]"
+              className="w-full accent-[#DEC37E]"
             />
             <div
               className="h-1.5 rounded-full w-full opacity-85"
@@ -500,13 +500,13 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
         </section>
 
         {/* Cloud Density & Wind */}
-        <section className="space-y-3 pt-3 border-t border-slate-200/80 dark:border-white/[0.08]">
+        <section className="space-y-3 pt-3 border-t border-[#BAC4BB]/70 dark:border-white/[0.08]">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#949BB0] flex items-center gap-1.5">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D] flex items-center gap-1.5">
               <Cloud size={12} />
               <span>Cloud Cover</span>
             </h3>
-            <span className="text-xs font-extrabold tabular-nums text-[#0EA5E9] dark:text-[#38BDF8]">
+            <span className="text-xs font-extrabold tabular-nums text-[#3A6882] dark:text-[#78AFC9]">
               {Math.round(cloudDensity * 100)}%
             </span>
           </div>
@@ -520,7 +520,7 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
             onChange={(e) =>
               patchLevel('cloud density', { cloudDensity: Number(e.target.value) }, false)
             }
-            className="w-full accent-[#38BDF8]"
+            className="w-full accent-[#6398B5]"
           />
 
           <div className="grid grid-cols-4 gap-1.5">
@@ -533,8 +533,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
                   onClick={() => patchLevel(`cloud density: ${cp.label}`, { cloudDensity: cp.value }, true)}
                   className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[#38BDF8]/18 text-[#0284C7] dark:text-[#38BDF8] ring-1 ring-[#38BDF8]/40'
-                      : 'bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:bg-slate-200/80 dark:hover:bg-[#272D3C]'
+                      ? 'bg-[#6398B5]/18 text-[#3A6882] dark:text-[#78AFC9] ring-1 ring-[#6398B5]/40'
+                      : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:bg-[#DCE3DA] dark:hover:bg-[#232925]'
                   }`}
                 >
                   {cp.label}
@@ -593,8 +593,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
               }}
               className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                 level.stormClouds ?? (level.weather === 'storm' || level.sky === 'storm')
-                  ? 'bg-[#6366F1] text-white'
-                  : 'bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                  ? 'bg-[#6398B5] text-white'
+                  : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
               }`}
             >
               Storm Clouds
@@ -606,8 +606,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
               }
               className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                 level.auroraEnabled
-                  ? 'bg-[#10B981] text-white'
-                  : 'bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                  ? 'bg-[#5A8770] text-[#F4F7F4]'
+                  : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
               }`}
             >
               Aurora Borealis
@@ -627,8 +627,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
         </section>
 
         {/* Atmospheric Lighting Sliders */}
-        <section className="space-y-3 pt-3 border-t border-slate-200/80 dark:border-white/[0.08]">
-          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#949BB0]">
+        <section className="space-y-3 pt-3 border-t border-[#BAC4BB]/70 dark:border-white/[0.08]">
+          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
             Atmospheric Lighting
           </h3>
 
@@ -704,9 +704,9 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
         </section>
 
         {/* Sky Tint & Weather */}
-        <section className="space-y-3 pt-3 border-t border-slate-200/80 dark:border-white/[0.08]">
+        <section className="space-y-3 pt-3 border-t border-[#BAC4BB]/70 dark:border-white/[0.08]">
           <div className="space-y-1.5">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#949BB0]">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
               Sky Atmosphere Tint
             </h3>
             <div className="grid grid-cols-3 gap-1.5">
@@ -719,8 +719,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
                     onClick={() => patchLevel(`sky mood: ${opt.label}`, { sky: opt.id }, true)}
                     className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[#7C5CFF] text-white'
-                        : 'bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:bg-slate-200/80 dark:hover:bg-[#272D3C]'
+                        ? 'bg-[#DEC37E] text-[#1B1D19]'
+                        : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:bg-[#DCE3DA] dark:hover:bg-[#232925]'
                     }`}
                   >
                     {opt.label}
@@ -731,7 +731,7 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
           </div>
 
           <div className="space-y-1.5">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#949BB0] flex items-center gap-1.5">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D] flex items-center gap-1.5">
               <CloudRain size={12} />
               <span>Weather</span>
             </h3>
@@ -762,8 +762,8 @@ export const SkyboxLightingEditorModal: React.FC<SkyboxLightingEditorModalProps>
                     }
                     className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[#7C5CFF] text-white'
-                        : 'bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:bg-slate-200/80 dark:hover:bg-[#272D3C]'
+                        ? 'bg-[#DEC37E] text-[#1B1D19]'
+                        : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:bg-[#DCE3DA] dark:hover:bg-[#232925]'
                     }`}
                   >
                     {w.label}
@@ -801,11 +801,11 @@ const SliderRow: React.FC<SliderRowProps> = ({
 }) => (
   <div className="space-y-1">
     <div className="flex items-center justify-between text-xs font-semibold">
-      <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-[#C5CBE0]">
-        {icon && <span className="text-slate-400 dark:text-[#7E869E]">{icon}</span>}
+      <span className="inline-flex items-center gap-1.5 text-[#555F56] dark:text-[#CBD4CC]">
+        {icon && <span className="text-[#5F6960] dark:text-[#9CA69D]">{icon}</span>}
         <span>{label}</span>
       </span>
-      <span className="tabular-nums text-[11px] font-bold text-slate-500 dark:text-[#949BB0]">
+      <span className="tabular-nums text-[11px] font-bold text-[#5F6960] dark:text-[#9CA69D]">
         {valueText}
       </span>
     </div>
@@ -816,7 +816,7 @@ const SliderRow: React.FC<SliderRowProps> = ({
       step={step}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full accent-[#7C5CFF]"
+      className="w-full accent-[#DEC37E]"
     />
   </div>
 );

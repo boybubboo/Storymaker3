@@ -622,12 +622,12 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
       data-ai-dock-anchor="left-panel"
       className={
         mobileDrawerMode
-          ? `w-full flex-1 h-full min-h-0 flex flex-col rounded-xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
+          ? `w-full flex-1 h-full min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
           : `w-full lg:w-[310px] xl:w-[336px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`
       }
     >
-      {/* 6 Top-Level Tabs: SCENE, ASSETS, ANIMATE, LAYERS, LOOK, BOARD */}
-      <div className="shrink-0 p-1.5 bg-[#D3E3D0] dark:bg-[#0F1C14] border-b-2 border-[#365B43] grid grid-cols-6 gap-1">
+      {/* 6 Top-Level Tabs in a Bold 3x2 Grid */}
+      <div className="shrink-0 p-2 bg-[#E7ECE5] dark:bg-[#0E110F] border-b border-[#BAC4BB] dark:border-[#2C352F] grid grid-cols-3 gap-1.5">
         {LEFT_TABS.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -636,8 +636,8 @@ export const StoryLeftPanel: React.FC<StoryLeftPanelProps> = ({
               type="button"
               onClick={() => onChangeTab(tab.id)}
               {...hoverBind(tab.helpId)}
-              className={`py-2 px-0.5 rounded-xl text-[10px] font-black tracking-wide uppercase text-center whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
-                active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+              className={`py-2 px-2 rounded-xl text-[11px] tracking-wide uppercase text-center whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                active ? `${EMBOSSED_TAB_YELLOW} font-black` : `${EMBOSSED_TAB_DARKER} font-extrabold`
               }`}
             >
               {tab.label}

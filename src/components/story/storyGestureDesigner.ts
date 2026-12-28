@@ -467,7 +467,7 @@ const HAND_SCRATCH: StoryHandPose = {
 
 const HAND_STOP: StoryHandPose = {
   preset: 'open',
-  wristBendDeg: -52,
+  wristBendDeg: 0,
   wristRotateDeg: 0,
   fingerBend: 0,
   thumbBend: 0.05,
@@ -1106,7 +1106,7 @@ export const STORY_GESTURE_PRESETS: StoryGesturePresetDef[] = [
     hasTwoHands: false,
     defaultHands: {
       left: { ...HAND_RELAXED },
-      right: { ...HAND_THUMBS_UP, wristRotateDeg: 115 },
+      right: { ...HAND_THUMBS_UP },
     },
   },
   {
@@ -1635,6 +1635,56 @@ export function isGestureSculptNonZero(delta: GesturePoseSculptDelta | null | un
     if (Math.abs(delta[k] ?? 0) > 0.05) return true;
   }
   return false;
+}
+
+const GESTURE_SCULPT_MIRROR_PAIRS: ReadonlyArray<
+  readonly [keyof GesturePoseSculptDelta, keyof GesturePoseSculptDelta, 1 | -1]
+> = [
+  ['rightShoulderRx', 'leftShoulderRx', 1],
+  ['rightShoulderRy', 'leftShoulderRy', -1],
+  ['rightShoulderRz', 'leftShoulderRz', -1],
+  ['rightUpperArmRx', 'leftUpperArmRx', 1],
+  ['rightUpperArmRy', 'leftUpperArmRy', -1],
+  ['rightUpperArmRz', 'leftUpperArmRz', -1],
+  ['rightLowerArmRx', 'leftLowerArmRx', 1],
+  ['rightLowerArmRy', 'leftLowerArmRy', -1],
+  ['rightLowerArmRz', 'leftLowerArmRz', -1],
+  ['rightHandRx', 'leftHandRx', 1],
+  ['rightHandRy', 'leftHandRy', -1],
+  ['rightHandRz', 'leftHandRz', -1],
+];
+
+/** Mirrors a GesturePoseSculptDelta across the sagittal plane (swaps L↔R arms/shoulders/wrists, flips yaw/roll). */
+export function mirrorGestureSculptDelta(
+  delta: GesturePoseSculptDelta
+): GesturePoseSculptDelta {
+  const out: GesturePoseSculptDelta = {};
+  for (const [rightKey, leftKey, sign] of GESTURE_SCULPT_MIRROR_PAIRS) {
+    const rVal = delta[rightKey];
+    const lVal = delta[leftKey];
+    if (typeof lVal === 'number' && Math.abs(lVal) > 0.05) {
+      out[rightKey] = Math.round(lVal * sign * 10) / 10;
+    }
+    if (typeof rVal === 'number' && Math.abs(rVal) > 0.05) {
+      out[leftKey] = Math.round(rVal * sign * 10) / 10;
+    }
+  }
+  if (typeof delta.headRx === 'number' && Math.abs(delta.headRx) > 0.05) {
+    out.headRx = Math.round(delta.headRx * 10) / 10;
+  }
+  if (typeof delta.headRy === 'number' && Math.abs(delta.headRy) > 0.05) {
+    out.headRy = Math.round(-delta.headRy * 10) / 10;
+  }
+  if (typeof delta.headRz === 'number' && Math.abs(delta.headRz) > 0.05) {
+    out.headRz = Math.round(-delta.headRz * 10) / 10;
+  }
+  if (typeof delta.torsoLean === 'number' && Math.abs(delta.torsoLean) > 0.05) {
+    out.torsoLean = Math.round(delta.torsoLean * 10) / 10;
+  }
+  if (typeof delta.torsoTwist === 'number' && Math.abs(delta.torsoTwist) > 0.05) {
+    out.torsoTwist = Math.round(-delta.torsoTwist * 10) / 10;
+  }
+  return out;
 }
 
 export function evaluateGestureSculptDelta(
@@ -2732,10 +2782,11 @@ export function evaluateGestureDesignerFrame(opts: {
       Math.abs(leftHandDef.wristRotateDeg ?? 0) > 0.2 ||
       Math.abs(leftHandDef.wristTiltDeg ?? 0) > 0.2)
   ) {
+    // Match rig wrist convention: left = [-bend, +rot, +tilt], right = [-bend, -rot, -tilt]
     addBone(
       bones,
       'leftHand',
-      (leftHandDef.wristBendDeg ?? 0) * wristEnv,
+      -(leftHandDef.wristBendDeg ?? 0) * wristEnv,
       (leftHandDef.wristRotateDeg ?? 0) * wristEnv,
       (leftHandDef.wristTiltDeg ?? 0) * wristEnv
     );
@@ -2749,10 +2800,35 @@ export function evaluateGestureDesignerFrame(opts: {
     addBone(
       bones,
       'rightHand',
-      (rightHandDef.wristBendDeg ?? 0) * wristEnv,
-      (rightHandDef.wristRotateDeg ?? 0) * wristEnv,
+      -(rightHandDef.wristBendDeg ?? 0) * wristEnv,
+      -(rightHandDef.wristRotateDeg ?? 0) * wristEnv,
       -(rightHandDef.wristTiltDeg ?? 0) * wristEnv
     );
+  }
+
+  // Prevent negative anticipation curve dips from hyperextending elbows backwards or over-bending wrists
+  // (skip pin-IK-solved arms so magnetic face-contact targets retain exact palm-to-pin precision)
+  if (!hasUploadedMotion) {
+    if (!pinSolvedLeft && bones.leftLowerArm && bones.leftLowerArm[0] > 0) {
+      bones.leftLowerArm = [0, bones.leftLowerArm[1], bones.leftLowerArm[2]];
+    }
+    if (!pinSolvedRight && bones.rightLowerArm && bones.rightLowerArm[0] > 0) {
+      bones.rightLowerArm = [0, bones.rightLowerArm[1], bones.rightLowerArm[2]];
+    }
+    if (!pinSolvedLeft && bones.leftHand) {
+      bones.leftHand = [
+        clampNum(bones.leftHand[0], -75, 75),
+        clampNum(bones.leftHand[1], -115, 115),
+        clampNum(bones.leftHand[2], -45, 45),
+      ];
+    }
+    if (!pinSolvedRight && bones.rightHand) {
+      bones.rightHand = [
+        clampNum(bones.rightHand[0], -75, 75),
+        clampNum(bones.rightHand[1], -115, 115),
+        clampNum(bones.rightHand[2], -45, 45),
+      ];
+    }
   }
 
   // Apply sculpted keyframes + optional live draft delta (layers cleanly on Mixamo or procedural)

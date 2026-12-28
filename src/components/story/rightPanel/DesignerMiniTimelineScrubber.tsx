@@ -58,6 +58,8 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
   className = '',
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<'playhead' | 'trimStart' | 'trimEnd' | null>(null);
+  const playheadGrabOffsetPxRef = useRef<number>(0);
   const [draggingMode, setDraggingMode] = useState<'playhead' | 'trimStart' | 'trimEnd' | null>(
     null
   );
@@ -67,35 +69,77 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
   const clampedEnd = Math.max(clampedStart, clamp01(trimEnd));
   const trimSpan = Math.max(0, clampedEnd - clampedStart);
 
-  const clientXToNorm = useCallback((clientX: number): number => {
-    const el = trackRef.current;
-    if (!el) return 0;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 1) return 0;
-    const raw = (clientX - rect.left) / rect.width;
-    return clamp01(Math.round(raw * 200) / 200);
+  const clientXToNorm = useCallback(
+    (clientX: number, offsetPx = 0, fine = false): number => {
+      const el = trackRef.current;
+      if (!el) return 0;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 1) return 0;
+      const raw = (clientX - offsetPx - rect.left) / rect.width;
+      const step = fine ? 1000 : 200;
+      return clamp01(Math.round(raw * step) / step);
+    },
+    []
+  );
+
+  const endDrag = useCallback((el: HTMLElement | null, pointerId?: number) => {
+    dragRef.current = null;
+    playheadGrabOffsetPxRef.current = 0;
+    setDraggingMode(null);
+    if (el && pointerId !== undefined && el.hasPointerCapture(pointerId)) {
+      el.releasePointerCapture(pointerId);
+    }
   }, []);
 
   const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    playheadGrabOffsetPxRef.current = 0;
+    dragRef.current = 'playhead';
     setDraggingMode('playhead');
     e.currentTarget.setPointerCapture(e.pointerId);
-    onChange(clientXToNorm(e.clientX));
+    onChange(clientXToNorm(e.clientX, 0, e.shiftKey));
   };
 
   const handleTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (draggingMode !== 'playhead') return;
+    if (dragRef.current !== 'playhead') return;
     e.preventDefault();
-    onChange(clientXToNorm(e.clientX));
+    onChange(clientXToNorm(e.clientX, playheadGrabOffsetPxRef.current, e.shiftKey));
   };
 
   const handleTrackPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (draggingMode !== 'playhead') return;
-    setDraggingMode(null);
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+    if (dragRef.current !== 'playhead') return;
+    endDrag(e.currentTarget, e.pointerId);
+  };
+
+  const handlePlayheadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = trackRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const handleCenterX = rect.left + clampedValue * rect.width;
+      playheadGrabOffsetPxRef.current = e.clientX - handleCenterX;
+    } else {
+      playheadGrabOffsetPxRef.current = 0;
     }
+    dragRef.current = 'playhead';
+    setDraggingMode('playhead');
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePlayheadPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current !== 'playhead') return;
+    e.stopPropagation();
+    e.preventDefault();
+    onChange(clientXToNorm(e.clientX, playheadGrabOffsetPxRef.current, e.shiftKey));
+  };
+
+  const handlePlayheadPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current !== 'playhead') return;
+    e.stopPropagation();
+    endDrag(e.currentTarget, e.pointerId);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -123,8 +167,8 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
 
   return (
     <div className={`select-none ${className}`}>
-      {/* Horizontal padding keeps the bold 18px playhead handle unclipped at 0% and 100% */}
-      <div className="px-2">
+      {/* Horizontal padding keeps the outward trim brackets and playhead handle unclipped at 0% and 100% */}
+      <div className={showTrimHandles ? 'px-4' : 'px-2.5'}>
         <div
           ref={trackRef}
           role="slider"
@@ -137,23 +181,26 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
           onPointerDown={handleTrackPointerDown}
           onPointerMove={handleTrackPointerMove}
           onPointerUp={handleTrackPointerUp}
-          onPointerCancel={() => setDraggingMode(null)}
-          className="group relative h-9 flex items-center cursor-ew-resize touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454] rounded-md"
+          onPointerCancel={(e) => endDrag(e.currentTarget, e.pointerId)}
+          onLostPointerCapture={() => {
+            if (dragRef.current === 'playhead') endDrag(null);
+          }}
+          className="group relative h-9 flex items-center cursor-ew-resize touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E] rounded-md"
         >
           {/* Fat Recessed Timeline Groove (18px tall) */}
-          <div className="relative w-full h-[18px] rounded-md bg-[#B7CEB4] dark:bg-[#13241A] border border-[#365B43]/80 shadow-inner overflow-hidden">
+          <div className="relative w-full h-[18px] rounded-md bg-[#DCE3DA] dark:bg-[#131915] border border-black/[0.14] dark:border-white/[0.1] shadow-inner overflow-hidden">
             {/* Subtle 25% / 50% / 75% ruler ticks */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/4 top-0 h-2 w-px bg-slate-700/25 dark:bg-[#9CB0A3]/25"
+              className="pointer-events-none absolute left-1/4 top-0 h-2 w-px bg-slate-700/20 dark:bg-[#9AA39C]/20"
             />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-0 h-3 w-px bg-slate-700/35 dark:bg-[#9CB0A3]/35"
+              className="pointer-events-none absolute left-1/2 top-0 h-3 w-px bg-slate-700/30 dark:bg-[#9AA39C]/30"
             />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-3/4 top-0 h-2 w-px bg-slate-700/25 dark:bg-[#9CB0A3]/25"
+              className="pointer-events-none absolute left-3/4 top-0 h-2 w-px bg-slate-700/20 dark:bg-[#9AA39C]/20"
             />
 
             {/* Optional Active Trim Window Tint */}
@@ -163,7 +210,7 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                   left: `${clampedStart * 100}%`,
                   width: `${trimSpan * 100}%`,
                 }}
-                className="pointer-events-none absolute inset-y-0 bg-[#2E7D4F]/30 dark:bg-[#4ADE80]/20"
+                className="pointer-events-none absolute inset-y-0 bg-[#5A8770]/22 dark:bg-[#5A8770]/20"
               />
             )}
 
@@ -173,7 +220,7 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 left: `${activeFillLeftPct}%`,
                 width: `${activeFillWidthPct}%`,
               }}
-              className="pointer-events-none absolute inset-y-0 bg-gradient-to-r from-[#246A41] to-[#2E8B57] dark:from-[#26A665] dark:to-[#4ADE80]"
+              className="pointer-events-none absolute inset-y-0 bg-gradient-to-r from-[#4D7761] to-[#68997F] dark:from-[#48715B] dark:to-[#64947A]"
             />
 
             {/* Optional Phase Markers (e.g. Action Entry / Peak) */}
@@ -182,7 +229,7 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 key={idx}
                 aria-hidden="true"
                 style={{ left: `${clamp01(m) * 100}%` }}
-                className="pointer-events-none absolute inset-y-0 w-[1.5px] bg-slate-900/40 dark:bg-[#F3C454]/45"
+                className="pointer-events-none absolute inset-y-0 w-[1.5px] bg-slate-900/30 dark:bg-[#DEC37E]/45"
               />
             ))}
 
@@ -190,13 +237,13 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
             {clampedStart > 0.004 && (
               <div
                 style={{ left: 0, width: `${clampedStart * 100}%` }}
-                className="pointer-events-none absolute inset-y-0 bg-slate-950/50 dark:bg-black/65"
+                className="pointer-events-none absolute inset-y-0 bg-slate-950/40 dark:bg-black/60"
               />
             )}
             {clampedEnd < 0.996 && (
               <div
                 style={{ left: `${clampedEnd * 100}%`, right: 0 }}
-                className="pointer-events-none absolute inset-y-0 bg-slate-950/50 dark:bg-black/65"
+                className="pointer-events-none absolute inset-y-0 bg-slate-950/40 dark:bg-black/60"
               />
             )}
           </div>
@@ -209,7 +256,7 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 left: `${clampedStart * 100}%`,
                 width: `${trimSpan * 100}%`,
               }}
-              className="pointer-events-none absolute h-[20px] border-y-2 border-[#F3C454]/85 rounded-sm z-10"
+              className="pointer-events-none absolute h-[20px] border-y-2 border-[#DEC37E]/80 rounded-sm z-10"
             />
           )}
 
@@ -226,51 +273,55 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 }}
                 style={{ left: `${clamp01(kf.timeNorm) * 100}%` }}
                 title={kf.title ?? `Jump to keyframe (${Math.round(kf.timeNorm * 100)}%)`}
-                className={`absolute -translate-x-1/2 w-3 h-3 rotate-45 border-2 shadow-sm transition-transform hover:scale-125 z-20 ${
+                className={`absolute -translate-x-1/2 w-3 h-3 rotate-45 border-[1.5px] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_1px_2px_rgba(0,0,0,0.3)] transition-transform hover:scale-125 z-20 ${
                   kf.selected
-                    ? 'bg-[#FFF5CC] border-[#0B1B12] ring-2 ring-[#F3C454]'
+                    ? 'bg-[#EDE0B2] border-[#1B1D19] ring-2 ring-[#DEC37E]'
                     : kf.hasHandPose
-                    ? 'bg-[#F3C454] border-[#0B1B12] ring-1 ring-[#38BDF8]'
-                    : 'bg-[#F3C454] border-[#0B1B12]'
+                    ? 'bg-[#DEC37E] border-[#1B1D19] ring-1 ring-[#6398B5]'
+                    : 'bg-[#DEC37E] border-[#1B1D19]'
                 }`}
               />
             ))}
 
-          {/* Draggable Trim In / Out Bracket Handles */}
+          {/* Draggable Trim In / Out Bracket Handles (anchored outward so they never block the playhead) */}
           {showTrimHandles && onTrimStartChange && (
             <button
               type="button"
               aria-label="Drag trim start"
               title={trimStartTitle ?? `Trim Start: ${Math.round(clampedStart * 100)}%`}
               onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 e.stopPropagation();
                 e.preventDefault();
+                dragRef.current = 'trimStart';
                 setDraggingMode('trimStart');
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={(e) => {
-                if (draggingMode !== 'trimStart') return;
+                if (dragRef.current !== 'trimStart') return;
                 e.stopPropagation();
                 e.preventDefault();
-                onTrimStartChange(clientXToNorm(e.clientX));
+                onTrimStartChange(clientXToNorm(e.clientX, 0, e.shiftKey));
               }}
               onPointerUp={(e) => {
-                if (draggingMode === 'trimStart') {
-                  setDraggingMode(null);
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                    e.currentTarget.releasePointerCapture(e.pointerId);
-                  }
-                }
+                if (dragRef.current !== 'trimStart') return;
+                e.stopPropagation();
+                endDrag(e.currentTarget, e.pointerId);
               }}
-              onPointerCancel={() => setDraggingMode(null)}
+              onPointerCancel={(e) => {
+                if (dragRef.current === 'trimStart') endDrag(e.currentTarget, e.pointerId);
+              }}
+              onLostPointerCapture={() => {
+                if (dragRef.current === 'trimStart') endDrag(null);
+              }}
               style={{ left: `${clampedStart * 100}%` }}
-              className={`absolute -translate-x-1/2 z-30 w-3.5 h-7 rounded-l-md border-2 border-[#0B1B12] shadow-md cursor-ew-resize flex items-center justify-center touch-none transition-colors ${
+              className={`absolute -translate-x-full z-30 w-3 h-7 rounded-l-md border border-[#1B1D19] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1.5px_3px_rgba(0,0,0,0.35)] cursor-ew-resize flex items-center justify-center touch-none transition-colors ${
                 draggingMode === 'trimStart' || clampedStart > 0.005
-                  ? 'bg-[#F3C454] hover:bg-[#FFE082]'
-                  : 'bg-[#467255] hover:bg-[#F3C454]'
+                  ? 'bg-[#DEC37E] hover:bg-[#EDE0B2]'
+                  : 'bg-[#537361] hover:bg-[#DEC37E]'
               }`}
             >
-              <span className="w-[2px] h-3 rounded-full bg-[#0B1B12]/75" />
+              <span className="w-[2px] h-3 rounded-full bg-[#1B1D19]/75" />
             </button>
           )}
 
@@ -280,57 +331,71 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
               aria-label="Drag trim end"
               title={trimEndTitle ?? `Trim End: ${Math.round(clampedEnd * 100)}%`}
               onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 e.stopPropagation();
                 e.preventDefault();
+                dragRef.current = 'trimEnd';
                 setDraggingMode('trimEnd');
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={(e) => {
-                if (draggingMode !== 'trimEnd') return;
+                if (dragRef.current !== 'trimEnd') return;
                 e.stopPropagation();
                 e.preventDefault();
-                onTrimEndChange(clientXToNorm(e.clientX));
+                onTrimEndChange(clientXToNorm(e.clientX, 0, e.shiftKey));
               }}
               onPointerUp={(e) => {
-                if (draggingMode === 'trimEnd') {
-                  setDraggingMode(null);
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                    e.currentTarget.releasePointerCapture(e.pointerId);
-                  }
-                }
+                if (dragRef.current !== 'trimEnd') return;
+                e.stopPropagation();
+                endDrag(e.currentTarget, e.pointerId);
               }}
-              onPointerCancel={() => setDraggingMode(null)}
+              onPointerCancel={(e) => {
+                if (dragRef.current === 'trimEnd') endDrag(e.currentTarget, e.pointerId);
+              }}
+              onLostPointerCapture={() => {
+                if (dragRef.current === 'trimEnd') endDrag(null);
+              }}
               style={{ left: `${clampedEnd * 100}%` }}
-              className={`absolute -translate-x-1/2 z-30 w-3.5 h-7 rounded-r-md border-2 border-[#0B1B12] shadow-md cursor-ew-resize flex items-center justify-center touch-none transition-colors ${
+              className={`absolute translate-x-0 z-30 w-3 h-7 rounded-r-md border border-[#1B1D19] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1.5px_3px_rgba(0,0,0,0.35)] cursor-ew-resize flex items-center justify-center touch-none transition-colors ${
                 draggingMode === 'trimEnd' || clampedEnd < 0.995
-                  ? 'bg-[#F3C454] hover:bg-[#FFE082]'
-                  : 'bg-[#467255] hover:bg-[#F3C454]'
+                  ? 'bg-[#DEC37E] hover:bg-[#EDE0B2]'
+                  : 'bg-[#537361] hover:bg-[#DEC37E]'
               }`}
             >
-              <span className="w-[2px] h-3 rounded-full bg-[#0B1B12]/75" />
+              <span className="w-[2px] h-3 rounded-full bg-[#1B1D19]/75" />
             </button>
           )}
 
-          {/* Bold, Unmistakable Vertical Needle + Sculpted Grab Playhead */}
+          {/* Bold Vertical Needle + Directly Grabbable Yellow Playhead (z-40, always on top) */}
           <span
             aria-hidden="true"
             style={{ left: `${clampedValue * 100}%` }}
-            className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 w-[3px] rounded-full bg-[#0B1B12]/80 z-20"
+            className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 w-[3px] rounded-full bg-[#1B1D19]/75 z-20"
           />
-          <span
-            aria-hidden="true"
+          <div
+            role="presentation"
+            title="Drag playhead to scrub (hold Shift for fine precision)"
+            onPointerDown={handlePlayheadPointerDown}
+            onPointerMove={handlePlayheadPointerMove}
+            onPointerUp={handlePlayheadPointerUp}
+            onPointerCancel={(e) => {
+              if (dragRef.current === 'playhead') endDrag(e.currentTarget, e.pointerId);
+            }}
+            onLostPointerCapture={() => {
+              if (dragRef.current === 'playhead') endDrag(null);
+            }}
             style={{ left: `${clampedValue * 100}%` }}
-            className={`pointer-events-none absolute -translate-x-1/2 z-20 w-[18px] h-8 rounded-md border-2 border-[#0B1B12] shadow-[0_2px_7px_rgba(0,0,0,0.45)] flex items-center justify-center gap-[2px] transition-transform duration-100 ${
+            className={`absolute -translate-x-1/2 z-40 w-[18px] h-8 rounded-md border border-[#1B1D19] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),inset_0_-1.5px_0_rgba(122,96,30,0.3),0_2px_6px_rgba(0,0,0,0.4)] flex items-center justify-center gap-[2px] touch-none transition-transform duration-75 ${
               draggingMode === 'playhead'
-                ? 'scale-110 bg-[#FFE082] ring-2 ring-white/85'
+                ? 'cursor-grabbing scale-110 bg-[#EDE0B2] ring-2 ring-white/75'
                 : hasUnsavedDraft
-                ? 'bg-[#F59E0B] ring-2 ring-[#F3C454]/90 group-hover:scale-105'
-                : 'bg-[#F3C454] group-hover:bg-[#FFE082] group-hover:scale-105'
+                ? 'cursor-grab bg-[#D9A75A] ring-2 ring-[#DEC37E]/85 hover:scale-105'
+                : 'cursor-grab bg-[#DEC37E] hover:bg-[#EDE0B2] hover:scale-105'
             }`}
           >
-            <span className="w-[2px] h-3.5 rounded-full bg-[#0B1B12]/80" />
-            <span className="w-[2px] h-3.5 rounded-full bg-[#0B1B12]/80" />
-          </span>
+            <span className="pointer-events-none w-[2px] h-3.5 rounded-full bg-[#1B1D19]/75" />
+            <span className="pointer-events-none w-[2px] h-3.5 rounded-full bg-[#1B1D19]/75" />
+          </div>
         </div>
 
         {/* Dedicated Keyframe Diamond Lane Below (Action & Animation Inspector) */}
@@ -339,14 +404,14 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
             className={`relative mt-0.5 ${hasAnyHandKeyMarker ? 'h-7 pt-0.5' : 'h-5 flex items-center'}`}
           >
             <div
-              className={`w-full h-[2px] rounded-full bg-[#365B43]/35 ${
+              className={`w-full h-[2px] rounded-full bg-black/[0.1] dark:bg-white/[0.12] ${
                 hasAnyHandKeyMarker ? 'mt-2' : ''
               }`}
             />
             <span
               aria-hidden="true"
               style={{ left: `${clampedValue * 100}%` }}
-              className={`pointer-events-none absolute top-0 -translate-x-1/2 w-[2px] bg-[#F3C454]/80 ${
+              className={`pointer-events-none absolute top-0 -translate-x-1/2 w-[2px] bg-[#DEC37E]/80 ${
                 hasAnyHandKeyMarker ? 'h-5' : 'bottom-0'
               }`}
             />
@@ -362,12 +427,12 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                 } ${kf.selected ? 'z-10' : 'z-[1]'}`}
               >
                 <span
-                  className={`block w-3 h-3 rotate-45 border-2 transition-transform group-hover/kf:scale-125 ${
+                  className={`block w-3 h-3 rotate-45 border-[1.5px] transition-transform group-hover/kf:scale-125 ${
                     kf.selected
-                      ? 'bg-[#FFE082] border-[#0B1B12] ring-2 ring-[#F3C454]/75 scale-110'
+                      ? 'bg-[#EDE0B2] border-[#1B1D19] ring-2 ring-[#DEC37E]/75 scale-110'
                       : kf.hasHandPose
-                      ? 'bg-[#F3C454] border-[#0B1B12]/90 ring-1 ring-sky-500 dark:ring-[#38BDF8]'
-                      : 'bg-[#F3C454] border-[#0B1B12]/90 opacity-95'
+                      ? 'bg-[#DEC37E] border-[#1B1D19]/90 ring-1 ring-[#6398B5]'
+                      : 'bg-[#DEC37E] border-[#1B1D19]/90 opacity-95'
                   }`}
                 />
                 {kf.hasHandPose && (
@@ -376,8 +441,8 @@ export const DesignerMiniTimelineScrubber: React.FC<DesignerMiniTimelineScrubber
                     aria-hidden="true"
                     className={`mt-0.5 shrink-0 transition-colors ${
                       kf.selected
-                        ? 'text-sky-700 dark:text-[#7DD3FC]'
-                        : 'text-sky-700/90 dark:text-[#38BDF8]'
+                        ? 'text-sky-700 dark:text-[#82B8D4]'
+                        : 'text-sky-700/90 dark:text-[#6398B5]'
                     }`}
                   />
                 )}

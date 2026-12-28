@@ -16284,8 +16284,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       aria-label="Story 3D Viewfinder"
       className={
         isPhoneViewport
-          ? 'relative flex-1 min-w-0 min-h-0 bg-[#0A1F13] overflow-hidden select-none'
-          : 'relative flex-1 min-w-0 min-h-0 rounded-2xl border-[3px] border-[#365B43] bg-[#0A1F13] overflow-hidden select-none'
+          ? 'relative flex-1 min-w-0 min-h-0 bg-[#0E110F] overflow-hidden select-none'
+          : 'relative flex-1 min-w-0 min-h-0 rounded-2xl border border-[#BAC4BB] dark:border-[#2C352F] bg-[#0E110F] overflow-hidden select-none'
       }
     >
       <div ref={mountRef} className="w-full h-full" />
@@ -16339,7 +16339,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 width={Math.max(0, frameRect.width - 1.5)}
                 height={Math.max(0, frameRect.height - 1.5)}
                 fill="none"
-                stroke="#F3C454"
+                stroke="#DEC37E"
                 strokeOpacity={0.85}
                 strokeWidth={1.5}
               />
@@ -16375,7 +16375,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 x={frameRect.left + frameRect.width - 8}
                 y={frameRect.top + frameRect.height - 8}
                 textAnchor="end"
-                fill="#F3C454"
+                fill="#DEC37E"
                 fillOpacity={0.92}
                 stroke="#000000"
                 strokeOpacity={0.85}
@@ -16397,15 +16397,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             aria-label="Viewport Info"
             className="pointer-events-none absolute top-1.5 left-2 right-2 z-10 flex items-center justify-center gap-x-2 text-[10.5px] font-extrabold whitespace-nowrap tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.55)]"
           >
-            <span className="text-[#F3C454] font-black max-w-[110px] truncate">
+            <span className="text-[#DEC37E] font-black max-w-[110px] truncate">
               {selectedCharacterName || 'None'}
             </span>
             <span className="text-white/35" aria-hidden="true">·</span>
-            <span className="text-[#38BDF8] font-black max-w-[100px] truncate">
+            <span className="text-[#8EB6CD] font-black max-w-[100px] truncate">
               {activeHudCameraLabel}
             </span>
             <span className="text-white/35" aria-hidden="true">·</span>
-            <span className="text-[#34D399] font-black">{currentHudSec.toFixed(2)}s</span>
+            <span className="text-[#8BB59D] font-black">{currentHudSec.toFixed(2)}s</span>
           </div>
         ) : (
           <div
@@ -16413,42 +16413,42 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             className="pointer-events-none absolute top-1.5 left-3 right-3 z-10 flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-extrabold whitespace-nowrap tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.55)]"
           >
             <span>
-              <span className="text-[#B8CEBF] font-bold mr-1">Char:</span>
-              <span className="text-[#F3C454] font-black max-w-[110px] inline-block align-bottom truncate">
+              <span className="text-[#B8C2BA] font-bold mr-1">Char:</span>
+              <span className="text-[#DEC37E] font-black max-w-[110px] inline-block align-bottom truncate">
                 {selectedCharacterName || 'None'}
               </span>
             </span>
             <span className="text-white/35" aria-hidden="true">|</span>
             <span>
-              <span className="text-[#B8CEBF] font-bold mr-1">Cam:</span>
-              <span className="text-[#38BDF8] font-black max-w-[115px] inline-block align-bottom truncate">
+              <span className="text-[#B8C2BA] font-bold mr-1">Cam:</span>
+              <span className="text-[#8EB6CD] font-black max-w-[115px] inline-block align-bottom truncate">
                 {activeHudCameraLabel}
               </span>
             </span>
             <span className="text-white/35" aria-hidden="true">|</span>
             <span>
-              <span className="text-[#B8CEBF] font-bold mr-1">Tris:</span>
-              <span className="text-white font-black">{formatHudTriCount(viewportStats.totalTriangles)}</span>
+              <span className="text-[#B8C2BA] font-bold mr-1">Tris:</span>
+              <span className="text-[#ECEFEA] font-black">{formatHudTriCount(viewportStats.totalTriangles)}</span>
             </span>
             <span className="text-white/35" aria-hidden="true">|</span>
             <span>
-              <span className="text-[#B8CEBF] font-bold mr-1">Sel:</span>
-              <span className="text-[#34D399] font-black">{formatHudTriCount(viewportStats.selectedTriangles)}</span>
+              <span className="text-[#B8C2BA] font-bold mr-1">Sel:</span>
+              <span className="text-[#8BB59D] font-black">{formatHudTriCount(viewportStats.selectedTriangles)}</span>
             </span>
             <span className="text-white/35" aria-hidden="true">|</span>
             <span>
-              <span className="text-[#B8CEBF] font-bold mr-1">VRAM:</span>
-              <span className="text-[#F3C454] font-black">{viewportStats.vramMb.toFixed(1)} MB</span>
+              <span className="text-[#B8C2BA] font-bold mr-1">VRAM:</span>
+              <span className="text-[#DEC37E] font-black">{viewportStats.vramMb.toFixed(1)} MB</span>
             </span>
             <span className="text-white/35" aria-hidden="true">|</span>
             <span>
-              <span className="text-[#B8CEBF] font-bold mr-1">CPU:</span>
-              <span className="text-white font-black">{viewportStats.cpuPct}%</span>
+              <span className="text-[#B8C2BA] font-bold mr-1">CPU:</span>
+              <span className="text-[#ECEFEA] font-black">{viewportStats.cpuPct}%</span>
             </span>
             <span className="text-white/35" aria-hidden="true">|</span>
             <span title={`Playhead Time: ${currentHudSec.toFixed(2)}s / ${sceneState.duration.toFixed(1)}s @ ${hudFps}fps`}>
-              <span className="text-[#B8CEBF] font-bold mr-1">Time:</span>
-              <span className="text-[#34D399] font-black">{currentHudSec.toFixed(2)}s</span>
+              <span className="text-[#B8C2BA] font-bold mr-1">Time:</span>
+              <span className="text-[#8BB59D] font-black">{currentHudSec.toFixed(2)}s</span>
             </span>
           </div>
         )
@@ -16456,12 +16456,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
       {orthoLockMode !== 'off' && !isPreviewMode && !springBoneDrawMode && !shaftDrawState && (
         <div
           aria-label="Orthographic Profile Lock"
-          className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#F97316]/85 shadow-lg text-[#F3F5FA]"
+          className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#111412]/95 border border-[#C9945A]/80 shadow-lg text-[#ECEFEA]"
         >
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#FDBA74] whitespace-nowrap">
+          <span className="text-[10px] font-black uppercase tracking-wider text-[#DFB684] whitespace-nowrap">
             Ortho
           </span>
-          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#08120C] border border-[#365B43]/80">
+          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#0B0D0C] border border-[#2C352F]">
             {(
               [
                 { id: 'front', label: 'Front' },
@@ -16476,8 +16476,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 onClick={() => onChangeOrthoLockMode?.(opt.id)}
                 className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-colors whitespace-nowrap ${
                   orthoLockMode === opt.id
-                    ? 'bg-[#F97316] text-[#171C18]'
-                    : 'text-[#DCE8DC] hover:text-[#FACC15]'
+                    ? 'bg-[#C9945A] text-[#14100C]'
+                    : 'text-[#DCE2DC] hover:text-[#DEC37E]'
                 }`}
               >
                 {opt.label}
@@ -16485,7 +16485,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             ))}
           </div>
           {!isPhoneViewport && (
-            <span className="text-[10px] font-semibold text-[#9CB0A3] whitespace-nowrap hidden md:inline">
+            <span className="text-[10px] font-semibold text-[#9AA39C] whitespace-nowrap hidden md:inline">
               Drag to Pan · Wheel to Magnify
             </span>
           )}
@@ -16493,7 +16493,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             type="button"
             onClick={() => onChangeOrthoLockMode?.('off')}
             title="Exit Orthographic Lock back to free 3D view"
-            className="px-2 py-0.5 rounded-md bg-[#1B2F22] border border-[#365B43] text-[10px] font-black text-[#DCE8DC] hover:border-[#FACC15] hover:text-[#FACC15] transition-colors whitespace-nowrap"
+            className="px-2 py-0.5 rounded-md bg-[#1A1F1B] border border-[#2C352F] text-[10px] font-black text-[#DCE2DC] hover:border-[#DEC37E] hover:text-[#DEC37E] transition-colors whitespace-nowrap"
           >
             3D
           </button>
@@ -16504,18 +16504,18 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           aria-label="Live Designer Stage Preview Controls"
           className={`pointer-events-auto absolute ${
             orthoLockMode !== 'off' ? 'top-16' : 'top-7'
-          } left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#F3C454]/85 shadow-xl text-[#F3F5FA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
+          } left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#111412]/95 border border-[#DEC37E]/80 shadow-xl text-[#ECEFEA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
         >
-          <span className="inline-flex items-center gap-1.5 pr-1.5 border-r border-[#365B43]/80 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-[#F3C454] shadow-[0_0_8px_#F3C454]" />
-            <span className="text-[10px] font-black uppercase tracking-wider text-[#F3C454] whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 pr-1.5 border-r border-[#2C352F] shrink-0">
+            <span className="w-2 h-2 rounded-full bg-[#DEC37E]" />
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#DEC37E] whitespace-nowrap">
               {designerPreview.kind === 'walk'
                 ? 'Walk'
                 : designerPreview.kind === 'action'
                 ? 'Action'
                 : 'Gesture'}
             </span>
-            <span className="text-[10.5px] font-bold text-[#DCE8DC] max-w-[110px] truncate hidden sm:inline">
+            <span className="text-[10.5px] font-bold text-[#DCE2DC] max-w-[110px] truncate hidden sm:inline">
               {designerPreview.label}
             </span>
           </span>
@@ -16526,15 +16526,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             title={designerPreview.playing ? 'Pause live preview' : 'Play live preview'}
             className={`px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-1 shrink-0 transition-colors ${
               designerPreview.playing
-                ? 'bg-[#F3C454] text-[#171C18]'
-                : 'bg-[#2E7D4F] text-white hover:bg-[#35915B]'
+                ? 'bg-[#DEC37E] text-[#1B1D19]'
+                : 'bg-[#5A8770] text-[#F4F7F4] hover:brightness-110'
             }`}
           >
             {designerPreview.playing ? <Pause size={10} /> : <Play size={10} />}
             <span>{designerPreview.playing ? 'Pause' : 'Play'}</span>
           </button>
 
-          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#08120C] border border-[#365B43]/80 shrink-0">
+          <div className="inline-flex items-center rounded-lg p-0.5 bg-[#0B0D0C] border border-[#2C352F] shrink-0">
             {(
               [
                 { id: 'front', label: 'Front' },
@@ -16552,7 +16552,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   )
                 }
                 title={`Frame character ${ang.label} view`}
-                className="px-1.5 py-0.5 rounded-md text-[10px] font-black text-[#DCE8DC] hover:bg-[#1B2F22] hover:text-[#F3C454] transition-colors whitespace-nowrap"
+                className="px-1.5 py-0.5 rounded-md text-[10px] font-black text-[#DCE2DC] hover:bg-[#1A1F1B] hover:text-[#DEC37E] transition-colors whitespace-nowrap"
               >
                 {ang.label}
               </button>
@@ -16560,7 +16560,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           </div>
 
           {onChangeDesignerSlowMo && (
-            <div className="inline-flex items-center rounded-lg p-0.5 bg-[#08120C] border border-[#365B43]/80 shrink-0">
+            <div className="inline-flex items-center rounded-lg p-0.5 bg-[#0B0D0C] border border-[#2C352F] shrink-0">
               {([1, 0.5, 0.25, 0.1] as const).map((rate) => {
                 const activeRate = Math.abs(designerPreview.slowMo - rate) < 0.02;
                 return (
@@ -16571,8 +16571,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     title={`Preview speed ${rate}x`}
                     className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black transition-colors whitespace-nowrap ${
                       activeRate
-                        ? 'bg-[#F3C454] text-[#171C18]'
-                        : 'text-[#DCE8DC] hover:text-[#F3C454]'
+                        ? 'bg-[#DEC37E] text-[#1B1D19]'
+                        : 'text-[#DCE2DC] hover:text-[#DEC37E]'
                     }`}
                   >
                     {rate === 1 ? '1x' : `${rate}x`}
@@ -16593,8 +16593,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
               className={`px-2 py-0.5 rounded-md text-[10px] font-black border shrink-0 transition-colors whitespace-nowrap ${
                 designerPreview.soloStage
-                  ? 'bg-[#F97316] text-[#171C18] border-[#FDBA74]'
-                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#C9945A] text-[#14100C] border-[#DFB684]'
+                  : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               Solo
@@ -16606,7 +16606,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               type="button"
               onClick={onExitDesignerPreview}
               title="Resume normal scene playback & restore timeline pose"
-              className="px-2 py-0.5 rounded-md bg-[#1B2F22] border border-[#365B43] text-[10px] font-black text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap"
+              className="px-2 py-0.5 rounded-md bg-[#1A1F1B] border border-[#2C352F] text-[10px] font-black text-[#DCE2DC] hover:border-[#DEC37E] hover:text-[#DEC37E] inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap"
             >
               <X size={10} />
               <span>Done</span>
@@ -16615,26 +16615,26 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         </div>
       )}
       {springBoneDrawMode && !isPreviewMode && (
-        <div className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#0D1A12]/95 border-2 border-[#F3C454] shadow-lg text-[#F3F5FA]">
-          <span className="text-[11px] font-black tracking-wide text-[#F3C454] uppercase">
+        <div className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#111412]/95 border border-[#DEC37E] shadow-lg text-[#ECEFEA]">
+          <span className="text-[11px] font-black tracking-wide text-[#DEC37E] uppercase">
             Draw Spring Bone
           </span>
-          <span className="text-[11px] font-semibold text-[#DCE8DC]">
+          <span className="text-[11px] font-semibold text-[#DCE2DC]">
             Drag Root → Tip ({springBoneDrawSegments} segments)
           </span>
           <button
             type="button"
             onClick={() => onCancelSpringBoneDrawMode?.()}
-            className="px-2 py-0.5 rounded-md bg-[#1B2F22] border border-[#365B43] text-[10px] font-black text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] transition-colors"
+            className="px-2 py-0.5 rounded-md bg-[#1A1F1B] border border-[#2C352F] text-[10px] font-black text-[#DCE2DC] hover:border-[#DEC37E] hover:text-[#DEC37E] transition-colors"
           >
             Esc
           </button>
         </div>
       )}
       {shaftDrawState && !isPreviewMode && (
-        <div className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#0D1A12]/92 backdrop-blur-md border border-[#F3C454] shadow-lg text-[#F3F5FA] whitespace-nowrap">
-          <Crosshair size={13} className="text-[#F3C454] shrink-0" />
-          <span className="text-[11px] font-bold text-[#F3F5FA]">
+        <div className="pointer-events-auto absolute top-7 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#111412]/92 backdrop-blur-md border border-[#DEC37E] shadow-lg text-[#ECEFEA] whitespace-nowrap">
+          <Crosshair size={13} className="text-[#DEC37E] shrink-0" />
+          <span className="text-[11px] font-bold text-[#ECEFEA]">
             {shaftDrawState.step === 'target'
               ? 'Step 1 · Click where the beam lands'
               : 'Step 2 · Click where the light comes from'}
@@ -16642,7 +16642,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           <button
             type="button"
             onClick={() => onCancelShaftDraw?.()}
-            className="px-2 py-0.5 rounded-md bg-[#1B2F22] border border-[#365B43] text-[10px] font-bold text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] transition-colors"
+            className="px-2 py-0.5 rounded-md bg-[#1A1F1B] border border-[#2C352F] text-[10px] font-bold text-[#DCE2DC] hover:border-[#DEC37E] hover:text-[#DEC37E] transition-colors"
           >
             Cancel
           </button>
@@ -16653,23 +16653,23 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           aria-label="Light Shaft Quick Controls"
           className={
             isPhoneViewport
-              ? 'pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-              : 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/88 backdrop-blur-md border border-[#365B43] shadow-lg text-[#F3F5FA]'
+              ? 'pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#111412]/95 border border-[#2C352F] shadow-lg text-[#ECEFEA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              : 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#111412]/90 backdrop-blur-md border border-[#2C352F] shadow-lg text-[#ECEFEA]'
           }
         >
-          <div className="flex items-center gap-1.5 min-w-0 pr-1 border-r border-[#365B43]/80">
+          <div className="flex items-center gap-1.5 min-w-0 pr-1 border-r border-[#2C352F]">
             <span
               aria-hidden="true"
               className="w-2.5 h-2.5 rounded-sm shrink-0 border border-white/25"
               style={{ backgroundColor: hudSelectedShaft.color }}
             />
-            <span className="text-[11px] font-bold truncate max-w-[110px] text-[#F3F5FA]">
+            <span className="text-[11px] font-bold truncate max-w-[110px] text-[#ECEFEA]">
               {hudSelectedShaft.name}
             </span>
           </div>
 
           {!hudSelectedShaft.locked && (
-            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#08120C] border border-[#2A4735] shrink-0">
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0B0D0C] border border-[#262E29] shrink-0">
               {(
                 [
                   { id: 'whole', label: 'Whole' },
@@ -16690,8 +16690,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     }}
                     className={`px-2 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-[#F3C454] text-[#121A14]'
-                        : 'text-[#C6DACB] hover:text-white'
+                        ? 'bg-[#DEC37E] text-[#1B1D19]'
+                        : 'text-[#B8C2BA] hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -16710,8 +16710,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               title={transformTool === 'rotate' ? 'Switch back to Move arrows' : 'Tilt beam angle (E)'}
               className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors ${
                 transformTool === 'rotate'
-                  ? 'bg-[#F3C454] text-[#121A14] border-[#F3C454]'
-                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                  : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               {transformTool === 'rotate' ? <Move size={11} /> : <RotateCw size={11} />}
@@ -16733,8 +16733,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
             className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors ${
               hudSelectedShaft.sourceMode === 'sun'
-                ? 'bg-[#1C3626] text-[#F3C454] border-[#3E6D50] hover:border-[#F3C454]'
-                : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                ? 'bg-[#1E2A23] text-[#DEC37E] border-[#5A8770] hover:border-[#DEC37E]'
+                : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]'
             }`}
           >
             {hudSelectedShaft.sourceMode === 'sun' ? <Sun size={11} /> : <Crosshair size={11} />}
@@ -16757,8 +16757,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
               className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors ${
                 sceneState.showLightIcons === false
-                  ? 'bg-[#F3C454] text-[#121A14] border-[#F3C454]'
-                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                  : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
               }`}
             >
               {sceneState.showLightIcons === false ? (
@@ -16782,7 +16782,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
             title={hudSelectedShaft.enabled ? 'Turn shaft light off' : 'Turn shaft light on'}
             aria-label={hudSelectedShaft.enabled ? 'Turn shaft light off' : 'Turn shaft light on'}
-            className="p-1.5 rounded-lg bg-[#15261B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] transition-colors shrink-0"
+            className="p-1.5 rounded-lg bg-[#161A17] border border-[#2C352F] text-[#DCE2DC] hover:border-[#DEC37E] hover:text-[#DEC37E] transition-colors shrink-0"
           >
             {hudSelectedShaft.enabled ? <Eye size={12} /> : <EyeOff size={12} className="opacity-55" />}
           </button>
@@ -16793,22 +16793,22 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           aria-label="Light Quick Controls"
           className={
             isPhoneViewport
-              ? 'pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-              : 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0D1A12]/88 backdrop-blur-md border border-[#365B43] shadow-lg text-[#F3F5FA]'
+              ? 'pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#111412]/95 border border-[#2C352F] shadow-lg text-[#ECEFEA] overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              : 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#111412]/90 backdrop-blur-md border border-[#2C352F] shadow-lg text-[#ECEFEA]'
           }
         >
-          <div className="flex items-center gap-1.5 min-w-0 pr-1 border-r border-[#365B43]/80">
+          <div className="flex items-center gap-1.5 min-w-0 pr-1 border-r border-[#2C352F]">
             <span
               aria-hidden="true"
               className="w-2.5 h-2.5 rounded-sm shrink-0 border border-white/25"
               style={{ backgroundColor: hudSelectedLight.color }}
             />
-            <span className="text-[11px] font-bold truncate max-w-[115px] text-[#F3F5FA]">
+            <span className="text-[11px] font-bold truncate max-w-[115px] text-[#ECEFEA]">
               {hudSelectedLight.name}
             </span>
           </div>
 
-          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#08120C] border border-[#2A4735] shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0B0D0C] border border-[#262E29] shrink-0">
             {(
               [
                 { id: 'directional', label: 'Directional' },
@@ -16821,8 +16821,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 onClick={() => onUpdateLight(hudSelectedLight.id, { kind: opt.id })}
                 className={`px-2 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
                   hudSelectedLight.kind === opt.id
-                    ? 'bg-[#F3C454] text-[#121A14]'
-                    : 'text-[#C6DACB] hover:text-white'
+                    ? 'bg-[#DEC37E] text-[#1B1D19]'
+                    : 'text-[#B8C2BA] hover:text-white'
                 }`}
               >
                 {opt.label}
@@ -16841,8 +16841,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
               className={`px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                 sceneState.look.soloLightId === hudSelectedLight.id
-                  ? 'bg-[#F3C454] text-[#121A14] border-[#F3C454]'
-                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                  : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]'
               }`}
             >
               {sceneState.look.soloLightId === hudSelectedLight.id ? 'Solo On' : 'Solo'}
@@ -16865,8 +16865,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               }
               className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors ${
                 sceneState.showLightIcons === false
-                  ? 'bg-[#F3C454] text-[#121A14] border-[#F3C454]'
-                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                  ? 'bg-[#DEC37E] text-[#1B1D19] border-[#DEC37E]'
+                  : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
               }`}
             >
               {sceneState.showLightIcons === false ? (
@@ -16890,7 +16890,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
             title={hudSelectedLight.visible ? 'Turn light off' : 'Turn light on'}
             aria-label={hudSelectedLight.visible ? 'Turn light off' : 'Turn light on'}
-            className="p-1.5 rounded-lg bg-[#15261B] border border-[#365B43] text-[#DCE8DC] hover:border-[#F3C454] hover:text-[#F3C454] transition-colors shrink-0"
+            className="p-1.5 rounded-lg bg-[#161A17] border border-[#2C352F] text-[#DCE2DC] hover:border-[#DEC37E] hover:text-[#DEC37E] transition-colors shrink-0"
           >
             {hudSelectedLight.visible ? <Eye size={12} /> : <EyeOff size={12} className="opacity-55" />}
           </button>
@@ -16904,14 +16904,14 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
         return (
         <div
           aria-label="Pose Assist Quick Controls"
-          className="pointer-events-auto absolute bottom-3 left-3 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA]"
+          className="pointer-events-auto absolute bottom-3 left-3 z-20 max-w-[calc(100%-24px)] flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#111412]/95 border border-[#2C352F] shadow-lg text-[#ECEFEA]"
         >
           {onToggleMarionetteMode && (
             <button
               type="button"
               onClick={() => onToggleMarionetteMode()}
               title="Enter Live Poser — hide heavy gizmos and drag floating joint dots with full-body reach"
-              className="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border bg-[#15261B] text-[#F3C454] border-[#365B43] hover:border-[#F3C454] transition-colors whitespace-nowrap"
+              className="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border bg-[#161A17] text-[#DEC37E] border-[#2C352F] hover:border-[#DEC37E] transition-colors whitespace-nowrap"
             >
               <Hand size={10} />
               <span>Live Poser</span>
@@ -16927,15 +16927,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
             className={`px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border transition-colors whitespace-nowrap ${
               showControllerDots
-                ? 'bg-[#2BB673]/18 text-[#A7F3D0] border-[#2BB673]/60 hover:border-[#2BB673]'
-                : 'bg-[#15261B] text-[#8EA594] border-[#365B43]/80 hover:border-[#DCE8DC] hover:text-[#DCE8DC]'
+                ? 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]/65 hover:border-[#5A8770]'
+                : 'bg-[#161A17] text-[#8D968F] border-[#2C352F] hover:border-[#DCE2DC] hover:text-[#DCE2DC]'
             }`}
           >
             <CircleDot size={10} />
             <span>Joint Dots</span>
           </button>
           {showControllerDots && marionetteHoverLabel && (
-            <span className="px-1.5 py-0.5 rounded-md bg-[#15261B] border border-[#F3C454]/40 text-[10px] font-bold text-[#F3C454] whitespace-nowrap">
+            <span className="px-1.5 py-0.5 rounded-md bg-[#161A17] border border-[#DEC37E]/40 text-[10px] font-bold text-[#DEC37E] whitespace-nowrap">
               {marionetteHoverLabel}
             </span>
           )}
@@ -16947,13 +16947,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               title={`${selectedLimbPinned ? 'Unpin' : 'Pin'} ${LIMB_PIN_LABELS[selectedLimbPinId]} (Shortcut: P · or double-click limb in 3D)`}
               className={`px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border transition-colors whitespace-nowrap ${
                 selectedLimbPinned
-                  ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673] hover:bg-[#2BB673]/35'
-                  : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                  ? 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770] hover:bg-[#5A8770]/35'
+                  : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
               }`}
             >
-              <Pin size={10} className={selectedLimbPinned ? 'rotate-45 text-[#2BB673]' : 'opacity-75'} />
+              <Pin size={10} className={selectedLimbPinned ? 'rotate-45 text-[#8BB59D]' : 'opacity-75'} />
               <span>{selectedLimbPinned ? `${LIMB_PIN_LABELS[selectedLimbPinId]} Pinned` : `Pin ${LIMB_PIN_LABELS[selectedLimbPinId]}`}</span>
-              <kbd className="ml-0.5 px-1 py-0 rounded bg-[#0A1710] border border-[#365B43] text-[9px] font-mono text-[#F3C454]">
+              <kbd className="ml-0.5 px-1 py-0 rounded bg-[#0E110F] border border-[#2C352F] text-[10px] font-mono text-[#DEC37E]">
                 P
               </kbd>
             </button>
@@ -16963,10 +16963,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             !(hudPosePinnedIds.length === 1 && hudPosePinnedIds[0] === selectedLimbPinId) && (
             <div
               {...hoverBind('poseLimbPins')}
-              className="flex items-center gap-1 pr-1.5 border-r border-[#365B43]/80"
+              className="flex items-center gap-1 pr-1.5 border-r border-[#2C352F]"
             >
-              <Pin size={11} className="text-[#2BB673] rotate-45 shrink-0" />
-              <span className="text-[10.5px] font-extrabold text-[#DCE8DC] whitespace-nowrap">
+              <Pin size={11} className="text-[#8BB59D] rotate-45 shrink-0" />
+              <span className="text-[10.5px] font-extrabold text-[#DCE2DC] whitespace-nowrap">
                 {hudPosePinnedIds.length === 1
                   ? `${LIMB_PIN_LABELS[hudPosePinnedIds[0]]} pinned`
                   : `${hudPosePinnedIds.length} limbs pinned`}
@@ -16976,7 +16976,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   type="button"
                   onClick={() => onToggleLimbPin(hudSelectedChar.id, hudPosePinnedIds[0])}
                   title="Release this limb pin"
-                  className="ml-0.5 px-1.5 py-0.5 rounded-md bg-[#15261B] hover:bg-[#1E3626] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-bold text-[#F3C454] transition-colors whitespace-nowrap"
+                  className="ml-0.5 px-1.5 py-0.5 rounded-md bg-[#161A17] hover:bg-[#1E2420] border border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-bold text-[#DEC37E] transition-colors whitespace-nowrap"
                 >
                   Unpin
                 </button>
@@ -16985,7 +16985,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   type="button"
                   onClick={() => onUnpinAllLimbs(hudSelectedChar.id)}
                   title="Release all pinned hands & feet (Shift+P)"
-                  className="ml-0.5 px-1.5 py-0.5 rounded-md bg-[#15261B] hover:bg-[#1E3626] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-bold text-[#F3C454] transition-colors whitespace-nowrap"
+                  className="ml-0.5 px-1.5 py-0.5 rounded-md bg-[#161A17] hover:bg-[#1E2420] border border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-bold text-[#DEC37E] transition-colors whitespace-nowrap"
                 >
                   Unpin All
                 </button>
@@ -17008,8 +17008,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
             className={`px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 border transition-colors whitespace-nowrap ${
               hudSelectedChar.puppetClamp !== false
-                ? 'bg-[#2BB673]/20 text-[#6EE7B7] border-[#2BB673]/70 hover:border-[#2BB673]'
-                : 'bg-[#F3C454]/20 text-[#F3C454] border-[#F3C454]/70 hover:border-[#F3C454]'
+                ? 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]/70 hover:border-[#5A8770]'
+                : 'bg-[#DEC37E]/20 text-[#DEC37E] border-[#DEC37E]/70 hover:border-[#DEC37E]'
             }`}
           >
             {hudSelectedChar.puppetClamp !== false ? <Lock size={10} /> : <Unlock size={10} />}
@@ -17029,7 +17029,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 })
               }
               title={`Pose Intent: ${hudPoseIntent} — click to reset back to Neutral`}
-              className="px-2 py-0.5 rounded-lg bg-[#15261B] hover:bg-[#1E3626] border border-[#365B43] hover:border-[#F3C454] text-[10.5px] font-bold text-[#F3C454] capitalize transition-colors whitespace-nowrap"
+              className="px-2 py-0.5 rounded-lg bg-[#161A17] hover:bg-[#1E2420] border border-[#2C352F] hover:border-[#DEC37E] text-[10.5px] font-bold text-[#DEC37E] capitalize transition-colors whitespace-nowrap"
             >
               {hudPoseIntent} ×
             </button>
@@ -17041,7 +17041,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               {...hoverBind('poseCaptureRagdoll')}
               onClick={() => onCaptureRagdollPose(hudSelectedChar.id)}
               title="Snapshot this live Ragdoll collapse into editable joints & keyframes"
-              className="px-2 py-0.5 rounded-lg bg-[#F3C454] hover:bg-[#F7D275] text-[#171C18] border border-[#171C18]/40 text-[10.5px] font-black inline-flex items-center gap-1 shadow-sm transition-colors whitespace-nowrap"
+              className="px-2 py-0.5 rounded-lg bg-[#DEC37E] hover:bg-[#E7D094] text-[#1B1D19] border border-[#9B854B] text-[10.5px] font-black inline-flex items-center gap-1 shadow-sm transition-colors whitespace-nowrap"
             >
               <Camera size={10} />
               <span>Capture Pose</span>
@@ -17113,8 +17113,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
           >
             {!marionetteDockCollapsed && !isPhoneViewport && (
-              <div className="text-[10.5px] font-semibold text-[#D6E7DB] whitespace-nowrap [text-shadow:0_1px_3px_rgba(0,0,0,0.92)]">
-                <span className="text-[#F3C454] font-bold">{activeLabel}</span>
+              <div className="text-[10.5px] font-semibold text-[#C4CCC5] whitespace-nowrap [text-shadow:0_1px_3px_rgba(0,0,0,0.92)]">
+                <span className="text-[#DEC37E] font-bold">{activeLabel}</span>
                 <span className="mx-1.5 text-white/35">·</span>
                 <span>Drag dot to pose</span>
                 <span className="mx-1.5 text-white/35">·</span>
@@ -17125,12 +17125,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             )}
 
             {marionetteDockCollapsed ? (
-              <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA]">
+              <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-xl bg-[#0E110F]/95 border border-[#2C352F] shadow-lg text-[#F3F5F2]">
                 <button
                   type="button"
                   onClick={() => setMarionetteDockCollapsed(false)}
                   title="Expand Live Poser controls"
-                  className="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 text-[#F3C454] hover:bg-[#15261B] transition-colors whitespace-nowrap"
+                  className="px-2 py-0.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 text-[#DEC37E] hover:bg-[#161A17] transition-colors whitespace-nowrap"
                 >
                   <ChevronUp size={11} />
                   <span>Live Poser</span>
@@ -17139,7 +17139,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   type="button"
                   onClick={() => onToggleMarionetteMode?.()}
                   title="Exit Live Poser"
-                  className="px-1.5 py-0.5 rounded-lg text-[10px] font-bold text-[#B8CEBF] hover:text-white hover:bg-[#15261B] transition-colors whitespace-nowrap"
+                  className="px-1.5 py-0.5 rounded-lg text-[10px] font-bold text-[#B8C2BA] hover:text-white hover:bg-[#161A17] transition-colors whitespace-nowrap"
                 >
                   Done
                 </button>
@@ -17150,9 +17150,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   <div
                     role="menu"
                     aria-label="More Live Poser Controls"
-                    className="absolute bottom-full mb-2 right-0 z-30 w-56 p-2 rounded-2xl bg-[#0D1A12]/98 border-2 border-[#365B43] shadow-2xl flex flex-col gap-1.5 text-[#F3F5FA]"
+                    className="absolute bottom-full mb-2 right-0 z-30 w-56 p-2 rounded-2xl bg-[#0E110F]/98 border border-[#2C352F] shadow-2xl flex flex-col gap-1.5 text-[#F3F5F2]"
                   >
-                    <div className="px-1.5 pb-1 border-b border-[#243F2F] flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-[#9CB0A3]">
+                    <div className="px-1.5 pb-1 border-b border-[#262E29] flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-[#9AA39C]">
                       <span>More Controls</span>
                       <button
                         type="button"
@@ -17160,7 +17160,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                           setMobilePoserMoreOpen(false);
                           setMarionetteDockCollapsed(true);
                         }}
-                        className="text-[#F3C454] hover:text-white inline-flex items-center gap-0.5"
+                        className="text-[#DEC37E] hover:text-white inline-flex items-center gap-0.5"
                       >
                         <ChevronDown size={11} />
                         <span>Minimize</span>
@@ -17191,7 +17191,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                             });
                             setMobilePoserMoreOpen(false);
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#2B2412] border border-[#F3C454]/70 text-[#F3C454] text-[11px] font-bold flex items-center justify-between"
+                          className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#241E12] border border-[#DEC37E]/65 text-[#DEC37E] text-[11px] font-bold flex items-center justify-between"
                         >
                           <span className="inline-flex items-center gap-1.5">
                             <Magnet size={12} />
@@ -17209,7 +17209,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                           onSwapPlantedFoot(hudSelectedChar.id);
                           setMobilePoserMoreOpen(false);
                         }}
-                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#2BB673]/25 border border-[#2BB673] text-[#6EE7B7] text-[11px] font-bold flex items-center gap-1.5"
+                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#5A8770]/25 border border-[#5A8770] text-[#8BB59D] text-[11px] font-bold flex items-center gap-1.5"
                       >
                         <ArrowLeftRight size={12} />
                         <span>Swap Planted Foot</span>
@@ -17225,7 +17225,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                               onKeyLimbPins(hudSelectedChar.id);
                               setMobilePoserMoreOpen(false);
                             }}
-                            className="min-h-[36px] px-2 rounded-xl bg-[#15261B] border border-[#365B43] text-[#F3C454] text-[11px] font-bold"
+                            className="min-h-[36px] px-2 rounded-xl bg-[#161A17] border border-[#2C352F] text-[#DEC37E] text-[11px] font-bold"
                           >
                             Key Pins
                           </button>
@@ -17237,7 +17237,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                               onUnpinAllLimbs(hudSelectedChar.id);
                               setMobilePoserMoreOpen(false);
                             }}
-                            className="min-h-[36px] px-2 rounded-xl bg-[#15261B] border border-[#365B43] text-[#DCE8DC] text-[11px] font-bold"
+                            className="min-h-[36px] px-2 rounded-xl bg-[#161A17] border border-[#2C352F] text-[#DCE2DC] text-[11px] font-bold"
                           >
                             Clear Pins
                           </button>
@@ -17255,8 +17255,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         }}
                         className={`w-full min-h-[36px] px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-between ${
                           canSmooth
-                            ? 'bg-[#15261B] border-[#365B43] text-[#DCE8DC]'
-                            : 'bg-[#101E15] border-[#243C2D] text-[#607968] cursor-not-allowed'
+                            ? 'bg-[#161A17] border-[#2C352F] text-[#DCE2DC]'
+                            : 'bg-[#111412] border-[#262E29] text-[#667069] cursor-not-allowed'
                         }`}
                       >
                         <span className="inline-flex items-center gap-1.5">
@@ -17270,13 +17270,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       <button
                         type="button"
                         onClick={onCycleMarionetteOnionMode}
-                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#15261B] border border-[#365B43] text-[#DCE8DC] text-[11px] font-bold flex items-center justify-between"
+                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#161A17] border border-[#2C352F] text-[#DCE2DC] text-[11px] font-bold flex items-center justify-between"
                       >
                         <span className="inline-flex items-center gap-1.5">
                           <Ghost size={12} />
                           <span>Onion-Skin</span>
                         </span>
-                        <span className="text-[10px] font-black text-[#F3C454] uppercase">{onionLabel}</span>
+                        <span className="text-[10px] font-extrabold text-[#DEC37E] uppercase">{onionLabel}</span>
                       </button>
                     )}
 
@@ -17284,17 +17284,17 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       <button
                         type="button"
                         onClick={onToggleMarionetteShowTrail}
-                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#15261B] border border-[#365B43] text-[#DCE8DC] text-[11px] font-bold flex items-center justify-between"
+                        className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#161A17] border border-[#2C352F] text-[#DCE2DC] text-[11px] font-bold flex items-center justify-between"
                       >
                         <span>Motion Trail</span>
-                        <span className={`text-[10px] font-black uppercase ${marionetteShowTrail ? 'text-[#6EE7B7]' : 'text-[#8EA797]'}`}>
+                        <span className={`text-[10px] font-extrabold uppercase ${marionetteShowTrail ? 'text-[#8BB59D]' : 'text-[#9AA39C]'}`}>
                           {marionetteShowTrail ? 'On' : 'Off'}
                         </span>
                       </button>
                     )}
 
                     {onSaveCharacterPose && (
-                      <div className="pt-1.5 border-t border-[#243F2F] flex justify-center">
+                      <div className="pt-1.5 border-t border-[#262E29] flex justify-center">
                         <StoryViewportPoseControls
                           charId={hudSelectedChar.id}
                           charName={hudSelectedChar.name}
@@ -17313,7 +17313,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     ref={mirrorMenuRef}
                     role="menu"
                     aria-label="Mirror Pose Actions"
-                    className="absolute bottom-full mb-2 right-0 z-30 w-44 p-1.5 rounded-xl bg-[#0D1A12]/98 border-2 border-[#365B43] shadow-2xl flex flex-col gap-1"
+                    className="absolute bottom-full mb-2 right-0 z-30 w-44 p-1.5 rounded-xl bg-[#0E110F]/98 border border-[#2C352F] shadow-2xl flex flex-col gap-1"
                   >
                     {onCopyPuppetPoseSide && (
                       <>
@@ -17324,10 +17324,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                             setMirrorMenuOpen(false);
                             onCopyPuppetPoseSide(hudSelectedChar.id, 'left');
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE8DC] flex items-center justify-between"
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE2DC] flex items-center justify-between"
                         >
                           <span>Match L → R</span>
-                          <span className="text-[9.5px] text-[#8EA797]">Copy</span>
+                          <span className="text-[10px] text-[#9AA39C]">Copy</span>
                         </button>
                         <button
                           type="button"
@@ -17336,10 +17336,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                             setMirrorMenuOpen(false);
                             onCopyPuppetPoseSide(hudSelectedChar.id, 'right');
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE8DC] flex items-center justify-between"
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE2DC] flex items-center justify-between"
                         >
                           <span>Match R → L</span>
-                          <span className="text-[9.5px] text-[#8EA797]">Copy</span>
+                          <span className="text-[10px] text-[#9AA39C]">Copy</span>
                         </button>
                       </>
                     )}
@@ -17351,21 +17351,21 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                           setMirrorMenuOpen(false);
                           onMirrorFullPuppetPose(hudSelectedChar.id);
                         }}
-                        className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE8DC] flex items-center justify-between border-t border-[#243F2F]"
+                        className="w-full min-h-[36px] px-2.5 rounded-lg text-left text-[11px] font-bold text-[#DCE2DC] flex items-center justify-between border-t border-[#262E29]"
                       >
                         <span>Swap L ↔ R</span>
-                        <span className="text-[9.5px] text-[#8EA797]">Flip</span>
+                        <span className="text-[10px] text-[#9AA39C]">Flip</span>
                       </button>
                     )}
                   </div>
                 )}
 
-                <div className="flex items-center gap-1 px-1 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA]">
+                <div className="flex items-center gap-1 px-1 py-1 rounded-xl bg-[#0E110F]/95 border border-[#2C352F] shadow-lg text-[#F3F5F2]">
                   <button
                     type="button"
                     onClick={() => onToggleMarionetteMode?.()}
                     aria-label="Exit Live Poser"
-                    className="h-9 px-2 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center bg-[#F3C454] text-[#121A14] border border-[#F3C454] whitespace-nowrap shrink-0"
+                    className="h-9 px-2 rounded-lg text-[10.5px] font-extrabold inline-flex items-center justify-center bg-[#DEC37E] text-[#111412] border border-[#BFA35A] whitespace-nowrap shrink-0"
                   >
                     Done
                   </button>
@@ -17378,9 +17378,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       className={`h-9 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 border whitespace-nowrap shrink-0 ${
                         marionetteFullBodyReach
                           ? isHudCharGrounded
-                            ? 'bg-[#15261B] text-[#9BC4AA] border-[#365B43]/80'
-                            : 'bg-[#1C3626] text-[#86EFAC] border-[#2BB673]/70'
-                          : 'bg-[#15261B] text-[#B8CEBF] border-[#365B43]'
+                            ? 'bg-[#161A17] text-[#8BB59D] border-[#2C352F]'
+                            : 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]/65'
+                          : 'bg-[#161A17] text-[#B8C2BA] border-[#2C352F]'
                       }`}
                     >
                       <Sparkles size={10} />
@@ -17408,8 +17408,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         aria-label={handsPinned ? 'Release hand pins' : 'Pin both hands'}
                         className={`h-9 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-0.5 border whitespace-nowrap shrink-0 ${
                           handsPinned
-                            ? 'bg-[#F3C454]/20 text-[#F3C454] border-[#F3C454]/75'
-                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                            ? 'bg-[#DEC37E]/20 text-[#DEC37E] border-[#DEC37E]/70'
+                            : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F]'
                         }`}
                       >
                         <Pin size={10} className={handsPinned ? 'rotate-45' : 'opacity-75'} />
@@ -17427,8 +17427,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         aria-label={feetPinned ? 'Release foot pins' : 'Pin both feet'}
                         className={`h-9 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-0.5 border whitespace-nowrap shrink-0 ${
                           feetPinned
-                            ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673]'
-                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                            ? 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]'
+                            : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F]'
                         }`}
                       >
                         <Pin size={10} className={feetPinned ? 'rotate-45' : 'opacity-75'} />
@@ -17448,8 +17448,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     aria-pressed={Boolean(hudSelectedChar.puppetSymmetry)}
                     className={`w-9 h-9 rounded-lg inline-flex items-center justify-center border shrink-0 ${
                       hudSelectedChar.puppetSymmetry
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
-                        : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                        ? 'bg-[#DEC37E] text-[#111412] border-[#BFA35A]'
+                        : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F]'
                     }`}
                   >
                     <FlipHorizontal2 size={13} />
@@ -17485,8 +17485,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                           }}
                           className={`h-9 pl-1.5 pr-1 rounded-l-lg text-[10px] font-bold inline-flex items-center border border-r-0 whitespace-nowrap shrink-0 ${
                             mirrorFeedback
-                              ? 'bg-[#2BB673]/30 text-[#6EE7B7] border-[#2BB673]'
-                              : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                              ? 'bg-[#5A8770]/30 text-[#8BB59D] border-[#5A8770]'
+                              : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F]'
                           }`}
                         >
                           <span>{mirrorFeedback ?? 'Mirror'}</span>
@@ -17501,8 +17501,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                           aria-expanded={mirrorMenuOpen}
                           className={`h-9 px-1 rounded-r-lg inline-flex items-center border shrink-0 ${
                             mirrorMenuOpen
-                              ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
-                              : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                              ? 'bg-[#DEC37E] text-[#111412] border-[#BFA35A]'
+                              : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F]'
                           }`}
                         >
                           <ChevronUp size={10} />
@@ -17521,8 +17521,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     aria-expanded={mobilePoserMoreOpen}
                     className={`w-9 h-9 rounded-lg inline-flex items-center justify-center border shrink-0 ${
                       mobilePoserMoreOpen
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
-                        : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43]'
+                        ? 'bg-[#DEC37E] text-[#111412] border-[#BFA35A]'
+                        : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F]'
                     }`}
                   >
                     <MoreHorizontal size={15} />
@@ -17530,12 +17530,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-xl bg-[#0D1A12]/95 border border-[#365B43] shadow-lg text-[#F3F5FA]">
+              <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-xl bg-[#0E110F]/95 border border-[#2C352F] shadow-lg text-[#F3F5F2]">
                 <button
                   type="button"
                   onClick={() => onToggleMarionetteMode?.()}
                   title="Exit Live Poser and restore standard 3D controllers"
-                  className="px-2 py-1 rounded-lg text-[10.5px] font-black inline-flex items-center gap-1 bg-[#F3C454] text-[#121A14] border border-[#F3C454] hover:bg-[#F7D275] transition-colors whitespace-nowrap shrink-0"
+                  className="px-2 py-1 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 bg-[#DEC37E] text-[#111412] border border-[#BFA35A] hover:brightness-105 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Hand size={11} />
                   <span>Live Poser</span>
@@ -17555,9 +17555,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     className={`px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                       marionetteFullBodyReach
                         ? isHudCharGrounded
-                          ? 'bg-[#15261B] text-[#9BC4AA] border-[#365B43]/80 hover:border-[#86EFAC]/60'
-                          : 'bg-[#1C3626] text-[#86EFAC] border-[#2BB673]/70 hover:border-[#2BB673]'
-                        : 'bg-[#15261B] text-[#B8CEBF] border-[#365B43] hover:border-[#F3C454]'
+                          ? 'bg-[#161A17] text-[#8BB59D] border-[#2C352F] hover:border-[#8BB59D]/60'
+                          : 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]/65 hover:border-[#5A8770]'
+                        : 'bg-[#161A17] text-[#B8C2BA] border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
                     <Sparkles size={10} />
@@ -17595,7 +17595,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         })
                       }
                       title="Live Poser Smart Snap active — click to turn off"
-                      className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border bg-[#2B2412] text-[#F3C454] border-[#F3C454]/70 hover:bg-[#3A3016] transition-colors whitespace-nowrap shrink-0"
+                      className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border bg-[#241E12] text-[#DEC37E] border-[#DEC37E]/65 hover:bg-[#2F2717] transition-colors whitespace-nowrap shrink-0"
                     >
                       <Magnet size={10} />
                       <span>Snap: {hudSnapText}</span>
@@ -17607,21 +17607,21 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   <div
                     role="status"
                     aria-live="polite"
-                    className="px-2 py-1 rounded-lg bg-[#112117] border border-[#365B43] inline-flex items-center gap-1.5 text-[9.5px] font-black tracking-wide whitespace-nowrap shrink-0"
+                    className="px-2 py-1 rounded-lg bg-[#111412] border border-[#2C352F] inline-flex items-center gap-1.5 text-[10px] font-extrabold tracking-wide whitespace-nowrap shrink-0"
                   >
                     {livePostureStage === 'roll' ? (
                       <>
-                        <span className="text-[#8FA897]">Lie</span>
-                        <span className="text-[#456350]">·</span>
-                        <span className="text-[#F3C454]">Roll</span>
+                        <span className="text-[#9AA39C]">Lie</span>
+                        <span className="text-[#3C463F]">·</span>
+                        <span className="text-[#DEC37E]">Roll</span>
                       </>
                     ) : (
                       (['stand', 'squat', 'sit', 'lie'] as const).map((st, idx) => (
                         <React.Fragment key={st}>
-                          {idx > 0 && <span className="text-[#456350]">·</span>}
+                          {idx > 0 && <span className="text-[#3C463F]">·</span>}
                           <span
                             className={
-                              livePostureStage === st ? 'text-[#F3C454]' : 'text-[#6E8A77]'
+                              livePostureStage === st ? 'text-[#DEC37E]' : 'text-[#667069]'
                             }
                           >
                             {st.charAt(0).toUpperCase() + st.slice(1)}
@@ -17632,7 +17632,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   </div>
                 )}
 
-                <span className="h-4 w-px bg-[#2C4B38] mx-0.5 shrink-0" aria-hidden="true" />
+                <span className="h-4 w-px bg-[#2C352F] mx-0.5 shrink-0" aria-hidden="true" />
 
                 {onSetLimbPinsBatch && (
                   <>
@@ -17648,8 +17648,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       title={handsPinned ? 'Release both hand pins' : 'Pin both hands in world space'}
                       className={`px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                         handsPinned
-                          ? 'bg-[#F3C454]/20 text-[#F3C454] border-[#F3C454]/75'
-                          : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                          ? 'bg-[#DEC37E]/20 text-[#DEC37E] border-[#DEC37E]/70'
+                          : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]'
                       }`}
                     >
                       <Pin size={10} className={handsPinned ? 'rotate-45' : 'opacity-75'} />
@@ -17667,8 +17667,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       title={feetPinned ? 'Release both foot pins' : 'Pin both feet to the floor'}
                       className={`px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                         feetPinned
-                          ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673]'
-                          : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                          ? 'bg-[#5A8770]/25 text-[#8BB59D] border-[#5A8770]'
+                          : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E]'
                       }`}
                     >
                       <Pin size={10} className={feetPinned ? 'rotate-45' : 'opacity-75'} />
@@ -17683,7 +17683,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                             ? 'Unpin Left Foot and plant Right Foot at its current floor spot for the next walk step'
                             : 'Unpin Right Foot and plant Left Foot at its current floor spot for the next walk step'
                         }
-                        className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border bg-[#2BB673]/25 hover:bg-[#2BB673]/35 text-[#6EE7B7] border-[#2BB673] transition-colors whitespace-nowrap shrink-0"
+                        className="px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border bg-[#5A8770]/25 hover:bg-[#5A8770]/35 text-[#8BB59D] border-[#5A8770] transition-colors whitespace-nowrap shrink-0"
                       >
                         <ArrowLeftRight size={10} />
                         <span>Swap Foot</span>
@@ -17697,7 +17697,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     type="button"
                     onClick={() => onKeyLimbPins(hudSelectedChar.id)}
                     title="Save active pin locks at the current playhead time"
-                    className="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#15261B] hover:bg-[#1E3626] text-[#F3C454] border border-[#365B43] hover:border-[#F3C454] transition-colors whitespace-nowrap shrink-0"
+                    className="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-[#161A17] hover:bg-[#1A1F1B] text-[#DEC37E] border border-[#2C352F] hover:border-[#DEC37E] transition-colors whitespace-nowrap shrink-0"
                   >
                     Key Pins
                   </button>
@@ -17708,13 +17708,13 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     type="button"
                     onClick={() => onUnpinAllLimbs(hudSelectedChar.id)}
                     title="Unpin all hands & feet"
-                    className="px-1.5 py-1 rounded-lg text-[10.5px] font-bold bg-[#15261B] hover:bg-[#1E3626] text-[#B8CEBF] hover:text-[#F3C454] border border-[#365B43] transition-colors whitespace-nowrap shrink-0"
+                    className="px-1.5 py-1 rounded-lg text-[10.5px] font-bold bg-[#161A17] hover:bg-[#1A1F1B] text-[#B8C2BA] hover:text-[#DEC37E] border border-[#2C352F] transition-colors whitespace-nowrap shrink-0"
                   >
                     Clear
                   </button>
                 )}
 
-                <span className="h-4 w-px bg-[#2C4B38] mx-0.5 shrink-0" aria-hidden="true" />
+                <span className="h-4 w-px bg-[#2C352F] mx-0.5 shrink-0" aria-hidden="true" />
 
                 <button
                   type="button"
@@ -17732,8 +17732,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   }
                   className={`p-1.5 rounded-lg inline-flex items-center justify-center border transition-colors shrink-0 ${
                     hudSelectedChar.puppetSymmetry
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
-                      : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#111412] border-[#BFA35A]'
+                      : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
                   }`}
                 >
                   <FlipHorizontal2 size={12} />
@@ -17769,8 +17769,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         title={`Mirror posed ${preferredFrom === 'left' ? 'Left' : 'Right'} arm, hand & leg to ${preferredFrom === 'left' ? 'Right' : 'Left'} (${dirText})`}
                         className={`pl-2 pr-1.5 py-1 rounded-l-lg text-[10.5px] font-bold inline-flex items-center gap-1 border border-r-0 transition-colors whitespace-nowrap shrink-0 ${
                           mirrorFeedback
-                            ? 'bg-[#2BB673]/30 text-[#6EE7B7] border-[#2BB673]'
-                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                            ? 'bg-[#5A8770]/30 text-[#8BB59D] border-[#5A8770]'
+                            : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
                         }`}
                       >
                         <span>{mirrorFeedback ?? 'Mirror'}</span>
@@ -17783,8 +17783,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         aria-expanded={mirrorMenuOpen}
                         className={`px-1 py-1 rounded-r-lg text-[10.5px] font-bold inline-flex items-center border transition-colors shrink-0 ${
                           mirrorMenuOpen
-                            ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
-                            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+                            ? 'bg-[#DEC37E] text-[#111412] border-[#BFA35A]'
+                            : 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
                         }`}
                       >
                         <ChevronUp size={10} />
@@ -17793,7 +17793,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                         <div
                           role="menu"
                           aria-label="Mirror Pose Actions"
-                          className="absolute bottom-full mb-2 left-0 z-30 w-44 p-1.5 rounded-xl bg-[#0D1A12]/98 border border-[#365B43] shadow-2xl flex flex-col gap-1"
+                          className="absolute bottom-full mb-2 left-0 z-30 w-44 p-1.5 rounded-xl bg-[#0E110F]/98 border border-[#2C352F] shadow-2xl flex flex-col gap-1"
                         >
                           {onCopyPuppetPoseSide && (
                             <>
@@ -17805,10 +17805,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                                   onCopyPuppetPoseSide(hudSelectedChar.id, 'left');
                                 }}
                                 title="Copy Left arm, hand & leg pose onto Right side"
-                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE8DC] hover:bg-[#1E3B29] hover:text-[#F3C454] flex items-center justify-between transition-colors"
+                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE2DC] hover:bg-[#1A1F1B] hover:text-[#DEC37E] flex items-center justify-between transition-colors"
                               >
                                 <span>Match L → R</span>
-                                <span className="text-[9px] text-[#8EA797]">Copy</span>
+                                <span className="text-[10px] text-[#9AA39C]">Copy</span>
                               </button>
                               <button
                                 type="button"
@@ -17818,10 +17818,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                                   onCopyPuppetPoseSide(hudSelectedChar.id, 'right');
                                 }}
                                 title="Copy Right arm, hand & leg pose onto Left side"
-                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE8DC] hover:bg-[#1E3B29] hover:text-[#F3C454] flex items-center justify-between transition-colors"
+                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE2DC] hover:bg-[#1A1F1B] hover:text-[#DEC37E] flex items-center justify-between transition-colors"
                               >
                                 <span>Match R → L</span>
-                                <span className="text-[9px] text-[#8EA797]">Copy</span>
+                                <span className="text-[10px] text-[#9AA39C]">Copy</span>
                               </button>
                             </>
                           )}
@@ -17834,10 +17834,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                                 onMirrorFullPuppetPose(hudSelectedChar.id);
                               }}
                               title="Swap full body and hand pose Left ↔ Right"
-                              className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE8DC] hover:bg-[#1E3B29] hover:text-[#F3C454] flex items-center justify-between transition-colors border-t border-[#243F2F] pt-1.5"
+                              className="w-full px-2.5 py-1.5 rounded-lg text-left text-[10.5px] font-bold text-[#DCE2DC] hover:bg-[#1A1F1B] hover:text-[#DEC37E] flex items-center justify-between transition-colors border-t border-[#262E29] pt-1.5"
                             >
                               <span>Swap L ↔ R</span>
-                              <span className="text-[9px] text-[#8EA797]">Flip</span>
+                              <span className="text-[10px] text-[#9AA39C]">Flip</span>
                             </button>
                           )}
                         </div>
@@ -17858,8 +17858,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     }
                     className={`px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                       canSmooth
-                        ? 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
-                        : 'bg-[#101E15] text-[#607968] border-[#243C2D] cursor-not-allowed'
+                        ? 'bg-[#161A17] text-[#DCE2DC] border-[#2C352F] hover:border-[#DEC37E] hover:text-[#DEC37E]'
+                        : 'bg-[#111412] text-[#667069] border-[#262E29] cursor-not-allowed'
                     }`}
                   >
                     <Activity size={10} />
@@ -17874,8 +17874,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     title={`Onion-skin ghosts: ${onionLabel} — click to cycle Drag / On / Off`}
                     className={`px-2 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                       marionetteOnionMode !== 'off'
-                        ? 'bg-[#1C3626] text-[#DCE8DC] border-[#3E6D50] hover:border-[#F3C454]'
-                        : 'bg-[#15261B] text-[#8EA797] border-[#365B43] hover:border-[#F3C454]'
+                        ? 'bg-[#5A8770]/25 text-[#DCE2DC] border-[#5A8770] hover:border-[#DEC37E]'
+                        : 'bg-[#161A17] text-[#9AA39C] border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
                     <Ghost size={10} />
@@ -17894,8 +17894,8 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     }
                     className={`px-2 py-1 rounded-lg text-[10.5px] font-bold border transition-colors whitespace-nowrap shrink-0 ${
                       marionetteShowTrail
-                        ? 'bg-[#1C3626] text-[#F3C454] border-[#3E6D50] hover:border-[#F3C454]'
-                        : 'bg-[#15261B] text-[#8EA797] border-[#365B43] hover:border-[#F3C454]'
+                        ? 'bg-[#5A8770]/25 text-[#DEC37E] border-[#5A8770] hover:border-[#DEC37E]'
+                        : 'bg-[#161A17] text-[#9AA39C] border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
                     Trail
@@ -17904,7 +17904,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
 
                 {onSaveCharacterPose && (
                   <>
-                    <span className="h-4 w-px bg-[#2C4B38] mx-0.5 shrink-0" aria-hidden="true" />
+                    <span className="h-4 w-px bg-[#2C352F] mx-0.5 shrink-0" aria-hidden="true" />
                     <StoryViewportPoseControls
                       charId={hudSelectedChar.id}
                       charName={hudSelectedChar.name}
@@ -17921,7 +17921,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   onClick={() => setMarionetteDockCollapsed(true)}
                   title="Minimize Puppet dock"
                   aria-label="Minimize Puppet dock"
-                  className="p-1 rounded-lg text-[#9CB7A5] hover:text-white hover:bg-[#15261B] transition-colors shrink-0"
+                  className="p-1 rounded-lg text-[#9AA39C] hover:text-white hover:bg-[#161A17] transition-colors shrink-0"
                 >
                   <ChevronDown size={12} />
                 </button>
@@ -17960,12 +17960,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
           aria-label="Review Live Face Take"
           className={`pointer-events-auto absolute ${
             hudSelectedShaft || hudSelectedLight || showMarionetteDock ? 'bottom-16' : 'bottom-3'
-          } left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0A1710]/95 border border-[#387551] shadow-[0_10px_28px_rgba(0,0,0,0.48)] text-[#F3F5FA]`}
+          } left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0E110F]/95 border border-[#2C352F] shadow-[0_10px_28px_rgba(0,0,0,0.48)] text-[#F3F5F2]`}
         >
-          <span className="w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E] shrink-0" />
-          <span className="text-[11px] font-bold text-[#E7F4EB] whitespace-nowrap">
+          <span className="w-2 h-2 rounded-full bg-[#5A8770] shrink-0" />
+          <span className="text-[11px] font-bold text-[#DCE2DC] whitespace-nowrap">
             {liveFaceReviewTake.charName} ·{' '}
-            <span className="text-[#86EFAC]">
+            <span className="text-[#8BB59D]">
               {liveFaceReviewTake.hasVoice ? 'Face + Voice saved' : 'Face take saved'}
             </span>
           </span>
@@ -17974,10 +17974,10 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             <button
               type="button"
               onClick={onPlayLiveFaceReviewTake}
-              className={`h-7 px-2.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 ${
                 isPlaying
-                  ? 'bg-[#EF4444] hover:bg-[#DC2626] text-white border-[#FCA5A5]'
-                  : 'bg-[#22C55E] hover:bg-[#16A34A] text-[#052010] border-[#86EFAC]'
+                  ? 'bg-[#B4535A] hover:brightness-110 text-white border-[#D9888D]/50'
+                  : 'bg-[#5A8770] hover:brightness-110 text-white border-[#8BB59D]/50'
               }`}
             >
               {isPlaying ? (
@@ -17999,7 +17999,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               type="button"
               onClick={onRetakeLiveFaceTake}
               title="Reopen Live Face Cam at the start of this take"
-              className="h-7 px-2.5 rounded-lg bg-[#14291D] hover:bg-[#1C3828] border border-[#365B43] hover:border-[#F3C454] text-[#F3C454] text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+              className="h-7 px-2.5 rounded-lg bg-[#161A17] hover:bg-[#1A1F1B] border border-[#2C352F] hover:border-[#DEC37E] text-[#DEC37E] text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw size={11} />
               <span>Retake</span>
@@ -18012,7 +18012,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               onClick={onDismissLiveFaceReviewTake}
               title="Dismiss"
               aria-label="Dismiss review take bar"
-              className="p-1 rounded-md text-[#8FB39C] hover:text-white hover:bg-[#1A3525] transition-colors shrink-0"
+              className="p-1 rounded-md text-[#9AA39C] hover:text-white hover:bg-[#1A1F1B] transition-colors shrink-0"
             >
               <X size={12} />
             </button>

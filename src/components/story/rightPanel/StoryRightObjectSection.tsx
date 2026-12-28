@@ -398,7 +398,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+          <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
             Proportional Scale
           </span>
           <button
@@ -406,8 +406,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             onClick={() => setUniformScale((v) => !v)}
             className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border transition-colors ${
               uniformScale
-                ? 'bg-[#2BB673]/25 border-[#2BB673] text-[#14653E] dark:text-[#4ADE80]'
-                : 'bg-[#15251B] border-[#365B43] text-[#9CB0A3]'
+                ? 'bg-[#5A8770]/20 border-[#5A8770] text-[#2D4F3E] dark:text-[#8BB59D]'
+                : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] text-slate-600 dark:text-[#9AA39C]'
             }`}
           >
             {uniformScale ? 'Locked (Uniform)' : 'Free X / Y / Z'}
@@ -451,21 +451,21 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
   return (
     <div className="space-y-2.5">
       {/* 1. OBJECT IDENTITY BAR */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center gap-1.5">
           <input
             type="text"
             value={sceneItem.name}
             onChange={(e) => onUpdateSceneItem(sceneItem.id, { name: e.target.value })}
             aria-label="Object name"
-            className="min-w-0 flex-1 bg-transparent text-xs font-extrabold border-b border-[#365B43]/60 focus:border-[#F3C454] focus:outline-none py-0.5"
+            className="min-w-0 flex-1 bg-transparent text-xs font-extrabold border-b border-[#BAC4BB] dark:border-[#2C352F] focus:border-[#DEC37E] focus:outline-none py-0.5"
           />
           {onKeyItemTransform && (
             <button
               type="button"
               onClick={() => onKeyItemTransform(sceneItem.id)}
               title={`Key object transform at ${(playhead * durationSec).toFixed(2)}s`}
-              className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
             >
               <KeyRound size={10} />
               <span>+ Key</span>
@@ -475,7 +475,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             type="button"
             onClick={() => onUpdateSceneItem(sceneItem.id, { visible: !sceneItem.visible })}
             title={sceneItem.visible ? 'Hide object' : 'Show object'}
-            className="p-1.5 rounded-lg bg-[#15251B] border border-[#365B43] text-[#F3C454]"
+            className="p-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[#856A28] dark:text-[#DEC37E]"
           >
             {sceneItem.visible ? <Eye size={12} /> : <EyeOff size={12} />}
           </button>
@@ -483,10 +483,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             type="button"
             onClick={() => onUpdateSceneItem(sceneItem.id, { locked: !sceneItem.locked })}
             title={sceneItem.locked ? 'Unlock object' : 'Lock object'}
-            className={`p-1.5 rounded-lg border border-[#365B43] ${
+            className={`p-1.5 rounded-lg border ${
               sceneItem.locked
-                ? 'bg-[#3C2C0E] text-[#F3C454]'
-                : 'bg-[#15251B] text-[#9CB0A3]'
+                ? 'bg-[#DEC37E]/25 border-[#DEC37E] text-[#856A28] dark:text-[#DEC37E]'
+                : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] text-slate-500 dark:text-[#9AA39C]'
             }`}
           >
             {sceneItem.locked ? <Lock size={12} /> : <Unlock size={12} />}
@@ -503,7 +503,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                 title="Drop vertically to rest flush on terrain or prop below"
               >
-                <ArrowDownToLine size={11} className="text-[#F3C454]" />
+                <ArrowDownToLine size={11} className="text-[#DEC37E]" />
                 <span>Drop to Surface</span>
               </button>
             )}
@@ -521,20 +521,20 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
       {/* 2. ATTACH OBJECT TO CHARACTER (TIMELINE-KEYED) */}
       <div
-        className={`p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 space-y-2.5 transition-colors ${
-          isAttachedNow ? 'border-[#2BB673]' : 'border-[#365B43]'
+        className={`p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border space-y-2.5 transition-colors ${
+          isAttachedNow ? 'border-[#5A8770]' : 'border-[#BAC4BB] dark:border-[#2C352F]'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
             <Link2 size={12} />
             <span>Attach Object</span>
           </div>
           <span
             className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold truncate max-w-[165px] ${
               isAttachedNow
-                ? 'bg-[#2BB673]/25 text-[#14653E] dark:text-[#4ADE80] border border-[#2BB673]/60'
-                : 'bg-[#15251B] text-[#9CB0A3] border border-[#365B43]'
+                ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border border-[#5A8770]/60'
+                : 'bg-[#DCE3DA]/80 dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border border-[#BAC4BB] dark:border-[#2C352F]'
             }`}
           >
             {isAttachedNow
@@ -544,14 +544,14 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
         </div>
 
         {characters.length === 0 ? (
-          <p className="text-[11px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+          <p className="text-[11px] text-slate-600 dark:text-[#9AA39C] leading-snug">
             Add a character to the scene to attach this object to their hand, head, back, waist, or legs.
           </p>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-1.5">
               <label className="space-y-1 text-[10px] font-bold">
-                <span className="text-slate-600 dark:text-[#9CB0A3]">Character</span>
+                <span className="text-slate-600 dark:text-[#9AA39C]">Character</span>
                 <select
                   value={effectiveCharId}
                   onChange={(e) => {
@@ -561,7 +561,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       handleAttachNow(nextChar, effectiveJoint);
                     }
                   }}
-                  className="w-full px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:outline-none focus:border-[#F3C454]"
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold focus:outline-none focus:border-[#DEC37E]"
                 >
                   {characters.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -572,7 +572,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
               </label>
 
               <label className="space-y-1 text-[10px] font-bold">
-                <span className="text-slate-600 dark:text-[#9CB0A3]">Body Part</span>
+                <span className="text-slate-600 dark:text-[#9AA39C]">Body Part</span>
                 <select
                   value={effectiveJoint}
                   onChange={(e) => {
@@ -582,7 +582,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       handleAttachNow(effectiveCharId, nextJoint);
                     }
                   }}
-                  className="w-full px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:outline-none focus:border-[#F3C454]"
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold focus:outline-none focus:border-[#DEC37E]"
                 >
                   {STORY_ATTACH_JOINTS.map((j) => (
                     <option key={j.id} value={j.id}>
@@ -599,7 +599,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 type="button"
                 disabled={!effectiveCharId}
                 onClick={() => handleAttachNow(effectiveCharId, effectiveJoint)}
-                className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
               >
                 <Link2 size={12} />
                 <span>Attach &amp; Key at {(playhead * durationSec).toFixed(1)}s</span>
@@ -610,7 +610,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                   type="button"
                   onClick={() => handleAttachNow(effectiveCharId, effectiveJoint)}
                   title={`Key attachment state at ${(playhead * durationSec).toFixed(2)}s`}
-                  className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                  className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                 >
                   <KeyRound size={10} />
                   <span>Key Here</span>
@@ -619,7 +619,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                   type="button"
                   onClick={() => onDetachObjectAtPlayhead?.(sceneItem.id, { withPhysicsThrow: false })}
                   title="Detach into world space at this exact moment (no pop)"
-                  className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                  className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                 >
                   <Unlink size={10} />
                   <span>Detach</span>
@@ -631,7 +631,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     onDetachObjectAtPlayhead?.(sceneItem.id, { withPhysicsThrow: true });
                   }}
                   title="Detach right here and launch out of character's hand with gravity & throw physics"
-                  className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} text-[#F3C454]`}
+                  className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} text-[#DEC37E]`}
                 >
                   <Send size={10} />
                   <span>Throw</span>
@@ -695,13 +695,13 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 };
 
                 return (
-                  <div className="p-2 rounded-lg bg-[#E6F0E4]/70 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-1.5">
+                  <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
                         <Hand size={11} />
                         <span>{handSide === 'left' ? 'Left' : 'Right'} Hand Grip</span>
                       </span>
-                      <span className="text-[10px] font-mono tabular-nums font-extrabold text-slate-600 dark:text-[#9CB0A3]">
+                      <span className="text-[10px] font-mono tabular-nums font-extrabold text-slate-600 dark:text-[#9AA39C]">
                         {isWrapped ? `${Math.round(curGrip * 100)}% Curled` : 'Open'}
                       </span>
                     </div>
@@ -712,7 +712,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         title={`Curl ${targetChar.name}'s ${handSide} fingers around this object and key the grip at ${(
                           playhead * durationSec
                         ).toFixed(1)}s`}
-                        className={`py-1 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                        className={`py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
                           isWrapped ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_YELLOW
                         }`}
                       >
@@ -732,7 +732,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       </button>
                     </div>
                     <div className="flex items-center gap-2 pt-0.5">
-                      <span className="text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3] shrink-0">
+                      <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] shrink-0">
                         Tightness
                       </span>
                       <input
@@ -742,7 +742,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         step={1}
                         value={Math.round(curGrip * 100)}
                         onChange={(e) => applyGripAmount(Number(e.target.value) / 100, false)}
-                        className="flex-1 accent-[#F3C454] cursor-pointer h-1.5 bg-[#C3D7C0] dark:bg-[#23382B] rounded-lg"
+                        className="flex-1 accent-[#DEC37E] cursor-pointer h-1.5 bg-[#BAC4BB] dark:bg-[#262E29] rounded-lg"
                       />
                     </div>
                   </div>
@@ -751,9 +751,9 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
             {/* Fine Placement Fit Sliders (Contextual: shown while attached so user places it just right!) */}
             {isAttachedNow && (
-              <div className="pt-2 border-t border-[#365B43]/60 space-y-2">
+              <div className="pt-2 border-t border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#9CB0A3]">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#9AA39C]">
                     Place on {attachedJointMeta?.shortLabel ?? 'Body'}
                   </span>
                   <button
@@ -766,14 +766,14 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       });
                     }}
                     title="Reset placement offset & rotation for this body part"
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-[#9CB0A3] hover:text-[#F3C454]"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E]"
                   >
                     <RotateCcw size={10} />
                     <span>Reset Fit</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0B1710] border border-[#365B43]">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#DCE3DA]/80 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
                   {(
                     [
                       { id: 'move', label: 'Move', Icon: Move },
@@ -787,8 +787,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       onClick={() => setFitTab(id)}
                       className={`py-1 rounded-md text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors ${
                         fitTab === id
-                          ? 'bg-[#F3C454] text-[#171C18]'
-                          : 'text-[#9CB0A3] hover:text-white'
+                          ? 'bg-[#DEC37E] text-[#171C18]'
+                          : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DCE2DC]'
                       }`}
                     >
                       <Icon size={10} />
@@ -809,8 +809,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
             {/* Timeline Attachment Keys List */}
             {sortedAttachKeys.length > 0 && (
-              <div className="pt-2 border-t border-[#365B43]/60 space-y-1">
-                <div className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+              <div className="pt-2 border-t border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-1">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                   Timeline Attach Keys ({sortedAttachKeys.length})
                 </div>
                 <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
@@ -828,8 +828,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         key={k.id}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10.5px] font-bold transition-colors ${
                           isCurrent
-                            ? 'bg-[#1A3324] border-[#2BB673] text-white'
-                            : 'bg-[#0B1710]/80 border-[#365B43]/70 text-[#CBE0D2]'
+                            ? 'bg-[#5A8770]/20 border-[#5A8770] text-slate-900 dark:text-[#DCE2DC]'
+                            : 'bg-[#DCE3DA]/70 dark:bg-[#0E110F] border-[#BAC4BB] dark:border-[#2C352F] text-slate-700 dark:text-[#C4CCC5]'
                         }`}
                       >
                         <button
@@ -838,18 +838,18 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                           className="flex-1 min-w-0 flex items-center gap-1.5 text-left truncate"
                           title="Click to jump playhead to this attachment key"
                         >
-                          <span className="font-mono tabular-nums text-[#F3C454] shrink-0">
+                          <span className="font-mono tabular-nums text-[#856A28] dark:text-[#DEC37E] shrink-0">
                             {(k.time * durationSec).toFixed(1)}s
                           </span>
                           {k.parentItemId ? (
-                            <span className="inline-flex items-center gap-1 truncate text-[#4ADE80]">
+                            <span className="inline-flex items-center gap-1 truncate text-[#2D4F3E] dark:text-[#8BB59D]">
                               <Link2 size={10} className="shrink-0" />
                               <span className="truncate">
                                 {cName} · {jShort}
                               </span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 truncate text-amber-300">
+                            <span className="inline-flex items-center gap-1 truncate text-[#8E5B28] dark:text-[#DFB684]">
                               <Unlink size={10} className="shrink-0" />
                               <span>Detached</span>
                             </span>
@@ -860,7 +860,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                             type="button"
                             onClick={() => onDeleteAttachmentKey(sceneItem.id, k.id)}
                             title="Delete attachment key"
-                            className="p-0.5 text-slate-400 hover:text-rose-400 shrink-0"
+                            className="p-0.5 text-slate-500 hover:text-[#B4535A] dark:hover:text-[#D9888D] shrink-0"
                           >
                             <Trash2 size={11} />
                           </button>
@@ -876,27 +876,27 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
       </div>
 
       {/* 2B. ONE-TIME PROP SETUP & PRESETS (SEAT SPOT · STEP-OVER · THROW · GRIP) */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <div className="px-2.5 py-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setOpenPropSetup((v) => !v)}
-            className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] text-left"
+            className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E] text-left"
           >
             <Armchair size={12} className="shrink-0" />
             <span className="truncate">Prop Setup &amp; Presets</span>
             <ChevronDown
               size={12}
-              className={`text-[#9CB0A3] shrink-0 transition-transform ${openPropSetup ? 'rotate-180' : ''}`}
+              className={`text-[#9AA39C] shrink-0 transition-transform ${openPropSetup ? 'rotate-180' : ''}`}
             />
           </button>
           <span
-            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 inline-flex items-center gap-1 ${
+            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border shrink-0 inline-flex items-center gap-1 ${
               capabilityLiveState === 'live'
-                ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/60'
+                ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/60'
                 : propSetup.savedAt
-                ? 'bg-[#2BB673]/15 text-[#4ADE80] border-[#2BB673]/50'
-                : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43]'
+                ? 'bg-[#5A8770]/15 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/50'
+                : 'bg-[#DCE3DA]/80 dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
             }`}
             title={
               capabilityDef
@@ -908,8 +908,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   capabilityLiveState === 'live'
-                    ? 'bg-[#4ADE80] shadow-[0_0_5px_#4ADE80]'
-                    : 'bg-[#9CB0A3]/60'
+                    ? 'bg-[#5A8770] dark:bg-[#8BB59D]'
+                    : 'bg-[#9AA39C]/60'
                 }`}
               />
             )}
@@ -919,15 +919,15 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
         </div>
 
         {openPropSetup && (
-          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
-            <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2.5">
+            <p className="text-[10px] text-slate-600 dark:text-[#9AA39C] leading-snug">
               Save these once for this prop so Storyboard, Action Chain, and manual clips automatically reuse the right capability, seat spot, step-over height, throw distance, and grip.
             </p>
 
             {/* Grouped Action Capability Selector + Live Toggle */}
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                   Action Capability
                 </span>
                 {capabilityDef && (
@@ -938,10 +938,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         capabilityActive: propSetup.capabilityActive === false ? true : false,
                       })
                     }
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border inline-flex items-center gap-1 transition-colors ${
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border inline-flex items-center gap-1 transition-colors ${
                       capabilityLiveState === 'live'
-                        ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/70'
-                        : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454]/60'
+                        ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/70'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/60'
                     }`}
                     title={
                       capabilityLiveState === 'live'
@@ -952,8 +952,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
                         capabilityLiveState === 'live'
-                          ? 'bg-[#4ADE80] shadow-[0_0_5px_#4ADE80]'
-                          : 'bg-[#9CB0A3]/60'
+                          ? 'bg-[#5A8770] dark:bg-[#8BB59D]'
+                          : 'bg-[#9AA39C]/60'
                       }`}
                     />
                     <span>{capabilityLiveState === 'live' ? 'Live' : 'Off'}</span>
@@ -975,7 +975,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     ...(def ? { role: def.defaultRole } : {}),
                   });
                 }}
-                className="w-full px-2 py-1.5 rounded-md bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-[10.5px] font-bold text-slate-900 dark:text-[#DCE8DC] focus:outline-none focus:border-[#F3C454]"
+                className="w-full px-2 py-1.5 rounded-md bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10.5px] font-bold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
               >
                 <option value="">None (use path auto-detect)</option>
                 {OBJECT_CAPABILITY_GROUPS.map((group) => (
@@ -989,7 +989,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 ))}
               </select>
               {capabilityDef && (
-                <div className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+                <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] leading-snug">
                   {capabilityDef.description}
                 </div>
               )}
@@ -997,7 +997,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
             {/* Role Selector */}
             <div className="space-y-1">
-              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                 Prop Role
               </div>
               <div className="grid grid-cols-5 gap-1">
@@ -1014,10 +1014,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     key={r.id}
                     type="button"
                     onClick={() => updatePropSetup({ role: r.id })}
-                    className={`py-1 rounded-md text-[9.5px] font-extrabold border transition-colors ${
+                    className={`py-1 rounded-md text-[10px] font-extrabold border transition-colors ${
                       propSetup.role === r.id
-                        ? 'bg-[#F3C454] text-[#07140C] border-[#B48A22]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                        ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
                     {r.label}
@@ -1028,8 +1028,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
             {/* Seat Location Controls */}
             {propSetup.role === 'seat' && (
-              <div className="p-2 rounded-lg bg-[#E6F0E4]/70 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-2">
-                <div className="text-[9.5px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+              <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
                   Sitting Location
                 </div>
                 <div className="grid grid-cols-3 gap-1">
@@ -1047,8 +1047,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       }}
                       className={`py-1 rounded text-[10px] font-extrabold capitalize border ${
                         (propSetup.seatSpotPreset ?? 'center') === spot
-                          ? 'bg-[#2BB673] text-[#07140C] border-[#1E8E5A]'
-                          : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                          ? 'bg-[#5A8770] text-white border-[#4A705C]'
+                          : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                       }`}
                     >
                       {spot}
@@ -1106,9 +1106,9 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
             {/* Handheld Pick-Up Height, Throw Distance & Grip Preset */}
             {(propSetup.role === 'handheld' || propSetup.role === 'interactive') && (
-              <div className="p-2 rounded-lg bg-[#E6F0E4]/70 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-2">
+              <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
                 <div className="space-y-1">
-                  <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                     Pick-Up Height
                   </div>
                   <div className="grid grid-cols-4 gap-1">
@@ -1117,10 +1117,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         key={h}
                         type="button"
                         onClick={() => updatePropSetup({ pickupHeight: h })}
-                        className={`py-1 rounded text-[9px] font-extrabold capitalize border ${
+                        className={`py-1 rounded text-[10px] font-extrabold capitalize border ${
                           (propSetup.pickupHeight ?? 'waist') === h
-                            ? 'bg-[#38BDF8] text-[#07140C] border-[#0284C7]'
-                            : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                            ? 'bg-[#6398B5] text-white border-[#4A7791]'
+                            : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                         }`}
                       >
                         {h === 'overhead' ? 'High' : h}
@@ -1141,7 +1141,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       onChange={(throwDistance) => updatePropSetup({ throwDistance })}
                     />
                     <div className="space-y-1">
-                      <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                         Grip Hand Shape
                       </div>
                       <div className="grid grid-cols-4 gap-1">
@@ -1170,10 +1170,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                                 );
                               }
                             }}
-                            className={`py-1 rounded text-[9.5px] font-extrabold capitalize border ${
+                            className={`py-1 rounded text-[10px] font-extrabold capitalize border ${
                               (propSetup.gripPreset?.handShape ?? 'cup') === sh
-                                ? 'bg-[#F3C454] text-[#07140C] border-[#B48A22]'
-                                : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                                ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                                : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                             }`}
                           >
                             {sh}
@@ -1195,7 +1195,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                             },
                           });
                         }}
-                        className={`w-full py-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} text-[#F3C454]`}
+                        className={`w-full py-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} text-[#DEC37E]`}
                       >
                         Capture Current Hand Fit as Grip Point
                       </button>
@@ -1217,7 +1217,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 setPropSetupSavedFlash(true);
                 setTimeout(() => setPropSetupSavedFlash(false), 1800);
               }}
-              className={`w-full py-1.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+              className={`w-full py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
             >
               <Sparkles size={12} />
               <span>{propSetupSavedFlash ? '✓ Saved as Prop Default!' : 'Save as Prop Default'}</span>
@@ -1227,25 +1227,25 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
       </div>
 
       {/* 3. WORLD TRANSFORM SLIDERS (MOVE / ROTATE / SCALE) */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <button
           type="button"
           onClick={() => setOpenTransform((v) => !v)}
-          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#15251B]/50 transition-colors"
+          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#DCE3DA]/60 dark:hover:bg-[#1A1F1B] transition-colors"
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
             <Move size={12} />
             <span>{isAttachedNow ? 'Base Transform' : 'Transform (Move · Rotate · Scale)'}</span>
           </span>
           <ChevronDown
             size={13}
-            className={`text-[#9CB0A3] transition-transform ${openTransform ? 'rotate-180' : ''}`}
+            className={`text-[#9AA39C] transition-transform ${openTransform ? 'rotate-180' : ''}`}
           />
         </button>
 
         {openTransform && (
-          <div className="px-2.5 pb-2.5 pt-1 border-t border-[#365B43]/50 space-y-2.5">
-            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0B1710] border border-[#365B43]">
+          <div className="px-2.5 pb-2.5 pt-1 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2.5">
+            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#DCE3DA]/80 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
               {(
                 [
                   { id: 'move', label: 'Move', Icon: Move },
@@ -1259,8 +1259,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                   onClick={() => setWorldTab(id)}
                   className={`py-1 rounded-md text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors ${
                     worldTab === id
-                      ? 'bg-[#2BB673] text-[#052010]'
-                      : 'text-[#9CB0A3] hover:text-white'
+                      ? 'bg-[#5A8770] text-white'
+                      : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DCE2DC]'
                   }`}
                 >
                   <Icon size={10} />
@@ -1289,7 +1289,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 <button
                   type="button"
                   onClick={() => onUpdateSceneItem(sceneItem.id, { rotationDeg: [0, 0, 0] })}
-                  className="text-[10px] font-bold text-[#9CB0A3] hover:text-[#F3C454] inline-flex items-center gap-1"
+                  className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E] inline-flex items-center gap-1"
                 >
                   <RotateCcw size={10} />
                   <span>Reset Rotation</span>
@@ -1299,7 +1299,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 <button
                   type="button"
                   onClick={() => onUpdateSceneItem(sceneItem.id, { scale: [1, 1, 1] })}
-                  className="text-[10px] font-bold text-[#9CB0A3] hover:text-[#F3C454] inline-flex items-center gap-1"
+                  className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E] inline-flex items-center gap-1"
                 >
                   <RotateCcw size={10} />
                   <span>Reset 1×</span>
@@ -1313,19 +1313,19 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
       {/* 3B. SOLID SURFACE COLLISION (FOR SITTING ON LOGS, RESTING HANDS, STEPPING ON PROPS) */}
       <div
         {...hoverBind('propSolidCollision')}
-        className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden"
+        className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden"
       >
         <div className="px-2.5 py-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setOpenCollider((v) => !v)}
-            className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] text-left"
+            className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E] text-left"
           >
-            <Shield size={12} className="text-sky-600 dark:text-[#38BDF8] shrink-0" />
+            <Shield size={12} className="text-[#3F6B82] dark:text-[#8EB6CD] shrink-0" />
             <span className="truncate">Solid Collision</span>
             <ChevronDown
               size={12}
-              className={`text-[#9CB0A3] shrink-0 transition-transform ${openCollider ? 'rotate-180' : ''}`}
+              className={`text-[#9AA39C] shrink-0 transition-transform ${openCollider ? 'rotate-180' : ''}`}
             />
           </button>
           <div className="flex items-center gap-1 shrink-0">
@@ -1336,8 +1336,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 title={propCol.showCollider ? 'Hide 3D collider preview' : 'Show 3D collider wireframe'}
                 className={`p-1 rounded-md border transition-colors ${
                   propCol.showCollider
-                    ? 'bg-[#38BDF8]/25 border-[#38BDF8] text-[#7DD3FC]'
-                    : 'bg-[#15251B] border-[#365B43] text-[#9CB0A3] hover:text-[#F3C454]'
+                    ? 'bg-[#6398B5]/20 border-[#6398B5] text-[#3F6B82] dark:text-[#8EB6CD]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] text-slate-500 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E]'
                 }`}
               >
                 {propCol.showCollider ? <Eye size={11} /> : <EyeOff size={11} />}
@@ -1353,7 +1353,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 });
                 if (next) setOpenCollider(true);
               }}
-              className={`px-2 py-0.5 rounded text-[10px] font-black ${EMBOSSED_TAB_BASE} ${
+              className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
                 propCol.enabled ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
               }`}
             >
@@ -1363,10 +1363,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
         </div>
 
         {openCollider && (
-          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
+          <div className="px-2.5 pb-2.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2.5">
             {/* Shape Selector */}
             <div {...hoverBind('propColliderShape')} className="space-y-1">
-              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                 Collision Shape
               </div>
               <div className="grid grid-cols-3 gap-1">
@@ -1383,8 +1383,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     onClick={() => updatePropCol({ enabled: true, shape: s.id })}
                     className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold border transition-colors ${
                       propCol.shape === s.id
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                        : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                        ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
                     {s.label}
@@ -1407,10 +1407,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     key={opt.axis}
                     type="button"
                     onClick={() => updatePropCol({ axis: opt.axis })}
-                    className={`py-1 px-1 rounded-lg text-[9.5px] font-extrabold border transition-colors ${
+                    className={`py-1 px-1 rounded-lg text-[10px] font-extrabold border transition-colors ${
                       (propCol.axis ?? 'y') === opt.axis
-                        ? 'bg-[#2BB673]/25 text-emerald-950 dark:text-[#6EE7B7] border-[#2BB673]'
-                        : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70 hover:border-[#F3C454]'
+                        ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                     }`}
                   >
                     {opt.label}
@@ -1432,8 +1432,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 }
                 className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 border transition-colors ${
                   propCol.allowSitSurface !== false
-                    ? 'bg-[#F3C454]/20 text-amber-950 dark:text-[#F3C454] border-[#F3C454]'
-                    : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70'
+                    ? 'bg-[#DEC37E]/20 text-[#856A28] dark:text-[#DEC37E] border-[#DEC37E]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                 }`}
               >
                 <Armchair size={11} />
@@ -1444,8 +1444,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 onClick={() => updatePropCol({ showCollider: !propCol.showCollider })}
                 className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 border transition-colors ${
                   propCol.showCollider
-                    ? 'bg-[#38BDF8]/25 text-sky-950 dark:text-[#7DD3FC] border-[#38BDF8]'
-                    : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70 hover:border-[#F3C454]'
+                    ? 'bg-[#6398B5]/20 text-[#3F6B82] dark:text-[#8EB6CD] border-[#6398B5]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                 }`}
               >
                 {propCol.showCollider ? <Eye size={11} /> : <EyeOff size={11} />}
@@ -1454,8 +1454,8 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             </div>
 
             {/* Size Scale Sliders */}
-            <div className="space-y-2 pt-1.5 border-t border-[#365B43]/50">
-              <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+            <div className="space-y-2 pt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                 <span>Collider Fit (Size &amp; Offset)</span>
                 <button
                   type="button"
@@ -1465,7 +1465,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       offset: [...DEFAULT_PROP_COLLIDER.offset],
                     })
                   }
-                  className="inline-flex items-center gap-0.5 text-[9.5px] font-bold hover:text-[#F3C454]"
+                  className="inline-flex items-center gap-0.5 text-[10px] font-bold hover:text-[#856A28] dark:hover:text-[#DEC37E]"
                 >
                   <RotateCcw size={9} />
                   <span>Reset Fit</span>
@@ -1543,18 +1543,18 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
       </div>
 
       {/* 4. PHYSICS & GRAVITY */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <div className="px-2.5 py-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setOpenPhysics((v) => !v)}
-            className="flex-1 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] text-left"
+            className="flex-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E] text-left"
           >
             <Zap size={12} />
             <span>Physics &amp; Gravity</span>
             <ChevronDown
               size={12}
-              className={`text-[#9CB0A3] transition-transform ${openPhysics ? 'rotate-180' : ''}`}
+              className={`text-[#9AA39C] transition-transform ${openPhysics ? 'rotate-180' : ''}`}
             />
           </button>
           <div className="grid grid-cols-2 gap-1 shrink-0">
@@ -1583,10 +1583,10 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
         </div>
 
         {openPhysics && (
-          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#365B43]/50 space-y-2.5">
+          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2.5">
             {!isDynamic ? (
-              <p className="text-[11px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
-                Switch to <strong className="text-[#F3C454]">Dynamic</strong> to simulate gravity drops, hand throws, bounces, and rolling friction onto your timeline.
+              <p className="text-[11px] text-slate-600 dark:text-[#9AA39C] leading-snug">
+                Switch to <strong className="text-[#856A28] dark:text-[#DEC37E]">Dynamic</strong> to simulate gravity drops, hand throws, bounces, and rolling friction onto your timeline.
               </p>
             ) : (
               <>
@@ -1596,7 +1596,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       key={p.id}
                       type="button"
                       onClick={() => updatePhys(p.patch)}
-                      className="py-1 px-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-extrabold text-slate-900 dark:text-[#DCE8DC] transition-colors whitespace-nowrap"
+                      className="py-1 px-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold text-slate-900 dark:text-[#DCE2DC] transition-colors whitespace-nowrap"
                     >
                       {p.label}
                     </button>
@@ -1629,7 +1629,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                   onChange={(friction) => updatePhys({ friction })}
                 />
 
-                <div className="pt-1.5 border-t border-[#365B43]/50 space-y-2">
+                <div className="pt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2">
                   <SliderNumericPair
                     label="Throw Speed"
                     value={phys.throwSpeed ?? 0}
@@ -1681,7 +1681,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                       onBakePropPhysics(sceneItem.id);
                     }
                   }}
-                  className={`w-full py-1.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                  className={`w-full py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                 >
                   {isAttachedNow ? <Send size={12} /> : <Sparkles size={12} />}
                   <span>
@@ -1697,24 +1697,24 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
       </div>
 
       {/* 5. APPEARANCE & MATERIAL (OPACITY, TINT, ROUGHNESS, FINISH) */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <button
           type="button"
           onClick={() => setOpenAppearance((v) => !v)}
-          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#15251B]/50 transition-colors"
+          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#DCE3DA]/60 dark:hover:bg-[#1A1F1B] transition-colors"
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
             <Palette size={12} />
             <span>Surface &amp; Opacity</span>
           </span>
           <ChevronDown
             size={13}
-            className={`text-[#9CB0A3] transition-transform ${openAppearance ? 'rotate-180' : ''}`}
+            className={`text-[#9AA39C] transition-transform ${openAppearance ? 'rotate-180' : ''}`}
           />
         </button>
 
         {openAppearance && (
-          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#365B43]/50 space-y-2.5">
+          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2.5">
             <SliderNumericPair
               label="Opacity / Fade"
               value={Math.round((sceneItem.opacity ?? 1) * 100)}
@@ -1728,19 +1728,19 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             />
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC]">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE2DC]">
                 Tint Color
               </span>
               <div className="flex items-center gap-1.5">
                 <input
                   type="color"
-                  value={sceneItem.styleTint ?? '#F3C454'}
+                  value={sceneItem.styleTint ?? '#DEC37E'}
                   onChange={(e) =>
                     onUpdateSceneItem(sceneItem.id, { styleTint: e.target.value })
                   }
-                  className="w-7 h-7 rounded cursor-pointer border border-[#365B43] bg-transparent p-0"
+                  className="w-7 h-7 rounded cursor-pointer border border-[#BAC4BB] dark:border-[#2C352F] bg-transparent p-0"
                 />
-                <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-[#9CB0A3]">
+                <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-[#9AA39C]">
                   {(sceneItem.styleTint ?? 'Default').toUpperCase()}
                 </span>
                 {sceneItem.styleTint && (
@@ -1749,7 +1749,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     onClick={() =>
                       onUpdateSceneItem(sceneItem.id, { styleTint: undefined })
                     }
-                    className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[#9CB0A3] hover:text-white"
+                    className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DCE2DC]"
                   >
                     Reset
                   </button>
@@ -1767,7 +1767,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             />
 
             <label className="block space-y-1 text-[10px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Texture Finish</span>
+              <span className="text-slate-600 dark:text-[#9AA39C]">Texture Finish</span>
               <select
                 value={sceneItem.textureStyle ?? 'default'}
                 onChange={(e) =>
@@ -1775,7 +1775,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                     textureStyle: e.target.value as StoryMaterialFinish,
                   })
                 }
-                className="w-full px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-xs font-bold focus:outline-none"
+                className="w-full px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold focus:outline-none focus:border-[#DEC37E]"
               >
                 {TEXTURE_FINISHES.map((tex) => (
                   <option key={tex.id} value={tex.id}>
@@ -1789,24 +1789,24 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
       </div>
 
       {/* 6. FOLLOW-THROUGH, PATH SMOOTH & COLLISION TRIGGERS (COLLAPSIBLE) */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <button
           type="button"
           onClick={() => setOpenMotionTriggers((v) => !v)}
-          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#15251B]/50 transition-colors"
+          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#DCE3DA]/60 dark:hover:bg-[#1A1F1B] transition-colors"
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
             <Wind size={12} />
             <span>Sway &amp; Collision Triggers</span>
           </span>
           <ChevronDown
             size={13}
-            className={`text-[#9CB0A3] transition-transform ${openMotionTriggers ? 'rotate-180' : ''}`}
+            className={`text-[#9AA39C] transition-transform ${openMotionTriggers ? 'rotate-180' : ''}`}
           />
         </button>
 
         {openMotionTriggers && (
-          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#365B43]/50 space-y-3">
+          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-3">
             {/* Follow-Through */}
             {(() => {
               const sec: StorySecondaryMotionSettings = sceneItem.secondaryMotion ?? {
@@ -1820,13 +1820,13 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
               return (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-black uppercase tracking-wider text-[#9CB0A3]">
+                    <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                       Follow-Through Sway
                     </span>
                     <button
                       type="button"
                       onClick={() => updateSec({ enabled: !sec.enabled })}
-                      className={`px-2 py-0.5 rounded text-[10px] font-black ${EMBOSSED_TAB_BASE} ${
+                      className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
                         sec.enabled ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                       }`}
                     >
@@ -1867,7 +1867,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
 
             {/* Path Smoothing */}
             {sceneItem.keyframes.length >= 3 && (
-              <div className="pt-2 border-t border-[#365B43]/50 space-y-2">
+              <div className="pt-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2">
                 <SliderNumericPair
                   label="Smooth Path Strength"
                   value={smoothStrength}
@@ -1879,9 +1879,9 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                 <button
                   type="button"
                   onClick={() => onSmoothItemPath(sceneItem.id, smoothStrength)}
-                  className={`w-full py-1.5 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                  className={`w-full py-1.5 rounded-lg text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                 >
-                  <Sparkles size={11} className="text-[#F3C454]" />
+                  <Sparkles size={11} className="text-[#DEC37E]" />
                   <span>Smooth Keyframes ({sceneItem.keyframes.length})</span>
                 </button>
               </div>
@@ -1896,17 +1896,17 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                   : otherTargets[0]?.id ?? '';
               const existingRules = sceneItem.collisionRules ?? [];
               return (
-                <div className="pt-2 border-t border-[#365B43]/50 space-y-2">
-                  <div className="text-[10.5px] font-black uppercase tracking-wider text-[#9CB0A3]">
+                <div className="pt-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2">
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                     Collision Trigger
                   </div>
                   <div className="space-y-1.5 text-[10px] font-bold">
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-600 dark:text-[#9CB0A3] shrink-0">When touches</span>
+                      <span className="text-slate-600 dark:text-[#9AA39C] shrink-0">When touches</span>
                       <select
                         value={resolvedTargetId}
                         onChange={(e) => setNewRuleTargetId(e.target.value)}
-                        className="flex-1 min-w-0 px-1.5 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+                        className="flex-1 min-w-0 px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold"
                       >
                         {otherTargets.map((t) => (
                           <option key={t.id} value={t.id}>
@@ -1921,7 +1921,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         onChange={(e) =>
                           setNewRuleActionKind(e.target.value as 'motion' | 'expression' | 'sound')
                         }
-                        className="px-1.5 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+                        className="px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold"
                       >
                         <option value="expression">Expression</option>
                         <option value="motion">Motion Clip</option>
@@ -1931,7 +1931,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         <select
                           value={newRuleMotionSlot}
                           onChange={(e) => setNewRuleMotionSlot(e.target.value as CustomClipSlot)}
-                          className="px-1.5 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+                          className="px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold"
                         >
                           {MOTION_SLOTS.map((m) => (
                             <option key={m.slot} value={m.slot}>
@@ -1944,7 +1944,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         <select
                           value={newRuleExpressionId}
                           onChange={(e) => setNewRuleExpressionId(e.target.value)}
-                          className="px-1.5 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+                          className="px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold"
                         >
                           {STORY_EXPRESSION_PRESETS.map((exp) => (
                             <option key={exp.id} value={exp.id}>
@@ -1957,7 +1957,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         <select
                           value={newRuleAudioId || audioClips[0]?.id || ''}
                           onChange={(e) => setNewRuleAudioId(e.target.value)}
-                          className="px-1.5 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+                          className="px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold"
                         >
                           {audioClips.length === 0 ? (
                             <option value="">No Sound Clips</option>
@@ -1991,7 +1991,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                           collisionRules: [...existingRules, rule],
                         });
                       }}
-                      className={`w-full py-1 rounded-lg text-[10.5px] font-black inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                      className={`w-full py-1 rounded-lg text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                     >
                       <Plus size={11} />
                       <span>Add Trigger Rule</span>
@@ -2006,9 +2006,9 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                         return (
                           <div
                             key={rule.id}
-                            className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-[#0B1710] border border-[#365B43] text-[10px]"
+                            className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-[#DCE3DA]/70 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px]"
                           >
-                            <span className="truncate text-[#CBE0D2]">
+                            <span className="truncate text-slate-700 dark:text-[#C4CCC5]">
                               Hits <strong>{targetName}</strong> →{' '}
                               {rule.actionKind === 'motion'
                                 ? rule.motionSlot
@@ -2023,7 +2023,7 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
                                   collisionRules: existingRules.filter((r) => r.id !== rule.id),
                                 })
                               }
-                              className="text-slate-400 hover:text-rose-400 shrink-0"
+                              className="text-slate-500 hover:text-[#B4535A] dark:hover:text-[#D9888D] shrink-0"
                             >
                               <Trash2 size={11} />
                             </button>

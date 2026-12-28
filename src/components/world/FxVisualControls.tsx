@@ -483,8 +483,8 @@ const CompactSlider: React.FC<CompactSliderProps> = ({
 }) => (
   <div className="space-y-1">
     <div className="flex items-center justify-between text-[11px] font-semibold">
-      <span className="text-slate-700 dark:text-[#DCE8DC]">{label}</span>
-      <span className="font-mono tabular-nums text-slate-500 dark:text-[#9CB0A3]">
+      <span className="text-[#555F56] dark:text-[#CBD4CC]">{label}</span>
+      <span className="font-mono tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
         {decimals === 0 ? Math.round(value) : value.toFixed(decimals)}
         {unit}
       </span>
@@ -496,7 +496,7 @@ const CompactSlider: React.FC<CompactSliderProps> = ({
       step={step}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full accent-[#F3C454]"
+      className="w-full accent-[#DEC37E]"
     />
   </div>
 );
@@ -509,7 +509,7 @@ export const FxQuickLooksBar: React.FC<{
   if (looks.length === 0) return null;
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+      <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#3E6450] dark:text-[#DEC37E]">
         <Sparkles size={11} aria-hidden="true" />
         <span>Quick Looks</span>
       </div>
@@ -519,7 +519,7 @@ export const FxQuickLooksBar: React.FC<{
             key={look.label}
             type="button"
             onClick={() => onApply(look.patch)}
-            className="px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15281C] hover:bg-[#F3C454]/25 border border-[#365B43] hover:border-[#F3C454] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE8DC] hover:text-slate-900 dark:hover:text-[#F3C454] transition-colors truncate"
+            className="px-2 py-1.5 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] hover:bg-[#DEC37E]/20 border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold text-[#1A201B] dark:text-[#EEF0EC] hover:text-[#1B1D19] dark:hover:text-[#DEC37E] transition-colors truncate"
           >
             {look.label}
           </button>
@@ -778,10 +778,10 @@ export const InteractiveFxTexturePreview: React.FC<InteractiveFxTexturePreviewPr
           onDropFile(file);
         }
       }}
-      className={`relative w-full h-36 rounded-xl overflow-hidden border-2 transition-all ${
+      className={`relative w-full h-36 rounded-xl overflow-hidden border transition-all ${
         isDragOver
-          ? 'border-[#F3C454] bg-[#F3C454]/10 shadow-[0_0_14px_rgba(243,196,84,0.45)]'
-          : 'border-[#365B43] bg-[#07130B]'
+          ? 'border-[#DEC37E] bg-[#DEC37E]/10 shadow-[0_0_14px_rgba(222,195,126,0.35)]'
+          : 'border-[#BAC4BB] dark:border-[#2C352F] bg-[#0E110F]'
       }`}
     >
       <canvas
@@ -802,8 +802,8 @@ export const InteractiveFxTexturePreview: React.FC<InteractiveFxTexturePreviewPr
             title="Inspect on 3D Material Sphere"
             className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors ${
               modelMode === 'sphere'
-                ? 'bg-[#F3C454] text-slate-950 font-black'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#DEC37E] text-[#1B1D19] font-black'
+                : 'text-[#CBD4CC] hover:text-white'
             }`}
           >
             <Globe size={10} />
@@ -815,8 +815,8 @@ export const InteractiveFxTexturePreview: React.FC<InteractiveFxTexturePreviewPr
             title={isCritter ? 'Inspect on Wing Mesh' : 'Inspect on Particle Card'}
             className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors ${
               modelMode === 'mesh'
-                ? 'bg-[#F3C454] text-slate-950 font-black'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#DEC37E] text-[#1B1D19] font-black'
+                : 'text-[#CBD4CC] hover:text-white'
             }`}
           >
             <Layers size={10} />
@@ -830,7 +830,7 @@ export const InteractiveFxTexturePreview: React.FC<InteractiveFxTexturePreviewPr
             onClick={() => setAutoSpin((v) => !v)}
             title={autoSpin ? 'Pause Rotation' : 'Auto Rotate'}
             className={`p-1 rounded text-[9px] font-bold transition-colors ${
-              autoSpin ? 'text-[#F3C454]' : 'text-slate-400 hover:text-white'
+              autoSpin ? 'text-[#DEC37E]' : 'text-[#9CA69D] hover:text-white'
             }`}
           >
             <RotateCw size={11} className={autoSpin ? 'animate-spin' : ''} style={{ animationDuration: '6s' }} />
@@ -839,7 +839,7 @@ export const InteractiveFxTexturePreview: React.FC<InteractiveFxTexturePreviewPr
             type="button"
             onClick={resetAngle}
             title="Reset Angle"
-            className="p-1 rounded text-[9px] font-bold text-slate-400 hover:text-white transition-colors"
+            className="p-1 rounded text-[9px] font-bold text-[#9CA69D] hover:text-white transition-colors"
           >
             <RotateCcw size={11} />
           </button>
@@ -848,16 +848,16 @@ export const InteractiveFxTexturePreview: React.FC<InteractiveFxTexturePreviewPr
 
       {/* Drag Over Visual Overlay */}
       {isDragOver && (
-        <div className="absolute inset-0 bg-[#07130B]/90 border-2 border-dashed border-[#F3C454] rounded-xl flex flex-col items-center justify-center gap-1.5 pointer-events-none z-10">
-          <UploadCloud size={24} className="text-[#F3C454] animate-bounce" />
-          <span className="text-[11px] font-black uppercase tracking-wider text-[#F3C454]">
+        <div className="absolute inset-0 bg-[#0E110F]/90 border-2 border-dashed border-[#DEC37E] rounded-xl flex flex-col items-center justify-center gap-1.5 pointer-events-none z-10">
+          <UploadCloud size={24} className="text-[#DEC37E] animate-bounce" />
+          <span className="text-[11px] font-black uppercase tracking-wider text-[#DEC37E]">
             Drop PNG or JPG to Wrap on Wings
           </span>
         </div>
       )}
 
       {/* Bottom Hint */}
-      <div className="absolute bottom-1 left-2 right-2 flex items-center justify-between text-[8px] font-bold tracking-tight text-slate-400 dark:text-[#9CB0A3] pointer-events-none">
+      <div className="absolute bottom-1 left-2 right-2 flex items-center justify-between text-[8px] font-bold tracking-tight text-[#9CA69D] pointer-events-none">
         <span>Drag to rotate in 3D</span>
         <span>Studio Specular &amp; Sheen</span>
       </div>
@@ -898,9 +898,9 @@ export const FxTextureAndShapeCard: React.FC<{
   };
 
   return (
-    <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+    <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
           <ImagePlus size={12} aria-hidden="true" />
           <span>{textureLabelForPreset(cfg.preset)}</span>
         </span>
@@ -913,7 +913,7 @@ export const FxTextureAndShapeCard: React.FC<{
                 customTextureName: undefined,
               })
             }
-            className="text-[10px] font-extrabold text-rose-600 dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-0.5"
+            className="text-[10px] font-extrabold text-[#C95E5E] hover:underline inline-flex items-center gap-0.5"
           >
             <X size={10} />
             <span>Use Default</span>
@@ -942,7 +942,7 @@ export const FxTextureAndShapeCard: React.FC<{
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
-          className="flex-1 h-8 px-2.5 rounded-lg bg-[#2BB673] hover:bg-[#249E62] disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors"
+          className="flex-1 h-8 px-2.5 rounded-lg bg-[#5A8770] hover:bg-[#4F7963] disabled:opacity-60 text-[#F4F7F4] text-[11px] font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-colors"
         >
           <ImagePlus size={13} aria-hidden="true" />
           <span>
@@ -957,7 +957,7 @@ export const FxTextureAndShapeCard: React.FC<{
         {cfg.customTextureDataUrl && (
           <div
             title={cfg.customTextureName || 'Custom texture'}
-            className="w-8 h-8 rounded-lg border-2 border-[#365B43] bg-[repeating-conic-gradient(#1f2f25_0_25%,#121d16_0_50%)] bg-[length:8px_8px] overflow-hidden shrink-0 flex items-center justify-center"
+            className="w-8 h-8 rounded-lg border border-[#BAC4BB] dark:border-[#2C352F] bg-[repeating-conic-gradient(#1E2420_0_25%,#111412_0_50%)] bg-[length:8px_8px] overflow-hidden shrink-0 flex items-center justify-center"
           >
             <img
               src={cfg.customTextureDataUrl}
@@ -969,24 +969,24 @@ export const FxTextureAndShapeCard: React.FC<{
       </div>
 
       {cfg.customTextureName && (
-        <div className="text-[10px] font-bold text-emerald-900 dark:text-[#6EE7B7] truncate">
+        <div className="text-[10px] font-bold text-[#3E6450] dark:text-[#7FA992] truncate">
           Active: {cfg.customTextureName}
         </div>
       )}
 
       {uploadError && (
-        <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+        <div className="text-[10px] font-bold text-[#C95E5E]">
           {uploadError}
         </div>
       )}
 
-      <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+      <p className="text-[10px] text-[#5F6960] dark:text-[#9CA69D] leading-snug">
         {textureHintForPreset(cfg.preset)}
       </p>
 
       {!isCritter && (
-        <div className="space-y-1.5 pt-1 border-t border-[#365B43]/50">
-          <div className="text-[10px] font-extrabold text-slate-700 dark:text-[#DCE8DC]">
+        <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/50 dark:border-[#2C352F]/60">
+          <div className="text-[10px] font-extrabold text-[#555F56] dark:text-[#CBD4CC]">
             Built-in Particle Shape
           </div>
           <div className="grid grid-cols-3 gap-1">
@@ -1005,8 +1005,8 @@ export const FxTextureAndShapeCard: React.FC<{
                   }
                   className={`py-1 px-1.5 rounded-md text-[10px] font-bold border transition-colors truncate ${
                     active
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18] font-black'
-                      : 'bg-[#E6F0E4] dark:bg-[#15251B] border-[#365B43] text-slate-700 dark:text-[#DCE8DC] hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#1B1D19] border-[#B49A52] font-black'
+                      : 'bg-[#F3F5F2] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC] hover:border-[#DEC37E]'
                   }`}
                 >
                   {opt.label}
@@ -1040,9 +1040,9 @@ export const FxUniversalControlsCard: React.FC<{
   };
 
   return (
-    <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+    <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
           <SlidersHorizontal size={12} aria-hidden="true" />
           <span>Universal Particle FX</span>
         </span>
@@ -1050,7 +1050,7 @@ export const FxUniversalControlsCard: React.FC<{
           type="button"
           onClick={handleResetUniversal}
           title="Reset universal multipliers back to 1.0x"
-          className="text-[10px] font-extrabold text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454] inline-flex items-center gap-1"
+          className="text-[10px] font-extrabold text-[#5F6960] dark:text-[#9CA69D] hover:text-[#DEC37E] inline-flex items-center gap-1"
         >
           <RotateCcw size={10} />
           <span>Reset</span>
@@ -1122,7 +1122,7 @@ export const FxUniversalControlsCard: React.FC<{
             onChange={(v) => onPatch({ stretchAmount: v > 0.01 ? v : undefined })}
           />
           <div className="space-y-1 pt-0.5">
-            <div className="text-[10px] font-extrabold text-slate-700 dark:text-[#DCE8DC]">
+            <div className="text-[10px] font-extrabold text-[#555F56] dark:text-[#CBD4CC]">
               Blend Style
             </div>
             <div className="grid grid-cols-3 gap-1">
@@ -1135,8 +1135,8 @@ export const FxUniversalControlsCard: React.FC<{
                     onClick={() => onPatch({ blendMode: opt.id })}
                     className={`py-1 px-1.5 rounded-md text-[10px] font-bold border transition-colors ${
                       active
-                        ? 'bg-[#2BB673] text-[#07150D] border-[#07150D] font-black'
-                        : 'bg-[#E6F0E4] dark:bg-[#15251B] border-[#365B43] text-slate-700 dark:text-[#DCE8DC] hover:border-[#F3C454]'
+                        ? 'bg-[#5A8770] text-[#F4F7F4] border-[#446A56] font-black'
+                        : 'bg-[#F3F5F2] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC] hover:border-[#DEC37E]'
                     }`}
                   >
                     {opt.label}
@@ -1160,10 +1160,10 @@ export const FxUniversalControlsCard: React.FC<{
       )}
 
       {showGlowLightControls && (isFireOrGlowPreset(cfg.preset) || cfg.glowLightEnabled) && (
-        <div className="space-y-2 pt-2 border-t border-[#365B43]/50">
-          <label className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC] cursor-pointer">
+        <div className="space-y-2 pt-2 border-t border-[#BAC4BB]/50 dark:border-[#2C352F]/60">
+          <label className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#555F56] dark:text-[#CBD4CC] cursor-pointer">
             <span className="inline-flex items-center gap-1.5">
-              <Sun size={12} className="text-[#F3C454]" aria-hidden="true" />
+              <Sun size={12} className="text-[#DEC37E]" aria-hidden="true" />
               <span>Glow Light Link</span>
             </span>
             <input
@@ -1180,7 +1180,7 @@ export const FxUniversalControlsCard: React.FC<{
                     cfg.glowLightFlicker ?? resolveDefaultGlowLightFlicker(cfg),
                 })
               }
-              className="accent-[#F3C454] w-4 h-4"
+              className="accent-[#DEC37E] w-4 h-4"
             />
           </label>
           {cfg.glowLightEnabled && (

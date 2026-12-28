@@ -124,12 +124,12 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
   const leftRutY = offsetToY(evaluateRoadCrossSectionOffset(-rutU, config));
 
   return (
-    <div className="rounded-xl bg-[#11151E] border border-white/10 p-2 space-y-1.5 select-none">
+    <div className="rounded-xl bg-[#111412] border border-[#2C352F] p-2 space-y-1.5 select-none">
       <div className="flex items-center justify-between text-[10px]">
-        <span className="font-extrabold uppercase tracking-wider text-amber-300/90">
+        <span className="font-extrabold uppercase tracking-wider text-[#DEC37E]">
           Road Cross-Section
         </span>
-        <span className="tabular-nums font-bold text-slate-300">
+        <span className="tabular-nums font-bold text-[#CBD4CC]">
           -{recess.toFixed(2)}m {lockDepth ? '· Locked' : '· Free'}
         </span>
       </div>
@@ -137,7 +137,7 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-[112px] rounded-lg bg-gradient-to-b from-[#172132] via-[#1C283B] to-[#131822] touch-none"
+        className="w-full h-[112px] rounded-lg bg-gradient-to-b from-[#171E1A] via-[#1C241F] to-[#111412] touch-none"
         onPointerMove={handlePointerMove}
         onPointerUp={stopDrag}
         onPointerLeave={stopDrag}
@@ -156,7 +156,7 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
           y1={groundY}
           x2={W - 8}
           y2={groundY}
-          stroke={lockDepth ? '#F59E0B' : '#64748B'}
+          stroke={lockDepth ? '#DEC37E' : '#64748B'}
           strokeWidth={1}
           strokeDasharray="4 3"
           opacity={lockDepth ? 0.58 : 0.35}
@@ -164,7 +164,7 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
         <text
           x={12}
           y={groundY - 5}
-          fill={lockDepth ? '#FCD34D' : '#94A3B8'}
+          fill={lockDepth ? '#DEC37E' : '#9CA69D'}
           fontSize="8"
           fontWeight="700"
         >
@@ -268,30 +268,30 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
         <path
           d={buildStrokePath(roadTrackPts)}
           fill="none"
-          stroke="#F59E0B"
+          stroke="#DEC37E"
           strokeWidth={2.5}
           strokeLinecap="round"
         />
         <path
           d={buildStrokePath(leftGrassPts)}
           fill="none"
-          stroke="#4ADE80"
+          stroke="#5A8770"
           strokeWidth={2.5}
           strokeLinecap="round"
         />
         <path
           d={buildStrokePath(rightGrassPts)}
           fill="none"
-          stroke="#4ADE80"
+          stroke="#5A8770"
           strokeWidth={2.5}
           strokeLinecap="round"
         />
 
         {/* Labels for ruts, crown & edge slope */}
-        <text x={W * 0.5} y={H - 7} textAnchor="middle" fill="#CBD5E1" fontSize="8" fontWeight="700">
+        <text x={W * 0.5} y={H - 7} textAnchor="middle" fill="#CBD4CC" fontSize="8" fontWeight="700">
           {rutDepth > 0.15 ? 'Wheel Ruts & Center Crown' : 'Flat Recessed Road Bed'}
         </text>
-        <text x={W - 10} y={14} textAnchor="end" fill="#94A3B8" fontSize="8" fontWeight="700">
+        <text x={W - 10} y={14} textAnchor="end" fill="#9CA69D" fontSize="8" fontWeight="700">
           {bankAngle < 0.35 ? 'Subtle Taper' : bankAngle > 0.7 ? 'Sharp Drop' : 'Medium Bank'}
         </text>
 
@@ -308,8 +308,8 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
             cx={crownHandleX}
             cy={crownHandleY}
             r={dragging === 'crown' ? 6 : 4.8}
-            fill="#10B981"
-            stroke="#FFFFFF"
+            fill="#5A8770"
+            stroke="#EEF0EC"
             strokeWidth={1.6}
           />
         </g>
@@ -327,8 +327,8 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
             cx={rutHandleX}
             cy={rutHandleY}
             r={dragging === 'rut' ? 6 : 4.8}
-            fill="#F97316"
-            stroke="#FFFFFF"
+            fill="#CF8B57"
+            stroke="#EEF0EC"
             strokeWidth={1.6}
           />
         </g>
@@ -349,22 +349,22 @@ export const RoadCrossSectionPreview: React.FC<RoadCrossSectionPreviewProps> = (
             height={9}
             rx={2}
             transform={`rotate(45 ${edgeHandleX} ${edgeHandleY})`}
-            fill="#FBBF24"
-            stroke="#FFFFFF"
+            fill="#DEC37E"
+            stroke="#EEF0EC"
             strokeWidth={1.5}
           />
         </g>
       </svg>
 
-      <div className="flex items-center justify-between text-[9px] text-slate-400 px-0.5">
+      <div className="flex items-center justify-between text-[9px] text-[#9CA69D] px-0.5">
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Crown
+          <span className="w-2 h-2 rounded-full bg-[#5A8770] inline-block" /> Crown
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" /> Depth/Ruts
+          <span className="w-2 h-2 rounded-full bg-[#CF8B57] inline-block" /> Depth/Ruts
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rotate-45 bg-amber-400 inline-block" /> Edge Angle
+          <span className="w-2 h-2 rotate-45 bg-[#DEC37E] inline-block" /> Edge Angle
         </span>
       </div>
     </div>

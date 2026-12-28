@@ -148,8 +148,8 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       title={`Show tip for ${label}`}
       className={`p-0.5 rounded-full transition-colors ${
         openTip === id
-          ? 'text-[#F3C454] bg-[#F3C454]/15'
-          : 'text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]'
+          ? 'text-[#856A28] dark:text-[#DEC37E] bg-[#DEC37E]/15'
+          : 'text-slate-500 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E]'
       }`}
     >
       <Info size={12} />
@@ -1063,7 +1063,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
   return (
     <div className="space-y-3">
       {/* Contextual Top Bar: Back to Face Rig + Mode Switcher */}
-      <div className="p-2 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -1073,7 +1073,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             <ArrowLeft size={11} />
             <span>Face Rig</span>
           </button>
-          <span className="text-[10px] font-mono text-slate-600 dark:text-[#9CB0A3]">
+          <span className="text-[10px] font-mono text-slate-600 dark:text-[#9AA39C]">
             Playhead {(playhead * sceneDuration).toFixed(1)}s
           </span>
         </div>
@@ -1093,7 +1093,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                 key={m.id}
                 type="button"
                 onClick={() => onChangeMode(m.id)}
-                className={`py-1.5 px-1 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
                   active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                 }`}
               >
@@ -1108,10 +1108,10 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
         <label
           title="Automatically adds subtle brow, squint & head-accent keys to the Emotions track for vocal cues (<laugh>, <gasp>, <sigh>, !, ?) and loud audio peaks"
           {...hoverBind('voiceAutoReact')}
-          className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80 cursor-pointer"
+          className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] cursor-pointer"
         >
-          <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-800 dark:text-[#DCE8DC]">
-            <Sparkles size={11} className="text-[#F472B6] shrink-0" />
+          <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC]">
+            <Sparkles size={11} className="text-[#B07D8E] dark:text-[#D9B1BE] shrink-0" />
             <span>Auto-React Face on Insert</span>
             {renderTipBtn('autoReact', 'Auto-React Face on Insert')}
           </span>
@@ -1119,11 +1119,11 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             type="checkbox"
             checked={autoReactFace}
             onChange={(e) => setAutoReactFace(e.target.checked)}
-            className="accent-[#F472B6]"
+            className="accent-[#B07D8E]"
           />
         </label>
         {openTip === 'autoReact' && (
-          <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#F472B6]/40 text-[9.5px] leading-snug text-slate-700 dark:text-[#C4D6CA]">
+          <div className="p-2 rounded-lg bg-[#DCE3DA]/70 dark:bg-[#0E110F] border border-[#B07D8E]/40 text-[10px] leading-snug text-slate-700 dark:text-[#C4CCC5]">
             Reads <strong>&lt;laugh&gt;</strong>, <strong>&lt;gasp&gt;</strong>,{' '}
             <strong>&lt;sigh&gt;</strong>, <strong>!</strong>, <strong>?</strong>, and loud audio
             peaks to add natural eyebrow &amp; head-tilt keys—without touching your mouth lip-sync.
@@ -1133,16 +1133,16 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
 
       {/* Inline Status / Error Feedback */}
       {statusNotice && (
-        <div className="px-2.5 py-1.5 rounded-xl bg-[#2BB673]/20 border border-[#2BB673]/70 text-[11px] font-bold text-emerald-900 dark:text-[#86EFAC]">
+        <div className="px-2.5 py-1.5 rounded-xl bg-[#5A8770]/20 border border-[#5A8770]/60 text-[11px] font-bold text-[#2D4F3E] dark:text-[#8BB59D]">
           {statusNotice}
         </div>
       )}
       {errorMsg && (
         <div
           role="alert"
-          className="px-2.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/50 text-[11px] text-rose-800 dark:text-rose-200 flex items-start gap-1.5"
+          className="px-2.5 py-2 rounded-xl bg-[#B4535A]/15 border border-[#B4535A]/50 text-[11px] text-[#9A3C42] dark:text-[#D9888D] flex items-start gap-1.5"
         >
-          <AlertTriangle size={13} className="shrink-0 text-rose-400 mt-0.5" />
+          <AlertTriangle size={13} className="shrink-0 text-[#B4535A] dark:text-[#D9888D] mt-0.5" />
           <span className="flex-1">{errorMsg}</span>
         </div>
       )}
@@ -1150,19 +1150,19 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       {/* ==================== MODE 1: RECORD VOICE ==================== */}
       {mode === 'record' && (
         <div
-          className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5"
+          className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5"
           {...hoverBind('voiceRecorder')}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <Mic size={13} className="text-[#F3C454]" />
-              <span className="text-xs font-black text-slate-900 dark:text-white">
+              <Mic size={13} className="text-[#856A28] dark:text-[#DEC37E]" />
+              <span className="text-xs font-extrabold text-slate-900 dark:text-[#DCE2DC]">
                 Voice Recorder
               </span>
               {renderTipBtn('record', 'Voice Recorder')}
             </div>
             <div className="flex items-center gap-1">
-              <span className="text-[9px] font-bold uppercase text-slate-600 dark:text-[#9CB0A3]">
+              <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-[#9AA39C]">
                 Countdown
               </span>
               {([0, 3, 5] as const).map((sec) => (
@@ -1171,10 +1171,10 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   type="button"
                   disabled={isRecording || countdownRemaining !== null}
                   onClick={() => setCountdownSec(sec)}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-black border ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${
                     countdownSec === sec
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                      : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                      ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                      : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F]'
                   }`}
                 >
                   {sec === 0 ? 'Off' : `${sec}s`}
@@ -1185,26 +1185,26 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
 
           {/* Countdown Banner when armed */}
           {countdownRemaining !== null && (
-            <div className="py-3 rounded-xl bg-[#F3C454]/20 border-2 border-[#F3C454] text-center space-y-0.5 animate-pulse">
-              <div className="text-2xl font-black font-mono text-[#F3C454]">
+            <div className="py-3 rounded-xl bg-[#DEC37E]/20 border border-[#DEC37E] text-center space-y-0.5 animate-pulse">
+              <div className="text-2xl font-extrabold font-mono text-[#856A28] dark:text-[#DEC37E]">
                 {countdownRemaining}
               </div>
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-[#DCE8DC]">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-[#DCE2DC]">
                 Get ready to speak...
               </div>
             </div>
           )}
 
           {/* Live Mic Level Meter */}
-          <div className="p-2 rounded-lg bg-[#E6F0E4]/90 dark:bg-[#0B1710] border border-[#365B43] space-y-1.5">
+          <div className="p-2 rounded-lg bg-[#DCE3DA]/70 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5">
             <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-slate-700 dark:text-[#9CB0A3] flex items-center gap-1.5">
+              <span className="font-bold text-slate-700 dark:text-[#9AA39C] flex items-center gap-1.5">
                 <span
                   className={`w-2 h-2 rounded-full ${
                     isRecording && !isPaused
-                      ? 'bg-rose-500 animate-pulse'
+                      ? 'bg-[#B4535A] animate-pulse'
                       : isMonitoringMic
-                      ? 'bg-[#2BB673]'
+                      ? 'bg-[#5A8770]'
                       : 'bg-slate-500'
                   }`}
                 />
@@ -1228,7 +1228,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                       void ensureMicStream();
                     }
                   }}
-                  className="text-[9px] font-extrabold text-[#D99B26] dark:text-[#F3C454] hover:underline"
+                  className="text-[10px] font-extrabold text-[#856A28] dark:text-[#DEC37E] hover:underline"
                 >
                   {isMonitoringMic ? 'Release Mic' : 'Test Mic'}
                 </button>
@@ -1240,15 +1240,15 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                 const isPeak = idx === peakSegment - 1 && peakSegment > 0;
                 const colorClass =
                   idx >= 15
-                    ? 'bg-rose-500'
+                    ? 'bg-[#B4535A]'
                     : idx >= 11
-                    ? 'bg-[#F3C454]'
-                    : 'bg-[#2BB673]';
+                    ? 'bg-[#DEC37E]'
+                    : 'bg-[#5A8770]';
                 return (
                   <div
                     key={idx}
                     className={`h-full rounded-[2px] transition-opacity duration-75 ${
-                      lit || isPeak ? colorClass : 'bg-[#365B43]/35'
+                      lit || isPeak ? colorClass : 'bg-[#BAC4BB]/45 dark:bg-[#2C352F]/60'
                     } ${isPeak && !lit ? 'opacity-80' : lit ? 'opacity-100' : 'opacity-40'}`}
                   />
                 );
@@ -1262,7 +1262,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
               <button
                 type="button"
                 onClick={() => void handleStartRecord()}
-                className="col-span-2 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 border-2 border-[#171C18] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+                className="col-span-2 py-2 rounded-xl bg-[#B4535A] hover:bg-[#9E454C] border border-[#8E3A40] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm"
               >
                 <span className="w-2.5 h-2.5 rounded-full bg-white" />
                 <span>Record Voice</span>
@@ -1272,7 +1272,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleStopRecord}
-                  className={`py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                  className={`py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                 >
                   <Square size={11} />
                   <span>Stop</span>
@@ -1281,7 +1281,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   type="button"
                   disabled={countdownRemaining !== null}
                   onClick={handleTogglePauseRecord}
-                  className={`py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                  className={`py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                 >
                   {isPaused ? <Play size={11} /> : <Pause size={11} />}
                   <span>{isPaused ? 'Resume' : 'Pause'}</span>
@@ -1297,19 +1297,19 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   visibleTakes.find((t) => t.id === selectedTakeId) ?? visibleTakes[0];
                 if (target) void handleTogglePlayTake(target);
               }}
-              className={`py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+              className={`py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
             >
               {playingTakeId ? <Square size={11} /> : <Play size={11} />}
               <span>{playingTakeId ? 'Stop' : 'Play'}</span>
             </button>
           </div>
 
-          <label className="flex items-center gap-2 text-[10px] font-bold text-slate-700 dark:text-[#9CB0A3] cursor-pointer">
+          <label className="flex items-center gap-2 text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] cursor-pointer">
             <input
               type="checkbox"
               checked={autoTranscribeOnStop}
               onChange={(e) => setAutoTranscribeOnStop(e.target.checked)}
-              className="accent-[#F3C454]"
+              className="accent-[#DEC37E]"
             />
             <span>Auto-transcribe speech to text when recording stops</span>
           </label>
@@ -1319,20 +1319,20 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       {/* ==================== MODE 2: UPLOAD VOICE ==================== */}
       {mode === 'upload' && (
         <div
-          className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5"
+          className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5"
           {...hoverBind('voiceUpload')}
         >
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5">
-              <Upload size={13} className="text-[#F3C454]" />
-              <span className="text-xs font-black text-slate-900 dark:text-white">
+              <Upload size={13} className="text-[#856A28] dark:text-[#DEC37E]" />
+              <span className="text-xs font-extrabold text-slate-900 dark:text-[#DCE2DC]">
                 Upload Voice Audio
               </span>
             </div>
             {renderTipBtn('upload', 'Upload Voice Audio')}
           </div>
           {openTip === 'upload' && (
-            <div className="p-1.5 rounded bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]/60 text-[9.5px] leading-snug text-slate-700 dark:text-[#C4D6CA]">
+            <div className="p-1.5 rounded bg-[#DCE3DA]/70 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] leading-snug text-slate-700 dark:text-[#C4CCC5]">
               Import MP3, WAV, M4A, OGG, or WebM. Next, hit <strong>Transcribe</strong> in the list
               below, review any words, and click <strong>Insert Voice + Phoneme Lip-Sync</strong>.
             </div>
@@ -1351,17 +1351,17 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             type="button"
             disabled={uploadBusy}
             onClick={() => fileInputRef.current?.click()}
-            className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-[#365B43] hover:border-[#F3C454] bg-[#E6F0E4]/75 dark:bg-[#0B1710] flex flex-col items-center justify-center gap-1.5 transition-colors"
+            className="w-full py-4 px-3 rounded-xl border border-dashed border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] bg-[#DCE3DA]/60 dark:bg-[#0E110F] flex flex-col items-center justify-center gap-1.5 transition-colors"
           >
             {uploadBusy ? (
-              <Loader2 size={18} className="animate-spin text-[#F3C454]" />
+              <Loader2 size={18} className="animate-spin text-[#856A28] dark:text-[#DEC37E]" />
             ) : (
-              <FileAudio size={18} className="text-[#F3C454]" />
+              <FileAudio size={18} className="text-[#856A28] dark:text-[#DEC37E]" />
             )}
-            <span className="text-xs font-black text-slate-900 dark:text-white">
+            <span className="text-xs font-extrabold text-slate-900 dark:text-[#DCE2DC]">
               {uploadBusy ? 'Analyzing audio...' : 'Choose Voice File(s)'}
             </span>
-            <span className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">
+            <span className="text-[10px] text-slate-600 dark:text-[#9AA39C]">
               MP3, WAV, M4A, OGG, or WebM · Then transcribe &amp; lip-sync below
             </span>
           </button>
@@ -1371,25 +1371,25 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       {/* ==================== MODE 3: GOOGLE GEMINI TTS ==================== */}
       {mode === 'tts' && (
         <div
-          className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5"
+          className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5"
           {...hoverBind('voiceTts')}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <Volume2 size={13} className="text-[#F3C454] shrink-0" />
-              <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+              <Volume2 size={13} className="text-[#856A28] dark:text-[#DEC37E] shrink-0" />
+              <span className="text-xs font-extrabold text-slate-900 dark:text-[#DCE2DC] truncate">
                 Google Gemini TTS
               </span>
               {renderTipBtn('tts', 'Google Gemini TTS')}
             </div>
-            <div className="inline-flex rounded-lg bg-[#0B1710] p-0.5 border border-[#365B43]">
+            <div className="inline-flex rounded-lg bg-[#DCE3DA]/80 dark:bg-[#0E110F] p-0.5 border border-[#BAC4BB] dark:border-[#2C352F]">
               <button
                 type="button"
                 onClick={() => setTtsMode('single')}
-                className={`px-2 py-0.5 rounded-md text-[9px] font-black ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                   ttsMode === 'single'
-                    ? 'bg-[#F3C454] text-[#171C18]'
-                    : 'text-[#9CB0A3] hover:text-white'
+                    ? 'bg-[#DEC37E] text-[#171C18]'
+                    : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DCE2DC]'
                 }`}
               >
                 Single
@@ -1397,10 +1397,10 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setTtsMode('multi')}
-                className={`px-2 py-0.5 rounded-md text-[9px] font-black inline-flex items-center gap-0.5 ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold inline-flex items-center gap-0.5 ${
                   ttsMode === 'multi'
-                    ? 'bg-[#F3C454] text-[#171C18]'
-                    : 'text-[#9CB0A3] hover:text-white'
+                    ? 'bg-[#DEC37E] text-[#171C18]'
+                    : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DCE2DC]'
                 }`}
               >
                 <Users size={9} />
@@ -1412,7 +1412,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
           {/* Script Editor */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-slate-700 dark:text-[#DCE8DC]">
+              <span className="font-bold text-slate-700 dark:text-[#DCE2DC]">
                 Dialogue Script for {character.name}
               </span>
               <div className="flex items-center gap-1">
@@ -1421,7 +1421,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   onClick={() =>
                     setTtsScript(ttsMode === 'multi' ? DUAL_SPEAKER_SAMPLE : TEST_DIALOGUE_SCRIPT)
                   }
-                  className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#F3C454]"
+                  className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E]"
                 >
                   Sample
                 </button>
@@ -1429,7 +1429,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => setTtsScript('')}
-                    className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] text-[#9CB0A3]"
+                    className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] text-slate-600 dark:text-[#9AA39C]"
                   >
                     Clear
                   </button>
@@ -1442,7 +1442,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
               value={ttsScript}
               onChange={(e) => setTtsScript(e.target.value)}
               placeholder={`Write what ${character.name} should say...`}
-              className="w-full p-2 rounded-xl bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] focus:border-[#F3C454] focus:outline-none text-xs font-medium text-slate-900 dark:text-white resize-y"
+              className="w-full p-2 rounded-xl bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] focus:border-[#DEC37E] focus:outline-none text-xs font-medium text-slate-900 dark:text-[#DCE2DC] resize-y"
             />
             <div className="flex flex-wrap gap-1">
               {TTS_VOCAL_BURST_CHIPS.map((chip) => (
@@ -1451,7 +1451,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   type="button"
                   title={chip.hint}
                   onClick={() => insertTtsTag(chip.tag)}
-                  className="px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[9px] font-mono font-bold text-slate-800 dark:text-[#DCE8DC]"
+                  className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-mono font-bold text-slate-800 dark:text-[#DCE2DC]"
                 >
                   {chip.label}
                 </button>
@@ -1461,15 +1461,15 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
 
           {/* Voice & Mood / Style Direction */}
           {ttsMode === 'single' ? (
-            <div className="space-y-2 p-2 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80">
+            <div className="space-y-2 p-2 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="space-y-1">
-                <label className="block text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                <label className="block text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                   Character Voice
                 </label>
                 <select
                   value={ttsVoice}
                   onChange={(e) => setTtsVoice(e.target.value as TtsVoiceName)}
-                  className="w-full px-2 py-1.5 rounded-lg bg-[#D1E2CE]/60 dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold text-slate-900 dark:text-white"
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC]"
                 >
                   {TTS_VOICE_OPTIONS.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -1477,14 +1477,14 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                     </option>
                   ))}
                 </select>
-                <p className="text-[9px] text-slate-600 dark:text-[#9CB0A3]">
+                <p className="text-[10px] text-slate-600 dark:text-[#9AA39C]">
                   {TTS_VOICE_OPTIONS.find((v) => v.id === ttsVoice)?.hint}
                 </p>
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-bold text-slate-600 dark:text-[#9CB0A3]">
+                  <span className="font-bold text-slate-600 dark:text-[#9AA39C]">
                     Mood, Tone &amp; Emphasis Direction
                   </span>
                   <button
@@ -1493,7 +1493,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                       setTtsStyleTouched(false);
                       setTtsStyle(moodToSpeechStyle(character.expressionId ?? 'neutral'));
                     }}
-                    className="text-[9px] font-extrabold text-[#D99B26] dark:text-[#F3C454] hover:underline"
+                    className="text-[10px] font-extrabold text-[#856A28] dark:text-[#DEC37E] hover:underline"
                   >
                     Match Expression
                   </button>
@@ -1506,7 +1506,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                     setTtsStyle(e.target.value);
                   }}
                   placeholder="e.g. Excited, warm, slightly breathless..."
-                  className="w-full px-2 py-1.5 rounded-lg bg-[#D1E2CE]/60 dark:bg-[#15251B] border border-[#365B43] text-[11px] text-slate-900 dark:text-white"
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] text-slate-900 dark:text-[#DCE2DC]"
                 />
                 <div className="flex flex-wrap gap-1">
                   {TTS_STYLE_PRESETS.map((preset) => (
@@ -1517,10 +1517,10 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                         setTtsStyleTouched(true);
                         setTtsStyle(preset.style);
                       }}
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                         ttsStyle === preset.style
-                          ? 'bg-[#F3C454]/25 border-[#F3C454] text-amber-900 dark:text-[#F3C454]'
-                          : 'bg-[#15251B]/80 border-[#365B43] text-[#DCE8DC]'
+                          ? 'bg-[#DEC37E]/25 border-[#DEC37E] text-[#856A28] dark:text-[#DEC37E]'
+                          : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] text-slate-700 dark:text-[#DCE2DC]'
                       }`}
                     >
                       {preset.label}
@@ -1530,7 +1530,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-1.5 p-2 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80">
+            <div className="space-y-1.5 p-2 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
               {[
                 { label: 'Speaker A', state: speakerA, setter: setSpeakerA },
                 { label: 'Speaker B', state: speakerB, setter: setSpeakerB },
@@ -1542,14 +1542,14 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                       value={state.speaker}
                       onChange={(e) => setter({ ...state, speaker: e.target.value })}
                       placeholder={label}
-                      className="px-2 py-1 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-bold text-white"
+                      className="px-2 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
                     />
                     <select
                       value={state.voice}
                       onChange={(e) =>
                         setter({ ...state, voice: e.target.value as TtsVoiceName })
                       }
-                      className="px-1.5 py-1 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-bold text-white"
+                      className="px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
                     >
                       {TTS_VOICE_OPTIONS.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -1563,7 +1563,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                     value={state.style ?? ''}
                     onChange={(e) => setter({ ...state, style: e.target.value })}
                     placeholder="Delivery mood/style..."
-                    className="w-full px-2 py-1 rounded bg-[#15251B] border border-[#365B43] text-[10px] text-[#DCE8DC]"
+                    className="w-full px-2 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] text-slate-800 dark:text-[#DCE2DC]"
                   />
                 </div>
               ))}
@@ -1571,20 +1571,20 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
           )}
 
           {/* Language & Advanced Model Controls */}
-          <details className="p-2 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80">
-            <summary className="cursor-pointer flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#DCE8DC]">
+          <details className="p-2 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
+            <summary className="cursor-pointer flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#DCE2DC]">
               <span className="inline-flex items-center gap-1">
-                <Settings2 size={11} className="text-[#F3C454]" />
+                <Settings2 size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
                 <span>Language, Model &amp; Expressiveness</span>
               </span>
-              <span className="font-mono text-[9px] text-[#9CB0A3]">{ttsLanguage}</span>
+              <span className="font-mono text-[10px] text-slate-600 dark:text-[#9AA39C]">{ttsLanguage}</span>
             </summary>
-            <div className="pt-2 mt-1.5 border-t border-[#365B43]/60 space-y-2">
+            <div className="pt-2 mt-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2">
               <select
                 aria-label="TTS Language"
                 value={ttsLanguage}
                 onChange={(e) => setTtsLanguage(e.target.value)}
-                className="w-full px-2 py-1 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-bold text-white"
+                className="w-full px-2 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
               >
                 {TTS_LANGUAGE_OPTIONS.map((lang) => (
                   <option key={lang.code} value={lang.code}>
@@ -1599,7 +1599,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                   value={ttsCustomLang}
                   onChange={(e) => setTtsCustomLang(e.target.value)}
                   placeholder="e.g. en-GB or es-MX"
-                  className="w-full px-2 py-1 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-mono text-white"
+                  className="w-full px-2 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-mono text-slate-900 dark:text-[#DCE2DC]"
                 />
               )}
               <select
@@ -1608,7 +1608,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                 onChange={(e) =>
                   updateAiPrefs({ geminiTtsModel: e.target.value as GeminiTtsModelId })
                 }
-                className="w-full px-2 py-1 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-bold text-white"
+                className="w-full px-2 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
               >
                 <option value="gemini-3.8-flash-lite-tts">
                   gemini-3.8-flash-lite-tts (Fast)
@@ -1619,16 +1619,16 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
               </select>
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px]">
-                  <label className="inline-flex items-center gap-1 font-bold text-[#9CB0A3]">
+                  <label className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-[#9AA39C]">
                     <input
                       type="checkbox"
                       checked={ttsUseTemp}
                       onChange={(e) => setTtsUseTemp(e.target.checked)}
-                      className="accent-[#F3C454]"
+                      className="accent-[#DEC37E]"
                     />
                     <span>Expressiveness (Temp)</span>
                   </label>
-                  <span className="font-mono text-[#F3C454]">
+                  <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
                     {ttsUseTemp ? ttsTemp.toFixed(2) : 'Auto'}
                   </span>
                 </div>
@@ -1640,19 +1640,19 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                     step={0.05}
                     value={ttsTemp}
                     onChange={(e) => setTtsTemp(Number(e.target.value))}
-                    className="w-full h-1.5 accent-[#F3C454] cursor-pointer"
+                    className="w-full h-1.5 accent-[#DEC37E] cursor-pointer"
                   />
                 )}
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold text-[#9CB0A3]">Seed (optional)</span>
+                <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">Seed (optional)</span>
                 <input
                   type="number"
                   min={0}
                   value={ttsSeed}
                   onChange={(e) => setTtsSeed(e.target.value)}
                   placeholder="Random"
-                  className="w-24 px-2 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[10px] font-mono text-white"
+                  className="w-24 px-2 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-mono text-slate-900 dark:text-[#DCE2DC]"
                 />
               </div>
             </div>
@@ -1662,7 +1662,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             type="button"
             disabled={!ttsScript.trim() || ttsBusy}
             onClick={() => void handleGenerateTts()}
-            className={`w-full py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-45 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+            className={`w-full py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 disabled:opacity-45 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
           >
             {ttsBusy ? (
               <>
@@ -1680,33 +1680,33 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       )}
 
       {/* ==================== COLLAPSIBLE SECTION 1: AUDIO SLOTS ==================== */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <button
           type="button"
           onClick={() => setAudioSectionOpen((o) => !o)}
-          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left bg-[#C8DEC4]/60 dark:bg-[#132219]"
+          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left bg-[#DCE3DA]/70 dark:bg-[#121613]"
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-900 dark:text-[#DCE8DC]">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-900 dark:text-[#DCE2DC]">
             {audioSectionOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            <FileAudio size={12} className="text-[#F3C454]" />
+            <FileAudio size={12} className="text-[#856A28] dark:text-[#DEC37E]" />
             <span>{audioSectionTitle}</span>
           </span>
-          <span className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-mono font-black text-[#F3C454]">
+          <span className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-mono font-extrabold text-[#856A28] dark:text-[#DEC37E]">
             {visibleTakes.filter((t) => Boolean(t.audioClipId)).length}
           </span>
         </button>
 
         {audioSectionOpen && (
-          <div className="p-2 space-y-2 border-t border-[#365B43]/60">
+          <div className="p-2 space-y-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
             {allTakes.length > visibleTakes.length && (
-              <div className="flex items-center justify-between text-[9px] px-0.5">
-                <span className="text-slate-600 dark:text-[#9CB0A3]">
+              <div className="flex items-center justify-between text-[10px] px-0.5">
+                <span className="text-slate-600 dark:text-[#9AA39C]">
                   Showing {mode.toUpperCase()} takes
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowAllSources((s) => !s)}
-                  className="font-bold text-[#F3C454] hover:underline"
+                  className="font-bold text-[#856A28] dark:text-[#DEC37E] hover:underline"
                 >
                   {showAllSources ? 'Filter current mode' : `Show all (${allTakes.length})`}
                 </button>
@@ -1714,7 +1714,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             )}
 
             {visibleTakes.filter((t) => Boolean(t.audioClipId)).length === 0 ? (
-              <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] px-1 py-1">
+              <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] px-1 py-1">
                 {mode === 'record'
                   ? 'Hit Record Voice above to capture your first take.'
                   : mode === 'upload'
@@ -1734,8 +1734,8 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                       onClick={() => setSelectedTakeId(take.id)}
                       className={`p-2 rounded-lg border space-y-1.5 transition-colors ${
                         selectedTakeId === take.id
-                          ? 'bg-[#F3C454]/10 border-[#F3C454]'
-                          : 'bg-[#E6F0E4]/80 dark:bg-[#0B1710] border-[#365B43]/80'
+                          ? 'bg-[#DEC37E]/15 border-[#DEC37E]'
+                          : 'bg-[#DCE3DA]/65 dark:bg-[#0E110F] border-[#BAC4BB] dark:border-[#2C352F]'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
@@ -1745,9 +1745,9 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                           value={take.name}
                           onChange={(e) => handleRenameTake(take.id, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-transparent hover:bg-black/15 focus:bg-black/25 text-[11px] font-extrabold text-slate-900 dark:text-white focus:outline-none"
+                          className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-transparent hover:bg-black/10 focus:bg-black/15 text-[11px] font-extrabold text-slate-900 dark:text-[#DCE2DC] focus:outline-none"
                         />
-                        <span className="text-[9px] font-mono text-slate-600 dark:text-[#9CB0A3] shrink-0">
+                        <span className="text-[10px] font-mono text-slate-600 dark:text-[#9AA39C] shrink-0">
                           {formatDuration(take.durationSec)}
                         </span>
                         <button
@@ -1757,7 +1757,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                             void handleTogglePlayTake(take);
                           }}
                           title={isPlaying ? 'Stop preview' : 'Play voice clip'}
-                          className="p-1 rounded bg-[#15251B] border border-[#365B43] text-[#F3C454] hover:border-[#F3C454]"
+                          className="p-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[#856A28] dark:text-[#DEC37E] hover:border-[#DEC37E]"
                         >
                           {isPlaying ? <Square size={10} /> : <Play size={10} />}
                         </button>
@@ -1768,7 +1768,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                             handleDeleteTake(take.id);
                           }}
                           title="Delete take"
-                          className="p-1 rounded text-[#9CB0A3] hover:text-rose-400"
+                          className="p-1 rounded text-slate-500 dark:text-[#9AA39C] hover:text-[#B4535A] dark:hover:text-[#D9888D]"
                         >
                           <Trash2 size={10} />
                         </button>
@@ -1782,7 +1782,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                             e.stopPropagation();
                             void handleTranscribeTake(take);
                           }}
-                          className={`py-1 px-1.5 rounded-lg text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-50 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-50 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                         >
                           {isTranscribing ? (
                             <Loader2 size={10} className="animate-spin" />
@@ -1798,7 +1798,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                             e.stopPropagation();
                             void handleInsertTakeToTimeline(take, 'voiceOnly');
                           }}
-                          className={`py-1 px-1.5 rounded-lg text-[9.5px] font-black inline-flex items-center justify-center gap-1 disabled:opacity-50 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-50 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                         >
                           <Plus size={10} />
                           <span>Insert Voice</span>
@@ -1813,15 +1813,15 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       </div>
 
       {/* ==================== COLLAPSIBLE SECTION 2: TRANSCRIPTIONS ==================== */}
-      <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
-        <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#C8DEC4]/60 dark:bg-[#132219]">
+      <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#DCE3DA]/70 dark:bg-[#121613]">
           <button
             type="button"
             onClick={() => setTranscriptsSectionOpen((o) => !o)}
-            className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-900 dark:text-[#DCE8DC] flex-1 text-left"
+            className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-900 dark:text-[#DCE2DC] flex-1 text-left"
           >
             {transcriptsSectionOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            <FileText size={12} className="text-[#2BB673]" />
+            <FileText size={12} className="text-[#5A8770] dark:text-[#8BB59D]" />
             <span>Transcriptions</span>
           </button>
           <div className="flex items-center gap-1.5">
@@ -1829,21 +1829,21 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
               type="button"
               onClick={handleAddManualTranscript}
               title="Add dialogue text block"
-              className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[9px] font-black text-[#DCE8DC] inline-flex items-center gap-0.5"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold text-slate-700 dark:text-[#DCE2DC] inline-flex items-center gap-0.5"
             >
               <Plus size={9} />
               <span>New</span>
             </button>
-            <span className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-mono font-black text-[#2BB673]">
+            <span className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-mono font-extrabold text-[#2D4F3E] dark:text-[#8BB59D]">
               {visibleTakes.length}
             </span>
           </div>
         </div>
 
         {transcriptsSectionOpen && (
-          <div className="p-2 space-y-1.5 border-t border-[#365B43]/60">
+          <div className="p-2 space-y-1.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
             {visibleTakes.length === 0 ? (
-              <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] px-1 py-1">
+              <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] px-1 py-1">
                 Transcribed or typed dialogue lines will appear here. Each dialogue line collapses to stay compact.
               </div>
             ) : (
@@ -1854,7 +1854,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                 return (
                   <div
                     key={`tr_${take.id}`}
-                    className="rounded-lg bg-[#E6F0E4]/85 dark:bg-[#0B1710] border border-[#365B43]/80 overflow-hidden"
+                    className="rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden"
                   >
                     {/* Individually Collapsible Transcription Row Header */}
                     <button
@@ -1865,24 +1865,24 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                           [take.id]: !isOpen,
                         }))
                       }
-                      className="w-full px-2 py-1.5 flex items-center gap-1.5 text-left hover:bg-[#1E3527]/35 transition-colors"
+                      className="w-full px-2 py-1.5 flex items-center gap-1.5 text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                     >
                       {isOpen ? (
-                        <ChevronDown size={11} className="shrink-0 text-[#F3C454]" />
+                        <ChevronDown size={11} className="shrink-0 text-[#856A28] dark:text-[#DEC37E]" />
                       ) : (
-                        <ChevronRight size={11} className="shrink-0 text-[#9CB0A3]" />
+                        <ChevronRight size={11} className="shrink-0 text-[#9AA39C]" />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="text-[10px] font-extrabold text-slate-900 dark:text-white truncate">
+                        <div className="text-[10px] font-extrabold text-slate-900 dark:text-[#DCE2DC] truncate">
                           {take.name}
                         </div>
                         {!isOpen && (
-                          <div className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                          <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] truncate">
                             {previewText}
                           </div>
                         )}
                       </div>
-                      <span className="text-[9px] font-mono text-[#2BB673] shrink-0">
+                      <span className="text-[10px] font-mono text-[#2D4F3E] dark:text-[#8BB59D] shrink-0">
                         {take.transcript.trim()
                           ? `${take.transcript.trim().split(/\s+/).length}w`
                           : 'Empty'}
@@ -1890,7 +1890,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                     </button>
 
                     {isOpen && (
-                      <div className="px-2 pb-2 pt-1 border-t border-[#365B43]/50 space-y-2">
+                      <div className="px-2 pb-2 pt-1 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2">
                         <textarea
                           rows={3}
                           value={take.transcript}
@@ -1898,7 +1898,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                             handleUpdateTakeTranscript(take.id, e.target.value)
                           }
                           placeholder="Transcribed dialogue appears here — edit freely before converting to phonemes..."
-                          className="w-full p-2 rounded-lg bg-[#D1E2CE]/55 dark:bg-[#15251B] border border-[#365B43] focus:border-[#F3C454] focus:outline-none text-[11px] leading-relaxed text-slate-900 dark:text-white resize-y"
+                          className="w-full p-2 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] focus:border-[#DEC37E] focus:outline-none text-[11px] leading-relaxed text-slate-900 dark:text-[#DCE2DC] resize-y"
                         />
 
                         <div className="grid grid-cols-1 gap-1.5">
@@ -1921,7 +1921,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                               onClick={() =>
                                 void handleInsertTakeToTimeline(take, 'voiceAndPhonemes')
                               }
-                              className={`w-full py-1.5 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                              className={`w-full py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                             >
                               {isInserting ? (
                                 <Loader2 size={11} className="animate-spin" />
@@ -1945,27 +1945,27 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
       {/* ==================== PHASE 2: ON-TIMELINE SYNC & POLISH ==================== */}
       {(character.speechClips?.length ?? 0) > 0 && (
         <div
-          className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#2BB673]/65 overflow-hidden"
+          className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#5A8770]/65 overflow-hidden"
           {...hoverBind('voiceSyncPolish')}
         >
-          <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#C8DEC4]/60 dark:bg-[#132219]">
+          <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#DCE3DA]/70 dark:bg-[#121613]">
             <button
               type="button"
               onClick={() => setSyncPolishOpen((o) => !o)}
-              className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#4ADE80] flex-1 text-left"
+              className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#8BB59D] flex-1 text-left"
             >
               {syncPolishOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
               <span>On-Timeline Sync</span>
             </button>
             <div className="flex items-center gap-1.5">
               {renderTipBtn('syncPolish', 'On-Timeline Sync')}
-              <span className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-mono font-black text-[#4ADE80]">
+              <span className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-mono font-extrabold text-[#2D4F3E] dark:text-[#8BB59D]">
                 {character.speechClips!.length}
               </span>
             </div>
           </div>
           {openTip === 'syncPolish' && (
-            <div className="px-2.5 py-2 bg-[#E6F0E4] dark:bg-[#0B1710] border-t border-[#365B43]/60 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+            <div className="px-2.5 py-2 bg-[#DCE3DA]/65 dark:bg-[#0E110F] border-t border-[#BAC4BB]/60 dark:border-[#2C352F] text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
               Fine-tune lips on takes already placed on the timeline. Slide{' '}
               <strong>Offset (ms)</strong> negative (e.g. <strong>-40ms</strong>) so lips open
               slightly before sound hits, or tap <strong>Re-Align</strong> to re-snap words to the
@@ -1973,7 +1973,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
             </div>
           )}
           {syncPolishOpen && (
-            <div className="p-2 space-y-2 border-t border-[#365B43]/60">
+            <div className="p-2 space-y-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
               {character.speechClips!.map((sc) => {
                 const effectiveOffset =
                   sc.lipSyncOffsetMs ??
@@ -1983,14 +1983,14 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                 return (
                   <div
                     key={sc.id}
-                    className="p-2 rounded-lg bg-[#E6F0E4]/85 dark:bg-[#0B1710] border border-[#365B43]/80 space-y-1.5"
+                    className="p-2 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <div className="min-w-0">
-                        <div className="text-[10px] font-black text-slate-900 dark:text-white truncate">
+                        <div className="text-[10px] font-extrabold text-slate-900 dark:text-[#DCE2DC] truncate">
                           {sc.name}
                         </div>
-                        <div className="text-[9px] font-mono text-slate-600 dark:text-[#9CB0A3]">
+                        <div className="text-[10px] font-mono text-slate-600 dark:text-[#9AA39C]">
                           @{(sc.startTimeNorm * sceneDuration).toFixed(1)}s · {sc.durationSec.toFixed(1)}s · {sc.words.length}w
                         </div>
                       </div>
@@ -2003,8 +2003,8 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                           title={sc.muted ? 'Unmute audio' : 'Mute audio (keep lip-sync)'}
                           className={`p-1 rounded border ${
                             sc.muted
-                              ? 'bg-rose-500/20 border-rose-500/60 text-rose-400'
-                              : 'bg-[#15251B] border-[#365B43] text-[#86EFAC]'
+                              ? 'bg-[#B4535A]/20 border-[#B4535A]/60 text-[#9A3C42] dark:text-[#D9888D]'
+                              : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] text-[#2D4F3E] dark:text-[#8BB59D]'
                           }`}
                         >
                           {sc.muted ? <VolumeX size={11} /> : <Volume2 size={11} />}
@@ -2014,13 +2014,13 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                           disabled={isRealigning || !sc.dialogueText.trim()}
                           onClick={() => void handleRealignTimelineSpeechClip(sc)}
                           {...hoverBind('voiceRealignAudio')}
-                          className={`px-1.5 py-1 rounded text-[9px] font-extrabold inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                          className={`px-1.5 py-1 rounded text-[10px] font-extrabold inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                           title="Re-snap words & syllables to this clip's audio waveform"
                         >
                           {isRealigning ? (
                             <Loader2 size={10} className="animate-spin" />
                           ) : (
-                            <Wand2 size={10} className="text-[#F3C454]" />
+                            <Wand2 size={10} className="text-[#856A28] dark:text-[#DEC37E]" />
                           )}
                           <span>Re-Align</span>
                         </button>
@@ -2028,11 +2028,11 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                     </div>
 
                     <div className="space-y-0.5" {...hoverBind('voiceClipOffset')}>
-                      <div className="flex items-center justify-between text-[9.5px] font-bold">
-                        <span className="text-slate-600 dark:text-[#9CB0A3]">
+                      <div className="flex items-center justify-between text-[10px] font-bold">
+                        <span className="text-slate-600 dark:text-[#9AA39C]">
                           Lip-Sync Offset
                         </span>
-                        <span className="font-mono text-[#4ADE80]">
+                        <span className="font-mono text-[#2D4F3E] dark:text-[#8BB59D]">
                           {effectiveOffset > 0 ? `+${effectiveOffset}` : effectiveOffset}ms
                           {sc.lipSyncOffsetMs === undefined ? ' (char default)' : ''}
                         </span>
@@ -2048,7 +2048,7 @@ export const StoryRightVoiceStudio: React.FC<StoryRightVoiceStudioProps> = ({
                             lipSyncOffsetMs: Number(e.target.value),
                           })
                         }
-                        className="w-full accent-[#2BB673] cursor-pointer"
+                        className="w-full accent-[#5A8770] cursor-pointer"
                       />
                     </div>
                   </div>

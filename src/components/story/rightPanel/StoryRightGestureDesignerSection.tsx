@@ -1,15 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
   Copy,
   Crosshair,
   FlipHorizontal2,
-  Hand,
   KeyRound,
   Loader2,
   Pause,
@@ -20,8 +17,6 @@ import {
   Save,
   Scissors,
   SkipBack,
-  Sliders,
-  Smile,
   Sparkles,
   Trash2,
   Upload,
@@ -37,10 +32,7 @@ import type {
   StorySceneState,
 } from '../../../types/maker';
 import { uid } from '../../../utils/terrain';
-import {
-  convertClipToMotionPreset,
-  parseMotionAssetFile,
-} from '../../../three/animation/mixamoMotionImporter';
+import { parseMotionAssetFile } from '../../../three/animation/mixamoMotionImporter';
 import { PreloadReviewModal } from '../../common/PreloadReviewModal';
 import {
   cleanSuggestedClipName,
@@ -50,6 +42,7 @@ import { CONTACT_ANCHOR_BY_ID } from '../../../three/story/storySmartSnap';
 import {
   EMBOSSED_TAB_BASE,
   EMBOSSED_TAB_DARK,
+  EMBOSSED_TAB_DARKER,
   EMBOSSED_TAB_GREEN,
   EMBOSSED_TAB_YELLOW,
 } from '../../world/DrawnWorldIcons';
@@ -60,16 +53,12 @@ import type {
 import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
 import { BodyZoneFilterControl } from './BodyZoneFilterControl';
 import {
-  DEFAULT_HAND_POSE,
   STORY_EXPRESSION_PRESETS,
-  STORY_HAND_GESTURE_PRESETS,
   type StoryAssetPreviewTarget,
 } from '../storyHelpers';
 import {
-  GESTURE_SCULPT_KEYS,
   MIN_GESTURE_TRIM_SPAN,
   STORY_GESTURE_CATEGORIES,
-  STORY_GESTURE_CURVE_PRESETS,
   STORY_GESTURE_PRESETS,
   bakeGestureDesignerToCustomPreset,
   bodyZonesFromMask,
@@ -83,12 +72,11 @@ import {
   isBuiltInGestureId,
   isGestureSculptNonZero,
   maskFromBodyZones,
+  mirrorGestureSculptDelta,
   resolveGestureBodyZones,
   resolveGestureCurveFeel,
   resolveGestureTrimRange,
   type GestureBodyZones,
-  type GestureDesignerKeyframe,
-  type GesturePalmMode,
   type GesturePoseSculptDelta,
   type GestureRigPinSnapshot,
   type StoryGestureCategory,
@@ -102,275 +90,30 @@ import {
   loadStoryGestureVaultSync,
   saveStoryGestureVault,
 } from '../storyGestureVault';
+import { normalizeStoryHandGripValue } from './StoryHandGripControllerCard';
 import {
-  normalizeStoryHandGripValue,
-  StoryHandGripControllerCard,
-} from './StoryHandGripControllerCard';
-import { DesignerMainStageBar, SliderNumericPair } from './StoryRightShared';
-
-const KEY_SNAP_EPS = 0.02;
-
-function sanitizeGestureSculptDelta(delta: GesturePoseSculptDelta): GesturePoseSculptDelta {
-  const clean: GesturePoseSculptDelta = {};
-  for (const k of GESTURE_SCULPT_KEYS) {
-    const val = delta[k];
-    if (typeof val === 'number' && Number.isFinite(val) && Math.abs(val) > 0.05) {
-      clean[k] = Math.round(val * 10) / 10;
-    }
-  }
-  return clean;
-}
-
-function upsertGestureSculptKey(
-  existing: GestureDesignerKeyframe[] | undefined,
-  timeNorm: number,
-  delta: GesturePoseSculptDelta
-): GestureDesignerKeyframe[] {
-  const list = [...(existing ?? [])];
-  const roundedTime = Math.round(Math.max(0, Math.min(1, timeNorm)) * 1000) / 1000;
-  const clean = sanitizeGestureSculptDelta(delta);
-  const idx = list.findIndex((k) => Math.abs(k.time - roundedTime) <= KEY_SNAP_EPS);
-  if (idx >= 0) {
-    list[idx] = { ...list[idx], delta: clean };
-  } else {
-    list.push({
-      id: `gk_${uid()}`,
-      time: roundedTime,
-      delta: clean,
-    });
-  }
-  return list.sort((a, b) => a.time - b.time);
-}
-
-interface ExtraHandShapePreset {
-  id: string;
-  label: string;
-  description: string;
-  pose: Partial<StoryHandPose>;
-}
-
-const EXTRA_HAND_SHAPE_PRESETS: ExtraHandShapePreset[] = [
-  {
-    id: 'peace',
-    label: 'Peace',
-    description: 'Index & middle extended and splayed',
-    pose: {
-      fingerBend: 0.95,
-      thumbBend: 0.85,
-      indexBend: -0.05,
-      middleBend: -0.05,
-      ringBend: 1,
-      pinkyBend: 1,
-      splay: 0.38,
-      wristBendDeg: 0,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'ok',
-    label: 'OK',
-    description: 'Thumb & index pinched, others relaxed open',
-    pose: {
-      fingerBend: 0.12,
-      thumbBend: 0.68,
-      indexBend: 0.72,
-      middleBend: 0.08,
-      ringBend: 0.04,
-      pinkyBend: 0,
-      splay: 0.22,
-      wristBendDeg: 0,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'rock',
-    label: 'Rock',
-    description: 'Index & pinky raised, middle two curled',
-    pose: {
-      fingerBend: 0.95,
-      thumbBend: 0.75,
-      indexBend: -0.05,
-      middleBend: 1,
-      ringBend: 1,
-      pinkyBend: -0.05,
-      splay: 0.25,
-      wristBendDeg: 0,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'stop',
-    label: 'Stop',
-    description: 'Wide open flat palm bent backward at wrist',
-    pose: {
-      fingerBend: -0.15,
-      thumbBend: -0.1,
-      indexBend: -0.15,
-      middleBend: -0.15,
-      ringBend: -0.15,
-      pinkyBend: -0.15,
-      splay: 0.32,
-      wristBendDeg: -34,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'cupped',
-    label: 'Cupped',
-    description: 'Soft curved palm as if cradling something',
-    pose: {
-      fingerBend: 0.44,
-      thumbBend: 0.36,
-      indexBend: 0.42,
-      middleBend: 0.44,
-      ringBend: 0.48,
-      pinkyBend: 0.52,
-      splay: -0.18,
-      wristBendDeg: 14,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'claw',
-    label: 'Claw',
-    description: 'Tense arched fingers curled wide',
-    pose: {
-      fingerBend: 0.66,
-      thumbBend: 0.52,
-      indexBend: 0.64,
-      middleBend: 0.68,
-      ringBend: 0.7,
-      pinkyBend: 0.72,
-      splay: 0.42,
-      wristBendDeg: -16,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'callMe',
-    label: 'Call Me',
-    description: 'Thumb & pinky out, middle fingers curled',
-    pose: {
-      fingerBend: 0.96,
-      thumbBend: -0.25,
-      indexBend: 1,
-      middleBend: 1,
-      ringBend: 1,
-      pinkyBend: -0.2,
-      splay: 0.32,
-      wristBendDeg: 0,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'pinch',
-    label: 'Pinch',
-    description: 'Thumb & index pinched together, soft trail',
-    pose: {
-      fingerBend: 0.35,
-      thumbBend: 0.78,
-      indexBend: 0.82,
-      middleBend: 0.38,
-      ringBend: 0.46,
-      pinkyBend: 0.54,
-      splay: -0.12,
-      wristBendDeg: 8,
-      wristTiltDeg: 0,
-      preset: undefined,
-    },
-  },
-  {
-    id: 'wave',
-    label: 'Wave',
-    description: 'Open friendly splayed hand tilted slightly',
-    pose: {
-      fingerBend: 0.08,
-      thumbBend: 0.04,
-      indexBend: 0.05,
-      middleBend: 0.08,
-      ringBend: 0.12,
-      pinkyBend: 0.16,
-      splay: 0.28,
-      wristBendDeg: -12,
-      wristTiltDeg: 18,
-      preset: undefined,
-    },
-  },
-];
-
-type ArmSculptFieldSpec = {
-  rightKey: keyof GesturePoseSculptDelta;
-  leftKey: keyof GesturePoseSculptDelta;
-  /** Sign applied when converting display value -> right bone delta */
-  rightSign: 1 | -1;
-  /** Sign applied when converting display value -> left bone delta */
-  leftSign: 1 | -1;
-};
-
-const ARM_SCULPT_FIELDS = {
-  upperLift: { rightKey: 'rightUpperArmRx', leftKey: 'leftUpperArmRx', rightSign: -1, leftSign: -1 },
-  upperTwist: { rightKey: 'rightUpperArmRy', leftKey: 'leftUpperArmRy', rightSign: 1, leftSign: -1 },
-  upperSpread: { rightKey: 'rightUpperArmRz', leftKey: 'leftUpperArmRz', rightSign: -1, leftSign: 1 },
-  shoulderShrug: { rightKey: 'rightShoulderRz', leftKey: 'leftShoulderRz', rightSign: -1, leftSign: 1 },
-  shoulderFwdBack: { rightKey: 'rightShoulderRy', leftKey: 'leftShoulderRy', rightSign: 1, leftSign: -1 },
-  shoulderTilt: { rightKey: 'rightShoulderRx', leftKey: 'leftShoulderRx', rightSign: 1, leftSign: 1 },
-  elbowBend: { rightKey: 'rightLowerArmRx', leftKey: 'leftLowerArmRx', rightSign: -1, leftSign: -1 },
-  forearmTwist: { rightKey: 'rightLowerArmRy', leftKey: 'leftLowerArmRy', rightSign: 1, leftSign: -1 },
-  forearmFlare: { rightKey: 'rightLowerArmRz', leftKey: 'leftLowerArmRz', rightSign: -1, leftSign: 1 },
-  wristBend: { rightKey: 'rightHandRx', leftKey: 'leftHandRx', rightSign: 1, leftSign: 1 },
-  wristTwist: { rightKey: 'rightHandRy', leftKey: 'leftHandRy', rightSign: 1, leftSign: -1 },
-  wristTilt: { rightKey: 'rightHandRz', leftKey: 'leftHandRz', rightSign: -1, leftSign: 1 },
-} as const satisfies Record<string, ArmSculptFieldSpec>;
-
-type ArmSculptFieldId = keyof typeof ARM_SCULPT_FIELDS;
-
-const UPPER_ARM_KEYS: Array<keyof GesturePoseSculptDelta> = [
-  'rightShoulderRx',
-  'rightShoulderRy',
-  'rightShoulderRz',
-  'rightUpperArmRx',
-  'rightUpperArmRy',
-  'rightUpperArmRz',
-  'leftShoulderRx',
-  'leftShoulderRy',
-  'leftShoulderRz',
-  'leftUpperArmRx',
-  'leftUpperArmRy',
-  'leftUpperArmRz',
-];
-
-const LOWER_ARM_KEYS: Array<keyof GesturePoseSculptDelta> = [
-  'rightLowerArmRx',
-  'rightLowerArmRy',
-  'rightLowerArmRz',
-  'leftLowerArmRx',
-  'leftLowerArmRy',
-  'leftLowerArmRz',
-];
-
-const WRIST_SCULPT_KEYS: Array<keyof GesturePoseSculptDelta> = [
-  'rightHandRx',
-  'rightHandRy',
-  'rightHandRz',
-  'leftHandRx',
-  'leftHandRy',
-  'leftHandRz',
-];
-
-const PALM_MODE_LABELS: Record<GesturePalmMode, string> = {
-  palmToPin: 'Palm-to-Pin',
-  palmInward: 'Palm Inward',
-  palmOutward: 'Palm Outward',
-  palmUp: 'Palm Up',
-  palmDown: 'Palm Down',
-};
+  DesignerMainStageBar,
+  INSPECTOR_SURFACE_CLASSES,
+  SliderNumericPair,
+} from './StoryRightShared';
+import { useDesignerClipboardShortcuts } from './designerClipboardUtils';
+import {
+  ARM_SCULPT_FIELDS,
+  KEY_SNAP_EPS,
+  MASK_OPTIONS,
+  PALM_MODE_LABELS,
+  convertParsedClipForGesture,
+  gestureAccordionTitleCls,
+  getArmMotionWarning,
+  inspectPresetArmMotion,
+  sanitizeGestureSculptDelta,
+  selectBestMovingClipIndex,
+  upsertGestureSculptKey,
+  type ArmSculptFieldId,
+} from './gestureDesigner/gestureDesignerHelpers';
+import { GestureMotionCurvesCard } from './gestureDesigner/GestureMotionCurvesCard';
+import { GestureHandShapeCard } from './gestureDesigner/GestureHandShapeCard';
+import { GestureRotationSculptCard } from './gestureDesigner/GestureRotationSculptCard';
 
 interface StoryRightGestureDesignerSectionProps {
   store: MakerStore;
@@ -391,12 +134,6 @@ interface StoryRightGestureDesignerSectionProps {
   onFocusDesignerAngle?: (charId: string, angle: StoryDesignerCameraAngle) => void;
   onChangeDesignerPreview?: (next: StoryDesignerPreviewConfig | null) => void;
 }
-
-const MASK_OPTIONS: ReadonlyArray<{ id: StoryAnimLayerMask; label: string }> = [
-  { id: 'upperBody', label: 'Upper Body' },
-  { id: 'armsOnly', label: 'Arms Only' },
-  { id: 'fullBody', label: 'Full Body' },
-];
 
 export const StoryRightGestureDesignerSection: React.FC<
   StoryRightGestureDesignerSectionProps
@@ -419,6 +156,7 @@ export const StoryRightGestureDesignerSection: React.FC<
   onFocusDesignerAngle,
   onChangeDesignerPreview,
 }) => {
+  const sfx = INSPECTOR_SURFACE_CLASSES;
   const characters = useMemo(
     () => sceneState.items.filter((i) => i.kind === 'character'),
     [sceneState.items]
@@ -541,7 +279,9 @@ export const StoryRightGestureDesignerSection: React.FC<
     sourceGestureName: string;
     isNeutral: boolean;
   } | null>(null);
-  const [clipboardFlash, setClipboardFlash] = useState<'copied' | 'pasted' | null>(null);
+  const [clipboardFlash, setClipboardFlash] = useState<
+    'copied' | 'pasted' | 'pastedMirrored' | null
+  >(null);
   const clipboardFlashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -788,7 +528,7 @@ export const StoryRightGestureDesignerSection: React.FC<
     }
   };
 
-  const triggerClipboardFlash = (kind: 'copied' | 'pasted') => {
+  const triggerClipboardFlash = (kind: 'copied' | 'pasted' | 'pastedMirrored') => {
     setClipboardFlash(kind);
     if (clipboardFlashTimerRef.current !== null) {
       window.clearTimeout(clipboardFlashTimerRef.current);
@@ -812,6 +552,7 @@ export const StoryRightGestureDesignerSection: React.FC<
 
   const handlePasteSculptKey = () => {
     if (!copiedKey) return;
+    setStageActive(true);
     setIsPlaying(false);
     setParams((prev) => ({
       ...prev,
@@ -821,29 +562,25 @@ export const StoryRightGestureDesignerSection: React.FC<
     triggerClipboardFlash('pasted');
   };
 
-  const handleTimelineKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable)
-    ) {
-      return;
-    }
-    const key = e.key.toLowerCase();
-    if (key === 'c') {
-      const selectedText = window.getSelection?.()?.toString() ?? '';
-      if (selectedText.length > 0) return;
-      e.preventDefault();
-      handleCopySculptKey();
-    } else if (key === 'v' && copiedKey) {
-      e.preventDefault();
-      handlePasteSculptKey();
-    }
+  const handlePasteMirroredSculptKey = () => {
+    if (!copiedKey) return;
+    setStageActive(true);
+    setIsPlaying(false);
+    const mirroredDelta = mirrorGestureSculptDelta(copiedKey.delta);
+    setParams((prev) => ({
+      ...prev,
+      customKeys: upsertGestureSculptKey(prev.customKeys, timeNorm, mirroredDelta),
+    }));
+    setDraftDelta(null);
+    triggerClipboardFlash('pastedMirrored');
   };
+
+  useDesignerClipboardShortcuts({
+    onCopy: handleCopySculptKey,
+    onPaste: handlePasteSculptKey,
+    onPasteMirrored: handlePasteMirroredSculptKey,
+    canPaste: Boolean(copiedKey),
+  });
 
   const handleUpdateHandSide = (
     targetSide: 'left' | 'right' | 'both',
@@ -864,108 +601,6 @@ export const StoryRightGestureDesignerSection: React.FC<
     });
   };
 
-  const selectBestMovingClipIndex = (
-    parsed: Awaited<ReturnType<typeof parseMotionAssetFile>>
-  ): number => {
-    if (parsed.clips.length <= 1) return 0;
-    let bestIdx = 0;
-    let bestScore = -1;
-    parsed.diagnostics.forEach((diag, idx) => {
-      const score = (diag.hasMotion ? 1000 : 0) + diag.duration;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = idx;
-      }
-    });
-    return bestIdx;
-  };
-
-  const inspectPresetArmMotion = (
-    preset: CustomMotionPreset
-  ): { boneCount: number; maxArmSpanDeg: number; hasArmBones: boolean; warning: string | null } => {
-    const boneSet = new Set<string>();
-    for (const kf of preset.keyframes) {
-      for (const k of Object.keys(kf.bones)) boneSet.add(k);
-    }
-    const armRoles = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'] as const;
-    const hasArmBones = armRoles.some((r) => boneSet.has(r));
-    if (!hasArmBones) {
-      return {
-        boneCount: boneSet.size,
-        maxArmSpanDeg: 0,
-        hasArmBones: false,
-        warning:
-          'No arm bones were detected in this clip. Try re-uploading from Mixamo with the standard humanoid rig.',
-      };
-    }
-    let maxArmSpanDeg = 0;
-    for (const role of armRoles) {
-      let minX = Infinity,
-        maxX = -Infinity;
-      let minY = Infinity,
-        maxY = -Infinity;
-      let minZ = Infinity,
-        maxZ = -Infinity;
-      for (const kf of preset.keyframes) {
-        const a = kf.bones[role];
-        if (!a) continue;
-        minX = Math.min(minX, a[0]);
-        maxX = Math.max(maxX, a[0]);
-        minY = Math.min(minY, a[1]);
-        maxY = Math.max(maxY, a[1]);
-        minZ = Math.min(minZ, a[2]);
-        maxZ = Math.max(maxZ, a[2]);
-      }
-      if (Number.isFinite(minX)) {
-        maxArmSpanDeg = Math.max(maxArmSpanDeg, maxX - minX, maxY - minY, maxZ - minZ);
-      }
-    }
-    if (maxArmSpanDeg < 2) {
-      return {
-        boneCount: boneSet.size,
-        maxArmSpanDeg,
-        hasArmBones: true,
-        warning:
-          'This clip has almost no arm movement across its keyframes. Re-upload the animated take (not a static T-pose).',
-      };
-    }
-    return {
-      boneCount: boneSet.size,
-      maxArmSpanDeg,
-      hasArmBones: true,
-      warning: null,
-    };
-  };
-
-  const getArmMotionWarning = (preset: CustomMotionPreset): string | null =>
-    inspectPresetArmMotion(preset).warning;
-
-  const importMixamoFileToPreset = async (
-    file: File,
-    clipLabel: string,
-    targetLoop: boolean,
-    targetMask: StoryAnimLayerMask
-  ): Promise<{ preset: CustomMotionPreset; warning: string | null }> => {
-    const parsed = await parseMotionAssetFile(file);
-    const clipIndex = selectBestMovingClipIndex(parsed);
-    const converted = convertClipToMotionPreset({
-      source: parsed,
-      clipIndex,
-      name: clipLabel,
-      slot: 'talk',
-      category: 'social',
-      autoCategorize: false,
-      targetKeyframes: 28,
-      loop: targetLoop,
-      fitArmRestPose: true,
-      universalLibrary: true,
-      clampComfortBounds: true,
-      upperBodyFriendly: targetMask !== 'fullBody',
-    });
-    const warning = converted.warning ?? getArmMotionWarning(converted.preset);
-    return { preset: converted.preset, warning };
-  };
-
   type GesturePreloadPayload = {
     mode: 'replaceActive' | 'newGesture';
     source: Awaited<ReturnType<typeof parseMotionAssetFile>>;
@@ -978,31 +613,6 @@ export const StoryRightGestureDesignerSection: React.FC<
     items: PreloadCandidateItem<GesturePreloadPayload>[];
   } | null>(null);
   const [committingGesturePreload, setCommittingGesturePreload] = useState(false);
-
-  const convertParsedClipForGesture = (
-    source: Awaited<ReturnType<typeof parseMotionAssetFile>>,
-    clipIndex: number,
-    clipLabel: string,
-    targetLoop: boolean,
-    targetMask: StoryAnimLayerMask
-  ): { preset: CustomMotionPreset; warning: string | null } => {
-    const converted = convertClipToMotionPreset({
-      source,
-      clipIndex,
-      name: clipLabel,
-      slot: 'talk',
-      category: 'social',
-      autoCategorize: false,
-      targetKeyframes: 28,
-      loop: targetLoop,
-      fitArmRestPose: true,
-      universalLibrary: true,
-      clampComfortBounds: true,
-      upperBodyFriendly: targetMask !== 'fullBody',
-    });
-    const warning = converted.warning ?? getArmMotionWarning(converted.preset);
-    return { preset: converted.preset, warning };
-  };
 
   const handleUploadMixamoForActiveGesture = async (file: File | null) => {
     if (!file) return;
@@ -1598,7 +1208,7 @@ export const StoryRightGestureDesignerSection: React.FC<
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       {/* Main-Stage Live Preview Control Bar + Slim 2-Row Mini-Timeline */}
-      <div className="shrink-0 px-3 pt-2.5 pb-2 border-b border-[#365B43]/70 bg-[#C8DEC4]/60 dark:bg-[#0D1A12]/90 space-y-1.5">
+      <div className="shrink-0 px-2.5 pt-2 pb-1.5 border-b border-black/[0.07] dark:border-white/[0.07] bg-[#ECEFE9]/60 dark:bg-[#0E110F] space-y-1.5">
         <DesignerMainStageBar
           title={`Gesture · ${activePresetDef.label}`}
           characterName={activeCharacter?.name}
@@ -1622,10 +1232,10 @@ export const StoryRightGestureDesignerSection: React.FC<
                   ? 'Hide 3D surface contact pins & muzzle clearance arcs'
                   : 'Show 3D surface contact pins & muzzle clearance arcs'
               }
-              className={`px-2 py-0.5 rounded-md text-[9.5px] font-black border transition-colors inline-flex items-center gap-1 ${
+              className={`px-2 py-0.5 rounded-md text-[10px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
                 showPinOverlay
-                  ? 'bg-[#EF4444]/20 text-[#FCA5A5] border-[#EF4444]/75'
-                  : 'bg-[#E6F0E4]/80 dark:bg-[#132319] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+                  ? 'bg-[#B4535A] text-white border-[#8C3D43] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.25)]'
+                  : EMBOSSED_TAB_DARKER
               }`}
             >
               <Crosshair size={10} />
@@ -1637,11 +1247,7 @@ export const StoryRightGestureDesignerSection: React.FC<
         />
 
         {/* Slim 2-Row Mini-Timeline */}
-        <div
-          tabIndex={-1}
-          onKeyDown={handleTimelineKeyDown}
-          className="rounded-lg bg-[#D1E2CE]/90 dark:bg-[#0F1C14] border border-[#365B43] px-2 py-1.5 space-y-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F3C454]/60"
-        >
+        <div className="rounded-lg bg-white/60 dark:bg-[#161917] border border-black/[0.08] dark:border-white/[0.07] px-2 py-1.5 space-y-1">
           <div className="flex items-center gap-0.5">
             <button
               type="button"
@@ -1657,10 +1263,8 @@ export const StoryRightGestureDesignerSection: React.FC<
                 setIsPlaying((p) => !p);
               }}
               title={isPlaying ? 'Pause gesture preview' : 'Play gesture preview'}
-              className={`p-1 rounded-md transition-colors shrink-0 mr-0.5 ${
-                isPlaying
-                  ? 'bg-[#F3C454] text-[#0E2417]'
-                  : 'bg-[#2E7D4F] text-white hover:bg-[#35915B]'
+              className={`p-1 rounded-md shrink-0 mr-0.5 ${EMBOSSED_TAB_BASE} ${
+                isPlaying ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
               }`}
             >
               {isPlaying ? <Pause size={10} /> : <Play size={10} />}
@@ -1673,7 +1277,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                 setTimeNorm(trimRange.start);
               }}
               title={trimRange.isTrimmed ? 'Jump to trim In' : 'Jump to start'}
-              className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/25 shrink-0"
+              className="p-0.5 rounded text-slate-700 dark:text-[#A8B4AB] hover:bg-black/[0.06] dark:hover:bg-white/[0.06] shrink-0"
             >
               <SkipBack size={10.5} />
             </button>
@@ -1681,10 +1285,10 @@ export const StoryRightGestureDesignerSection: React.FC<
               type="button"
               onClick={() => setLoop((l) => !l)}
               title={loop ? 'Loop On' : 'Loop Off (play once)'}
-              className={`p-0.5 rounded shrink-0 transition-colors ${
+              className={`p-0.5 rounded shrink-0 ${EMBOSSED_TAB_BASE} ${
                 loop
-                  ? 'text-[#D99B26] dark:text-[#F3C454] bg-[#F3C454]/15'
-                  : 'text-slate-600 dark:text-[#9CB0A3] hover:text-white'
+                  ? 'text-[#8C702D] dark:text-[#DEC37E] bg-[#DEC37E]/22 border-[#9B854B]/55 dark:border-[#DEC37E]/35'
+                  : EMBOSSED_TAB_DARKER
               }`}
             >
               <Repeat size={10.5} />
@@ -1693,7 +1297,7 @@ export const StoryRightGestureDesignerSection: React.FC<
               type="button"
               onClick={() => stepFrame(-1)}
               title="Step back 1 frame"
-              className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/25 shrink-0"
+              className="p-0.5 rounded text-slate-700 dark:text-[#A8B4AB] hover:bg-black/[0.06] dark:hover:bg-white/[0.06] shrink-0"
             >
               <ChevronLeft size={11} />
             </button>
@@ -1701,36 +1305,36 @@ export const StoryRightGestureDesignerSection: React.FC<
               type="button"
               onClick={() => stepFrame(1)}
               title="Step forward 1 frame"
-              className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/25 shrink-0"
+              className="p-0.5 rounded text-slate-700 dark:text-[#A8B4AB] hover:bg-black/[0.06] dark:hover:bg-white/[0.06] shrink-0"
             >
               <ChevronRight size={11} />
             </button>
 
-            <span className="h-3 w-px bg-[#365B43]/60 mx-1 shrink-0" />
+            <span className="h-3 w-px bg-black/[0.12] dark:bg-white/[0.12] mx-1 shrink-0" />
 
             <button
               type="button"
               onClick={handleCommitSculptKey}
               title="Key current arm/body sculpt pose at playhead"
-              className={`px-1.5 py-0.5 rounded text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-1.5 py-0.5 rounded text-[10px] inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
                 hasUnsavedDraft
-                  ? 'bg-[#F3C454] text-[#0E2417]'
+                  ? EMBOSSED_TAB_YELLOW
                   : keyAtPlayhead
-                  ? 'bg-[#2BB673]/25 text-emerald-900 dark:text-[#86EFAC] border border-[#2BB673]/50'
-                  : 'text-slate-700 dark:text-[#DCE8DC] hover:bg-[#365B43]/30'
+                  ? EMBOSSED_TAB_GREEN
+                  : EMBOSSED_TAB_DARKER
               }`}
             >
-              <KeyRound size={9.5} />
+              <KeyRound size={10} />
               <span>Key</span>
             </button>
             <button
               type="button"
               onClick={() => setAutoKey((a) => !a)}
               title="Automatically key sculpt slider edits at the playhead"
-              className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-1.5 py-0.5 rounded text-[10px] whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
                 autoKey
-                  ? 'bg-[#F3C454]/20 text-amber-900 dark:text-[#F3C454] border border-[#F3C454]/50'
-                  : 'text-slate-600 dark:text-[#9CB0A3] hover:text-white'
+                  ? 'bg-[#DEC37E]/22 text-[#8C702D] dark:text-[#DEC37E] border-[#9B854B]/55 dark:border-[#DEC37E]/35 font-semibold'
+                  : EMBOSSED_TAB_DARKER
               }`}
             >
               Auto
@@ -1748,37 +1352,42 @@ export const StoryRightGestureDesignerSection: React.FC<
               aria-label="Copy pose at playhead"
               className={`p-0.5 rounded shrink-0 transition-colors ${
                 clipboardFlash === 'copied'
-                  ? 'text-[#2E7D4F] dark:text-[#4ADE80] bg-[#2BB673]/20'
-                  : 'text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/25'
+                  ? 'text-[#3F6351] dark:text-[#86B39A] bg-[#5A8770]/22'
+                  : 'text-slate-700 dark:text-[#A8B4AB] hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
               }`}
             >
               {clipboardFlash === 'copied' ? <Check size={10.5} /> : <Copy size={10.5} />}
             </button>
-            {copiedKey && (
-              <button
-                type="button"
-                onClick={handlePasteSculptKey}
-                title={`Paste ${copiedKey.isNeutral ? 'neutral ' : ''}pose from ${Math.round(
-                  copiedKey.sourceTimeNorm * 100
-                )}%${
-                  copiedKey.sourceGestureName !== activePresetDef.label
-                    ? ` (${copiedKey.sourceGestureName})`
-                    : ''
-                } (Ctrl/Cmd+V)`}
-                aria-label="Paste copied pose at playhead"
-                className={`p-0.5 rounded shrink-0 border transition-colors ${
-                  clipboardFlash === 'pasted'
-                    ? 'bg-[#2BB673]/25 text-emerald-900 dark:text-[#4ADE80] border-[#2BB673]/50'
-                    : 'bg-[#F3C454]/15 text-amber-900 dark:text-[#F3C454] border-[#F3C454]/45 hover:bg-[#F3C454]/25'
-                }`}
-              >
-                {clipboardFlash === 'pasted' ? (
-                  <Check size={10.5} />
-                ) : (
-                  <ClipboardPaste size={10.5} />
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handlePasteSculptKey}
+              disabled={!copiedKey}
+              title={
+                copiedKey
+                  ? `Paste ${copiedKey.isNeutral ? 'neutral ' : ''}pose from ${Math.round(
+                      copiedKey.sourceTimeNorm * 100
+                    )}%${
+                      copiedKey.sourceGestureName !== activePresetDef.label
+                        ? ` (${copiedKey.sourceGestureName})`
+                        : ''
+                    } (Ctrl/Cmd+V)`
+                  : 'Paste copied pose (copy a pose first · Ctrl/Cmd+V)'
+              }
+              aria-label="Paste copied pose at playhead"
+              className={`p-0.5 rounded shrink-0 border transition-colors ${
+                !copiedKey
+                  ? 'border-transparent text-slate-400 dark:text-[#4F5952] cursor-not-allowed'
+                  : clipboardFlash === 'pasted'
+                  ? 'bg-[#5A8770]/25 text-emerald-900 dark:text-[#86B39A] border-[#5A8770]/50'
+                  : 'bg-[#DEC37E]/18 text-[#8C702D] dark:text-[#DEC37E] border-[#9B854B]/45 hover:bg-[#DEC37E]/28'
+              }`}
+            >
+              {clipboardFlash === 'pasted' ? (
+                <Check size={10.5} />
+              ) : (
+                <ClipboardPaste size={10.5} />
+              )}
+            </button>
             {keyAtPlayhead && (
               <button
                 type="button"
@@ -1790,7 +1399,7 @@ export const StoryRightGestureDesignerSection: React.FC<
               </button>
             )}
 
-            <span className="ml-auto text-[9px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#9CB0A3] whitespace-nowrap shrink-0 pl-1">
+            <span className="ml-auto text-[10px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#9AA39C] whitespace-nowrap shrink-0 pl-1">
               {currentTimeSec.toFixed(2)}s · {Math.round(timeNorm * 100)}%
             </span>
           </div>
@@ -1833,13 +1442,71 @@ export const StoryRightGestureDesignerSection: React.FC<
             keyframeLayout="inline"
           />
 
+          {/* Contextual 1-Row Clipboard Strip (only visible when a pose is copied) */}
+          {copiedKey && (
+            <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
+              <span
+                className={`text-[10px] font-mono tabular-nums font-bold truncate transition-colors ${
+                  clipboardFlash === 'pasted' || clipboardFlash === 'pastedMirrored'
+                    ? 'text-[#2D4F3E] dark:text-[#8BB59D]'
+                    : 'text-[#856A28] dark:text-[#DEC37E]'
+                }`}
+              >
+                {clipboardFlash === 'pastedMirrored'
+                  ? `Pasted L↔R at ${Math.round(timeNorm * 100)}%`
+                  : clipboardFlash === 'pasted'
+                  ? `Pasted at ${Math.round(timeNorm * 100)}%`
+                  : `Copied ${copiedKey.isNeutral ? 'neutral · ' : ''}${Math.round(
+                      copiedKey.sourceTimeNorm * 100
+                    )}%${
+                      copiedKey.sourceGestureName !== activePresetDef.label
+                        ? ` · ${copiedKey.sourceGestureName}`
+                        : ''
+                    }`}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                {!copiedKey.isNeutral && (
+                  <button
+                    type="button"
+                    onClick={handlePasteMirroredSculptKey}
+                    title={`Paste mirrored L↔R pose from ${Math.round(
+                      copiedKey.sourceTimeNorm * 100
+                    )}% (Shift+Ctrl/Cmd+V)`}
+                    aria-label="Paste mirrored pose at playhead"
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold inline-flex items-center gap-0.5 border transition-colors ${
+                      clipboardFlash === 'pastedMirrored'
+                        ? 'bg-[#5A8770]/25 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/50'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-slate-800 dark:text-[#DCE2DC]'
+                    }`}
+                  >
+                    {clipboardFlash === 'pastedMirrored' ? (
+                      <Check size={10} />
+                    ) : (
+                      <FlipHorizontal2 size={10} />
+                    )}
+                    <span>Paste L↔R</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCopiedKey(null)}
+                  title="Clear copied pose"
+                  aria-label="Clear copied pose"
+                  className="p-0.5 rounded text-slate-500 dark:text-[#9AA39C] hover:text-slate-800 dark:hover:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.06] transition-colors"
+                >
+                  <X size={10} />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Contextual 1-Row Trim Strip (only visible when an uploaded Mixamo clip is active) */}
           {hasUploadedMotion && (
-            <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-[#365B43]/35">
-              <span className="inline-flex items-center gap-1 text-[9.5px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#A4BFA9] truncate">
-                <Scissors size={9.5} className="text-[#D99B26] dark:text-[#F3C454] shrink-0" />
+            <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono tabular-nums font-bold text-slate-700 dark:text-[#9AA39C] truncate">
+                <Scissors size={10} className="text-[#856A28] dark:text-[#DEC37E] shrink-0" />
                 {trimRange.isTrimmed ? (
-                  <span className="text-amber-900 dark:text-[#F3C454]">
+                  <span className="text-[#856A28] dark:text-[#DEC37E]">
                     {(trimRange.start * params.durationSec).toFixed(2)}s–
                     {(trimRange.end * params.durationSec).toFixed(2)}s ({effectiveDurationSec.toFixed(2)}s)
                   </span>
@@ -1852,7 +1519,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   onClick={() => handleSetTrimAtPlayhead('in')}
                   title="Crop In to current playhead position"
-                  className="px-1.5 py-0.5 rounded bg-[#E6F0E4]/85 dark:bg-[#15251B] border border-[#365B43]/80 hover:border-[#F3C454] text-[9px] font-black text-slate-800 dark:text-[#DCE8DC]"
+                  className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE2DC]"
                 >
                   Set In
                 </button>
@@ -1860,7 +1527,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   onClick={() => handleSetTrimAtPlayhead('out')}
                   title="Crop Out to current playhead position"
-                  className="px-1.5 py-0.5 rounded bg-[#E6F0E4]/85 dark:bg-[#15251B] border border-[#365B43]/80 hover:border-[#F3C454] text-[9px] font-black text-slate-800 dark:text-[#DCE8DC]"
+                  className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE2DC]"
                 >
                   Set Out
                 </button>
@@ -1869,7 +1536,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                     type="button"
                     onClick={handleResetTrim}
                     title="Clear In/Out trim back to full uploaded clip"
-                    className="px-1 py-0.5 rounded text-[9px] font-bold text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454]"
+                    className="px-1 py-0.5 rounded text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-[#DEC37E]"
                   >
                     Full
                   </button>
@@ -1883,10 +1550,10 @@ export const StoryRightGestureDesignerSection: React.FC<
       {/* Scrollable Middle Controls */}
       <div className="flex-1 min-h-0 overflow-y-auto maker-scroll px-3 py-2.5 space-y-2.5">
         {/* 1) Gesture Presets Card */}
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+        <div className={sfx.cardPad}>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] inline-flex items-center gap-1.5">
-              <Sparkles size={12} />
+            <span className={gestureAccordionTitleCls}>
+              <Sparkles size={12} className="text-slate-500 dark:text-zinc-400" />
               <span>Gesture Presets</span>
             </span>
             <div className="flex items-center gap-1">
@@ -1895,13 +1562,13 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   onClick={() => setConfirmDeleteGesture((v) => !v)}
                   title="Delete this custom gesture"
-                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold inline-flex items-center gap-0.5 transition-colors ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium inline-flex items-center gap-0.5 transition-colors ${
                     confirmDeleteGesture
-                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50'
-                      : 'text-slate-600 dark:text-[#9CB0A3] hover:text-rose-400'
+                      ? 'bg-[#B4535A]/20 text-[#9A3C42] dark:text-[#D9888D] border border-[#B4535A]/50'
+                      : 'text-slate-500 dark:text-zinc-400 hover:text-[#B4535A] dark:hover:text-[#D9888D]'
                   }`}
                 >
-                  <Trash2 size={9} />
+                  <Trash2 size={10} />
                   <span>Delete</span>
                 </button>
               )}
@@ -1914,9 +1581,9 @@ export const StoryRightGestureDesignerSection: React.FC<
                       ? 'Restore built-in procedural default and clear saved Mixamo / sculpt overrides'
                       : 'Reset refined sculpt keys and timing back to original uploaded clip'
                   }
-                  className="px-1.5 py-0.5 rounded text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454] inline-flex items-center gap-0.5"
+                  className="px-1.5 py-0.5 rounded text-[10px] font-medium inline-flex items-center gap-0.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
                 >
-                  <RotateCcw size={9} />
+                  <RotateCcw size={10} />
                   <span>Reset</span>
                 </button>
               )}
@@ -1924,16 +1591,16 @@ export const StoryRightGestureDesignerSection: React.FC<
                 type="button"
                 onClick={handleSaveOverride}
                 title="Save uploaded Mixamo clip + refined sculpt keys, hand shapes, and timing as this gesture's default"
-                className="px-2 py-0.5 rounded-md bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[9.5px] font-extrabold inline-flex items-center gap-1 text-slate-800 dark:text-[#DCE8DC]"
+                className={`px-2 py-0.5 rounded-md text-[10px] font-medium inline-flex items-center gap-1 transition-colors border ${sfx.chipIdle}`}
               >
-                {saveNotice ? <Check size={9.5} className="text-[#4ADE80]" /> : <Save size={9.5} />}
+                {saveNotice ? <Check size={10} className="text-[#2D4F3E] dark:text-[#8BB59D]" /> : <Save size={10} />}
                 <span>{saveNotice ?? 'Save Default'}</span>
               </button>
             </div>
           </div>
 
           {/* 1-Row 4-Tab Category Strip */}
-          <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
+          <div className={`grid grid-cols-4 gap-1 p-0.5 rounded-lg ${sfx.segTrack}`}>
             {STORY_GESTURE_CATEGORIES.map((cat) => {
               const active = activeCategory === cat.id;
               return (
@@ -1942,10 +1609,8 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   onClick={() => handleSelectCategory(cat.id)}
                   title={cat.hint}
-                  className={`py-1 px-1 rounded-md text-[10px] font-black whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-[#F3C454] text-[#0E2417]'
-                      : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
+                  className={`py-1 px-1 rounded-md text-[10px] whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                    active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                   }`}
                 >
                   {cat.label}
@@ -1960,7 +1625,7 @@ export const StoryRightGestureDesignerSection: React.FC<
               aria-label="Gesture preset"
               value={activeGestureId}
               onChange={(e) => handleSelectGesture(e.target.value as StoryGestureId)}
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] focus:border-[#F3C454] text-xs font-extrabold text-slate-900 dark:text-white focus:outline-none"
+              className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-xs font-medium ${sfx.input}`}
             >
               {categoryPresets.map((p) => {
                 const ov = savedOverrides[p.id];
@@ -1991,10 +1656,10 @@ export const StoryRightGestureDesignerSection: React.FC<
                 });
               }}
               title="Add a new custom gesture and upload a Mixamo motion"
-              className={`px-2 py-1.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors ${
+              className={`px-2 py-1.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors ${
                 newGestureOpen
-                  ? 'bg-[#F3C454] text-[#0E2417] border border-[#171C18]'
-                  : 'bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-slate-800 dark:text-[#DCE8DC]'
+                  ? 'bg-[#DEC37E] text-[#171C18] border border-[#A88B44]'
+                  : `${sfx.chipIdle} border`
               }`}
             >
               <Plus size={11} />
@@ -2004,22 +1669,22 @@ export const StoryRightGestureDesignerSection: React.FC<
 
           {/* Contextual Inline Delete Confirmation for Custom Gestures */}
           {!isBuiltIn && confirmDeleteGesture && (
-            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-rose-950/55 border border-rose-500/55">
-              <span className="text-[10px] font-bold text-rose-100 truncate">
+            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#B4535A]/15 border border-[#B4535A]/45">
+              <span className="text-[10px] font-bold text-[#9A3C42] dark:text-[#D9888D] truncate">
                 Delete &ldquo;{activePresetDef.label}&rdquo;?
               </span>
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={handleDeleteCustomGesture}
-                  className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-[9.5px] font-black text-white"
+                  className="px-2 py-0.5 rounded bg-[#B4535A] hover:bg-[#9E454B] text-[10px] font-extrabold text-white"
                 >
                   Delete Gesture
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteGesture(false)}
-                  className="px-1.5 py-0.5 rounded text-[9.5px] font-bold text-rose-200 hover:text-white"
+                  className="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#9A3C42] dark:text-[#D9888D] hover:text-slate-900 dark:hover:text-white"
                 >
                   Cancel
                 </button>
@@ -2029,9 +1694,9 @@ export const StoryRightGestureDesignerSection: React.FC<
 
           {/* Contextual Inline "+ New Gesture" Creator Drawer */}
           {newGestureOpen && (
-            <div className="p-2 rounded-lg bg-[#C3D7C0]/75 dark:bg-[#0B1710] border border-[#F3C454]/70 space-y-2">
+            <div className="p-2 rounded-lg bg-[#DCE3DA]/80 dark:bg-[#0E110F] border border-[#A88B44]/60 dark:border-[#DEC37E]/45 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-950 dark:text-[#F3C454]">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                   New Gesture
                 </span>
                 <button
@@ -2042,7 +1707,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                     setUploadError(null);
                   }}
                   aria-label="Close new gesture drawer"
-                  className="text-slate-600 dark:text-[#9CB0A3] hover:text-white"
+                  className="text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
                 >
                   <X size={12} />
                 </button>
@@ -2053,7 +1718,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                 value={newGestureName}
                 onChange={(e) => setNewGestureName(e.target.value)}
                 placeholder="Gesture name (e.g. Dismissive Wave)"
-                className="w-full px-2 py-1.5 rounded-md bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] focus:border-[#F3C454] text-[11px] font-bold text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-[#789180] focus:outline-none"
+                className={`w-full px-2 py-1.5 rounded-md text-[11px] font-bold ${sfx.input}`}
               />
 
               <div className="grid grid-cols-4 gap-1">
@@ -2062,10 +1727,10 @@ export const StoryRightGestureDesignerSection: React.FC<
                     key={cat.id}
                     type="button"
                     onClick={() => setNewGestureCategory(cat.id)}
-                    className={`py-1 rounded text-[9.5px] font-extrabold transition-colors ${
+                    className={`py-1 rounded text-[10px] font-extrabold transition-colors ${
                       newGestureCategory === cat.id
-                        ? 'bg-[#2BB673] text-[#07140C]'
-                        : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#9CB0A3] border border-[#365B43]/60'
+                        ? 'bg-[#5A8770] text-white'
+                        : `${sfx.chipIdle} border`
                     }`}
                   >
                     {cat.label}
@@ -2085,23 +1750,23 @@ export const StoryRightGestureDesignerSection: React.FC<
                 type="button"
                 disabled={isUploadingNewGesture}
                 onClick={() => newGestureFileInputRef.current?.click()}
-                className="w-full py-1.5 px-2 rounded-md border border-dashed border-[#365B43] hover:border-[#F3C454] bg-[#E6F0E4]/70 dark:bg-[#15251B]/80 text-[10.5px] font-bold text-slate-800 dark:text-[#DCE8DC] inline-flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-2 rounded-md border border-dashed border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#A88B44] dark:hover:border-[#DEC37E] bg-[#F3F5F2]/80 dark:bg-[#111412] text-[10.5px] font-bold text-slate-800 dark:text-[#DCE2DC] inline-flex items-center justify-center gap-1.5"
               >
                 {isUploadingNewGesture ? (
                   <>
-                    <Loader2 size={11} className="animate-spin text-[#F3C454]" />
+                    <Loader2 size={11} className="animate-spin text-[#856A28] dark:text-[#DEC37E]" />
                     <span>Reading Mixamo clip…</span>
                   </>
                 ) : newGestureUpload ? (
                   <>
-                    <Check size={11} className="text-[#4ADE80] shrink-0" />
+                    <Check size={11} className="text-[#5A8770] dark:text-[#8BB59D] shrink-0" />
                     <span className="truncate">
                       {newGestureUpload.fileName} ({newGestureUpload.preset.duration.toFixed(1)}s)
                     </span>
                   </>
                 ) : (
                   <>
-                    <Upload size={11} className="text-[#F3C454]" />
+                    <Upload size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
                     <span>Upload Mixamo (.fbx / .glb)</span>
                   </>
                 )}
@@ -2112,7 +1777,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   disabled={!newGestureName.trim() && !newGestureUpload}
                   onClick={handleCreateNewGesture}
-                  className={`flex-1 py-1 px-2 rounded-md text-[10px] font-black uppercase tracking-wider disabled:opacity-45 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                  className={`flex-1 py-1 px-2 rounded-md text-[10px] font-extrabold uppercase tracking-wider disabled:opacity-45 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                 >
                   Create Gesture
                 </button>
@@ -2123,7 +1788,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                     setNewGestureUpload(null);
                     setUploadError(null);
                   }}
-                  className="px-2 py-1 rounded-md text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] hover:text-white"
+                  className="px-2 py-1 rounded-md text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
                 >
                   Cancel
                 </button>
@@ -2139,15 +1804,15 @@ export const StoryRightGestureDesignerSection: React.FC<
             className="hidden"
             onChange={(e) => void handleUploadMixamoForActiveGesture(e.target.files?.[0] ?? null)}
           />
-          <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-[#C3D7C0]/60 dark:bg-[#0B1710]/90 border border-[#365B43]/60">
+          <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
             <div className="min-w-0 flex items-center gap-1.5">
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  hasUploadedMotion ? 'bg-[#4ADE80]' : 'bg-[#F3C454]/70'
+                  hasUploadedMotion ? 'bg-[#5A8770] dark:bg-[#8BB59D]' : 'bg-[#A88B44] dark:bg-[#DEC37E]/80'
                 }`}
               />
               <span
-                className="text-[10px] font-bold text-slate-700 dark:text-[#C4D6C8] truncate"
+                className="text-[10px] font-bold text-slate-700 dark:text-[#DCE2DC] truncate"
                 title={
                   hasUploadedMotion
                     ? `${params.uploadedFileName ?? 'Uploaded Mixamo clip'}${
@@ -2173,7 +1838,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   onClick={handleRevertUploadToProcedural}
                   title="Switch back to the built-in procedural motion"
-                  className="px-1.5 py-0.5 rounded text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3] hover:text-[#F3C454]"
+                  className="px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E]"
                 >
                   Built-in
                 </button>
@@ -2183,12 +1848,12 @@ export const StoryRightGestureDesignerSection: React.FC<
                 disabled={isUploadingMotion}
                 onClick={() => replaceFileInputRef.current?.click()}
                 title="Upload a Mixamo .fbx or .glb animation to replace this gesture's motion, then sculpt & Save Default"
-                className="px-2 py-0.5 rounded-md bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-[9.5px] font-extrabold text-slate-800 dark:text-[#F3C454] inline-flex items-center gap-1 disabled:opacity-50"
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold text-[#856A28] dark:text-[#DEC37E] inline-flex items-center gap-1 disabled:opacity-50 ${sfx.miniBtn}`}
               >
                 {isUploadingMotion ? (
-                  <Loader2 size={9.5} className="animate-spin" />
+                  <Loader2 size={10} className="animate-spin" />
                 ) : (
-                  <Upload size={9.5} />
+                  <Upload size={10} />
                 )}
                 <span>{hasUploadedMotion ? 'Replace' : 'Upload Mixamo'}</span>
               </button>
@@ -2196,27 +1861,27 @@ export const StoryRightGestureDesignerSection: React.FC<
           </div>
 
           {displayedUploadWarning && (
-            <div className="px-2 py-1 rounded-md bg-red-950/60 border border-red-500/50 text-[10px] font-semibold text-red-200 leading-snug">
+            <div className="px-2 py-1 rounded-md bg-[#B4535A]/15 border border-[#B4535A]/45 text-[10px] font-semibold text-[#9A3C42] dark:text-[#D9888D] leading-snug">
               {displayedUploadWarning}
             </div>
           )}
 
-          <p className="text-[10.5px] leading-snug text-slate-600 dark:text-[#9CB0A3]">
+          <p className="text-[10.5px] leading-snug text-slate-600 dark:text-[#9AA39C]">
             {activePresetDef.summary}
           </p>
 
           {!hasUploadedMotion && (activePinNames.length > 0 || activePresetDef.palmMode) && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-bold">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
               {activePinNames.length > 0 && (
                 <span
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${
                     params.useCharacterPins !== false
-                      ? 'bg-emerald-900/20 dark:bg-emerald-500/15 border-emerald-600/50 text-emerald-900 dark:text-[#6EE7B7]'
-                      : 'bg-slate-500/10 border-slate-500/30 text-slate-600 dark:text-[#9CB0A3]'
+                      ? 'bg-[#5A8770]/15 border-[#5A8770]/45 text-[#2D4F3E] dark:text-[#8BB59D]'
+                      : 'bg-slate-500/10 border-slate-500/30 text-slate-600 dark:text-[#9AA39C]'
                   }`}
                   title="Tracks this character's calibrated magnetic pins"
                 >
-                  <Crosshair size={9.5} />
+                  <Crosshair size={10} />
                   <span>
                     {params.useCharacterPins !== false ? 'Pin: ' : 'Pin Off: '}
                     {activePinNames.join(' + ')}
@@ -2224,13 +1889,13 @@ export const StoryRightGestureDesignerSection: React.FC<
                 </span>
               )}
               {activePresetDef.palmMode && (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#C3D7C0]/70 dark:bg-[#13241A] border border-[#365B43]/80 text-slate-800 dark:text-[#DCE8DC]">
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#DCE3DA]/70 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-800 dark:text-[#DCE2DC]">
                   {PALM_MODE_LABELS[activePresetDef.palmMode]}
                 </span>
               )}
               {pinSnapshot && pinSnapshot.muzzleProtrusionZ > 0.03 && activePinNames.length > 0 && params.useCharacterPins !== false && (
                 <span
-                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/45 text-amber-900 dark:text-[#F3C454]"
+                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#DEC37E]/15 border border-[#A88B44]/45 text-[#856A28] dark:text-[#DEC37E]"
                   title="Auto wrist-plane clearance active for protruding snout/muzzle"
                 >
                   Muzzle Clear
@@ -2240,7 +1905,7 @@ export const StoryRightGestureDesignerSection: React.FC<
           )}
 
           {/* Compact Tuning: Energy, Duration, Mirror, Layer Mask */}
-          <div className="pt-1.5 border-t border-[#365B43]/45 space-y-2">
+          <div className={`pt-1.5 ${sfx.dividerTop} space-y-2`}>
             <SliderNumericPair
               label="Energy / Emphasis"
               value={Math.round(params.intensity * 100)}
@@ -2263,11 +1928,11 @@ export const StoryRightGestureDesignerSection: React.FC<
             {/* Live Body-Zone Filter + Stand/Walk Base Preview */}
             <div className="space-y-1.5 pt-0.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#CBE0D2]">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#DCE2DC]">
                   Body Filter
                 </span>
-                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
-                  <span className="text-[9px] font-bold text-slate-600 dark:text-[#8DA796] px-1">
+                <div className={`inline-flex items-center gap-0.5 p-0.5 rounded-md ${sfx.segTrackSm}`}>
+                  <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] px-1">
                     Base
                   </span>
                   {(['stand', 'walk'] as const).map((mode) => (
@@ -2280,10 +1945,10 @@ export const StoryRightGestureDesignerSection: React.FC<
                           ? 'Preview this gesture layered live on top of a walking cycle'
                           : 'Preview this gesture while standing'
                       }
-                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold capitalize transition-colors ${
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold capitalize transition-colors ${
                         previewBaseMode === mode
-                          ? 'bg-[#F3C454] text-[#0E2417]'
-                          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
+                          ? 'bg-[#DEC37E] text-[#171C18]'
+                          : 'text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       {mode}
@@ -2293,7 +1958,7 @@ export const StoryRightGestureDesignerSection: React.FC<
               </div>
 
               <div className="flex items-center gap-1.5">
-                <div className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
+                <div className={`flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-lg ${sfx.segTrackSm}`}>
                   {MASK_OPTIONS.map((opt) => (
                     <button
                       key={opt.id}
@@ -2309,11 +1974,11 @@ export const StoryRightGestureDesignerSection: React.FC<
                           ? 'Include arms & hands only (head, torso, and legs stay free)'
                           : 'Include the full body'
                       }
-                      className={`py-1 px-1 rounded-md text-[9.5px] font-extrabold whitespace-nowrap transition-colors ${
+                      className={`py-1 px-1 rounded-md text-[10px] font-extrabold whitespace-nowrap transition-colors ${
                         bodyMask === opt.id &&
                         JSON.stringify(bodyZones) === JSON.stringify(bodyZonesFromMask(opt.id))
-                          ? 'bg-[#2BB673] text-[#07140C]'
-                          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
+                          ? 'bg-[#5A8770] text-white'
+                          : 'text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -2324,7 +1989,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                   type="button"
                   onClick={() => setMirror((m) => !m)}
                   title="Flip gesture left ↔ right"
-                  className={`px-2 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
                     mirror ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                   }`}
                 >
@@ -2349,7 +2014,7 @@ export const StoryRightGestureDesignerSection: React.FC<
                 !bodyZones.leftArm &&
                 !bodyZones.rightArm &&
                 !bodyZones.legs && (
-                  <p className="text-[9.5px] font-bold text-amber-700 dark:text-[#F3C454]">
+                  <p className="text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E]">
                     All zones muted — turn on at least one body part to see this gesture.
                   </p>
                 )}
@@ -2357,704 +2022,53 @@ export const StoryRightGestureDesignerSection: React.FC<
           </div>
         </div>
 
-        {/* 1b) MOTION CURVES & REALISM Card */}
         {!hasUploadedMotion && (
-          <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setCurvesOpen((v) => !v)}
-              className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left"
-            >
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-                <Activity size={12} />
-                <span>Motion Curves &amp; Feel</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
-                <span>{getGestureCurvePresetDef(activeCurveFeel.curvePreset).shortLabel}</span>
-                <ChevronDown
-                  size={13}
-                  className={`transition-transform ${curvesOpen ? 'rotate-180' : ''}`}
-                />
-              </span>
-            </button>
-
-            {curvesOpen && (
-              <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
-                {/* 5 One-Click Curve Preset Buttons */}
-                <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
-                  {STORY_GESTURE_CURVE_PRESETS.map((cp) => {
-                    const active = activeCurveFeel.curvePreset === cp.id;
-                    return (
-                      <button
-                        key={cp.id}
-                        type="button"
-                        onClick={() => handleSelectCurvePreset(cp.id)}
-                        title={cp.description}
-                        className={`py-1 px-0.5 rounded-md text-[9px] font-black whitespace-nowrap transition-colors ${
-                          active
-                            ? 'bg-[#F3C454] text-[#0E2417]'
-                            : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
-                        }`}
-                      >
-                        {cp.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Inline Mini Motion Curve Visualizer (Arm + Wrist Follow-Through) */}
-                <div className="rounded-lg bg-[#C3D7C0]/55 dark:bg-[#0B1710] border border-[#365B43]/65 px-2 py-1">
-                  <svg
-                    viewBox="0 0 180 42"
-                    className="w-full h-[40px] block overflow-visible"
-                    aria-label="Motion curve preview"
-                  >
-                    <line
-                      x1="4"
-                      y1={curveSvgPreview.baselineY}
-                      x2="176"
-                      y2={curveSvgPreview.baselineY}
-                      stroke="currentColor"
-                      strokeOpacity="0.22"
-                      strokeDasharray="2 2"
-                      strokeWidth="1"
-                    />
-                    <line
-                      x1="4"
-                      y1={curveSvgPreview.peakY}
-                      x2="176"
-                      y2={curveSvgPreview.peakY}
-                      stroke="currentColor"
-                      strokeOpacity="0.18"
-                      strokeDasharray="2 2"
-                      strokeWidth="1"
-                    />
-                    <polyline
-                      fill="none"
-                      stroke="#4ADE80"
-                      strokeOpacity="0.65"
-                      strokeWidth="1.35"
-                      strokeDasharray="3 2"
-                      points={curveSvgPreview.wristPoints}
-                    />
-                    <polyline
-                      fill="none"
-                      stroke="#F3C454"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={curveSvgPreview.armPoints}
-                    />
-                    <line
-                      x1={4 + timeNorm * 172}
-                      y1="3"
-                      x2={4 + timeNorm * 172}
-                      y2="39"
-                      stroke="#FFFFFF"
-                      strokeOpacity="0.55"
-                      strokeWidth="1"
-                    />
-                  </svg>
-                  <div className="flex items-center justify-between text-[8.5px] font-bold text-slate-600 dark:text-[#8CA394] mt-0.5">
-                    <span>
-                      <span className="text-amber-700 dark:text-[#F3C454]">━</span> Arm Curve
-                    </span>
-                    <span>
-                      <span className="text-emerald-700 dark:text-[#4ADE80]">╌</span> Wrist Lag
-                    </span>
-                  </div>
-                </div>
-
-                {/* 3 Simple Realism Sliders + Hold Time */}
-                <div className="space-y-1.5">
-                  <SliderNumericPair
-                    label="Anticipation"
-                    value={Math.round(activeCurveFeel.anticipation * 100)}
-                    min={0}
-                    max={100}
-                    step={5}
-                    unit="%"
-                    onChange={(v) =>
-                      setParams((prev) => ({ ...prev, anticipation: v / 100 }))
-                    }
-                  />
-                  <SliderNumericPair
-                    label="Snap / Bounce"
-                    value={Math.round(activeCurveFeel.snapOvershoot * 100)}
-                    min={0}
-                    max={100}
-                    step={5}
-                    unit="%"
-                    onChange={(v) =>
-                      setParams((prev) => ({ ...prev, snapOvershoot: v / 100 }))
-                    }
-                  />
-                  <SliderNumericPair
-                    label="Follow-Through"
-                    value={Math.round(activeCurveFeel.followThrough * 100)}
-                    min={0}
-                    max={100}
-                    step={5}
-                    unit="%"
-                    onChange={(v) =>
-                      setParams((prev) => ({ ...prev, followThrough: v / 100 }))
-                    }
-                  />
-                  <SliderNumericPair
-                    label="Hold Time"
-                    value={Math.round(activeCurveFeel.holdRatio * 100)}
-                    min={15}
-                    max={85}
-                    step={5}
-                    unit="%"
-                    onChange={(v) =>
-                      setParams((prev) => ({ ...prev, holdRatio: v / 100 }))
-                    }
-                  />
-                </div>
-
-                {/* Compact Expressive Toggles */}
-                <div className="pt-1.5 border-t border-[#365B43]/45 grid grid-cols-2 gap-1.5">
-                  {activePinNames.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setParams((prev) => ({
-                          ...prev,
-                          useCharacterPins: prev.useCharacterPins === false ? true : false,
-                        }))
-                      }
-                      title="Snap face & body gestures directly to this character's calibrated magnetic pins"
-                      className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
-                        params.useCharacterPins !== false
-                          ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#6EE7B7]'
-                          : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
-                      }`}
-                    >
-                      <Crosshair size={10} />
-                      <span>Use Face Pins</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setParams((prev) => ({
-                        ...prev,
-                        headLead: prev.headLead === false ? true : false,
-                      }))
-                    }
-                    title="Head leads hand arrival slightly for natural acting (turn off if using Live Face Cam)"
-                    className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
-                      activeCurveFeel.headLead
-                        ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#6EE7B7]'
-                        : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
-                    }`}
-                  >
-                    <span>Head Lead</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setParams((prev) => ({
-                        ...prev,
-                        humanize: prev.humanize === false ? true : false,
-                      }))
-                    }
-                    title="Add subtle 2-3 frame L/R phase offset on two-handed gestures so they feel natural"
-                    className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
-                      activeCurveFeel.humanize
-                        ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#6EE7B7]'
-                        : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
-                    }`}
-                  >
-                    <span>Humanize L/R</span>
-                  </button>
-                  {suggestedExpressionLabel && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setParams((prev) => ({
-                          ...prev,
-                          includeExpression: !prev.includeExpression,
-                        }))
-                      }
-                      title={`Also apply "${suggestedExpressionLabel}" expression when committing this gesture to the timeline`}
-                      className={`py-1 px-2 rounded-lg text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
-                        params.includeExpression
-                          ? 'bg-[#F3C454]/25 border-[#F3C454] text-amber-950 dark:text-[#F3C454]'
-                          : 'bg-[#E6F0E4]/70 dark:bg-[#13241A] border-[#365B43]/70 text-slate-600 dark:text-[#9CB0A3]'
-                      }`}
-                    >
-                      <Smile size={10} />
-                      <span className="truncate">Face: {suggestedExpressionLabel}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          <GestureMotionCurvesCard
+            curvesOpen={curvesOpen}
+            setCurvesOpen={setCurvesOpen}
+            activeCurveFeel={activeCurveFeel}
+            curveSvgPreview={curveSvgPreview}
+            timeNorm={timeNorm}
+            params={params}
+            setParams={setParams}
+            handleSelectCurvePreset={handleSelectCurvePreset}
+            activePinNames={activePinNames}
+            suggestedExpressionLabel={suggestedExpressionLabel}
+          />
         )}
 
-        {/* 2) Collapsed HAND SHAPE Card */}
-        <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setHandShapeOpen((v) => !v)}
-            className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left"
-          >
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              <Hand size={12} />
-              <span>Hand Shape</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
-              <span className="capitalize">
-                {handSide === 'both'
-                  ? 'Both Hands'
-                  : (handSide === 'left' ? lHandVal.preset : rHandVal.preset) ?? 'Custom'}
-              </span>
-              <ChevronDown
-                size={13}
-                className={`transition-transform ${handShapeOpen ? 'rotate-180' : ''}`}
-              />
-            </span>
-          </button>
+        <GestureHandShapeCard
+          handShapeOpen={handShapeOpen}
+          setHandShapeOpen={setHandShapeOpen}
+          handSide={handSide}
+          setHandSide={setHandSide}
+          lHandVal={lHandVal}
+          rHandVal={rHandVal}
+          currentHandForPresets={currentHandForPresets}
+          handleUpdateHandSide={handleUpdateHandSide}
+        />
 
-          {handShapeOpen && (
-            <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
-              <StoryHandGripControllerCard
-                left={lHandVal}
-                right={rHandVal}
-                activeSide={handSide}
-                onChangeActiveSide={setHandSide}
-                onUpdateSide={(targetSide, patch) => handleUpdateHandSide(targetSide, patch)}
-                onCopyToOpposite={(fromSide) => {
-                  const src = fromSide === 'left' ? lHandVal : rHandVal;
-                  const opp = fromSide === 'left' ? 'right' : 'left';
-                  handleUpdateHandSide(opp, { ...src });
-                }}
-                onResetSide={(targetSide) => {
-                  handleUpdateHandSide(targetSide, {
-                    ...DEFAULT_HAND_POSE,
-                    wristBendDeg: 0,
-                    wristRotateDeg: 0,
-                    wristTiltDeg: 0,
-                  });
-                }}
-              />
-
-              {/* Quick Hand Shape Presets (6 core + 9 expressive acting shapes) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
-                  <span>Hand Shape Presets</span>
-                  <span className="normal-case font-semibold text-slate-500 dark:text-[#7E9988]">
-                    {handSide === 'both' ? 'Both Hands' : handSide === 'left' ? 'Left' : 'Right'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {STORY_HAND_GESTURE_PRESETS.map((gp) => {
-                    const active = currentHandForPresets.preset === gp.id;
-                    return (
-                      <button
-                        key={gp.id}
-                        type="button"
-                        onClick={() =>
-                          handleUpdateHandSide(handSide, {
-                            ...gp.pose,
-                            preset: gp.id,
-                          })
-                        }
-                        className={`py-1 px-1 rounded-md text-[9.5px] font-bold border transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                            : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
-                        }`}
-                      >
-                        {gp.shortLabel}
-                      </button>
-                    );
-                  })}
-                  {EXTRA_HAND_SHAPE_PRESETS.map((ep) => (
-                    <button
-                      key={ep.id}
-                      type="button"
-                      title={ep.description}
-                      onClick={() => handleUpdateHandSide(handSide, { ...ep.pose })}
-                      className="py-1 px-1 rounded-md text-[9.5px] font-bold border transition-colors whitespace-nowrap bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]"
-                    >
-                      {ep.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-1 border-t border-[#365B43]/40">
-                <SliderNumericPair
-                  label="Finger Spread / Splay"
-                  value={Math.round((currentHandForPresets.splay ?? 0) * 100)}
-                  min={-50}
-                  max={50}
-                  step={2}
-                  unit="%"
-                  onChange={(pct) => handleUpdateHandSide(handSide, { splay: pct / 100 })}
-                />
-                <SliderNumericPair
-                  label="Finger Cascade / Taper"
-                  value={Math.max(
-                    -50,
-                    Math.min(
-                      50,
-                      Math.round(
-                        ((currentHandForPresets.pinkyBend - currentHandForPresets.indexBend) /
-                          0.6) *
-                          100
-                      )
-                    )
-                  )}
-                  min={-50}
-                  max={50}
-                  step={2}
-                  unit="%"
-                  onChange={(pct) => {
-                    const t = pct / 100;
-                    const base = currentHandForPresets.fingerBend;
-                    const clampB = (x: number) => Math.max(-0.5, Math.min(1, x));
-                    handleUpdateHandSide(handSide, {
-                      indexBend: clampB(base - t * 0.28),
-                      middleBend: clampB(base - t * 0.08),
-                      ringBend: clampB(base + t * 0.12),
-                      pinkyBend: clampB(base + t * 0.32),
-                      preset: undefined,
-                    });
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 3) Collapsed UPPER & LOWER ROTATION Sculpt Card */}
-        <div className="rounded-xl bg-[#D1E2CE]/75 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setRotationOpen((v) => !v)}
-            className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left"
-          >
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
-              <Sliders size={12} />
-              <span>Upper &amp; Lower Rotation</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9CB0A3]">
-              <span>
-                {sculptKeyCount > 0 ? `${sculptKeyCount} ${sculptKeyCount === 1 ? 'key' : 'keys'}` : 'Tweak'}
-              </span>
-              <ChevronDown
-                size={13}
-                className={`transition-transform ${rotationOpen ? 'rotate-180' : ''}`}
-              />
-            </span>
-          </button>
-
-          {rotationOpen && (
-            <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
-              <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#0B1710] border border-[#365B43]/70">
-                {(
-                  [
-                    { id: 'rightArm', label: 'Right' },
-                    { id: 'leftArm', label: 'Left' },
-                    { id: 'bothArms', label: 'Both' },
-                    { id: 'upperBody', label: 'Body' },
-                  ] as const
-                ).map((reg) => (
-                  <button
-                    key={reg.id}
-                    type="button"
-                    onClick={() => setRotationRegion(reg.id)}
-                    className={`py-1 px-1 rounded-md text-[9.5px] font-black whitespace-nowrap transition-colors ${
-                      rotationRegion === reg.id
-                        ? 'bg-[#F3C454] text-[#0E2417]'
-                        : 'text-slate-700 dark:text-[#9CB0A3] hover:text-white'
-                    }`}
-                  >
-                    {reg.label}
-                  </button>
-                ))}
-              </div>
-
-              {rotationRegion !== 'upperBody' && (
-                <div className="space-y-2">
-                  {/* Contextual Both-Arms indicator */}
-                  {rotationRegion === 'bothArms' && (
-                    <div className="px-2 py-1 rounded-md bg-[#F3C454]/12 border border-[#F3C454]/35 flex items-center justify-between text-[9.5px] font-bold text-amber-900 dark:text-[#F3C454]">
-                      <span>Editing Both Arms</span>
-                      <span className="font-semibold opacity-85">Mirrored L + R</span>
-                    </div>
-                  )}
-
-                  {/* UPPER ARM & SHOULDER (CLAVICLE) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
-                      <span>Upper Arm &amp; Shoulder</span>
-                      <button
-                        type="button"
-                        onClick={() => handleResetArmKeys(UPPER_ARM_KEYS, rotationRegion)}
-                        className="px-1.5 py-0.2 rounded text-[8.5px] font-bold normal-case bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
-                        title="Zero upper arm & shoulder controls for selected side"
-                      >
-                        0°
-                      </button>
-                    </div>
-                    <SliderNumericPair
-                      label="Lift Forward / Up"
-                      value={readArmSculptVal('upperLift', rotationRegion)}
-                      min={-110}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('upperLift', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="In / Out Spread"
-                      value={readArmSculptVal('upperSpread', rotationRegion)}
-                      min={-60}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('upperSpread', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Arm Twist"
-                      value={readArmSculptVal('upperTwist', rotationRegion)}
-                      min={-90}
-                      max={90}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('upperTwist', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Shoulder Shrug Up / Down"
-                      value={readArmSculptVal('shoulderShrug', rotationRegion)}
-                      min={-30}
-                      max={35}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('shoulderShrug', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Shoulder Fwd / Back"
-                      value={readArmSculptVal('shoulderFwdBack', rotationRegion)}
-                      min={-35}
-                      max={35}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('shoulderFwdBack', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Shoulder Tilt Roll"
-                      value={readArmSculptVal('shoulderTilt', rotationRegion)}
-                      min={-25}
-                      max={25}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('shoulderTilt', v, rotationRegion)}
-                    />
-                  </div>
-
-                  {/* LOWER ARM (ELBOW & FOREARM) */}
-                  <div className="pt-1.5 border-t border-[#365B43]/40 space-y-1.5">
-                    <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
-                      <span>Lower Arm (Elbow &amp; Forearm)</span>
-                      <button
-                        type="button"
-                        onClick={() => handleResetArmKeys(LOWER_ARM_KEYS, rotationRegion)}
-                        className="px-1.5 py-0.2 rounded text-[8.5px] font-bold normal-case bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
-                        title="Zero elbow & forearm controls for selected side"
-                      >
-                        0°
-                      </button>
-                    </div>
-                    <SliderNumericPair
-                      label="Elbow Bend"
-                      value={readArmSculptVal('elbowBend', rotationRegion)}
-                      min={-90}
-                      max={130}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('elbowBend', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Forearm Twist (Palm)"
-                      value={readArmSculptVal('forearmTwist', rotationRegion)}
-                      min={-110}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('forearmTwist', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Forearm Flare / Swing"
-                      value={readArmSculptVal('forearmFlare', rotationRegion)}
-                      min={-65}
-                      max={65}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('forearmFlare', v, rotationRegion)}
-                    />
-                  </div>
-
-                  {/* WRIST & HAND (KEYFRAMEABLE ON TIMELINE) */}
-                  <div className="pt-1.5 border-t border-[#365B43]/40 space-y-1.5">
-                    <div className="flex items-center justify-between text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
-                      <span>Wrist &amp; Hand (Keyed)</span>
-                      <button
-                        type="button"
-                        onClick={() => handleResetArmKeys(WRIST_SCULPT_KEYS, rotationRegion)}
-                        className="px-1.5 py-0.2 rounded text-[8.5px] font-bold normal-case bg-[#C3D7C0]/60 dark:bg-[#13241A] border border-[#365B43] hover:text-[#F3C454]"
-                        title="Zero wrist keyframe controls for selected side"
-                      >
-                        0°
-                      </button>
-                    </div>
-                    <SliderNumericPair
-                      label="Wrist Bend Back / Fwd"
-                      value={readArmSculptVal('wristBend', rotationRegion)}
-                      min={-90}
-                      max={90}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('wristBend', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Wrist Twist / Roll"
-                      value={readArmSculptVal('wristTwist', rotationRegion)}
-                      min={-110}
-                      max={110}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('wristTwist', v, rotationRegion)}
-                    />
-                    <SliderNumericPair
-                      label="Wrist Tilt / Side Wave"
-                      value={readArmSculptVal('wristTilt', rotationRegion)}
-                      min={-60}
-                      max={60}
-                      step={1}
-                      unit="°"
-                      onChange={(v) => writeArmSculptVal('wristTilt', v, rotationRegion)}
-                    />
-                  </div>
-
-                  {/* Quick Mirror / Side-Reset Action Row */}
-                  <div className="flex items-center gap-1.5 pt-1 border-t border-[#365B43]/40">
-                    {rotationRegion !== 'bothArms' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleMirrorArmToOpposite(rotationRegion)}
-                        title={`Mirror this ${rotationRegion === 'rightArm' ? 'right' : 'left'} arm's shoulder, elbow, and wrist pose to the opposite side`}
-                        className={`flex-1 py-1 px-2 rounded-lg text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
-                      >
-                        <FlipHorizontal2 size={10} />
-                        <span>
-                          Mirror → {rotationRegion === 'rightArm' ? 'Left' : 'Right'}
-                        </span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleResetArmKeys(
-                            [...UPPER_ARM_KEYS, ...LOWER_ARM_KEYS, ...WRIST_SCULPT_KEYS],
-                            'bothArms'
-                          )
-                        }
-                        title="Zero both arms at current frame while keeping Head & Torso"
-                        className={`flex-1 py-1 px-2 rounded-lg text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
-                      >
-                        <RotateCcw size={10} />
-                        <span>Reset Both Arms</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {rotationRegion === 'upperBody' && (
-                <div className="space-y-1.5">
-                  <SliderNumericPair
-                    label="Head Nod"
-                    value={Math.round(effectiveDelta.headRx ?? 0)}
-                    min={-40}
-                    max={40}
-                    step={1}
-                    unit="°"
-                    onChange={(v) => handleUpdateSculptField('headRx', v)}
-                  />
-                  <SliderNumericPair
-                    label="Head Turn"
-                    value={Math.round(effectiveDelta.headRy ?? 0)}
-                    min={-65}
-                    max={65}
-                    step={1}
-                    unit="°"
-                    onChange={(v) => handleUpdateSculptField('headRy', v)}
-                  />
-                  <SliderNumericPair
-                    label="Head Tilt"
-                    value={Math.round(effectiveDelta.headRz ?? 0)}
-                    min={-35}
-                    max={35}
-                    step={1}
-                    unit="°"
-                    onChange={(v) => handleUpdateSculptField('headRz', v)}
-                  />
-                  <SliderNumericPair
-                    label="Torso Lean"
-                    value={Math.round(effectiveDelta.torsoLean ?? 0)}
-                    min={-35}
-                    max={40}
-                    step={1}
-                    unit="°"
-                    onChange={(v) => handleUpdateSculptField('torsoLean', v)}
-                  />
-                  <SliderNumericPair
-                    label="Torso Twist"
-                    value={Math.round(effectiveDelta.torsoTwist ?? 0)}
-                    min={-45}
-                    max={45}
-                    step={1}
-                    unit="°"
-                    onChange={(v) => handleUpdateSculptField('torsoTwist', v)}
-                  />
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#365B43]/45">
-                <button
-                  type="button"
-                  onClick={handleCommitSculptKey}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${
-                    hasUnsavedDraft ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
-                  }`}
-                >
-                  <KeyRound size={10} />
-                  <span>Key Pose at {Math.round(timeNorm * 100)}%</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetSculptAtPlayhead}
-                  title="Zero all rotation adjustments at current frame"
-                  className={`py-1 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
-                >
-                  <RotateCcw size={10} />
-                  <span>Reset</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <GestureRotationSculptCard
+          rotationOpen={rotationOpen}
+          setRotationOpen={setRotationOpen}
+          sculptKeyCount={sculptKeyCount}
+          rotationRegion={rotationRegion}
+          setRotationRegion={setRotationRegion}
+          effectiveDelta={effectiveDelta}
+          readArmSculptVal={readArmSculptVal}
+          writeArmSculptVal={writeArmSculptVal}
+          handleResetArmKeys={handleResetArmKeys}
+          handleMirrorArmToOpposite={handleMirrorArmToOpposite}
+          handleUpdateSculptField={handleUpdateSculptField}
+          handleCommitSculptKey={handleCommitSculptKey}
+          handleResetSculptAtPlayhead={handleResetSculptAtPlayhead}
+          hasUnsavedDraft={hasUnsavedDraft}
+          timeNorm={timeNorm}
+        />
       </div>
 
       {/* Sticky Bottom Commit Footer */}
-      <div className="shrink-0 p-2.5 border-t border-[#365B43]/70 bg-[#C8DEC4]/80 dark:bg-[#0D1A12] space-y-1.5">
+      <div className="shrink-0 p-2.5 border-t border-black/[0.07] dark:border-white/[0.07] bg-[#ECEFE9]/80 dark:bg-[#0E110F] space-y-1.5">
         {characters.length > 1 && (
           <select
             aria-label="Target character for gesture"
@@ -3063,7 +2077,7 @@ export const StoryRightGestureDesignerSection: React.FC<
               setSelectedCharId(e.target.value);
               onSelectCharacter?.(e.target.value);
             }}
-            className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold text-slate-900 dark:text-white focus:outline-none focus:border-[#F3C454]"
+            className={`w-full px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${sfx.input}`}
           >
             {characters.map((c) => (
               <option key={c.id} value={c.id}>
@@ -3076,7 +2090,7 @@ export const StoryRightGestureDesignerSection: React.FC<
           type="button"
           disabled={!activeCharacter}
           onClick={handleCommitToTimeline}
-          className={`w-full py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-1.5 disabled:opacity-45 ${EMBOSSED_TAB_BASE} ${
+          className={`w-full py-2 px-3 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-45 ${EMBOSSED_TAB_BASE} ${
             addedNotice ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_YELLOW
           }`}
         >

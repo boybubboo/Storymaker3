@@ -150,8 +150,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       title={`Show tip for ${label}`}
       className={`p-0.5 rounded-full transition-colors ${
         openTip === id
-          ? 'text-[#F3C454] bg-[#F3C454]/15'
-          : 'text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454]'
+          ? 'text-[#856A28] dark:text-[#DEC37E] bg-[#DEC37E]/15'
+          : 'text-slate-500 dark:text-[#9AA39C] hover:text-[#DEC37E]'
       }`}
     >
       <Info size={12} />
@@ -272,7 +272,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
   if (!activeCharacter) {
     return (
-      <div className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs font-bold text-slate-600 dark:text-[#9CB0A3]">
+      <div className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold text-slate-600 dark:text-[#9AA39C]">
         Select a character in the scene to start Contact Pinning &amp; Path Blocking.
       </div>
     );
@@ -280,18 +280,18 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
   if (!pinPlan) {
     return (
-      <div className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+      <div className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E]">
           <Route size={13} />
           <span>Action Chain &amp; Contact Pinning</span>
         </div>
-        <p className="text-[11px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+        <p className="text-[11px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
           Pin a <strong>Green Cross (F/B/L/R)</strong> onto any character&apos;s butt, pelvis, or
           feet (ground center), drop a <strong>Red Cross</strong> at a destination or prop, tweak
           either pin with the <strong>Move / Rotate gizmos</strong>, drag the yellow path joints, and
           bake the walk &amp; settle motion automatically.
         </p>
-        <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">
+        <p className="text-[10px] text-slate-600 dark:text-[#9AA39C]">
           Markers and path guides stay visible in the editor viewport and are hidden automatically
           during final playback &amp; render.
         </p>
@@ -321,14 +321,14 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
   return (
     <div className="space-y-2.5">
       {/* Header, Mode Toggle & Viewport Pin Visibility */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-1.5">
           <div className="min-w-0">
-            <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] flex items-center gap-1">
+            <div className="text-[10px] font-black uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E] flex items-center gap-1">
               <Route size={12} />
               <span className="truncate">Action Chain &amp; Walk Designer</span>
             </div>
-            <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
+            <div className="text-[10px] text-slate-600 dark:text-[#9AA39C] truncate">
               Hidden in Play Show / Render
             </div>
           </div>
@@ -347,7 +347,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               type="button"
               onClick={() => onDeletePlan(activeCharacter.id)}
               title="Clear pin & path plan"
-              className={`p-1.5 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER} hover:text-[#F2545B]`}
+              className={`p-1.5 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER} hover:text-[#D9888D]`}
             >
               <Trash2 size={12} />
             </button>
@@ -387,20 +387,20 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
       {isQuickMove ? (
         /* QUICK MOVE & TURN MODE (NO PATH DRAWING REQUIRED) */
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#22C55E]/60 space-y-2.5">
+        <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#5A8770]/60 space-y-2.5">
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-[#4ADE80]">
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4F3E] dark:text-[#8BB59D]">
                 1. Quick Walk &amp; Turn
               </span>
               {renderTipBtn('quickMove', 'Quick Walk & Turn')}
             </div>
-            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#129A45]/25 text-[#4ADE80] border border-[#22C55E]/40">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border border-[#5A8770]/40">
               No Path Needed
             </span>
           </div>
           {openTip === 'quickMove' && (
-            <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#22C55E]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+            <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#5A8770]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
               Walk straight forward or backward from the character&apos;s current spot, optionally
               step over a prop below, and finish with a smooth connected turn—no Red pin or spline
               drawing required. Set Distance to <strong>0m</strong> for an in-place turn.
@@ -410,8 +410,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           {/* Distance Slider & Step Presets */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-slate-700 dark:text-[#DCE8DC]">Walk Distance</span>
-              <span className="font-mono text-[#4ADE80]">
+              <span className="text-slate-700 dark:text-[#DCE2DC]">Walk Distance</span>
+              <span className="font-mono text-[#2D4F3E] dark:text-[#8BB59D]">
                 {quickDistM.toFixed(1)}m (~{Math.round(quickDistM / 0.55)} steps)
               </span>
             </div>
@@ -422,7 +422,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               step={0.1}
               value={quickDistM}
               onChange={(e) => update({ quickMoveDistanceMeters: Number(e.target.value) })}
-              className="w-full accent-[#22C55E] cursor-pointer"
+              className="w-full accent-[#5A8770] cursor-pointer"
             />
             <div className="grid grid-cols-4 gap-1">
               {[
@@ -437,10 +437,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     key={preset.label}
                     type="button"
                     onClick={() => update({ quickMoveDistanceMeters: preset.meters })}
-                    className={`py-1 px-1 rounded text-[9px] font-extrabold border ${
-                      active
-                        ? 'bg-[#22C55E] text-[#07140C] border-[#16A34A]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    className={`py-1 px-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                      active ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARKER
                     }`}
                   >
                     {preset.label}
@@ -451,13 +449,13 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           </div>
 
           {/* End Turn Controls */}
-          <div className="space-y-1.5 pt-1.5 border-t border-[#365B43]/50">
+          <div className="space-y-1.5 pt-1.5 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-slate-700 dark:text-[#DCE8DC] inline-flex items-center gap-1">
-                <RotateCw size={11} className="text-[#F3C454]" />
+              <span className="text-slate-700 dark:text-[#DCE2DC] inline-flex items-center gap-1">
+                <RotateCw size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
                 <span>End Turn Angle</span>
               </span>
-              <span className="font-mono text-[#F3C454]">
+              <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
                 {quickEndTurnDeg > 0 ? `+${Math.round(quickEndTurnDeg)}` : Math.round(quickEndTurnDeg)}°
               </span>
             </div>
@@ -477,10 +475,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     key={ang.label}
                     type="button"
                     onClick={() => update({ quickMoveEndTurnDeg: ang.deg })}
-                    className={`py-1 px-0.5 rounded text-[9px] font-extrabold border ${
-                      active
-                        ? 'bg-[#F3C454] text-[#0B1710] border-[#D99B26]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    className={`py-1 px-0.5 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                      active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                     }`}
                   >
                     {ang.label}
@@ -495,15 +491,15 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               step={15}
               value={quickEndTurnDeg}
               onChange={(e) => update({ quickMoveEndTurnDeg: Number(e.target.value) })}
-              className="w-full accent-[#F3C454] cursor-pointer"
+              className="w-full accent-[#DEC37E] cursor-pointer"
             />
           </div>
 
           {/* Turn Step Height & Speed Auto-Scale */}
-          <div className="space-y-1.5 pt-1 border-t border-[#365B43]/50">
+          <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Turn Step Lift</span>
-              <span className="font-mono text-[#F3C454]">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Turn Step Lift</span>
+              <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
                 {turnStepHeight.toFixed(2)}x
                 {previewSummary && Math.abs(quickEndTurnDeg) >= 10
                   ? ` (eff ${previewSummary.turnStepHeight.toFixed(2)}x)`
@@ -517,17 +513,17 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               step={0.05}
               value={turnStepHeight}
               onChange={(e) => update({ turnStepHeight: Number(e.target.value) })}
-              className="w-full accent-[#F3C454] cursor-pointer"
+              className="w-full accent-[#DEC37E] cursor-pointer"
             />
-            <label className="flex items-center justify-between gap-2 text-[9.5px] font-bold cursor-pointer">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">
+            <label className="flex items-center justify-between gap-2 text-[10px] font-bold cursor-pointer">
+              <span className="text-slate-600 dark:text-[#9AA39C]">
                 Auto-Scale Lift with Turn Speed
               </span>
               <input
                 type="checkbox"
                 checked={turnStepAutoScale}
                 onChange={(e) => update({ turnStepAutoScale: e.target.checked })}
-                className="accent-[#F3C454]"
+                className="accent-[#DEC37E]"
               />
             </label>
           </div>
@@ -536,20 +532,20 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         <>
 
       {/* 1. GREEN CHARACTER ANCHOR CROSS */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#22C55E]/60 space-y-2">
+      <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#5A8770]/60 space-y-2">
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-[#4ADE80]">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4F3E] dark:text-[#8BB59D]">
               1. Green Character Mark (Source)
             </span>
             {renderTipBtn('green', 'Green Character Mark')}
           </div>
-          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#129A45]/25 text-[#4ADE80] border border-[#22C55E]/40">
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border border-[#5A8770]/40">
             F/B/L/R
           </span>
         </div>
         {openTip === 'green' && (
-          <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#22C55E]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+          <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#5A8770]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
             Pick which part locks onto the Red Mark: <strong>Butt / Seat</strong> for logs &amp;
             chairs, <strong>Pelvis</strong> for perched poses, or <strong>Feet</strong> to stop
             standing. The cross letters show facing direction (F = Front).
@@ -585,8 +581,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
         <div className="space-y-1" {...hoverBind('pinSeatHeight')}>
           <div className="flex items-center justify-between text-[10px] font-bold">
-            <span className="text-slate-700 dark:text-[#DCE8DC]">Seat / Contact Height Tune</span>
-            <span className="font-mono text-[#D99B26] dark:text-[#F3C454]">
+            <span className="text-slate-700 dark:text-[#DCE2DC]">Seat / Contact Height Tune</span>
+            <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
               {pinPlan.seatHeightFineTune >= 0 ? '+' : ''}
               {pinPlan.seatHeightFineTune.toFixed(2)}m
             </span>
@@ -598,22 +594,22 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             step={0.01}
             value={pinPlan.seatHeightFineTune}
             onChange={(e) => update({ seatHeightFineTune: Number(e.target.value) })}
-            className="w-full accent-[#22FF66] cursor-pointer"
+            className="w-full accent-[#5A8770] cursor-pointer"
           />
         </div>
 
         <div className="flex items-center justify-between gap-1 text-[10px] font-bold" {...hoverBind('pinGreenSpin')}>
-          <span className="text-slate-600 dark:text-[#9CB0A3]">Green Cross Spin</span>
+          <span className="text-slate-600 dark:text-[#9AA39C]">Green Cross Spin</span>
           <div className="flex items-center gap-1">
             {[0, 90, 180, -90].map((deg) => (
               <button
                 key={deg}
                 type="button"
                 onClick={() => update({ greenYawOffsetDeg: deg })}
-                className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${
+                className={`px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
                   Math.round(pinPlan.greenYawOffsetDeg) === deg
-                    ? 'bg-[#22C55E] text-[#07140C] border-[#16A34A]'
-                    : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    ? EMBOSSED_TAB_GREEN
+                    : EMBOSSED_TAB_DARKER
                 }`}
               >
                 {deg}°
@@ -657,20 +653,20 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       </div>
 
       {/* 2. RED DESTINATION TARGET CROSS */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#EF4444]/65 space-y-2">
+      <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#B4535A]/60 space-y-2">
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-rose-800 dark:text-[#FB7185]">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#9A3C42] dark:text-[#D9888D]">
               2. Red Destination Mark
             </span>
             {renderTipBtn('red', 'Red Destination Mark')}
           </div>
-          <span className="text-[9px] font-mono text-slate-600 dark:text-[#9CB0A3]">
+          <span className="text-[10px] font-mono text-slate-600 dark:text-[#9AA39C]">
             Click or Drag in 3D
           </span>
         </div>
         {openTip === 'red' && (
-          <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#EF4444]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+          <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#B4535A]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
             Switch to <strong>Top View (T)</strong> for quick spot placement, or pick a prop below
             to snap onto its exact top surface. Aim the Red <strong>&quot;F&quot;</strong> arrow
             where you want the character looking when they finish.
@@ -714,7 +710,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
         {propsInScene.length > 0 && (
           <label className="block space-y-1 text-[10px] font-bold" {...hoverBind('pinSnapPropTop')}>
-            <span className="text-slate-600 dark:text-[#9CB0A3]">Or Snap Red Pin to Prop Top</span>
+            <span className="text-slate-600 dark:text-[#9AA39C]">Or Snap Red Pin to Prop Top</span>
             <select
               value={pinPlan.redTargetItemId ?? ''}
               onChange={(e) => {
@@ -722,7 +718,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   onSnapRedToPropTop(activeCharacter.id, e.target.value);
                 }
               }}
-              className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none"
+              className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold focus:outline-none focus:border-[#DEC37E]"
             >
               <option value="">Custom 3D Surface Point</option>
               {propsInScene.map((p) => (
@@ -735,12 +731,12 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         )}
 
         {/* Directional F/B/L/R Orientation Controls */}
-        <div className="space-y-1.5 pt-1 border-t border-[#365B43]/50">
+        <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
           <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
-            <span className="text-slate-700 dark:text-[#DCE8DC]">
+            <span className="text-slate-700 dark:text-[#DCE2DC]">
               Match Red &quot;F&quot; Facing
             </span>
-            <span className="font-mono text-[#FB7185]">
+            <span className="font-mono text-[#9A3C42] dark:text-[#D9888D]">
               {Math.round(pinPlan.redTargetYawDeg)}°
             </span>
           </div>
@@ -788,16 +784,16 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             step={1}
             value={Math.round(normalizeSignedDeg(pinPlan.redTargetYawDeg))}
             onChange={(e) => update({ redTargetYawDeg: Number(e.target.value) })}
-            className="w-full accent-[#FF3B4E] cursor-pointer"
+            className="w-full accent-[#B4535A] cursor-pointer"
           />
 
           <div className="grid grid-cols-3 gap-1">
             {(['X', 'Y', 'Z'] as const).map((axis, i) => (
               <label
                 key={axis}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]"
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]"
               >
-                <span className="text-[9px] font-black text-[#FB7185]">{axis}</span>
+                <span className="text-[10px] font-black text-[#9A3C42] dark:text-[#D9888D]">{axis}</span>
                 <input
                   type="number"
                   step={0.05}
@@ -842,10 +838,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             if (!showEndActionPrompt && !showClimbPrompt) return null;
 
             return (
-              <div className="mt-1 p-2 rounded-lg bg-[#11271A] border border-[#4ADE80]/55 flex items-center justify-between gap-2">
-                <span className="text-[9.5px] font-bold text-[#DCE8DC] leading-snug min-w-0">
-                  <strong className="text-[#4ADE80]">{redProp.name}</strong> is marked{' '}
-                  <strong className="text-[#F3C454]">{capDef.shortLabel}</strong>
+              <div className="mt-1 p-2 rounded-lg bg-[#5A8770]/15 border border-[#5A8770]/55 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold text-slate-800 dark:text-[#DCE2DC] leading-snug min-w-0">
+                  <strong className="text-[#2D4F3E] dark:text-[#8BB59D]">{redProp.name}</strong> is marked{' '}
+                  <strong className="text-[#856A28] dark:text-[#DEC37E]">{capDef.shortLabel}</strong>
                 </span>
                 {showEndActionPrompt && suggestedEndAction && (
                   <button
@@ -864,7 +860,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           : {}),
                       })
                     }
-                    className="px-2 py-1 rounded bg-[#4ADE80] text-[#07140C] font-black text-[9px] whitespace-nowrap shrink-0 hover:brightness-105"
+                    className={`px-2 py-1 rounded-lg font-black text-[10px] whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
                   >
                     {suggestedEndAction === 'pickUp'
                       ? 'Set Pick Up'
@@ -899,7 +895,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       });
                       setOpenVerticalConnector(true);
                     }}
-                    className="px-2 py-1 rounded bg-[#A78BFA] text-[#0B071A] font-black text-[9px] whitespace-nowrap shrink-0 hover:brightness-105"
+                    className="px-2 py-1 rounded-lg bg-[#8E7EB5] text-[#111018] font-black text-[10px] whitespace-nowrap shrink-0 hover:brightness-105"
                   >
                     Add {VERTICAL_CONNECTOR_DEFS[climbKind].shortLabel} Climb
                   </button>
@@ -913,16 +909,16 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       )}
 
       {/* 3. GROUND PATH & LOCOMOTION STYLE */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-1">
-          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] flex items-center gap-1">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#2D4F3E] dark:text-[#DEC37E] flex items-center gap-1">
             <Footprints size={12} />
             <span>{isQuickMove ? '2. Walk Style & Obstacles' : '3. Walk Path & Motion Style'}</span>
           </div>
           {renderTipBtn('path', 'Walk Path & Motion Style')}
         </div>
         {openTip === 'path' && (
-          <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]/70 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+          <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
             Choose a <strong>Run</strong> or <strong>Walk</strong> style, then click{' '}
             <strong>+ Bend Path</strong> or drag yellow joints in 3D to steer around props.
             For <strong>Walk &amp; Sit</strong>, turn on <strong>Smooth Slowdown</strong> for a
@@ -932,10 +928,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
         {!isQuickMove && (
           <div className="space-y-1" {...hoverBind('pinWalkAndSit')}>
-            <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
               <span>At Destination</span>
               {pinPlan.endAction === 'throw' && (
-                <span className="text-[#FDBA74] font-extrabold">Pick Up → Throw</span>
+                <span className="text-[#C9945A] font-extrabold">Pick Up → Throw</span>
               )}
             </div>
             <div className="grid grid-cols-3 gap-1">
@@ -1014,7 +1010,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                         });
                       }
                     }}
-                    className={`py-1.5 px-1 rounded-lg text-[9.5px] font-extrabold inline-flex flex-col items-center justify-center gap-0.5 ${EMBOSSED_TAB_BASE} ${
+                    className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold inline-flex flex-col items-center justify-center gap-0.5 ${EMBOSSED_TAB_BASE} ${
                       isActive ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                     }`}
                   >
@@ -1044,7 +1040,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 targetPropId: pinPlan.redTargetItemId ?? null,
               });
             }}
-            className="w-full py-1 px-2 rounded-lg bg-[#E6F0E4]/75 dark:bg-[#0B1710] border border-[#365B43]/80 hover:border-[#F3C454] text-[10px] font-extrabold text-amber-900 dark:text-[#F3C454] flex items-center justify-between gap-1 transition-colors"
+            className="w-full py-1 px-2 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] text-[10px] font-extrabold text-[#856A28] dark:text-[#DEC37E] flex items-center justify-between gap-1 transition-colors"
           >
             <span className="truncate">Tune Destination in Action Designer</span>
             <ArrowRight size={11} className="shrink-0" />
@@ -1053,15 +1049,15 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
         <div className="space-y-1 text-[10px] font-bold" {...hoverBind('pinLocomotionStyle')}>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-600 dark:text-[#9CB0A3]">Locomotion Style</span>
+            <span className="text-slate-600 dark:text-[#9AA39C]">Locomotion Style</span>
             {onOpenWalkDesigner && activeCharacter && (
               <button
                 type="button"
                 onClick={() => onOpenWalkDesigner(activeCharacter.id)}
-                className="inline-flex items-center gap-0.5 text-[9.5px] font-black text-amber-900 dark:text-[#F3C454] hover:underline whitespace-nowrap"
+                className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#856A28] dark:text-[#DEC37E] hover:underline whitespace-nowrap"
               >
                 <span>Tune in Walk Designer</span>
-                <ArrowRight size={9} />
+                <ArrowRight size={10} />
               </button>
             )}
           </div>
@@ -1071,7 +1067,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             onChange={(e) =>
               update({ locomotionStyle: e.target.value as StoryPinLocomotionStyle })
             }
-            className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none"
+            className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold focus:outline-none focus:border-[#DEC37E]"
           >
             {PIN_LOCOMOTION_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -1084,7 +1080,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         {/* Walk Direction & Turn Navigation */}
         <div className="grid grid-cols-2 gap-1.5">
           <div className="space-y-1">
-            <span className="text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3] block">
+            <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] block">
               Direction
             </span>
             <div className="grid grid-cols-2 gap-0.5">
@@ -1100,10 +1096,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     key={dir.id}
                     type="button"
                     onClick={() => update({ walkDirection: dir.id })}
-                    className={`py-1 px-1 rounded text-[9.5px] font-extrabold border ${
-                      active
-                        ? 'bg-[#F3C454] text-[#0B1710] border-[#D99B26]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    className={`py-1 px-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                      active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                     }`}
                   >
                     {dir.label}
@@ -1113,7 +1107,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             </div>
           </div>
           <div className="space-y-1">
-            <span className="text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3] block">
+            <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] block">
               Turn Style
             </span>
             <div className="grid grid-cols-3 gap-0.5">
@@ -1131,10 +1125,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     type="button"
                     onClick={() => update({ turnStyle: t.id })}
                     title={`Turn style: ${t.id}`}
-                    className={`py-1 px-0.5 rounded text-[9px] font-extrabold border ${
-                      active
-                        ? 'bg-[#F3C454] text-[#0B1710] border-[#D99B26]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                    className={`py-1 px-0.5 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                      active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                     }`}
                   >
                     {t.label}
@@ -1146,10 +1138,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         </div>
 
         {!isQuickMove && (
-          <div className="space-y-1 pt-1 border-t border-[#365B43]/40">
-            <div className="flex items-center justify-between text-[9.5px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Turn Step Lift</span>
-              <span className="font-mono text-[#F3C454]">{turnStepHeight.toFixed(2)}x</span>
+          <div className="space-y-1 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
+            <div className="flex items-center justify-between text-[10px] font-bold">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Turn Step Lift</span>
+              <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">{turnStepHeight.toFixed(2)}x</span>
             </div>
             <input
               type="range"
@@ -1158,17 +1150,17 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               step={0.05}
               value={turnStepHeight}
               onChange={(e) => update({ turnStepHeight: Number(e.target.value) })}
-              className="w-full accent-[#F3C454] cursor-pointer"
+              className="w-full accent-[#DEC37E] cursor-pointer"
             />
-            <label className="flex items-center justify-between gap-2 text-[9px] font-bold cursor-pointer">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">
+            <label className="flex items-center justify-between gap-2 text-[10px] font-bold cursor-pointer">
+              <span className="text-slate-600 dark:text-[#9AA39C]">
                 Auto-Scale Lift with Turn Speed
               </span>
               <input
                 type="checkbox"
                 checked={turnStepAutoScale}
                 onChange={(e) => update({ turnStepAutoScale: e.target.checked })}
-                className="accent-[#F3C454]"
+                className="accent-[#DEC37E]"
               />
             </label>
           </div>
@@ -1187,24 +1179,24 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           const patchGait = (patch: Partial<StoryWalkGaitSettings>) =>
             update({ customGait: { ...(pinPlan.customGait ?? {}), ...patch } });
           return (
-            <div className="rounded-lg bg-[#E6F0E4]/65 dark:bg-[#0B1710] border border-[#365B43]/70 overflow-hidden">
+            <div className="rounded-lg bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
               <button
                 type="button"
                 onClick={() => setOpenCustomGait((o) => !o)}
-                className="w-full px-2 py-1.5 flex items-center justify-between text-[10px] font-extrabold text-emerald-900 dark:text-[#DCE8DC] hover:bg-[#365B43]/20 transition-colors"
+                className="w-full px-2 py-1.5 flex items-center justify-between text-[10px] font-extrabold text-slate-800 dark:text-[#DCE2DC] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
               >
                 <span className="inline-flex items-center gap-1">
                   {openCustomGait ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   <span>Customize Gait &amp; Stance</span>
                 </span>
                 {hasCustom && (
-                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#F3C454]/20 text-[#F3C454] border border-[#F3C454]/40">
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#DEC37E]/20 text-[#856A28] dark:text-[#DEC37E] border border-[#DEC37E]/40">
                     Custom
                   </span>
                 )}
               </button>
               {openCustomGait && (
-                <div className="px-2 pb-2 pt-1 space-y-1.5 border-t border-[#365B43]/50">
+                <div className="px-2 pb-2 pt-1 space-y-1.5 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
                   {(
                     [
                       { key: 'stepLength', label: 'Step Length', min: 0.4, max: 1.6, step: 0.05, fmt: (v: number) => `${v.toFixed(2)}x` },
@@ -1217,9 +1209,9 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     ] as const
                   ).map((row) => (
                     <div key={row.key} className="space-y-0.5">
-                      <div className="flex items-center justify-between text-[9.5px] font-bold">
-                        <span className="text-slate-600 dark:text-[#9CB0A3]">{row.label}</span>
-                        <span className="font-mono text-[#F3C454]">
+                      <div className="flex items-center justify-between text-[10px] font-bold">
+                        <span className="text-slate-600 dark:text-[#9AA39C]">{row.label}</span>
+                        <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
                           {row.fmt(effGait[row.key] as number)}
                         </span>
                       </div>
@@ -1230,7 +1222,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                         step={row.step}
                         value={effGait[row.key] as number}
                         onChange={(e) => patchGait({ [row.key]: Number(e.target.value) })}
-                        className="w-full accent-[#F3C454] cursor-pointer"
+                        className="w-full accent-[#DEC37E] cursor-pointer"
                       />
                     </div>
                   ))}
@@ -1238,7 +1230,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     <button
                       type="button"
                       onClick={() => update({ customGait: undefined })}
-                      className={`w-full py-1 rounded text-[9.5px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
+                      className={`w-full py-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                     >
                       Reset Gait to Preset
                     </button>
@@ -1250,7 +1242,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         })()}
 
         {!isQuickMove && (pinPlan.endAction === 'pickUp' || pinPlan.endAction === 'throw') && (
-          <div className="space-y-2 pt-1.5 border-t border-[#365B43]/50">
+          <div className="space-y-2 pt-1.5 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
             {/* Composable Numbered Action Chain Strip: 1. Walk -> 2. Squat & Pick Up -> (+ 3. Wind-Up & Throw) */}
             {previewSummary && previewSummary.chainLinks.length > 0 && (() => {
               const activeHeight: StoryPropPickupHeight =
@@ -1264,7 +1256,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 pauseVal: number,
                 onChangePause: (nextSec: number) => void
               ) => (
-                <div className="flex items-center justify-between px-2.5 text-[9px] text-[#9CB0A3]">
+                <div className="flex items-center justify-between px-2.5 text-[10px] text-slate-600 dark:text-[#9AA39C]">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className="w-0.5 h-3 rounded-full"
@@ -1276,17 +1268,17 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     <button
                       type="button"
                       onClick={() => onChangePause(pauseVal - 0.1)}
-                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none hover:border-[#F3C454]"
+                      className="w-4 h-4 rounded bg-[#E7ECE5] dark:bg-[#1A1F1B] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-800 dark:text-[#DCE2DC] leading-none hover:border-[#DEC37E]"
                     >
                       -
                     </button>
-                    <span className="w-8 text-center text-[#F3C454]">
+                    <span className="w-8 text-center text-[#856A28] dark:text-[#DEC37E]">
                       {pauseVal.toFixed(1)}s
                     </span>
                     <button
                       type="button"
                       onClick={() => onChangePause(pauseVal + 0.1)}
-                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none hover:border-[#F3C454]"
+                      className="w-4 h-4 rounded bg-[#E7ECE5] dark:bg-[#1A1F1B] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-800 dark:text-[#DCE2DC] leading-none hover:border-[#DEC37E]"
                     >
                       +
                     </button>
@@ -1295,12 +1287,12 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               );
 
               return (
-                <div className="p-2 rounded-lg bg-[#0B1710]/85 border border-[#365B43]/80 space-y-1.5">
+                <div className="p-2 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[9.5px] font-black uppercase tracking-wider text-[#F3C454]">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                       Action Chain
                     </span>
-                    <span className="text-[9px] font-mono text-[#9CB0A3]">
+                    <span className="text-[10px] font-mono text-slate-600 dark:text-[#9AA39C]">
                       {previewSummary.chainLinks.length} steps · {previewSummary.totalActionSec.toFixed(1)}s
                     </span>
                   </div>
@@ -1330,23 +1322,23 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       return (
                         <div key={link.id} className="space-y-1">
                           <div
-                            className="rounded-md border bg-[#112017] p-1.5 space-y-1.5"
+                            className="rounded-md border bg-[#F3F5F2] dark:bg-[#161A17] p-1.5 space-y-1.5"
                             style={{ borderColor: `${link.colorHex}80` }}
                           >
                             {/* Step Header */}
                             <div className="flex items-center justify-between gap-1.5">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span
-                                  className="w-4 h-4 rounded text-[9px] font-black flex items-center justify-center shrink-0 text-[#07140C]"
+                                  className="w-4 h-4 rounded text-[10px] font-black flex items-center justify-center shrink-0 text-[#101311]"
                                   style={{ backgroundColor: link.colorHex }}
                                 >
                                   {idx + 1}
                                 </span>
-                                <span className="text-[10px] font-extrabold text-[#DCE8DC] truncate">
+                                <span className="text-[10px] font-extrabold text-slate-800 dark:text-[#DCE2DC] truncate">
                                   {stepTitle}
                                 </span>
                                 {stepHasCustomDefault && (
-                                  <span className="text-[8.5px] font-bold text-[#F3C454] shrink-0">
+                                  <span className="text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E] shrink-0">
                                     · Custom
                                   </span>
                                 )}
@@ -1362,13 +1354,13 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                       })
                                     }
                                     title={`Tweak ${link.kind === 'throw' ? 'Overhand Throw' : 'Pick Up'} in Action Designer and save as your permanent default`}
-                                    className="px-1.5 py-0.5 rounded text-[8.5px] font-bold text-[#F3C454] hover:bg-[#F3C454]/15 inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E] hover:bg-[#DEC37E]/15 inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
                                   >
-                                    <SlidersHorizontal size={9} />
+                                    <SlidersHorizontal size={10} />
                                     <span>Edit</span>
                                   </button>
                                 )}
-                                <span className="text-[9px] font-mono tabular-nums text-[#9CB0A3]">
+                                <span className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-[#9AA39C]">
                                   {link.durationSec.toFixed(2)}s
                                 </span>
                                 {link.kind === 'throw' && (
@@ -1376,7 +1368,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                     type="button"
                                     onClick={() => update({ endAction: 'pickUp' })}
                                     title="Remove Throw follow-up (Pick Up & Carry only)"
-                                    className="w-4 h-4 rounded flex items-center justify-center text-[#9CB0A3] hover:text-white hover:bg-black/35 transition-colors"
+                                    className="w-4 h-4 rounded flex items-center justify-center text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/15 dark:hover:bg-black/35 transition-colors"
                                   >
                                     <X size={10} />
                                   </button>
@@ -1386,9 +1378,9 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
                             {/* Step 2 Inline Controls: Hand + Height */}
                             {link.kind === 'pickUp' && (
-                              <div className="space-y-1.5 pt-1 border-t border-[#365B43]/45">
+                              <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
                                 <div className="flex items-center justify-between gap-1.5">
-                                  <span className="text-[9px] font-bold text-[#9CB0A3]">
+                                  <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                                     Grasp Hand
                                   </span>
                                   <div className="flex items-center gap-1">
@@ -1399,10 +1391,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                           key={side}
                                           type="button"
                                           onClick={() => update({ actionHand: side })}
-                                          className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border transition-colors ${
-                                            active
-                                              ? 'bg-[#4ADE80] text-[#07140C] border-[#22C55E]'
-                                              : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43] hover:border-[#4ADE80]/60'
+                                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase transition-colors ${EMBOSSED_TAB_BASE} ${
+                                            active ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARKER
                                           }`}
                                           title={`Use ${side} hand for grasp${pinPlan.endAction === 'throw' ? ' & throw' : ''}`}
                                         >
@@ -1412,7 +1402,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                     })}
                                   </div>
                                 </div>
-                                <div className="grid grid-cols-4 gap-1">
+                                  <div className="grid grid-cols-4 gap-1">
                                   {(
                                     [
                                       { id: 'floor', label: 'Floor' },
@@ -1427,10 +1417,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                         key={opt.id}
                                         type="button"
                                         onClick={() => update({ pickupHeight: opt.id })}
-                                        className={`py-0.5 px-1 rounded text-[9px] font-extrabold border transition-colors ${
+                                        className={`py-0.5 px-1 rounded-md text-[10px] font-extrabold border transition-colors ${
                                           active
-                                            ? 'bg-[#38BDF8] text-[#06151F] border-[#0EA5E9]'
-                                            : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#38BDF8]/60'
+                                            ? 'bg-[#6398B5] text-[#0E1820] border-[#4F7E99]'
+                                            : 'bg-[#E7ECE5] dark:bg-[#1A1F1B] text-slate-800 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5]/60'
                                         }`}
                                       >
                                         {opt.label}
@@ -1443,7 +1433,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
                             {/* Step 3 Inline Controls: Throw Target, Distance, Arc & Ballistics */}
                             {link.kind === 'throw' && (
-                              <div className="space-y-1.5 pt-1 border-t border-[#F97316]/30">
+                              <div className="space-y-1.5 pt-1 border-t border-[#C9945A]/30">
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
@@ -1454,10 +1444,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                           : 'placeThrowTarget'
                                       )
                                     }
-                                    className={`flex-1 py-1 px-2 rounded-md text-[9.5px] font-black inline-flex items-center justify-center gap-1 border transition-colors ${
+                                    className={`flex-1 py-1 px-2 rounded-md text-[10px] font-black inline-flex items-center justify-center gap-1 border transition-colors ${
                                       pinClickMode === 'placeThrowTarget'
-                                        ? 'bg-[#F97316] text-[#0B1710] border-[#EA580C]'
-                                        : 'bg-[#15251B] text-[#FDBA74] border-[#F97316]/60 hover:border-[#F97316]'
+                                        ? 'bg-[#C9945A] text-[#14100C] border-[#B07E47]'
+                                        : 'bg-[#E7ECE5] dark:bg-[#1A1F1B] text-[#8E5B28] dark:text-[#DFB684] border-[#C9945A]/60 hover:border-[#C9945A]'
                                     }`}
                                     title="Click any spot or prop in 3D to aim the throw off-axis; leave empty to throw straight ahead"
                                   >
@@ -1474,7 +1464,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => update({ throwTargetPos: null })}
-                                      className="px-2 py-1 rounded-md text-[9px] font-bold bg-[#15251B] text-[#9CB0A3] border border-[#365B43] hover:text-white"
+                                      className={`px-2 py-1 rounded-md text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
                                       title="Throw straight ahead in facing direction"
                                     >
                                       Straight
@@ -1484,9 +1474,9 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
 
                                 {!pinPlan.throwTargetPos && (
                                   <div className="space-y-0.5">
-                                    <div className="flex items-center justify-between text-[9.5px] font-bold">
-                                      <span className="text-[#9CB0A3]">Forward Distance</span>
-                                      <span className="font-mono text-[#FDBA74]">
+                                    <div className="flex items-center justify-between text-[10px] font-bold">
+                                      <span className="text-slate-600 dark:text-[#9AA39C]">Forward Distance</span>
+                                      <span className="font-mono text-[#8E5B28] dark:text-[#DFB684]">
                                         {(pinPlan.throwDistance ?? 4.5).toFixed(1)}m
                                       </span>
                                     </div>
@@ -1499,15 +1489,15 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                       onChange={(e) =>
                                         update({ throwDistance: Number(e.target.value) })
                                       }
-                                      className="w-full accent-[#F97316] cursor-pointer"
+                                      className="w-full accent-[#C9945A] cursor-pointer"
                                     />
                                   </div>
                                 )}
 
                                 <div className="space-y-0.5">
-                                  <div className="flex items-center justify-between text-[9.5px] font-bold">
-                                    <span className="text-[#9CB0A3]">Launch Arc</span>
-                                    <span className="font-mono text-[#FDBA74]">
+                                  <div className="flex items-center justify-between text-[10px] font-bold">
+                                    <span className="text-slate-600 dark:text-[#9AA39C]">Launch Arc</span>
+                                    <span className="font-mono text-[#8E5B28] dark:text-[#DFB684]">
                                       {Math.round(pinPlan.throwArcHeightDeg ?? 32)}°
                                     </span>
                                   </div>
@@ -1520,16 +1510,16 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                     onChange={(e) =>
                                       update({ throwArcHeightDeg: Number(e.target.value) })
                                     }
-                                    className="w-full accent-[#F97316] cursor-pointer"
+                                    className="w-full accent-[#C9945A] cursor-pointer"
                                   />
                                 </div>
 
                                 {previewSummary?.throwPhysics && (
-                                  <div className="flex items-center justify-between pt-0.5 text-[9px] font-mono text-[#FDBA74]/90">
+                                  <div className="flex items-center justify-between pt-0.5 text-[10px] font-mono text-[#8E5B28] dark:text-[#DFB684]/90">
                                     <span>{previewSummary.throwPhysics.speedMps.toFixed(1)} m/s</span>
-                                    <span className="text-[#9CB0A3]/60">·</span>
+                                    <span className="text-slate-500 dark:text-[#9AA39C]/60">·</span>
                                     <span>{previewSummary.throwPhysics.estimatedForceN.toFixed(0)} N</span>
-                                    <span className="text-[#9CB0A3]/60">·</span>
+                                    <span className="text-slate-500 dark:text-[#9AA39C]/60">·</span>
                                     <span>{previewSummary.throwPhysics.flightDurationSec.toFixed(2)}s arc</span>
                                   </div>
                                 )}
@@ -1553,7 +1543,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     {pinPlan.endAction === 'pickUp' && (
                       <div className="space-y-1 pt-0.5">
                         <div className="flex items-center px-2.5">
-                          <span className="w-0.5 h-2.5 rounded-full bg-[#F97316]/45" />
+                          <span className="w-0.5 h-2.5 rounded-full bg-[#C9945A]/45" />
                         </div>
                         <button
                           type="button"
@@ -1565,7 +1555,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                               throwArcHeightDeg: pinPlan.throwArcHeightDeg ?? 32,
                             })
                           }
-                          className="w-full py-1.5 px-2 rounded-md border border-dashed border-[#F97316]/65 bg-[#1A120B]/55 hover:bg-[#1A120B] hover:border-[#F97316] text-[9.5px] font-extrabold text-[#FDBA74] flex items-center justify-center gap-1.5 transition-colors"
+                          className="w-full py-1.5 px-2 rounded-md border border-dashed border-[#C9945A]/65 bg-[#C9945A]/10 hover:bg-[#C9945A]/20 hover:border-[#C9945A] text-[10px] font-extrabold text-[#8E5B28] dark:text-[#DFB684] flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <Plus size={11} />
                           <Send size={10} />
@@ -1581,9 +1571,9 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         )}
 
         {!isQuickMove && pinPlan.endAction === 'sit' && (
-          <div className="space-y-1.5 pt-1 border-t border-[#365B43]/50">
+          <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] block">
+              <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] block">
                 Sitting Location
               </span>
               <div className="grid grid-cols-3 gap-1">
@@ -1610,10 +1600,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           seatShiftX: resolveSeatSpotLocalX(spot.id, widthX),
                         });
                       }}
-                      className={`py-1 px-1 rounded text-[9.5px] font-extrabold border ${
-                        active
-                          ? 'bg-[#2BB673] text-[#07140C] border-[#16A34A]'
-                          : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                      className={`py-1 px-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                        active ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARKER
                       }`}
                     >
                       {spot.label}
@@ -1622,9 +1610,9 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 })}
               </div>
               <div className="space-y-0.5">
-                <div className="flex items-center justify-between text-[9.5px] font-bold">
-                  <span className="text-slate-600 dark:text-[#9CB0A3]">Seat Shift (L / R)</span>
-                  <span className="font-mono text-[#4ADE80]">
+                <div className="flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-slate-600 dark:text-[#9AA39C]">Seat Shift (L / R)</span>
+                  <span className="font-mono text-[#2D4F3E] dark:text-[#8BB59D]">
                     {(pinPlan.seatShiftX ?? 0) >= 0 ? '+' : ''}
                     {(pinPlan.seatShiftX ?? 0).toFixed(2)}m
                   </span>
@@ -1636,27 +1624,27 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   step={0.02}
                   value={pinPlan.seatShiftX ?? 0}
                   onChange={(e) => update({ seatShiftX: Number(e.target.value) })}
-                  className="w-full accent-[#2BB673] cursor-pointer"
+                  className="w-full accent-[#5A8770] cursor-pointer"
                 />
               </div>
             </div>
             <div {...hoverBind('pinBackupBeforeSit')} className="space-y-1.5">
               <label className="flex items-center justify-between gap-2 text-[10px] font-bold cursor-pointer">
-                <span className="text-slate-700 dark:text-[#DCE8DC]">
+                <span className="text-slate-700 dark:text-[#DCE2DC]">
                   Turn &amp; Back Up Onto Seat
                 </span>
                 <input
                   type="checkbox"
                   checked={pinPlan.backupBeforeSit}
                   onChange={(e) => update({ backupBeforeSit: e.target.checked })}
-                  className="accent-[#F3C454]"
+                  className="accent-[#DEC37E]"
                 />
               </label>
               {pinPlan.backupBeforeSit && (
                 <div className="space-y-0.5">
                   <div className="flex items-center justify-between text-[10px] font-bold">
-                    <span className="text-slate-600 dark:text-[#9CB0A3]">Approach Clearance</span>
-                    <span className="font-mono text-[#F59E0B]">
+                    <span className="text-slate-600 dark:text-[#9AA39C]">Approach Clearance</span>
+                    <span className="font-mono text-[#8E5B28] dark:text-[#DFB684]">
                       {pinPlan.approachDistance.toFixed(2)}m
                     </span>
                   </div>
@@ -1667,7 +1655,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     step={0.03}
                     value={pinPlan.approachDistance}
                     onChange={(e) => update({ approachDistance: Number(e.target.value) })}
-                    className="w-full accent-[#F59E0B] cursor-pointer"
+                    className="w-full accent-[#C9945A] cursor-pointer"
                   />
                 </div>
               )}
@@ -1676,19 +1664,19 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               className="flex items-center justify-between gap-2 text-[10px] font-bold cursor-pointer"
               {...hoverBind('pinAutoDecelerate')}
             >
-              <span className="text-slate-700 dark:text-[#DCE8DC]">
+              <span className="text-slate-700 dark:text-[#DCE2DC]">
                 Smooth Slowdown Before Seat
               </span>
               <input
                 type="checkbox"
                 checked={pinPlan.autoDecelerateToSit ?? true}
                 onChange={(e) => update({ autoDecelerateToSit: e.target.checked })}
-                className="accent-[#F3C454]"
+                className="accent-[#DEC37E]"
               />
             </label>
             <label className="block space-y-1 text-[10px] font-bold" {...hoverBind('pinAutoSeatedPose')}>
               <div className="flex items-center justify-between">
-                <span className="text-slate-600 dark:text-[#9CB0A3]">Auto Seated Pose</span>
+                <span className="text-slate-600 dark:text-[#9AA39C]">Auto Seated Pose</span>
                 {renderTipBtn('seatedPose', 'Auto Seated Pose')}
               </div>
               <select
@@ -1696,7 +1684,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 onChange={(e) =>
                   update({ autoSeatedPreset: e.target.value as StoryPinAutoSeatedPreset })
                 }
-                className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none"
+                className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold focus:outline-none focus:border-[#DEC37E]"
               >
                 <option value="handsToLap">Hands on Lap</option>
                 <option value="handsOnKnees">Hands on Knees</option>
@@ -1706,7 +1694,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 <option value="none">None (Default Sit)</option>
               </select>
               {openTip === 'seatedPose' && (
-                <div className="p-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43]/70 text-[9.5px] font-normal leading-snug text-slate-700 dark:text-[#C4D6CA]">
+                <div className="p-1.5 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-normal leading-snug text-slate-700 dark:text-[#C4CCC5]">
                   Applies your chosen lap/hand preset strictly to the generated Sit clip (including
                   any tweaks you saved over it). Your arms still return cleanly to neutral afterward.
                 </div>
@@ -1715,11 +1703,11 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#365B43]/50" {...hoverBind('pinStartAndPace')}>
+        <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]" {...hoverBind('pinStartAndPace')}>
           <div className="space-y-0.5">
             <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Start At</span>
-              <span className="font-mono text-[#F3C454]">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Start At</span>
+              <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
                 {(pinPlan.startTimeNorm * sceneState.duration).toFixed(1)}s
               </span>
             </div>
@@ -1730,13 +1718,13 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               step={0.01}
               value={pinPlan.startTimeNorm}
               onChange={(e) => update({ startTimeNorm: Number(e.target.value) })}
-              className="w-full accent-[#F3C454] cursor-pointer"
+              className="w-full accent-[#DEC37E] cursor-pointer"
             />
           </div>
           <div className="space-y-0.5">
             <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Pace</span>
-              <span className="font-mono text-[#F3C454]">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Pace</span>
+              <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">
                 {pinPlan.speedMultiplier.toFixed(2)}x
               </span>
             </div>
@@ -1747,7 +1735,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               step={0.05}
               value={pinPlan.speedMultiplier}
               onChange={(e) => update({ speedMultiplier: Number(e.target.value) })}
-              className="w-full accent-[#F3C454] cursor-pointer"
+              className="w-full accent-[#DEC37E] cursor-pointer"
             />
           </div>
         </div>
@@ -1787,10 +1775,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           const actionMode: StoryPinObstacleActionMode = pinPlan.obstacleActionMode ?? 'stepOver';
           const clearance = pinPlan.obstacleClearance ?? 0.16;
           return (
-            <div className="space-y-1.5 pt-1.5 border-t border-[#365B43]/50">
+            <div className="space-y-1.5 pt-1.5 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-1">
                 <div className="flex items-center gap-1">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-[#FACC15]">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                     Obstacle Action
                   </span>
                   {renderTipBtn('obstacle', 'Obstacle Action')}
@@ -1847,25 +1835,25 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     });
                   }}
                   {...hoverBind('pinAutoDetectObstacles')}
-                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
                   title="Automatically detect objects/logs along the yellow path"
                 >
                   Auto-Detect
                 </button>
               </div>
               {stageSensePathObstacles.length > 0 && (
-                <div className="px-2 py-1.5 rounded-lg bg-[#11271A] border border-[#4ADE80]/60 text-[10px] text-[#CBE7D2] flex items-center justify-between gap-2">
+                <div className="px-2 py-1.5 rounded-lg bg-[#5A8770]/15 border border-[#5A8770]/55 text-[10px] text-slate-800 dark:text-[#CBE7D2] flex items-center justify-between gap-2">
                   <span className="truncate">
-                    <strong className="text-[#4ADE80]">Stage Sense:</strong>{' '}
+                    <strong className="text-[#2D4F3E] dark:text-[#8BB59D]">Stage Sense:</strong>{' '}
                     {stageSensePathObstacles.map((o) => o.target.name).join(', ')}
                   </span>
-                  <span className="text-[9px] font-black uppercase text-[#4ADE80] shrink-0">
+                  <span className="text-[10px] font-black uppercase text-[#2D4F3E] dark:text-[#8BB59D] shrink-0">
                     Auto-Clear
                   </span>
                 </div>
               )}
               {openTip === 'obstacle' && (
-                <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#FACC15]/40 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA] space-y-0.5">
+                <div className="p-2 rounded-lg bg-[#DCE3DA]/60 dark:bg-[#0E110F] border border-[#DEC37E]/40 text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5] space-y-0.5">
                   <div>
                     <strong>Hop Over:</strong> High energetic arc over logs during a run.
                   </div>
@@ -1878,7 +1866,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   <div>
                     <strong>Go Around:</strong> Sideways detour staying firmly on the ground.
                   </div>
-                  <div className="text-slate-600 dark:text-[#9CB0A3] pt-0.5">
+                  <div className="text-slate-600 dark:text-[#9AA39C] pt-0.5">
                     Tip: Hit <strong>Auto-Detect</strong> first, then raise{' '}
                     <strong>Clearance</strong> (+0.20m–0.35m) if boots graze rough meshes.
                   </div>
@@ -1917,11 +1905,11 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 );
                 if (!hasMultiObstacles) return modeGrid;
                 return (
-                  <div className="rounded-lg bg-[#0B1710]/60 border border-[#365B43]/60 overflow-hidden">
+                  <div className="rounded-lg bg-[#DCE3DA]/50 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setOpenGlobalObstacleDefault((v) => !v)}
-                      className="w-full px-2 py-1 flex items-center justify-between text-[9.5px] font-bold text-[#9CB0A3] hover:text-[#DCE8DC] transition-colors"
+                      className="w-full px-2 py-1 flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-[#DCE2DC] transition-colors"
                     >
                       <span className="inline-flex items-center gap-1">
                         {openGlobalObstacleDefault ? (
@@ -1931,7 +1919,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                         )}
                         <span>Default for new obstacles</span>
                       </span>
-                      <span className="font-mono text-[#FACC15]/80">
+                      <span className="font-mono text-[#856A28] dark:text-[#DEC37E]/85">
                         {OBSTACLE_MODE_SHORT_LABELS[actionMode]}
                       </span>
                     </button>
@@ -1945,10 +1933,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 <div className="space-y-1.5">
                   <div className="space-y-0.5">
                     <div className="flex items-center justify-between text-[10px] font-bold">
-                      <span className="text-slate-600 dark:text-[#9CB0A3]">
+                      <span className="text-slate-600 dark:text-[#9AA39C]">
                         Step Clearance Lift
                       </span>
-                      <span className="font-mono text-[#4ADE80]">
+                      <span className="font-mono text-[#2D4F3E] dark:text-[#8BB59D]">
                         {(pinPlan.stepOverLiftScale ?? 1.0).toFixed(2)}x
                       </span>
                     </div>
@@ -1959,15 +1947,15 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       step={0.05}
                       value={pinPlan.stepOverLiftScale ?? 1.0}
                       onChange={(e) => update({ stepOverLiftScale: Number(e.target.value) })}
-                      className="w-full accent-[#2BB673] cursor-pointer"
+                      className="w-full accent-[#5A8770] cursor-pointer"
                     />
                   </div>
                   <div className="space-y-0.5">
                     <div className="flex items-center justify-between text-[10px] font-bold">
-                      <span className="text-slate-600 dark:text-[#9CB0A3]">
+                      <span className="text-slate-600 dark:text-[#9AA39C]">
                         Front Standoff Margin
                       </span>
-                      <span className="font-mono text-[#4ADE80]">
+                      <span className="font-mono text-[#2D4F3E] dark:text-[#8BB59D]">
                         {(pinPlan.stepOverStrideMargin ?? 0.14).toFixed(2)}m
                       </span>
                     </div>
@@ -1978,7 +1966,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       step={0.02}
                       value={pinPlan.stepOverStrideMargin ?? 0.14}
                       onChange={(e) => update({ stepOverStrideMargin: Number(e.target.value) })}
-                      className="w-full accent-[#2BB673] cursor-pointer"
+                      className="w-full accent-[#5A8770] cursor-pointer"
                     />
                   </div>
                 </div>
@@ -1986,8 +1974,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               {(actionMode === 'hopOver' || actionMode === 'vaultOver') && (
                 <div className="space-y-0.5" {...hoverBind('pinObstacleClearance')}>
                   <div className="flex items-center justify-between text-[10px] font-bold">
-                    <span className="text-slate-600 dark:text-[#9CB0A3]">Clearance</span>
-                    <span className="font-mono text-[#FACC15]">+{clearance.toFixed(2)}m</span>
+                    <span className="text-slate-600 dark:text-[#9AA39C]">Clearance</span>
+                    <span className="font-mono text-[#856A28] dark:text-[#DEC37E]">+{clearance.toFixed(2)}m</span>
                   </div>
                   <input
                     type="range"
@@ -1996,7 +1984,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     step={0.02}
                     value={clearance}
                     onChange={(e) => update({ obstacleClearance: Number(e.target.value) })}
-                    className="w-full accent-[#FACC15] cursor-pointer"
+                    className="w-full accent-[#DEC37E] cursor-pointer"
                   />
                 </div>
               )}
@@ -2022,10 +2010,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                               : {}),
                           });
                         }}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                          selected
-                            ? 'bg-[#FACC15] text-[#0B1710] border-[#EAB308]'
-                            : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#FACC15]/60'
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${
+                          selected ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                         }`}
                       >
                         {selected ? '✓ ' : '+ '}
@@ -2074,12 +2060,12 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     return (
                       <div
                         key={assess.propId ?? idx}
-                        className={`p-1.5 rounded-lg border text-[9.5px] leading-snug space-y-1.5 ${
+                        className={`p-1.5 rounded-lg border text-[10px] leading-snug space-y-1.5 ${
                           isWarn
-                            ? 'bg-rose-950/35 border-rose-500/50 text-rose-200'
+                            ? 'bg-[#B4535A]/15 border-[#B4535A]/45 text-[#9A3C42] dark:text-[#D9888D]'
                             : isTight
-                            ? 'bg-amber-950/35 border-amber-500/50 text-amber-200'
-                            : 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                            ? 'bg-[#DEC37E]/15 border-[#DEC37E]/45 text-[#856A28] dark:text-[#DEC37E]'
+                            : 'bg-[#5A8770]/15 border-[#5A8770]/45 text-[#2D4F3E] dark:text-[#8BB59D]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1 font-extrabold">
@@ -2092,25 +2078,25 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                             <span className="truncate">{propObj?.name ?? 'Obstacle'}</span>
                             {capDef && (
                               <span
-                                className={`inline-flex items-center gap-1 px-1 py-0.5 rounded text-[8px] font-black uppercase border shrink-0 ${
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border shrink-0 ${
                                   capLiveState === 'live'
-                                    ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/50'
-                                    : 'bg-black/30 text-[#9CB0A3] border-white/15'
+                                    ? 'bg-[#5A8770]/15 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/45'
+                                    : 'bg-[#DCE3DA]/65 dark:bg-[#0E110F] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                                 }`}
                                 title={`Assigned capability: ${capDef.label}`}
                               >
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${
                                     capLiveState === 'live'
-                                      ? 'bg-[#4ADE80]'
-                                      : 'bg-[#9CB0A3]/60'
+                                      ? 'bg-[#5A8770] dark:bg-[#8BB59D]'
+                                      : 'bg-slate-400 dark:bg-[#9AA39C]/60'
                                   }`}
                                 />
                                 {capDef.shortLabel}
                               </span>
                             )}
                           </span>
-                          <span className="uppercase text-[8.5px] font-black px-1.5 py-0.5 rounded bg-black/30 shrink-0">
+                          <span className="uppercase text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#DCE3DA]/70 dark:bg-[#0E110F] shrink-0">
                             {assess.status === 'clearable'
                               ? 'Clearable'
                               : assess.status === 'tight'
@@ -2151,13 +2137,13 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           };
                           return (
                             <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                              <span className="text-[8.5px] font-mono text-[#9CB0A3] opacity-90 truncate">
+                              <span className="text-[10px] font-mono text-slate-600 dark:text-[#9AA39C] opacity-90 truncate">
                                 Lead:{' '}
                                 <span
                                   className={
                                     fit.leadSide === 'left'
-                                      ? 'text-[#38BDF8] font-bold'
-                                      : 'text-[#FACC15] font-bold'
+                                      ? 'text-[#3F6B82] dark:text-[#8EB6CD] font-bold'
+                                      : 'text-[#856A28] dark:text-[#DEC37E] font-bold'
                                   }
                                 >
                                   {fit.leadSide === 'left' ? 'Left' : 'Right'}
@@ -2166,7 +2152,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                 {fit.adjustedStepLengthScale.toFixed(2)}×)
                               </span>
                               {overrideKey && (
-                                <div className="inline-flex items-center rounded bg-black/35 border border-white/15 p-0.5 shrink-0">
+                                <div className="inline-flex items-center rounded bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] p-0.5 shrink-0">
                                   {(
                                     [
                                       { id: 'auto', label: 'Auto', title: 'Auto-calculate lead foot from path' },
@@ -2180,20 +2166,20 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                         : currentOverride === opt.id;
                                     const activeCls =
                                       opt.id === 'left'
-                                        ? 'bg-[#38BDF8] text-[#071520]'
+                                        ? 'bg-[#6398B5] text-[#0B0D0C]'
                                         : opt.id === 'right'
-                                        ? 'bg-[#FACC15] text-[#0B1710]'
-                                        : 'bg-[#2BB673] text-[#061A10]';
+                                        ? 'bg-[#DEC37E] text-[#111412]'
+                                        : 'bg-[#5A8770] text-white';
                                     return (
                                       <button
                                         key={opt.id}
                                         type="button"
                                         onClick={() => setLeadOverride(opt.id)}
                                         title={opt.title}
-                                        className={`px-1.5 py-0.5 rounded-[3px] text-[8px] font-black leading-none transition-colors ${
+                                        className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-extrabold leading-none transition-colors ${
                                           active
                                             ? activeCls
-                                            : 'text-[#9CB0A3] hover:text-white'
+                                            : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                                         }`}
                                       >
                                         {opt.label}
@@ -2215,10 +2201,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                   key={m}
                                   type="button"
                                   onClick={() => setPerObstacleMode(m)}
-                                  className={`py-0.5 px-1 rounded text-[8.5px] font-black border transition-colors whitespace-nowrap ${
+                                  className={`py-0.5 px-1 rounded text-[10px] font-extrabold border transition-colors whitespace-nowrap ${
                                     active
-                                      ? 'bg-[#FACC15] text-[#0B1710] border-[#EAB308]'
-                                      : 'bg-black/30 text-[#DCE8DC] border-white/15 hover:border-[#FACC15]/60'
+                                      ? 'bg-[#DEC37E] text-[#111412] border-[#BFA35A]'
+                                      : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/70'
                                   }`}
                                   title={`Set ${propObj?.name ?? 'obstacle'} crossing to ${modeLabels[m]}`}
                                 >
@@ -2233,7 +2219,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                             <button
                               type="button"
                               onClick={() => setPerObstacleMode(assess.recommendedMode)}
-                              className="flex-1 py-1 px-2 rounded bg-[#FACC15] text-[#0B1710] font-black text-[9px] hover:brightness-105 whitespace-nowrap"
+                              className="flex-1 py-1 px-2 rounded bg-[#DEC37E] text-[#111412] font-extrabold text-[10px] hover:brightness-105 whitespace-nowrap"
                             >
                               Use {modeLabels[assess.recommendedMode]}
                             </button>
@@ -2254,10 +2240,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                                   targetPropId: assess.propId ?? null,
                                 });
                               }}
-                              className="flex-1 py-1 px-2 rounded bg-black/30 border border-white/20 text-[#F3C454] font-black text-[9px] inline-flex items-center justify-center gap-1 hover:bg-black/45 whitespace-nowrap"
+                              className="flex-1 py-1 px-2 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[#856A28] dark:text-[#DEC37E] font-extrabold text-[10px] inline-flex items-center justify-center gap-1 hover:border-[#DEC37E]/60 whitespace-nowrap"
                             >
                               <span>Tune in Action Designer</span>
-                              <ArrowRight size={9} />
+                              <ArrowRight size={10} />
                             </button>
                           )}
                         </div>
@@ -2267,7 +2253,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 </div>
               )}
 
-              <p className="text-[9px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+              <p className="text-[10px] text-slate-600 dark:text-[#9AA39C] leading-snug">
                 {actionMode === 'goAround'
                   ? 'Yellow path detours cleanly around the selected obstacle.'
                   : actionMode === 'stepOver'
@@ -2308,18 +2294,18 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         };
 
         return (
-          <div className="rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+          <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
             <div className="px-2.5 py-2 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setOpenVerticalConnector((v) => !v)}
-                className="flex-1 min-w-0 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#C4B5FD] text-left"
+                className="flex-1 min-w-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-[#BFB4DB] text-left"
               >
                 <ArrowUpDown size={12} className="shrink-0" />
                 <span className="truncate">Vertical Connector (Climb / Stairs)</span>
                 <ChevronDown
                   size={12}
-                  className={`text-[#9CB0A3] shrink-0 transition-transform ${
+                  className={`text-slate-500 dark:text-[#9AA39C] shrink-0 transition-transform ${
                     isExpanded ? 'rotate-180' : ''
                   }`}
                 />
@@ -2334,10 +2320,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                     setOpenVerticalConnector(true);
                   }
                 }}
-                className={`px-2 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 transition-colors ${
+                className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase border shrink-0 transition-colors ${
                   vcEnabled
-                    ? 'bg-[#A78BFA]/25 text-[#DDD6FE] border-[#A78BFA]/70'
-                    : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43] hover:border-[#A78BFA]/60'
+                    ? 'bg-[#8E7EB5]/20 text-[#5C4E80] dark:text-[#BFB4DB] border-[#8E7EB5]/55'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#8E7EB5]/60'
                 }`}
               >
                 {vcEnabled ? 'On' : 'Off'}
@@ -2345,7 +2331,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             </div>
 
             {isExpanded && (
-              <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
+              <div className="px-2.5 pb-2.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] space-y-2">
                 <div className="grid grid-cols-4 gap-1">
                   {(['stairs', 'ladder', 'rope', 'climbWall'] as StoryVerticalConnectorKind[]).map(
                     (k) => {
@@ -2362,10 +2348,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                               mantleOntoTop: def.defaultMantle,
                             })
                           }
-                          className={`py-1 px-1 rounded text-[9px] font-black border transition-colors ${
+                          className={`py-1 px-1 rounded text-[10px] font-extrabold border transition-colors ${
                             active
-                              ? 'text-[#07140C] border-transparent'
-                              : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#A78BFA]/60'
+                              ? 'text-[#111412] border-transparent'
+                              : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#8E7EB5]/60'
                           }`}
                           style={active ? { backgroundColor: def.colorHex } : undefined}
                         >
@@ -2384,10 +2370,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                         pinClickMode === 'placeClimbStart' ? 'none' : 'placeClimbStart'
                       )
                     }
-                    className={`py-1.5 px-2 rounded-lg text-[9.5px] font-black border inline-flex items-center justify-center gap-1 transition-colors ${
+                    className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
                       pinClickMode === 'placeClimbStart'
-                        ? 'bg-[#60A5FA] text-[#07140C] border-[#3B82F6]'
-                        : 'bg-[#15251B] text-[#BFDBFE] border-[#60A5FA]/50 hover:border-[#60A5FA]'
+                        ? 'bg-[#6398B5] text-[#0B0D0C] border-[#4A7C97]'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-[#3F6B82] dark:text-[#8EB6CD] border-[#6398B5]/45 hover:border-[#6398B5]'
                     }`}
                   >
                     <MapPin size={11} />
@@ -2402,10 +2388,10 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                         pinClickMode === 'placeClimbEnd' ? 'none' : 'placeClimbEnd'
                       )
                     }
-                    className={`py-1.5 px-2 rounded-lg text-[9.5px] font-black border inline-flex items-center justify-center gap-1 transition-colors ${
+                    className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
                       pinClickMode === 'placeClimbEnd'
-                        ? 'bg-[#A78BFA] text-[#07140C] border-[#8B5CF6]'
-                        : 'bg-[#15251B] text-[#DDD6FE] border-[#A78BFA]/50 hover:border-[#A78BFA]'
+                        ? 'bg-[#8E7EB5] text-[#0B0D0C] border-[#73649A]'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-[#5C4E80] dark:text-[#BFB4DB] border-[#8E7EB5]/45 hover:border-[#8E7EB5]'
                     }`}
                   >
                     <MapPin size={11} />
@@ -2413,15 +2399,15 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[9.5px]">
-                  <label className="inline-flex items-center gap-1.5 font-bold text-[#DCE8DC] cursor-pointer">
+                <div className="flex items-center justify-between gap-2 text-[10px]">
+                  <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-[#DCE2DC] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={
                         vc?.mantleOntoTop ?? VERTICAL_CONNECTOR_DEFS[activeKind].defaultMantle
                       }
                       onChange={(e) => ensureConnector({ mantleOntoTop: e.target.checked })}
-                      className="accent-[#38BDF8]"
+                      className="accent-[#6398B5]"
                     />
                     <span>Mantle onto top ledge</span>
                   </label>
@@ -2432,7 +2418,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       const ep = vc?.endPoint ?? [sp[0], sp[1] + 2.2, sp[2]];
                       ensureConnector({ startPoint: ep, endPoint: sp });
                     }}
-                    className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#C4B5FD] hover:border-[#A78BFA]"
+                    className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-[#5C4E80] dark:text-[#BFB4DB] hover:border-[#8E7EB5]"
                     title="Swap bottom and top pins to switch between climbing Up and climbing Down"
                   >
                     Swap Up/Down
@@ -2440,30 +2426,30 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 </div>
 
                 {vp && (
-                  <div className="grid grid-cols-3 gap-1 p-1.5 rounded-lg bg-[#141022] border border-[#A78BFA]/40 text-center font-mono">
+                  <div className="grid grid-cols-3 gap-1 p-1.5 rounded-lg bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#8E7EB5]/35 text-center font-mono">
                     <div>
-                      <div className="text-[8px] uppercase text-[#9CB0A3]">Height</div>
-                      <div className="text-[10px] font-black text-[#DDD6FE]">
+                      <div className="text-[10px] uppercase text-slate-500 dark:text-[#9AA39C]">Height</div>
+                      <div className="text-[10px] font-extrabold text-slate-800 dark:text-[#BFB4DB]">
                         {vp.heightDeltaMeters >= 0 ? '+' : ''}
                         {vp.heightDeltaMeters.toFixed(1)}m
                       </div>
                     </div>
                     <div>
-                      <div className="text-[8px] uppercase text-[#9CB0A3]">
+                      <div className="text-[10px] uppercase text-slate-500 dark:text-[#9AA39C]">
                         {vp.kind === 'stairs' ? 'Steps' : 'Rungs'}
                       </div>
-                      <div className="text-[10px] font-black text-[#DDD6FE]">{vp.stepCount}</div>
+                      <div className="text-[10px] font-extrabold text-slate-800 dark:text-[#BFB4DB]">{vp.stepCount}</div>
                     </div>
                     <div>
-                      <div className="text-[8px] uppercase text-[#9CB0A3]">Time</div>
-                      <div className="text-[10px] font-black text-[#DDD6FE]">
+                      <div className="text-[10px] uppercase text-slate-500 dark:text-[#9AA39C]">Time</div>
+                      <div className="text-[10px] font-extrabold text-slate-800 dark:text-[#BFB4DB]">
                         {vp.totalDurationSec.toFixed(1)}s
                       </div>
                     </div>
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-[9.5px] text-[#9CB0A3]">
+                <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-[#9AA39C]">
                   <span className="font-bold">Pause before climb</span>
                   <div className="inline-flex items-center gap-1 font-mono">
                     <button
@@ -2476,11 +2462,11 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           ),
                         })
                       }
-                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none"
+                      className="w-5 h-5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-700 dark:text-[#DCE2DC] leading-none"
                     >
                       -
                     </button>
-                    <span className="w-8 text-center text-[#F3C454]">
+                    <span className="w-8 text-center text-[#856A28] dark:text-[#DEC37E]">
                       {(vc?.pauseBeforeClimbSec ?? 0.15).toFixed(1)}s
                     </span>
                     <button
@@ -2493,7 +2479,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           ),
                         })
                       }
-                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none"
+                      className="w-5 h-5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-700 dark:text-[#DCE2DC] leading-none"
                     >
                       +
                     </button>
@@ -2506,15 +2492,15 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       })()}
 
       {/* 4. PROCESS / BAKE MOTION */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/80 dark:bg-[#0B1710] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#4ADE80]">
+          <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#2D4F3E] dark:text-[#8BB59D]">
             {isQuickMove ? '3. Preview & Bake Motion' : '4. Preview & Bake Motion'}
           </span>
           {renderTipBtn('bake', 'Preview & Bake Motion')}
         </div>
         {openTip === 'bake' && (
-          <div className="p-2 rounded-lg bg-[#E6F0E4] dark:bg-[#0F1C14] border border-[#365B43]/70 text-[9.5px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
+          <div className="p-2 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#262E29] text-[10px] leading-relaxed text-slate-700 dark:text-[#C4CCC5]">
             Click <strong>Process &amp; Bake Motion</strong> to write the full run, hop, slowdown,
             and sit clips onto the timeline. Use{' '}
             <strong>{isQuickMove ? 'Jump to End Pose' : 'Jump to Final Pin Contact'}</strong> to
@@ -2522,7 +2508,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           </div>
         )}
         {previewSummary && (
-          <div className="text-[10px] font-mono text-slate-700 dark:text-[#A7F3D0] space-y-0.5">
+          <div className="text-[10px] font-mono text-slate-700 dark:text-[#8BB59D] space-y-0.5">
             <div>
               {isQuickMove ? (
                 <>
@@ -2561,7 +2547,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 .join(' · ');
               const peakY = Math.max(...previewSummary.obstacleSpans.map((s) => s.peakY));
               return (
-                <div className="text-[#FACC15]">
+                <div className="text-[#856A28] dark:text-[#DEC37E]">
                   {uniqueModes.length > 1
                     ? `${previewSummary.obstacleSpans.length} crossings (${mixedSummary})`
                     : `${previewSummary.obstacleSpans.length} ${OBSTACLE_MODE_SHORT_LABELS[uniqueModes[0]]}${
@@ -2573,7 +2559,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               );
             })()}
             {previewSummary.decelerationActive && (
-              <div className="text-[#4ADE80]">
+              <div className="text-[#2D4F3E] dark:text-[#8BB59D]">
                 Run → walk slowdown active before seat turn
               </div>
             )}
@@ -2587,24 +2573,24 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 upright: 'Sit Upright',
               };
               return (
-                <div className="text-[#C4D6CA]">
+                <div className="text-slate-600 dark:text-[#C4CCC5]">
                   Seated pose: {presetLabels[previewSummary.autoSeatedPreset]}
                 </div>
               );
             })()}
             {!isQuickMove && pinPlan.endAction === 'sit' && Math.abs(previewSummary.seatedGroundSlopeDelta) > 0.08 && (
-              <div className="text-[#F59E0B]">
+              <div className="text-[#8E5B28] dark:text-[#DFB684]">
                 Sloped ground delta: {previewSummary.seatedGroundSlopeDelta >= 0 ? '+' : ''}
                 {previewSummary.seatedGroundSlopeDelta.toFixed(2)}m at feet
               </div>
             )}
             {previewSummary.autoDetourWaypoint && (
-              <div className="text-[#38BDF8]">
+              <div className="text-[#3F6B82] dark:text-[#8EB6CD]">
                 Auto-detour active (routes around mesh — drag blue dot in 3D)
               </div>
             )}
             {previewSummary.recommendedSceneDurationSec > sceneState.duration && (
-              <div className="text-[#F3C454]">
+              <div className="text-[#856A28] dark:text-[#DEC37E]">
                 Scene expands to {previewSummary.recommendedSceneDurationSec.toFixed(1)}s to prevent foot skating
               </div>
             )}
@@ -2616,7 +2602,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
             type="button"
             onClick={() => onProcessPinPath(activeCharacter.id)}
             {...hoverBind('pinProcessBake')}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
           >
             <Sparkles size={14} />
             <span>Process &amp; Bake Motion</span>

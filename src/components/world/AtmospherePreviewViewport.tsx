@@ -958,13 +958,13 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
   ];
 
   return (
-    <div className="rounded-xl border border-slate-200/85 dark:border-white/[0.1] bg-slate-100/90 dark:bg-[#111520] overflow-hidden flex flex-col shrink-0">
+    <div className="rounded-xl border border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#111412] overflow-hidden flex flex-col shrink-0">
       {/* Compact Header */}
-      <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-slate-200/75 dark:border-white/[0.07] bg-white/80 dark:bg-[#161B28]">
-        <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 tracking-tight truncate">
+      <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-[#BAC4BB]/75 dark:border-[#2C352F] bg-[#F3F5F2] dark:bg-[#161A17]">
+        <span className="text-[11px] font-extrabold text-[#1A201B] dark:text-[#EEF0EC] tracking-tight truncate">
           Live Atmosphere Preview
         </span>
-        <span className="text-[10px] font-bold text-slate-500 dark:text-[#8E96AB] shrink-0">
+        <span className="text-[10px] font-bold text-[#555F56] dark:text-[#9CA69D] shrink-0">
           {moodSummary} · Drag to look
         </span>
       </div>
@@ -976,7 +976,7 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         title="Drag to orbit land and tilt up toward sky, moon, stars, aurora & clouds"
-        className="relative w-full h-[186px] cursor-grab active:cursor-grabbing select-none overflow-hidden bg-[#0F1524]"
+        className="relative w-full h-[186px] cursor-grab active:cursor-grabbing select-none overflow-hidden bg-[#0E110F]"
       >
         <div ref={mountRef} className="w-full h-full" style={postFilterStyle} />
 
@@ -1006,7 +1006,7 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
       </div>
 
       {/* Camera Framing Bar */}
-      <div className="grid grid-cols-3 gap-1 p-1.5 bg-white/80 dark:bg-[#161B28] border-t border-slate-200/75 dark:border-white/[0.07]">
+      <div className="grid grid-cols-3 gap-1 p-1.5 bg-[#F3F5F2] dark:bg-[#161A17] border-t border-[#BAC4BB]/75 dark:border-[#2C352F]">
         {modes.map(({ id, label, Icon }) => {
           const active = cameraMode === id;
           return (
@@ -1024,8 +1024,8 @@ export const AtmospherePreviewViewport: React.FC<AtmospherePreviewViewportProps>
               }}
               className={`py-1 px-1.5 rounded-lg text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
                 active
-                  ? 'bg-[#0EA5E9] text-white'
-                  : 'bg-slate-100 dark:bg-[#1E2331] text-slate-600 dark:text-[#9AA3B8] hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#6398B5] text-[#F4F7F4]'
+                  : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
               }`}
             >
               <Icon size={11} />

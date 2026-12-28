@@ -33,8 +33,8 @@ export const BodyZoneFilterControl: React.FC<BodyZoneFilterControlProps> = ({
 
   const zoneShapeClass = (zone: GestureBodyZone) =>
     bodyZones[zone]
-      ? 'fill-[#2BB673] stroke-[#0F3D24] dark:fill-[#2BB673] dark:stroke-[#9AF0C0] opacity-100 cursor-pointer transition-all duration-150 hover:brightness-110'
-      : 'fill-[#9BB19A]/35 stroke-[#365B43]/55 dark:fill-[#23382B]/45 dark:stroke-[#4F6E5B]/60 opacity-45 cursor-pointer transition-all duration-150 hover:opacity-80';
+      ? 'fill-[#5A8770] stroke-[#2D4F3E] dark:fill-[#5A8770] dark:stroke-[#8BB59D] opacity-100 cursor-pointer transition-all duration-150 hover:brightness-110'
+      : 'fill-[#BAC4BB]/45 stroke-[#7E8881]/60 dark:fill-[#262E29]/60 dark:stroke-[#4F5952]/70 opacity-50 cursor-pointer transition-all duration-150 hover:opacity-80';
 
   const walkLegsHint = previewBaseMode === 'walk' && !bodyZones.legs;
   const walkTorsoHint = previewBaseMode === 'walk' && !bodyZones.torso;
@@ -53,10 +53,10 @@ export const BodyZoneFilterControl: React.FC<BodyZoneFilterControlProps> = ({
             ? `${meta.tip} active — click to mute so underlying motion shows through`
             : `${meta.tip} muted — click to include in this gesture`
         }
-        className={`py-1 px-1.5 rounded-md border text-[9.5px] font-extrabold transition-colors whitespace-nowrap leading-tight ${extraCls} ${
+        className={`py-1 px-1.5 rounded-md border text-[10px] font-extrabold transition-colors whitespace-nowrap leading-tight ${extraCls} ${
           active
-            ? 'bg-[#2BB673]/25 border-[#2BB673] text-emerald-950 dark:text-[#9AF0C0]'
-            : 'bg-[#E5EFE2]/40 dark:bg-[#0B1710]/70 border-[#365B43]/50 text-slate-500 dark:text-[#6D8576] line-through'
+            ? 'bg-[#5A8770]/20 border-[#5A8770]/65 text-[#2D4F3E] dark:text-[#8BB59D]'
+            : 'bg-[#E7ECE5]/50 dark:bg-[#0E110F]/70 border-[#BAC4BB]/60 dark:border-[#2C352F] text-slate-500 dark:text-[#7E8881] line-through'
         }`}
       >
         {meta.label}
@@ -65,10 +65,10 @@ export const BodyZoneFilterControl: React.FC<BodyZoneFilterControlProps> = ({
   };
 
   return (
-    <div className="flex items-stretch gap-2 p-1.5 rounded-lg bg-[#C3D7C0]/55 dark:bg-[#0B1710]/85 border border-[#365B43]/65">
+    <div className="flex items-stretch gap-2 p-1.5 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
       {/* Interactive front-view silhouette (viewer left = character's right arm) */}
       <div
-        className="w-[54px] shrink-0 rounded-md bg-[#E5EFE2]/80 dark:bg-[#101F16] border border-[#365B43]/55 flex items-center justify-center p-0.5"
+        className="w-[54px] shrink-0 rounded-md bg-[#F3F5F2]/85 dark:bg-[#161A17] border border-[#BAC4BB]/80 dark:border-[#262E29] flex items-center justify-center p-0.5"
         aria-label="Body filter silhouette preview"
       >
         <svg

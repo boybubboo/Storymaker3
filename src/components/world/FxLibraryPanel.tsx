@@ -122,8 +122,8 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
             onClick={() => setCategory(cat)}
             className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors ${
               active
-                ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                : 'bg-[#D1E2CE] dark:bg-[#0F1C14] border-[#365B43] text-[#3C5C47] dark:text-[#A4BFA9] hover:text-[#17281E] dark:hover:text-white'
+                ? 'bg-[#DEC37E] border-[#B49A52] text-[#1B1D19]'
+                : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
             }`}
           >
             {FX_LIBRARY_CATEGORY_LABELS[cat]}
@@ -136,22 +136,22 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
 
   return (
     <div
-      className={`rounded-2xl bg-[#E6F0E4] dark:bg-[#15251B] border-[3px] border-[#365B43] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_0_rgba(10,20,14,0.42)] ${
+      className={`rounded-2xl bg-[#F3F5F2] dark:bg-[#111412] border-2 border-[#BAC4BB] dark:border-[#2C352F] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_0_rgba(0,0,0,0.42)] ${
         wideMode ? 'p-2 space-y-1.5' : 'p-2.5 space-y-2'
       }`}
     >
       {/* Header row (combines category tabs inline when wideMode is active) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 shrink-0">
-          <div className="w-6 h-6 rounded-lg bg-[#F3C454]/20 border border-[#F3C454]/50 text-[#D97706] dark:text-[#F3C454] flex items-center justify-center">
+          <div className="w-6 h-6 rounded-lg bg-[#DEC37E]/15 border border-[#DEC37E]/40 text-[#856A28] dark:text-[#DEC37E] flex items-center justify-center">
             <Sparkles size={13} />
           </div>
           <div>
-            <div className="text-xs font-extrabold text-[#17281E] dark:text-[#F7F3E9] leading-tight">
+            <div className="text-xs font-extrabold text-[#1A201B] dark:text-[#EEF0EC] leading-tight">
               Particle FX Library
             </div>
             {!wideMode && (
-              <div className="text-[10px] font-medium text-[#3C5C47] dark:text-[#9CB0A3]">
+              <div className="text-[10px] font-medium text-[#555F56] dark:text-[#9CA69D]">
                 Drag any effect directly onto the 3D scene — or click a card to stamp it
               </div>
             )}
@@ -164,20 +164,20 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
           <div className="relative">
             <Search
               size={12}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#3C5C47] dark:text-[#9CB0A3]"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#555F56] dark:text-[#9CA69D]"
             />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter FX..."
-              className="w-32 sm:w-36 pl-7 pr-2.5 py-1 rounded-lg bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-[#17281E] dark:text-[#EFE9DB] text-[11px] font-semibold outline-none focus:border-[#F3C454]"
+              className="w-32 sm:w-36 pl-7 pr-2.5 py-1 rounded-lg bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#EEF0EC] text-[11px] font-semibold outline-none focus:border-[#DEC37E]"
             />
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-[#3C5C47] dark:text-[#9CB0A3] hover:text-[#17281E] dark:hover:text-white hover:bg-[#D1E2CE] dark:hover:bg-[#1B2F23]"
+            className="p-1 rounded-lg text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC] hover:bg-[#E2E7E0] dark:hover:bg-[#1E2420]"
             title="Close FX Library"
           >
             <X size={14} />
@@ -190,7 +190,7 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
 
       {/* Draggable FX Cards strip */}
       {filtered.length === 0 ? (
-        <div className="py-3 text-center text-xs font-semibold text-[#557761] dark:text-[#8DA997]">
+        <div className="py-3 text-center text-xs font-semibold text-[#5F6960] dark:text-[#9CA69D]">
           No particle effects match "{query}".
         </div>
       ) : (
@@ -220,12 +220,12 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
                     onSelectPlaceTemplate(isSelectedForClickDrop ? null : tpl);
                   }
                 }}
-                className={`group relative shrink-0 rounded-xl border-2 text-left transition-all cursor-grab active:cursor-grabbing select-none ${
+                className={`group relative shrink-0 rounded-xl border text-left transition-all cursor-grab active:cursor-grabbing select-none ${
                   wideMode ? 'w-44 p-2' : 'w-44 p-2.5'
                 } ${
                   isSelectedForClickDrop
-                    ? 'bg-[#F3C454]/20 border-[#F3C454] ring-1 ring-[#F3C454]/50'
-                    : 'bg-[#D1E2CE] dark:bg-[#0F1C14] border-[#365B43] hover:border-[#F3C454]/70 hover:bg-[#E4EFE2] dark:hover:bg-[#1B2F23]'
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E] ring-1 ring-[#DEC37E]/50'
+                    : 'bg-[#E7ECE5] dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/70 hover:bg-[#ECEFE9] dark:hover:bg-[#1E2420]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-1.5">
@@ -241,22 +241,22 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
                       <FxTemplateGlyph icon={tpl.icon} size={wideMode ? 14 : 15} />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-[#17281E] dark:text-[#F7F3E9] truncate">
+                      <div className="text-xs font-extrabold text-[#1A201B] dark:text-[#EEF0EC] truncate">
                         {tpl.name}
                       </div>
-                      <div className="text-[10px] font-semibold text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <div className="text-[10px] font-semibold text-[#555F56] dark:text-[#9CA69D]">
                         {layerCount > 1 ? `${layerCount} FX layers` : '1 FX emitter'}
                       </div>
                     </div>
                   </div>
                   <GripVertical
                     size={13}
-                    className="shrink-0 text-[#557761] dark:text-[#5B7E68] group-hover:text-[#F3C454] mt-0.5"
+                    className="shrink-0 text-[#5F6960] dark:text-[#6E786F] group-hover:text-[#DEC37E] mt-0.5"
                   />
                 </div>
 
                 <p
-                  className={`text-[10px] leading-snug text-[#3C5C47] dark:text-[#A4BFA9] ${
+                  className={`text-[10px] leading-snug text-[#555F56] dark:text-[#9CA69D] ${
                     wideMode ? 'mt-1 line-clamp-1' : 'mt-1.5 line-clamp-2'
                   }`}
                 >
@@ -266,7 +266,7 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
                 <div className={`flex items-center justify-between gap-1 ${wideMode ? 'mt-1' : 'mt-2'}`}>
                   <span
                     className="text-[10px] font-bold"
-                    style={{ color: isSelectedForClickDrop ? '#F3C454' : tpl.accentHex }}
+                    style={{ color: isSelectedForClickDrop ? '#DEC37E' : tpl.accentHex }}
                   >
                     {isSelectedForClickDrop ? 'Click scene to place' : 'Drag to scene'}
                   </span>
@@ -278,7 +278,7 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
                           e.stopPropagation();
                           onDeleteCustomTemplate(tpl.id);
                         }}
-                        className="p-1 rounded-md text-[#557761] dark:text-[#9CB0A3] hover:text-[#F2545B] hover:bg-[#F2545B]/10"
+                        className="p-1 rounded-md text-[#5F6960] dark:text-[#9CA69D] hover:text-[#C95E5E] hover:bg-[#C95E5E]/10"
                         title="Delete saved effect"
                       >
                         <Trash2 size={11} />
@@ -290,7 +290,7 @@ export const FxLibraryPanel: React.FC<FxLibraryPanelProps> = ({
                         e.stopPropagation();
                         onQuickPlaceCenter(tpl);
                       }}
-                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#E6F0E4] dark:bg-[#1B2F23] border border-[#365B43] hover:bg-[#F3C454] hover:text-[#171C18] hover:border-[#2F503B] text-[10px] font-bold text-[#17281E] dark:text-[#DCE8DC] transition-colors"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#E7ECE5] dark:bg-[#1E2420] border border-[#BAC4BB] dark:border-[#2C352F] hover:bg-[#DEC37E] hover:text-[#1B1D19] hover:border-[#B49A52] text-[10px] font-bold text-[#1A201B] dark:text-[#EEF0EC] transition-colors"
                       title={`Place ${tpl.name} near center of scene`}
                     >
                       <Plus size={10} />

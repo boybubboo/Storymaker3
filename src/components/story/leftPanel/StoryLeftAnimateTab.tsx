@@ -314,7 +314,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
   return (
     <div className="space-y-3">
       {/* 3 Sub-Tabs at Top of ANIMATE: Pose, Motion, Facial */}
-      <div className="grid grid-cols-3 gap-1 p-1 bg-[#D3E3D0] dark:bg-[#0F1C14] rounded-xl border border-[#365B43]">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-[#DCE3DA] dark:bg-[#0E110F] rounded-xl border border-[#BAC4BB] dark:border-[#2C352F]">
         {(
           [
             { id: 'mannequin', label: 'Pose', icon: User },
@@ -332,11 +332,11 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               key={sub.id}
               type="button"
               onClick={() => setAnimateSubTab(sub.id)}
-              className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black uppercase inline-flex items-center justify-center gap-1 transition-colors ${EMBOSSED_TAB_BASE} ${
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors ${EMBOSSED_TAB_BASE} ${
                 active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
               }`}
             >
-              <Icon size={11} />
+              <Icon size={12} />
               <span className="truncate">{sub.label}</span>
             </button>
           );
@@ -345,10 +345,10 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
 
       {/* Sub-Tab 1: Poser / Mannequin */}
       {animateSubTab === 'mannequin' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+        <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
           {/* Compressed Single-Row Icon Toolbar */}
           <div className="flex items-center gap-1 flex-wrap">
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#C3D7C0]/70 dark:bg-[#13241A] border border-[#365B43]">
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F]">
               <button
                 type="button"
                 onClick={() => {
@@ -360,8 +360,8 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 aria-label="Body Mannequin"
                 className={`p-1.5 rounded-md transition-colors ${
                   activePuppetPart !== 'leftHand' && activePuppetPart !== 'rightHand'
-                    ? 'bg-[#F3C454] text-[#171C18] shadow-sm'
-                    : 'text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454]'
+                    ? 'bg-[#DEC37E] text-[#1A160B] shadow-sm'
+                    : 'text-slate-700 dark:text-[#CDD4CE] hover:text-[#DEC37E]'
                 }`}
               >
                 <User size={13} />
@@ -377,8 +377,8 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 aria-label="Hand & Fingers"
                 className={`p-1.5 rounded-md transition-colors ${
                   activePuppetPart === 'leftHand' || activePuppetPart === 'rightHand'
-                    ? 'bg-[#F3C454] text-[#171C18] shadow-sm'
-                    : 'text-slate-700 dark:text-[#DCE8DC] hover:text-[#F3C454]'
+                    ? 'bg-[#DEC37E] text-[#1A160B] shadow-sm'
+                    : 'text-slate-700 dark:text-[#CDD4CE] hover:text-[#DEC37E]'
                 }`}
               >
                 <Hand size={13} />
@@ -394,7 +394,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     ? 'Exit Live Poser (restore Move/Rotate 3D controllers)'
                     : 'Live Poser — drag floating joint dots directly on the character with full-body reach'
                 }
-                className={`px-2 py-1 rounded-lg text-[10px] font-black whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
+                className={`px-2 py-1 rounded-lg text-[10px] font-extrabold whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
                   marionetteMode ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                 }`}
               >
@@ -410,7 +410,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   ? 'IK Mode (click for FK)'
                   : 'FK Mode (click for IK)'
               }
-              className={`px-2 py-1 rounded-lg text-[10px] font-black ${EMBOSSED_TAB_BASE} ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
                 activeCharacter?.puppetMode === 'IK' ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
               }`}
             >
@@ -456,7 +456,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 }
                 aria-label="Live Symmetry"
                 aria-pressed={Boolean(activeCharacter?.puppetSymmetry)}
-                className={`px-1.5 py-1 rounded-lg text-[9.5px] font-black inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${
+                className={`px-2 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${
                   activeCharacter?.puppetSymmetry ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                 }`}
               >
@@ -475,7 +475,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     onClick={() => onCopyPuppetPoseSide(activeCharacter.id, preferredFrom)}
                     title={`Mirror posed ${preferredFrom === 'left' ? 'Left' : 'Right'} arm, hand & leg to the ${preferredFrom === 'left' ? 'Right' : 'Left'} side`}
                     aria-label="Mirror Pose"
-                    className={`p-1.5 rounded-lg inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK} hover:text-[#F3C454]`}
+                    className={`p-1.5 rounded-lg inline-flex items-center justify-center ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                   >
                     <FlipHorizontal2 size={13} />
                   </button>
@@ -496,9 +496,9 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
 
           {/* Interactive Mannequin Poser Component */}
           {activeAnimLayer && !activeAnimLayer.isBase && (
-            <div className="px-2 py-1 rounded-lg bg-[#F3C454]/15 border border-[#F3C454]/60 text-[10px] font-extrabold text-[#8B5E00] dark:text-[#F3C454] flex items-center justify-between gap-2">
+            <div className="px-2.5 py-1.5 rounded-xl bg-[#DEC37E]/15 border border-[#DEC37E]/60 text-[11px] font-extrabold text-[#735A1F] dark:text-[#DEC37E] flex items-center justify-between gap-2">
               <span className="truncate">Recording Layer: {activeAnimLayer.name}</span>
-              <span className="uppercase text-[9px] shrink-0">{activeAnimLayer.blendMode}</span>
+              <span className="uppercase text-[10px] shrink-0">{activeAnimLayer.blendMode}</span>
             </div>
           )}
           <StoryMannequinPoser
@@ -525,7 +525,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
 
       {/* Sub-Tab 2: Motion — 3-Pillar Macro Motion Studio */}
       {animateSubTab === 'motion' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+        <div className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
           {/* Pillar 1: Walk Designer (A to B locomotion) */}
           {(() => {
             const walkActive =
@@ -535,21 +535,21 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectMotionPreset(walkDesignerPreset)}
-                className={`w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2.5 ${
+                className={`w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2.5 ${
                   walkActive
-                    ? 'bg-[#F3C454]/20 border-[#F3C454]'
-                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]'
+                    : 'bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#262E29] hover:border-[#DEC37E]/70'
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg bg-[#DCE3DA] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-center text-[#856A28] dark:text-[#DEC37E] shrink-0 mt-0.5">
                     <Footprints size={16} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                    <div className="text-xs font-display font-extrabold text-slate-900 dark:text-[#ECEFEB] leading-tight">
                       Walk Designer
                     </div>
-                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                    <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug mt-0.5">
                       Getting from A to B · All walks, jogs &amp; runs
                     </div>
                   </div>
@@ -558,8 +558,8 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   size={14}
                   className={`shrink-0 transition-transform ${
                     walkActive
-                      ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
-                      : 'text-slate-500 dark:text-[#9CB0A3]'
+                      ? 'text-[#856A28] dark:text-[#DEC37E] translate-x-0.5'
+                      : 'text-slate-500 dark:text-[#96A299]'
                   }`}
                 />
               </button>
@@ -571,10 +571,10 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             const actionActive = modifyContext?.kind === 'actionDesigner';
             return (
               <div
-                className={`rounded-xl border-2 overflow-hidden transition-all ${
+                className={`rounded-xl border overflow-hidden transition-all ${
                   actionActive
-                    ? 'bg-[#F3C454]/15 border-[#F3C454]'
-                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]'
+                    : 'bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#262E29] hover:border-[#DEC37E]/70'
                 }`}
               >
                 <button
@@ -587,14 +587,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   className="w-full p-2.5 text-left flex items-center justify-between gap-2.5"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-lg bg-[#DCE3DA] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-center text-[#856A28] dark:text-[#DEC37E] shrink-0 mt-0.5">
                       <Sparkles size={16} />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                      <div className="text-xs font-display font-extrabold text-slate-900 dark:text-[#ECEFEB] leading-tight">
                         Action Designer
                       </div>
-                      <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                      <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug mt-0.5">
                         Obstacles, sit &amp; rest, pick up &amp; turns
                       </div>
                     </div>
@@ -603,14 +603,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     size={14}
                     className={`shrink-0 transition-transform ${
                       actionActive
-                        ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
-                        : 'text-slate-500 dark:text-[#9CB0A3]'
+                        ? 'text-[#856A28] dark:text-[#DEC37E] translate-x-0.5'
+                        : 'text-slate-500 dark:text-[#96A299]'
                     }`}
                   />
                 </button>
 
                 {/* Quick-launch category shortcuts */}
-                <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 grid grid-cols-4 gap-1">
+                <div className="px-2 pb-2 pt-1.5 border-t border-[#BAC4BB]/50 dark:border-[#262E29] grid grid-cols-4 gap-1">
                   {STORY_ACTION_CATEGORIES.map((cat) => {
                     const firstPreset = STORY_ACTION_DESIGNER_PRESETS.find(
                       (p) => p.category === cat.id
@@ -626,7 +626,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                           })
                         }
                         title={cat.hint}
-                        className="py-1 px-1 rounded-lg text-[9.5px] font-black text-center whitespace-nowrap bg-[#D1E2CE]/80 dark:bg-[#0B1710] border border-[#365B43]/70 text-slate-800 dark:text-[#DCE8DC] hover:border-[#F3C454] hover:text-emerald-950 dark:hover:text-[#F3C454] transition-colors"
+                        className="py-1 px-1 rounded-lg text-[10px] font-bold text-center whitespace-nowrap bg-[#F3F5F2] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-800 dark:text-[#C5CFC7] hover:border-[#DEC37E] hover:text-[#856A28] dark:hover:text-[#DEC37E] transition-colors"
                       >
                         {cat.shortLabel}
                       </button>
@@ -642,10 +642,10 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             const gestureActive = modifyContext?.kind === 'gestureDesigner';
             return (
               <div
-                className={`rounded-xl border-2 overflow-hidden transition-all ${
+                className={`rounded-xl border overflow-hidden transition-all ${
                   gestureActive
-                    ? 'bg-[#F3C454]/15 border-[#F3C454]'
-                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]'
+                    : 'bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#262E29] hover:border-[#DEC37E]/70'
                 }`}
               >
                 <button
@@ -658,14 +658,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   className="w-full p-2.5 text-left flex items-center justify-between gap-2.5"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-lg bg-[#DCE3DA] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-center text-[#856A28] dark:text-[#DEC37E] shrink-0 mt-0.5">
                       <Hand size={16} />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                      <div className="text-xs font-display font-extrabold text-slate-900 dark:text-[#ECEFEB] leading-tight">
                         Gesture Designer
                       </div>
-                      <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                      <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug mt-0.5">
                         Acting, reactions, hands &amp; upper-body beats
                       </div>
                     </div>
@@ -674,13 +674,13 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     size={14}
                     className={`shrink-0 transition-transform ${
                       gestureActive
-                        ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
-                        : 'text-slate-500 dark:text-[#9CB0A3]'
+                        ? 'text-[#856A28] dark:text-[#DEC37E] translate-x-0.5'
+                        : 'text-slate-500 dark:text-[#96A299]'
                     }`}
                   />
                 </button>
 
-                <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 grid grid-cols-4 gap-1">
+                <div className="px-2 pb-2 pt-1.5 border-t border-[#BAC4BB]/50 dark:border-[#262E29] grid grid-cols-4 gap-1">
                   {STORY_GESTURE_CATEGORIES.map((cat) => {
                     const firstPreset = STORY_GESTURE_PRESETS.find(
                       (p) => p.category === cat.id
@@ -696,7 +696,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                           })
                         }
                         title={cat.hint}
-                        className="py-1 px-1 rounded-lg text-[9.5px] font-black text-center whitespace-nowrap bg-[#D1E2CE]/80 dark:bg-[#0B1710] border border-[#365B43]/70 text-slate-800 dark:text-[#DCE8DC] hover:border-[#F3C454] hover:text-emerald-950 dark:hover:text-[#F3C454] transition-colors"
+                        className="py-1 px-1 rounded-lg text-[10px] font-bold text-center whitespace-nowrap bg-[#F3F5F2] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] text-slate-800 dark:text-[#C5CFC7] hover:border-[#DEC37E] hover:text-[#856A28] dark:hover:text-[#DEC37E] transition-colors"
                       >
                         {cat.label}
                       </button>
@@ -711,22 +711,22 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
           <button
             type="button"
             onClick={() => setAnimateSubTab('pinPath')}
-            className="w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2.5 bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75"
+            className="w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2.5 bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#262E29] hover:border-[#DEC37E]/70"
           >
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#4ADE80] shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-lg bg-[#DCE3DA] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-center text-[#2D4F3E] dark:text-[#8BB59D] shrink-0 mt-0.5">
                 <Route size={16} />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                <div className="text-xs font-display font-extrabold text-slate-900 dark:text-[#ECEFEB] leading-tight">
                   Action Chain
                 </div>
-                <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug mt-0.5">
                   Block routes, capabilities &amp; obstacle crossings
                 </div>
               </div>
             </div>
-            <ArrowRight size={14} className="shrink-0 text-slate-500 dark:text-[#9CB0A3]" />
+            <ArrowRight size={14} className="shrink-0 text-slate-500 dark:text-[#96A299]" />
           </button>
 
           {/* Pillar 5: Head Puppeteer (Live mouse head performance on a separate layer) */}
@@ -742,38 +742,38 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenHeadPuppeteer?.(activeCharacter?.id)}
-                className={`w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2.5 ${
+                className={`w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2.5 ${
                   isRecording
-                    ? 'bg-[#EF4444]/15 border-[#EF4444]'
+                    ? 'bg-[#B4535A]/15 border-[#B4535A]'
                     : headActive || isArmed
-                    ? 'bg-[#F3C454]/20 border-[#F3C454]'
-                    : 'bg-[#E6F0E4]/85 dark:bg-[#15251B] border-[#365B43] hover:border-[#F3C454]/75'
+                    ? 'bg-[#DEC37E]/15 border-[#DEC37E]'
+                    : 'bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#262E29] hover:border-[#DEC37E]/70'
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#365B43]/20 dark:bg-[#0B1710] border border-[#365B43] flex items-center justify-center text-emerald-900 dark:text-[#F3C454] shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg bg-[#DCE3DA] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-center text-[#856A28] dark:text-[#DEC37E] shrink-0 mt-0.5">
                     <MousePointer2 size={16} />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
+                      <span className="text-xs font-display font-extrabold text-slate-900 dark:text-[#ECEFEB] leading-tight">
                         Head Puppeteer
                       </span>
                       {isRecording ? (
-                        <span className="text-[9px] font-black uppercase text-[#F87171]">
+                        <span className="text-[10px] font-bold uppercase text-[#9A3C42] dark:text-[#D9888D]">
                           REC
                         </span>
                       ) : isArmed ? (
-                        <span className="text-[9px] font-black uppercase text-[#F3C454]">
+                        <span className="text-[10px] font-bold uppercase text-[#856A28] dark:text-[#DEC37E]">
                           ARMED
                         </span>
                       ) : headKeyCount > 0 ? (
-                        <span className="text-[9px] font-mono font-bold text-emerald-700 dark:text-[#4ADE80]">
+                        <span className="text-[10px] font-mono font-bold text-[#2D4F3E] dark:text-[#8BB59D]">
                           {headKeyCount}k
                         </span>
                       ) : null}
                     </div>
-                    <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
+                    <div className="text-[10px] font-medium text-slate-600 dark:text-[#96A299] leading-snug mt-0.5">
                       Record head turns &amp; nods live with cursor
                     </div>
                   </div>
@@ -782,8 +782,8 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   size={14}
                   className={`shrink-0 transition-transform ${
                     headActive
-                      ? 'text-[#D99B26] dark:text-[#F3C454] translate-x-0.5'
-                      : 'text-slate-500 dark:text-[#9CB0A3]'
+                      ? 'text-[#856A28] dark:text-[#DEC37E] translate-x-0.5'
+                      : 'text-slate-500 dark:text-[#96A299]'
                   }`}
                 />
               </button>
@@ -791,13 +791,13 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
           })()}
 
           {/* Quiet 1-line Collapsed Motion Chain Drawer */}
-          <div className="rounded-xl bg-[#E6F0E4]/55 dark:bg-[#0B1710]/70 border border-[#365B43]/70 overflow-hidden">
-            <div className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <div className="rounded-xl bg-[#DCE3DA]/55 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
+            <div className="px-2.5 py-2 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setMotionChainOpen((v) => !v)}
                 aria-expanded={motionChainOpen}
-                className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-[#F4EFE4] min-w-0"
+                className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:text-[#96A299] hover:text-slate-900 dark:hover:text-[#ECEFEB] min-w-0"
               >
                 {motionChainOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                 <span className="truncate">Motion Chain ({activeChain.length})</span>
@@ -807,10 +807,10 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   <button
                     type="button"
                     onClick={onToggleMotionChainLoop}
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
                       activeCharacter?.motionChainLoop !== false
-                        ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
+                        ? 'bg-[#DEC37E] text-[#171B18] border-[#C4A65E]'
+                        : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#C5CFC7] border-[#BAC4BB] dark:border-[#2C352F]'
                     }`}
                   >
                     Loop
@@ -820,20 +820,20 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   type="button"
                   disabled={activeChain.length === 0}
                   onClick={onTogglePlayMotionChain}
-                  className={`px-2 py-0.5 rounded text-[9.5px] font-black inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${
+                  className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${
                     isPlayingChain ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
                   }`}
                 >
-                  {isPlayingChain ? <Square size={8.5} /> : <Play size={8.5} />}
+                  {isPlayingChain ? <Square size={9} /> : <Play size={9} />}
                   <span>{isPlayingChain ? 'Stop' : 'Play'}</span>
                 </button>
               </div>
             </div>
 
             {motionChainOpen && (
-              <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/40 space-y-1">
+              <div className="px-2 pb-2 pt-1.5 border-t border-[#BAC4BB]/50 dark:border-[#262E29] space-y-1">
                 {activeChain.length === 0 ? (
-                  <div className="text-[10.5px] text-slate-600 dark:text-[#9CB0A3] px-1 py-0.5">
+                  <div className="text-[10px] text-slate-600 dark:text-[#96A299] px-1 py-0.5">
                     Committed clips from Walk, Action, or Gesture Designer appear here in sequence.
                   </div>
                 ) : (
@@ -849,15 +849,15 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                         }
                         setDragChainIdx(null);
                       }}
-                      className="px-2 py-1.5 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] flex items-center gap-1.5 text-xs"
+                      className="px-2 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] flex items-center gap-1.5 text-xs"
                     >
                       <GripVertical size={12} className="text-slate-500 cursor-grab shrink-0" />
-                      <span className="font-mono text-[10px] text-[#D99B26] dark:text-[#F3C454] shrink-0">
+                      <span className="font-mono text-[10px] text-[#856A28] dark:text-[#DEC37E] shrink-0">
                         {idx + 1}.
                       </span>
                       <span className="font-bold truncate flex-1">{step.label}</span>
                       {step.bodyMask && step.bodyMask !== 'fullBody' && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#0EA5E9]/20 border border-[#38BDF8]/50 text-[9px] font-black text-[#7DD3FC] uppercase shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-[#6398B5]/15 border border-[#6398B5]/40 text-[10px] font-bold text-[#3F6B82] dark:text-[#8EB6CD] uppercase shrink-0">
                           {step.bodyMask === 'upperBody'
                             ? 'Upper'
                             : step.bodyMask === 'armsOnly'
@@ -867,14 +867,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                             : 'Legs'}
                         </span>
                       )}
-                      <span className="text-[10px] font-mono text-slate-500 dark:text-[#9CB0A3]">
+                      <span className="text-[10px] font-mono text-slate-500 dark:text-[#96A299]">
                         {step.speed.toFixed(1)}x
                       </span>
                       <button
                         type="button"
                         disabled={idx === 0}
                         onClick={() => onReorderMotionChain(idx, idx - 1)}
-                        className="p-0.5 disabled:opacity-30 hover:text-[#F3C454]"
+                        className="p-0.5 disabled:opacity-30 hover:text-[#DEC37E]"
                         title="Move up"
                       >
                         <ArrowUp size={11} />
@@ -883,7 +883,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                         type="button"
                         disabled={idx === activeChain.length - 1}
                         onClick={() => onReorderMotionChain(idx, idx + 1)}
-                        className="p-0.5 disabled:opacity-30 hover:text-[#F3C454]"
+                        className="p-0.5 disabled:opacity-30 hover:text-[#DEC37E]"
                         title="Move down"
                       >
                         <ArrowDown size={11} />
@@ -891,7 +891,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onRemoveMotionChainStep(step.id)}
-                        className="p-0.5 hover:text-[#F2545B]"
+                        className="p-0.5 hover:text-[#B4535A]"
                         title="Remove from chain"
                       >
                         <Trash2 size={11} />
@@ -912,13 +912,13 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             <button
               type="button"
               onClick={() => setAnimateSubTab('motion')}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#D1E2CE]/80 dark:bg-[#0F1C14] border border-[#365B43] text-[10px] font-black text-emerald-950 dark:text-[#F3C454] hover:border-[#F3C454] whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E7ECE5] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E] hover:border-[#DEC37E] whitespace-nowrap transition-colors"
             >
               <ArrowLeft size={11} />
               <span>Motion Studio</span>
             </button>
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3] inline-flex items-center gap-1">
-              <Route size={11} className="text-emerald-700 dark:text-[#4ADE80]" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-[#96A299] inline-flex items-center gap-1">
+              <Route size={11} className="text-[#2D4F3E] dark:text-[#8BB59D]" />
               <span>Action Chain</span>
             </span>
           </div>
@@ -948,7 +948,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
 
       {/* Sub-Tab 4: Facial */}
       {animateSubTab === 'face' && (
-        <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-3">
+        <div className="p-3 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-3">
           {/* Interactive Face Mannequin Picker (above Expression Presets & Viseme Chart) */}
           <StoryFaceMannequinPicker
             selectedRegion={selectedFaceRegion}
@@ -963,14 +963,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
           {/* Expression Presets */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC]">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-[#C5CFC7]">
                 Expression Presets
               </span>
               {onTurnExpressionOff && (
                 <button
                   type="button"
                   onClick={onTurnExpressionOff}
-                  className={`px-2 py-0.5 rounded text-[9px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${EMBOSSED_TAB_BASE} ${
                     !isExpressionPresetMode && activeExpressionId === 'neutral'
                       ? EMBOSSED_TAB_GREEN
                       : EMBOSSED_TAB_DARK
@@ -989,7 +989,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     key={exp.id}
                     type="button"
                     onClick={() => onSelectExpression(exp.id)}
-                    className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold truncate ${EMBOSSED_TAB_BASE} ${
+                    className={`py-1.5 px-1 rounded-lg text-[10px] font-bold truncate ${EMBOSSED_TAB_BASE} ${
                       active ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
                     }`}
                   >
@@ -1001,13 +1001,13 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
           </div>
 
           {/* Voice & Dialogue — Clean 3-Studio Contextual Launcher */}
-          <div className="space-y-2 pt-2 border-t border-[#365B43]/60">
+          <div className="space-y-2 pt-2.5 border-t border-[#BAC4BB]/60 dark:border-[#262E29]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-[#DCE8DC]">
+              <span className="text-xs font-display font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
                 Voice &amp; Dialogue
               </span>
               {activeCharacter && (activeCharacter.speechClips?.length ?? 0) > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-[#2BB673]/20 border border-[#2BB673]/50 text-[9px] font-black text-emerald-900 dark:text-[#86EFAC]">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#5A8770]/15 border border-[#5A8770]/40 text-[10px] font-bold text-[#2D4F3E] dark:text-[#8BB59D]">
                   {activeCharacter.speechClips!.length} on timeline
                 </span>
               )}
@@ -1016,14 +1016,14 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             {/* Step 1: Select Character to attach voice to */}
             {sceneCharacters.length > 0 ? (
               <div className="flex items-center gap-1.5">
-                <User size={12} className="text-[#F3C454] shrink-0" />
+                <User size={12} className="text-[#856A28] dark:text-[#DEC37E] shrink-0" />
                 <select
                   aria-label="Select character for voice"
                   value={activeCharacter?.id ?? ''}
                   onChange={(e) => {
                     if (e.target.value) onSelectCharacterForVoice?.(e.target.value);
                   }}
-                  className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-extrabold text-slate-900 dark:text-white focus:outline-none focus:border-[#F3C454]"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#ECEFEB] focus:outline-none focus:border-[#DEC37E]"
                 >
                   {!activeCharacter && (
                     <option value="">Select character first...</option>
@@ -1036,7 +1036,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 </select>
               </div>
             ) : (
-              <div className="px-2 py-1.5 rounded-lg bg-[#E6F0E4]/65 dark:bg-[#15251B] border border-dashed border-[#365B43] text-[10px] text-slate-600 dark:text-[#9CB0A3]">
+              <div className="px-2.5 py-1.5 rounded-lg bg-[#DCE3DA]/55 dark:bg-[#101311] border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-[10px] text-slate-600 dark:text-[#96A299]">
                 Add &amp; select a character in the scene to attach voice lip-sync.
               </div>
             )}
@@ -1068,7 +1068,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                         ? `Open ${opt.label} studio for ${activeCharacter.name}`
                         : 'Select a character first'
                     }
-                    className={`py-2 px-1 rounded-xl text-[9.5px] font-black flex flex-col items-center justify-center gap-1 disabled:opacity-40 transition-all ${EMBOSSED_TAB_BASE} ${
+                    className={`py-2 px-1 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-1 disabled:opacity-40 transition-all ${EMBOSSED_TAB_BASE} ${
                       isActive ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
                     }`}
                   >
@@ -1081,7 +1081,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
           </div>
 
           {/* Interactive Phoneme / Viseme Chart */}
-          <div className="space-y-1.5 pt-2 border-t border-[#365B43]/60">
+          <div className="space-y-1.5 pt-2.5 border-t border-[#BAC4BB]/60 dark:border-[#262E29]">
             {onOpenRigFaceStudio && (
               <div className="grid grid-cols-2 gap-1.5 pb-1">
                 <button
@@ -1089,7 +1089,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   disabled={!activeCharacter}
                   onClick={() => onOpenRigFaceStudio('rig', activeCharacter?.id)}
                   title="Calibrate procedural eyes, eyelids, teeth, jaw close, bones & hand rig"
-                  className={`py-1.5 px-2 rounded-lg text-[9.5px] font-black uppercase tracking-wide disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                  className={`py-1.5 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wide disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                 >
                   Face &amp; Rig Setup
                 </button>
@@ -1098,18 +1098,18 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                   disabled={!activeCharacter}
                   onClick={() => onOpenRigFaceStudio('voice', activeCharacter?.id)}
                   title="Open full viseme chart, expression morph lab & speech calibration"
-                  className={`py-1.5 px-2 rounded-lg text-[9.5px] font-black uppercase tracking-wide disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
+                  className={`py-1.5 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wide disabled:opacity-40 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
                 >
                   Viseme &amp; Chart Lab
                 </button>
               </div>
             )}
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#DCE8DC]">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-[#C5CFC7]">
                 Phoneme / Viseme Chart
               </span>
               {modifyContext?.kind === 'viseme' && (
-                <span className="text-[9px] font-black uppercase text-[#D99B26] dark:text-[#F3C454]">
+                <span className="text-[10px] font-bold uppercase text-[#856A28] dark:text-[#DEC37E]">
                   {STORY_VISEME_CHART.find((v) => v.id === activeVisemeId)?.label}
                 </span>
               )}
@@ -1129,15 +1129,15 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     type="button"
                     onClick={() => onSelectViseme(vis.id)}
                     title={`${vis.label} — ${vis.examples}${hasCustomDefault ? ' (Custom character default saved)' : ''}`}
-                    className={`relative p-1.5 rounded-xl border-2 flex flex-col items-center gap-1 transition-colors ${
+                    className={`relative p-1.5 rounded-xl border flex flex-col items-center gap-1 transition-colors ${
                       isSelected
-                        ? 'bg-[#F3C454]/25 border-[#F3C454] ring-1 ring-[#F3C454]/60'
-                        : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] border-[#365B43]/80 hover:border-[#F3C454]/70'
+                        ? 'bg-[#DEC37E]/20 border-[#DEC37E] ring-1 ring-[#DEC37E]/50'
+                        : 'bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/70'
                     }`}
                   >
                     {hasCustomDefault && (
                       <span
-                        className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#2BB673]"
+                        className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#5A8770]"
                         title="Custom default saved for this character"
                       />
                     )}
@@ -1146,7 +1146,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                       height={vis.mouthHeight}
                       roundness={vis.roundness}
                     />
-                    <span className="text-[10px] font-extrabold truncate max-w-full">
+                    <span className="text-[10px] font-bold truncate max-w-full">
                       {vis.label}
                     </span>
                   </button>
@@ -1158,7 +1158,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
       )}
 
       {/* Collapsible Spring Bones Accordion (inside existing ANIMATE panel — no extra tab) */}
-      <div className="rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+      <div className="rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -1169,26 +1169,26 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               setSpringAccordionOpen(true);
             }
           }}
-          className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#1E3527]/40 transition"
+          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#DCE3DA]/50 dark:hover:bg-[#1C221E] transition"
         >
           <div className="flex items-center gap-1.5">
             {springAccordionOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            <Wind size={12} className="text-[#38BDF8]" />
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-900 dark:text-[#DCE8DC]">
+            <Wind size={12} className="text-[#3F6B82] dark:text-[#8EB6CD]" />
+            <span className="text-xs font-display font-extrabold uppercase tracking-wider text-slate-900 dark:text-[#ECEFEB]">
               Spring Bones
             </span>
           </div>
-          <span className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-black text-[#38BDF8]">
+          <span className="px-1.5 py-0.5 rounded-md bg-[#DCE3DA] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-[#3F6B82] dark:text-[#8EB6CD]">
             {(activeCharacter?.springBoneChains ?? []).length}
           </span>
         </button>
 
         {springAccordionOpen && (
-          <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#365B43]/60 space-y-2">
+          <div className="px-3 pb-3 pt-2 border-t border-[#BAC4BB]/60 dark:border-[#262E29] space-y-2">
             {/* Segments Slider + Stepper (2..12, default 4) */}
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold text-slate-700 dark:text-[#9CB0A3]">
+                <span className="text-[10px] font-bold text-slate-700 dark:text-[#96A299]">
                   Segments
                 </span>
                 <div className="flex items-center gap-1">
@@ -1198,12 +1198,12 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     onClick={() =>
                       onChangeSpringBoneDrawSegments?.(Math.max(2, springBoneDrawSegments - 1))
                     }
-                    className="px-2 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-xs font-black text-[#9CB0A3] hover:text-white disabled:opacity-30"
+                    className="px-2 py-0.5 rounded-lg bg-[#F3F5F2] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold text-slate-700 dark:text-[#96A299] hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
                     aria-label="Decrease segments"
                   >
                     -
                   </button>
-                  <span className="w-6 text-center text-xs font-mono font-black text-[#F3C454]">
+                  <span className="w-6 text-center text-xs font-mono font-bold text-[#856A28] dark:text-[#DEC37E]">
                     {springBoneDrawSegments}
                   </span>
                   <button
@@ -1212,7 +1212,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                     onClick={() =>
                       onChangeSpringBoneDrawSegments?.(Math.min(12, springBoneDrawSegments + 1))
                     }
-                    className="px-2 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-xs font-black text-[#9CB0A3] hover:text-white disabled:opacity-30"
+                    className="px-2 py-0.5 rounded-lg bg-[#F3F5F2] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold text-slate-700 dark:text-[#96A299] hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
                     aria-label="Increase segments"
                   >
                     +
@@ -1227,7 +1227,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 step={1}
                 value={springBoneDrawSegments}
                 onChange={(e) => onChangeSpringBoneDrawSegments?.(Number(e.target.value))}
-                className="w-full h-1.5 accent-[#38BDF8] cursor-pointer"
+                className="w-full h-1.5 accent-[#6398B5] cursor-pointer"
               />
             </div>
 
@@ -1236,7 +1236,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               type="button"
               disabled={!activeCharacter}
               onClick={() => onToggleSpringBoneDrawMode?.()}
-              className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
+              className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
                 springBoneDrawMode ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
               }`}
             >
@@ -1245,7 +1245,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             </button>
 
             {springBoneDrawMode && (
-              <p className="text-[9px] text-[#F3C454] leading-snug">
+              <p className="text-[10px] text-[#856A28] dark:text-[#DEC37E] leading-snug">
                 Click and drag from root to tip across {activeCharacter?.name ?? 'the character'} in the 3D viewport. Auto-centers inside mesh volume. Press Esc to cancel.
               </p>
             )}
@@ -1263,16 +1263,16 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                       onClick={() =>
                         activeCharacter && onSelectSpringBoneChain?.(activeCharacter.id, chain.id)
                       }
-                      className={`px-2 py-1.5 rounded-lg border flex items-center justify-between gap-1.5 cursor-pointer transition ${
+                      className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-1.5 cursor-pointer transition ${
                         isSel
-                          ? 'bg-[#0C4A6E]/50 border-[#38BDF8] text-white'
-                          : 'bg-[#E6F0E4]/70 dark:bg-[#15251B] border-[#365B43] text-slate-800 dark:text-[#DCE8DC] hover:border-[#38BDF8]/60'
+                          ? 'bg-[#6398B5]/20 border-[#6398B5] text-slate-900 dark:text-[#ECEFEB]'
+                          : 'bg-[#DCE3DA]/60 dark:bg-[#101311] border-[#BAC4BB] dark:border-[#2C352F] text-slate-800 dark:text-[#C5CFC7] hover:border-[#6398B5]/60'
                       }`}
                     >
                       <div className="min-w-0 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[#38BDF8] shrink-0" />
+                        <span className="w-2 h-2 rounded-full bg-[#6398B5] shrink-0" />
                         <span className="text-[11px] font-bold truncate">{chain.name}</span>
-                        <span className="text-[9px] font-mono text-[#9CB0A3] shrink-0">
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-[#96A299] shrink-0">
                           {chain.segments}s
                         </span>
                       </div>
@@ -1286,7 +1286,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                             activeCharacter &&
                             onToggleSpringBoneVisibility?.(activeCharacter.id, chain.id)
                           }
-                          className="p-0.5 text-[#9CB0A3] hover:text-white"
+                          className="p-0.5 text-slate-500 dark:text-[#96A299] hover:text-slate-900 dark:hover:text-white"
                           title={chain.visible ? 'Hide overlay' : 'Show overlay'}
                         >
                           {chain.visible ? <Eye size={11} /> : <EyeOff size={11} />}
@@ -1297,7 +1297,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                             activeCharacter &&
                             onDeleteSpringBoneChain?.(activeCharacter.id, chain.id)
                           }
-                          className="p-0.5 text-[#9CB0A3] hover:text-[#F2545B]"
+                          className="p-0.5 text-slate-500 dark:text-[#96A299] hover:text-[#B4535A]"
                           title="Delete chain"
                         >
                           <Trash2 size={11} />
@@ -1308,7 +1308,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
                 })}
               </div>
             ) : (
-              <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3]">
+              <p className="text-[10px] text-slate-600 dark:text-[#96A299]">
                 No spring chains yet. Draw one on a tail, ear, mane, or cape!
               </p>
             )}

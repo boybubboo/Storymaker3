@@ -23,7 +23,7 @@ export const FieldLabel: React.FC<{ text: string; className?: string }> = ({
   className = '',
 }) => (
   <div
-    className={`text-[11px] font-black tracking-[0.08em] uppercase text-emerald-950/75 dark:text-[#9CB0A3] ${className}`}
+    className={`text-[10.5px] font-bold tracking-[0.08em] uppercase text-slate-600 dark:text-[#9AA89F] ${className}`}
   >
     {text}
   </div>
@@ -33,14 +33,14 @@ export const IconBadge: React.FC<{
   symbol: string;
   tint?: string;
   size?: number;
-}> = ({ symbol, tint = '#2BB673', size = 44 }) => (
+}> = ({ symbol, tint = '#5A8770', size = 44 }) => (
   <div
-    className="flex items-center justify-center shrink-0 border-2 border-[#365B43]"
+    className="flex items-center justify-center shrink-0 border border-[#BAC4BB] dark:border-[#2C352F]"
     style={{
       width: size,
       height: size,
       borderRadius: Math.round(size * 0.28),
-      backgroundColor: `${tint}24`,
+      backgroundColor: `${tint}20`,
       color: tint,
     }}
   >
@@ -52,7 +52,7 @@ export const Pill: React.FC<{
   text: string;
   symbol?: string;
   tint?: string;
-}> = ({ text, symbol, tint = '#9CB0A3' }) => (
+}> = ({ text, symbol, tint = '#9AA89F' }) => (
   <span
     className="inline-flex items-center gap-1.5 text-[11px] font-bold leading-none"
     style={{ color: tint }}
@@ -70,16 +70,16 @@ export const ThemeToggle: React.FC<{
   <div
     role="group"
     aria-label="Theme mode"
-    className="inline-flex items-center p-0.5 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]"
+    className="inline-flex items-center p-0.5 rounded-xl bg-[#E3E8E1] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]"
   >
     <button
       type="button"
       onClick={() => onChange('dark')}
       title="Dark studio mode"
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-extrabold transition-colors ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-bold transition-colors ${
         theme === 'dark'
-          ? 'bg-[#F3C454] text-[#171C18] border border-[#2F503B] shadow-xs'
-          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+          ? 'bg-[#DEC37E] text-[#1B1D19] border border-[#9B854B]/70 shadow-xs'
+          : 'text-slate-700 dark:text-[#9AA89F] hover:text-slate-900 dark:hover:text-white'
       }`}
     >
       <Moon size={13} />
@@ -89,10 +89,10 @@ export const ThemeToggle: React.FC<{
       type="button"
       onClick={() => onChange('light')}
       title="Light mode"
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-extrabold transition-colors ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-bold transition-colors ${
         theme === 'light'
-          ? 'bg-[#F3C454] text-[#171C18] border border-[#2F503B] shadow-xs'
-          : 'text-slate-700 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+          ? 'bg-[#DEC37E] text-[#1B1D19] border border-[#9B854B]/70 shadow-xs'
+          : 'text-slate-700 dark:text-[#9AA89F] hover:text-slate-900 dark:hover:text-white'
       }`}
     >
       <Sun size={13} />
@@ -109,10 +109,10 @@ export const EmptyHint: React.FC<{
   onAction?: () => void;
 }> = ({ symbol, title, message, actionTitle, onAction }) => (
   <div className="flex flex-col items-center justify-center text-center py-8 px-4 gap-3">
-    <IconBadge symbol={symbol} tint="#F3C454" size={56} />
+    <IconBadge symbol={symbol} tint="#DEC37E" size={56} />
     <div className="space-y-1 max-w-sm">
-      <h3 className="text-base font-extrabold text-slate-900 dark:text-[#F7F3E9]">{title}</h3>
-      <p className="text-xs text-slate-600 dark:text-[#9CB0A3] leading-relaxed">{message}</p>
+      <h3 className="text-base font-extrabold text-slate-900 dark:text-[#F4F3EE]">{title}</h3>
+      <p className="text-xs text-slate-600 dark:text-[#9AA89F] leading-relaxed">{message}</p>
     </div>
     {actionTitle && onAction && (
       <button
@@ -131,11 +131,11 @@ export const CountTile: React.FC<{
   label: string;
   tint: string;
 }> = ({ value, label, tint }) => (
-  <div className="rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] p-3 text-left">
+  <div className="rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] p-3 text-left">
     <div className="text-xl font-black tabular-nums" style={{ color: tint }}>
       {value}
     </div>
-    <div className="text-[11px] font-bold text-slate-600 dark:text-[#9CB0A3]">{label}</div>
+    <div className="text-[11px] font-bold text-slate-600 dark:text-[#9AA89F]">{label}</div>
   </div>
 );
 

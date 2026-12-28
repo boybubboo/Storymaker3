@@ -323,7 +323,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0A1F13');
+    scene.background = new THREE.Color('#0E110F');
     let envTex: THREE.Texture | null = null;
 
     const camera = new THREE.PerspectiveCamera(
@@ -334,21 +334,21 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
     );
     camera.position.set(1.85, 1.45, 2.75);
 
-    const hemi = new THREE.HemisphereLight('#DFF5E6', '#102418', 1.0);
-    const key = new THREE.DirectionalLight('#FFF5E0', 1.85);
+    const hemi = new THREE.HemisphereLight('#ECEFEA', '#161A17', 1.0);
+    const key = new THREE.DirectionalLight('#FFF7E8', 1.85);
     key.position.set(3.2, 5.2, 3.8);
-    const rim = new THREE.DirectionalLight('#F3C454', 0.75);
+    const rim = new THREE.DirectionalLight('#DEC37E', 0.72);
     rim.position.set(-3.5, 3.0, -3.2);
     scene.add(hemi, key, rim);
 
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(2.65, 2.7, 0.06, 40),
-      new THREE.MeshStandardMaterial({ color: '#0E2819', roughness: 0.88, metalness: 0.06 })
+      new THREE.MeshStandardMaterial({ color: '#141916', roughness: 0.88, metalness: 0.06 })
     );
     floor.position.y = -0.03;
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(5.2, 16, '#E7D26A', '#2A4D38');
+    const grid = new THREE.GridHelper(5.2, 16, '#DEC37E', '#2C352F');
     (grid.material as THREE.Material).transparent = true;
     (grid.material as THREE.Material).opacity = 0.22;
     grid.position.y = 0.004;
@@ -1649,7 +1649,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
       {!hideHeader && (
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Asset Preview
             </div>
             <div className="text-xs font-extrabold truncate text-slate-900 dark:text-[#F4EFE4]">
@@ -1661,7 +1661,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
             <button
               type="button"
               onClick={() => onAddAssetToScene(asset)}
-              className={`px-2.5 py-1 rounded-xl text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+              className={`px-2.5 py-1 rounded-xl text-[10.5px] inline-flex items-center gap-1 shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
             >
               <Plus size={11} />
               <span>{asset.kind === 'backdrop' ? 'Apply Backdrop' : 'Add to Scene'}</span>
@@ -1672,35 +1672,35 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
 
       {asset?.kind === 'backdrop' ? (
         <div
-          className="w-full aspect-square rounded-2xl border-[3px] border-[#365B43] flex flex-col items-center justify-center p-4 gap-2 text-center"
+          className="w-full aspect-square rounded-2xl border border-[#BAC4BB] dark:border-[#2C352F] flex flex-col items-center justify-center p-4 gap-2 text-center"
           style={{
             background: `linear-gradient(180deg, ${asset.swatchTop}, ${asset.swatchBottom})`,
           }}
         >
           <div className="text-sm font-black text-[#F4EFE4]">{asset.name}</div>
-          <div className="text-xs font-semibold text-[#DCE8DC]/85">{asset.subtitle}</div>
+          <div className="text-xs font-semibold text-[#ECEFEA]/85">{asset.subtitle}</div>
           <button
             type="button"
             onClick={() => onAddAssetToScene(asset)}
-            className={`mt-2 px-4 py-1.5 rounded-xl text-xs font-black ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+            className={`mt-2 px-4 py-1.5 rounded-xl text-xs ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
           >
             Apply to Viewport
           </button>
         </div>
       ) : asset?.kind === 'audio' ? (
-        <div className="w-full aspect-square rounded-2xl bg-[#0A1F13] border-[3px] border-[#365B43] flex flex-col items-center justify-center p-4 gap-3 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-[#15251B] border-2 border-[#F3C454] flex items-center justify-center text-[#F3C454]">
+        <div className="w-full aspect-square rounded-2xl bg-[#0E110F] border border-[#2C352F] flex flex-col items-center justify-center p-4 gap-3 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-[#161A17] border border-[#DEC37E]/70 flex items-center justify-center text-[#DEC37E]">
             <Music size={28} />
           </div>
           <div className="space-y-0.5 max-w-full">
             <div className="text-sm font-black text-[#F4EFE4] truncate">{asset.name}</div>
-            <div className="text-xs font-semibold text-[#A4BFA9]">{asset.subtitle}</div>
+            <div className="text-xs font-semibold text-[#9AA39C]">{asset.subtitle}</div>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleToggleAudioPreview()}
-              className={`px-4 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
+              className={`px-4 py-1.5 rounded-xl text-xs inline-flex items-center gap-1.5 ${EMBOSSED_TAB_BASE} ${
                 audioPlaying ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
               }`}
             >
@@ -1708,8 +1708,8 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               <span>{audioPlaying ? 'Stop' : 'Preview Clip'}</span>
             </button>
           </div>
-          <label className="w-full max-w-[200px] flex items-center gap-2 text-xs text-[#DCE8DC]">
-            <Volume2 size={14} className="text-[#F3C454] shrink-0" />
+          <label className="w-full max-w-[200px] flex items-center gap-2 text-xs text-[#E5E8E4]">
+            <Volume2 size={14} className="text-[#DEC37E] shrink-0" />
             <input
               type="range"
               min={0}
@@ -1717,7 +1717,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               step={0.05}
               value={audioVolume}
               onChange={(e) => setAudioVolume(Number(e.target.value))}
-              className="w-full accent-[#F3C454]"
+              className="w-full accent-[#DEC37E]"
             />
           </label>
         </div>
@@ -1726,10 +1726,10 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
           <div className="relative">
             <div
               ref={mountRef}
-              className={`w-full ${viewportClassName} rounded-2xl bg-[#0A1F13] border-[3px] border-[#365B43] overflow-hidden cursor-grab active:cursor-grabbing`}
+              className={`w-full ${viewportClassName} rounded-2xl bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden cursor-grab active:cursor-grabbing`}
             />
             {showCameraAngleButtons && (
-              <div className="absolute top-2 left-2 inline-flex items-center rounded-lg bg-[#0A1F13]/85 backdrop-blur-sm border border-[#365B43] p-0.5 shadow-sm">
+              <div className="absolute top-2 left-2 inline-flex items-center rounded-xl bg-[#0E110F]/88 backdrop-blur-sm border border-[#2C352F] p-0.5 shadow-sm">
                 {(
                   [
                     { id: 'front', label: 'Front' },
@@ -1745,10 +1745,10 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                       setCameraAngle(cam.id);
                       applyCameraAngleRef.current?.(cam.id);
                     }}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-black whitespace-nowrap transition-colors ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold whitespace-nowrap transition-colors ${
                       cameraAngle === cam.id
-                        ? 'bg-[#F3C454] text-[#0E2417]'
-                        : 'text-[#DCE8DC]/85 hover:text-[#F4EFE4]'
+                        ? 'bg-[#DEC37E] text-[#1B1D19]'
+                        : 'text-[#DCE2DC]/85 hover:text-[#F4EFE4]'
                     }`}
                   >
                     {cam.label}
@@ -1761,7 +1761,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                 role="group"
                 aria-label="Slow-motion inspection playback"
                 title="Slow-motion preview (inspection only — does not alter final clip speed)"
-                className="absolute top-2 right-2 inline-flex items-center rounded-lg bg-[#0A1F13]/85 backdrop-blur-sm border border-[#365B43] p-0.5 shadow-sm"
+                className="absolute top-2 right-2 inline-flex items-center rounded-xl bg-[#0E110F]/88 backdrop-blur-sm border border-[#2C352F] p-0.5 shadow-sm"
               >
                 {SLOW_MO_PRESETS.map((opt) => {
                   const isSelected = Math.abs(slowMo - opt.value) < 0.01;
@@ -1777,12 +1777,12 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                           ? 'Normal 1x preview speed'
                           : `Slow-motion ${opt.label} inspection speed`
                       }
-                      className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono tabular-nums font-black whitespace-nowrap transition-colors ${
+                      className={`px-1.5 py-0.5 rounded-lg text-[10px] font-mono tabular-nums font-bold whitespace-nowrap transition-colors ${
                         isSlowActive
-                          ? 'bg-[#F3C454] text-[#0E2417]'
+                          ? 'bg-[#DEC37E] text-[#1B1D19]'
                           : isSelected
-                          ? 'bg-[#244331] text-[#F4EFE4]'
-                          : 'text-[#DCE8DC]/75 hover:text-[#F4EFE4]'
+                          ? 'bg-[#242B26] text-[#F4EFE4]'
+                          : 'text-[#DCE2DC]/75 hover:text-[#F4EFE4]'
                       }`}
                     >
                       {opt.label}
@@ -1801,10 +1801,10 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                     ? 'Hide live face/body pin contact & muzzle-clearance arc overlay'
                     : 'Show live face/body pin contact & muzzle-clearance arc overlay'
                 }
-                className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-lg border text-[9.5px] font-black inline-flex items-center gap-1 shadow-sm transition-colors ${
+                className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 shadow-sm transition-colors ${
                   gesturePreview.showPinOverlay
-                    ? 'bg-[#0E2B1B]/92 border-[#4ADE80] text-[#6EE7B7]'
-                    : 'bg-[#0A1F13]/88 border-[#365B43] text-[#DCE8DC]/80 hover:text-[#F4EFE4]'
+                    ? 'bg-[#17281F]/92 border-[#5A8770] text-[#9BC2AC]'
+                    : 'bg-[#0E110F]/88 border-[#2C352F] text-[#DCE2DC]/80 hover:text-[#F4EFE4]'
                 }`}
               >
                 <Crosshair size={10} />
@@ -1816,7 +1816,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
-                className={`absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                className={`absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
                   playing ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
                 }`}
               >
@@ -1827,15 +1827,13 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
           </div>
 
           {hideInlineControls && !actionPreview && !customAnimPreview && !gesturePreview && showSlowMoControls && (
-            <div className="mt-1 rounded-lg bg-[#D1E2CE]/85 dark:bg-[#0F1C14] border border-[#365B43] px-1.5 py-1 flex items-center gap-1">
+            <div className="mt-1 rounded-xl bg-[#E7ECE5]/85 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] px-2 py-1 flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
                 title={playing ? 'Pause cycle preview' : 'Play cycle preview'}
-                className={`p-1 rounded-md transition-colors shrink-0 ${
-                  playing
-                    ? 'bg-[#F3C454] text-[#0E2417]'
-                    : 'bg-[#2E7D4F] text-white hover:bg-[#35915B]'
+                className={`p-1 rounded-lg shrink-0 ${EMBOSSED_TAB_BASE} ${
+                  playing ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
                 }`}
               >
                 {playing ? <Pause size={10} /> : <Play size={10} />}
@@ -1849,7 +1847,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                   stageStateRef.current.scrub = next;
                 }}
                 title="Step back 1 frame"
-                className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
+                className="p-0.5 rounded text-slate-700 dark:text-[#9AA39C] hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
               >
                 <ChevronLeft size={11} />
               </button>
@@ -1862,15 +1860,15 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                   stageStateRef.current.scrub = next;
                 }}
                 title="Step forward 1 frame"
-                className="p-0.5 rounded text-slate-700 dark:text-[#A4BFA9] hover:bg-[#365B43]/20 shrink-0"
+                className="p-0.5 rounded text-slate-700 dark:text-[#9AA39C] hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
               >
                 <ChevronRight size={11} />
               </button>
               <div className="relative flex-1 h-3.5 flex items-center mx-0.5">
-                <div className="w-full h-1.5 rounded-full bg-[#B7CEB4] dark:bg-[#1A2E21] overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-[#CFD7CE] dark:bg-[#242B26] overflow-hidden">
                   <div
                     style={{ width: `${scrub * 100}%` }}
-                    className="h-full bg-[#2E7D4F] dark:bg-[#4ADE80]"
+                    className="h-full bg-[#5A8770]"
                   />
                 </div>
                 <input
@@ -1891,22 +1889,22 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                 <span
                   aria-hidden="true"
                   style={{ left: `calc(${scrub * 100}% - 4px)` }}
-                  className="pointer-events-none absolute w-2 h-3 rounded-sm bg-[#F4EFE4] dark:bg-white border border-[#1C3B29] shadow-sm"
+                  className="pointer-events-none absolute w-2 h-3 rounded-sm bg-[#F4EFE4] dark:bg-white border border-[#2C352F] shadow-sm"
                 />
               </div>
-              <span className="text-[9.5px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9CB0A3] w-7 text-right shrink-0">
+              <span className="text-[10px] font-mono tabular-nums font-bold text-slate-600 dark:text-[#9AA39C] w-8 text-right shrink-0">
                 {Math.round(scrub * 100)}%
               </span>
             </div>
           )}
 
           {!hideInlineControls && (
-            <div className="p-2.5 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+            <div className="p-2.5 rounded-2xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
               <div className="flex items-center justify-between gap-1.5">
                 <button
                   type="button"
                   onClick={() => setPlaying((p) => !p)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${
                     playing ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_GREEN
                   }`}
                 >
@@ -1919,7 +1917,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                     aria-label="Preview motion slot"
                     value={effectiveSlot}
                     onChange={(e) => setSlot(e.target.value as CustomClipSlot)}
-                    className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none focus:border-[#F3C454]"
+                    className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#ECEFEA] focus:outline-none focus:border-[#DEC37E]"
                   >
                     {PREVIEW_SLOTS.map((s) => (
                       <option key={s.slot} value={s.slot}>
@@ -1941,11 +1939,11 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[10px] font-bold">
+              <div className="grid grid-cols-2 gap-2 text-[10.5px] font-bold">
                 <label className="space-y-0.5">
                   <div className="flex items-center justify-between">
-                    <span>Speed</span>
-                    <span className="font-mono text-[#D99B26] dark:text-[#F3C454]">
+                    <span className="text-slate-700 dark:text-[#DCE2DC]">Speed</span>
+                    <span className="font-mono tabular-nums text-[#856A28] dark:text-[#DEC37E]">
                       {effectiveSpeed.toFixed(2)}x
                     </span>
                   </div>
@@ -1956,14 +1954,14 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                     step={0.05}
                     value={effectiveSpeed}
                     onChange={(e) => setSpeed(Number(e.target.value))}
-                    className="w-full accent-[#F3C454]"
+                    className="w-full accent-[#DEC37E]"
                   />
                 </label>
 
                 <label className="space-y-0.5">
                   <div className="flex items-center justify-between">
-                    <span>Phase</span>
-                    <span className="font-mono text-[#D99B26] dark:text-[#F3C454]">
+                    <span className="text-slate-700 dark:text-[#DCE2DC]">Phase</span>
+                    <span className="font-mono tabular-nums text-[#856A28] dark:text-[#DEC37E]">
                       {Math.round(scrub * 100)}%
                     </span>
                   </div>
@@ -1979,7 +1977,7 @@ export const StoryAssetSquareViewer: React.FC<StoryAssetSquareViewerProps> = ({
                       setScrub(v);
                       stageStateRef.current.scrub = v;
                     }}
-                    className="w-full accent-[#2BB673]"
+                    className="w-full accent-[#5A8770]"
                   />
                 </label>
               </div>

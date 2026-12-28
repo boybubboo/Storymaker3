@@ -1026,6 +1026,77 @@ test('T-pose GLB rig with clavicles and horse face pin offsets lands face contac
   }
 });
 
+test('All procedural gestures prevent elbow hyperextension, extreme wrist twists, boundary snaps, and inverted wrist signs', () => {
+  for (const gp of STORY_GESTURE_PRESETS) {
+    const params = createDefaultGestureParams(gp.id);
+    for (let i = 0; i <= 50; i++) {
+      const f = evaluateGestureDesignerFrame({ params, u: i / 50, mirror: false });
+      assert.ok((f.bones.leftLowerArm?.[0] ?? 0) <= 0.01, `${gp.id} left elbow hyperextended at u=${i / 50}`);
+      assert.ok((f.bones.rightLowerArm?.[0] ?? 0) <= 0.01, `${gp.id} right elbow hyperextended at u=${i / 50}`);
+      for (const hk of ['leftHand', 'rightHand'] as const) {
+        const h = f.bones[hk];
+        if (!h) continue;
+        assert.ok(Math.abs(h[0]) <= 76 && Math.abs(h[1]) <= 116 && Math.abs(h[2]) <= 46, `${gp.id} ${hk} extreme: ${JSON.stringify(h)}`);
+      }
+    }
+    const f0 = evaluateGestureDesignerFrame({ params, u: 0, mirror: false });
+    const f1 = evaluateGestureDesignerFrame({ params, u: 1, mirror: false });
+    for (const k of Object.keys(f0.bones)) {
+      const a = f0.bones[k] ?? [0, 0, 0];
+      const b = f1.bones[k] ?? [0, 0, 0];
+      assert.ok(
+        Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[2] - b[2]) < 0.5,
+        `${gp.id} boundary seam on ${k}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`
+      );
+    }
+  }
 
-
-
+  // Verify rig wrist sign convention: left = [-bend, +rot, +tilt], right = [-bend, -rot, -tilt]
+  const wristParams = {
+    ...createDefaultGestureParams('pointAt'),
+    handPosesEdited: true,
+    handPoses: {
+      left: {
+        wristBendDeg: 20,
+        wristRotateDeg: 15,
+        wristTiltDeg: 10,
+        fingerBend: 0.2,
+        thumbBend: 0.2,
+        indexBend: 0.2,
+        middleBend: 0.2,
+        ringBend: 0.2,
+        pinkyBend: 0.2,
+      },
+      right: {
+        wristBendDeg: 20,
+        wristRotateDeg: 15,
+        wristTiltDeg: 10,
+        fingerBend: 0.2,
+        thumbBend: 0.2,
+        indexBend: 0.2,
+        middleBend: 0.2,
+        ringBend: 0.2,
+        pinkyBend: 0.2,
+      },
+    },
+  };
+  const baseZero = evaluateGestureDesignerFrame({
+    params: {
+      ...wristParams,
+      handPoses: {
+        left: { ...wristParams.handPoses.left, wristBendDeg: 0, wristRotateDeg: 0, wristTiltDeg: 0 },
+        right: { ...wristParams.handPoses.right, wristBendDeg: 0, wristRotateDeg: 0, wristTiltDeg: 0 },
+      },
+    },
+    u: 0.5,
+  });
+  const withWrist = evaluateGestureDesignerFrame({ params: wristParams, u: 0.5 });
+  const dlx = (withWrist.bones.leftHand?.[0] ?? 0) - (baseZero.bones.leftHand?.[0] ?? 0);
+  const dly = (withWrist.bones.leftHand?.[1] ?? 0) - (baseZero.bones.leftHand?.[1] ?? 0);
+  const dlz = (withWrist.bones.leftHand?.[2] ?? 0) - (baseZero.bones.leftHand?.[2] ?? 0);
+  const drx = (withWrist.bones.rightHand?.[0] ?? 0) - (baseZero.bones.rightHand?.[0] ?? 0);
+  const dry = (withWrist.bones.rightHand?.[1] ?? 0) - (baseZero.bones.rightHand?.[1] ?? 0);
+  const drz = (withWrist.bones.rightHand?.[2] ?? 0) - (baseZero.bones.rightHand?.[2] ?? 0);
+  assert.ok(dlx < -15 && dly > 10 && dlz > 5, `leftHand wrist delta wrong sign: [${dlx}, ${dly}, ${dlz}]`);
+  assert.ok(drx < -15 && dry < -10 && drz < -5, `rightHand wrist delta wrong sign: [${drx}, ${dry}, ${drz}]`);
+});

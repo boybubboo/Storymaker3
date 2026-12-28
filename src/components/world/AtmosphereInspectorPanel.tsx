@@ -234,26 +234,26 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
       <div className="space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CloudSun size={16} className="text-[#D99B26] dark:text-[#F3C454]" />
-            <h2 className="text-sm font-black text-slate-900 dark:text-[#F7F3E9]">Sky, Celestials &amp; Clouds</h2>
+            <CloudSun size={16} className="text-[#856A28] dark:text-[#DEC37E]" />
+            <h2 className="text-sm font-black text-[#1A201B] dark:text-[#EEF0EC]">Sky, Celestials &amp; Clouds</h2>
           </div>
           <button
             type="button"
             onClick={() => store.setShowingSkybox(true)}
-            className="text-[11px] font-black text-[#26734D] dark:text-[#F3C454] hover:underline whitespace-nowrap"
+            className="text-[11px] font-black text-[#3E6450] dark:text-[#DEC37E] hover:underline whitespace-nowrap"
           >
             Skybox Studio
           </button>
         </div>
 
         {/* 4-Way Sky Sub-Tab Bar */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
           {(
             [
-              { id: 'sun', label: 'Sun', Icon: Sun, color: '#F59E0B' },
-              { id: 'moonStars', label: 'Moon', Icon: Moon, color: '#818CF8' },
-              { id: 'aurora', label: 'Aurora', Icon: Sparkles, color: '#34D399' },
-              { id: 'clouds', label: 'Clouds', Icon: Cloud, color: '#38BDF8' },
+              { id: 'sun', label: 'Sun', Icon: Sun, color: '#DEC37E' },
+              { id: 'moonStars', label: 'Moon', Icon: Moon, color: '#9B86B8' },
+              { id: 'aurora', label: 'Aurora', Icon: Sparkles, color: '#5A8770' },
+              { id: 'clouds', label: 'Clouds', Icon: Cloud, color: '#6398B5' },
             ] as const
           ).map((tab) => {
             const active = skySubTab === tab.id;
@@ -284,13 +284,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         : 'Sculpt cloud density, hi-res edge softness, opacity, altitude, drift speed, and storm clouds.',
                   });
                 }}
-                className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap border-2 transition-colors ${
+                className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap border transition-colors ${
                   active
-                    ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                    : 'bg-transparent border-transparent text-[#3C5C47] dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                    : 'bg-transparent border-transparent text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                 }`}
               >
-                <TabIcon size={12} style={active ? { color: '#171C18' } : { color: tab.color }} />
+                <TabIcon size={12} style={active ? { color: '#1B1D19' } : { color: tab.color }} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -323,13 +323,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           detail: `Applied the ${s.title} lighting preset. Slide Sun Clock below to fine-tune the sun arc.`,
                         });
                       }}
-                      className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-[11px] font-extrabold border-2 transition-colors whitespace-nowrap ${
+                      className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-[11px] font-extrabold border transition-colors whitespace-nowrap ${
                         active
-                          ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                          : 'bg-[#D1E2CE] dark:bg-[#0F1C14] border-[#365B43] text-slate-800 dark:text-[#CBE0D2]'
+                          ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                          : 'bg-[#E7ECE5] dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#CBD4CC]'
                       }`}
                     >
-                      <MakerIcon symbol={s.symbol} size={12} color={active ? '#171C18' : s.tint} />
+                      <MakerIcon symbol={s.symbol} size={12} color={active ? '#1B1D19' : s.tint} />
                       <span className="truncate">{s.title}</span>
                     </button>
                   );
@@ -338,10 +338,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
             </div>
 
             {/* Time of Day */}
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between">
                 <FieldLabel text="Sun Clock" />
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#D97706] dark:text-[#F3C454] tabular-nums">
+                <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#856A28] dark:text-[#DEC37E] tabular-nums">
                   <Clock size={12} />
                   {currentLevel.timeOfDay !== undefined ? formatClock(timeOfDay) : 'Preset'}
                 </span>
@@ -362,9 +362,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     false
                   )
                 }
-                className="w-full accent-[#F3C454]"
+                className="w-full accent-[#DEC37E]"
               />
-              <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-[#EFE9DB] pt-0.5">
+              <div className="flex items-center justify-between text-xs font-bold text-[#1A201B] dark:text-[#EEF0EC] pt-0.5">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -376,7 +376,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         autoCycleTime: e.target.checked,
                       }))
                     }
-                    className="accent-[#F3C454] w-4 h-4"
+                    className="accent-[#DEC37E] w-4 h-4"
                   />
                   <span>Auto Day / Night in Play</span>
                 </label>
@@ -390,7 +390,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         autoCycleTime: false,
                       }))
                     }
-                    className="text-[#26734D] dark:text-[#F3C454] hover:underline font-black text-[11px]"
+                    className="text-[#3E6450] dark:text-[#DEC37E] hover:underline font-black text-[11px]"
                   >
                     Reset
                   </button>
@@ -398,10 +398,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               </div>
 
               {Boolean(currentLevel.autoCycleTime) && (
-                <div className="space-y-1 pt-1 border-t-2 border-[#365B43]/60">
-                  <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="space-y-1 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
+                  <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                     <span>24h Clock Speed</span>
-                    <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                    <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                       {(currentLevel.dayCycleSpeed ?? 0.02).toFixed(2)} hr/s
                     </span>
                   </div>
@@ -418,19 +418,19 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         false
                       )
                     }
-                    className="w-full accent-[#2BB673]"
+                    className="w-full accent-[#5A8770]"
                   />
                 </div>
               )}
             </div>
 
             {/* Seasons & Cycle Timing */}
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
+                <span className="text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
                   Season &amp; Cycle Length
                 </span>
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#26734D] dark:text-[#F3C454]">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#3E6450] dark:text-[#DEC37E]">
                   {currentLevel.season ?? 'winter'}
                 </span>
               </div>
@@ -455,10 +455,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           season: s.id,
                         }))
                       }
-                      className={`py-1.5 rounded-lg text-[11px] font-extrabold border-2 transition-colors ${
+                      className={`py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors ${
                         active
-                          ? 'bg-[#F3C454] text-[#171C18] border-[#2F503B]'
-                          : 'bg-[#E6F0E4] dark:bg-[#1B2F23] text-slate-800 dark:text-[#CBE0D2] border-[#365B43] hover:border-[#F3C454]/60'
+                          ? 'bg-[#DEC37E] text-[#1B1D19] border-[#8F7434]'
+                          : 'bg-[#ECEFE9] dark:bg-[#1E2420] text-[#1A201B] dark:text-[#CBD4CC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/60'
                       }`}
                     >
                       {s.label}
@@ -467,7 +467,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                 })}
               </div>
 
-              <label className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-[#EFE9DB] cursor-pointer pt-0.5">
+              <label className="flex items-center justify-between text-xs font-bold text-[#1A201B] dark:text-[#EEF0EC] cursor-pointer pt-0.5">
                 <span>Auto-Cycle Seasons in Play</span>
                 <input
                   type="checkbox"
@@ -479,14 +479,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       autoCycleSeasons: e.target.checked,
                     }))
                   }
-                  className="accent-[#F3C454] w-4 h-4"
+                  className="accent-[#DEC37E] w-4 h-4"
                 />
               </label>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Season Duration</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {(() => {
                       const s = Math.round(currentLevel.seasonDurationSec ?? 1800);
                       if (s < 60) return `${s}s each`;
@@ -509,15 +509,15 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#2BB673]"
+                  className="w-full accent-[#5A8770]"
                 />
               </div>
 
               {(currentLevel.season === 'fall' || currentLevel.weather === 'leaves') && (
-                <div className="space-y-1 pt-1 border-t-2 border-[#365B43]/60">
-                  <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="space-y-1 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
+                  <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                     <span>Falling Leaves Amount</span>
-                    <span className="tabular-nums font-mono text-[10px] text-amber-700 dark:text-[#F3C454]">
+                    <span className="tabular-nums font-mono text-[10px] text-[#856A28] dark:text-[#DEC37E]">
                       {(currentLevel.fallLeafAmount ?? 0.65) <= 0.01
                         ? 'None'
                         : (currentLevel.fallLeafAmount ?? 0.65) <= 0.35
@@ -540,16 +540,16 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         false
                       )
                     }
-                    className="w-full accent-[#F3C454]"
+                    className="w-full accent-[#DEC37E]"
                   />
                 </div>
               )}
             </div>
 
             {/* Sun Appearance & Position */}
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
+                <span className="text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
                   Sun Disc &amp; Lighting
                 </span>
                 <button
@@ -566,9 +566,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       true
                     )
                   }
-                  style={{ backgroundColor: sunVisible ? '#F3C454' : undefined }}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                    sunVisible ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                  style={{ backgroundColor: sunVisible ? '#DEC37E' : undefined }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                    sunVisible ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                   }`}
                 >
                   <span
@@ -582,9 +582,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               {sunVisible && (
                 <>
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Sun Size</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(sunSize * 100)}%
                       </span>
                     </div>
@@ -604,14 +604,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Solar Corona Glow</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(sunGlow * 100)}%
                       </span>
                     </div>
@@ -631,16 +631,16 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
                 </>
               )}
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Sun Compass Angle</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(sunAngle)}°
                   </span>
                 </div>
@@ -660,15 +660,15 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex items-center justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Sun Elevation</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                    <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                       {currentLevel.sunElevation !== undefined
                         ? `${Math.round(currentLevel.sunElevation)}°`
                         : 'Clock Auto'}
@@ -682,7 +682,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                             sunElevation: undefined,
                           }))
                         }
-                        className="text-[10px] font-black text-[#D97706] dark:text-[#F3C454] hover:underline"
+                        className="text-[10px] font-black text-[#856A28] dark:text-[#DEC37E] hover:underline"
                       >
                         Auto
                       </button>
@@ -705,14 +705,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Sunlight Intensity</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(sunIntensityScale * 100)}%
                   </span>
                 </div>
@@ -729,14 +729,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Ambient Sky Fill</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(ambientIntensityScale * 100)}%
                   </span>
                 </div>
@@ -753,14 +753,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Horizon Warmth</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {atmosphereWarmth > 0.02
                       ? `+${Math.round(atmosphereWarmth * 100)}`
                       : atmosphereWarmth < -0.02
@@ -781,7 +781,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
             </div>
@@ -792,13 +792,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
         {skySubTab === 'moonStars' && (
           <div className="space-y-3.5">
             {/* Moon Controls */}
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
-                  <Moon size={13} className="text-[#818CF8]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
+                  <Moon size={13} className="text-[#9B86B8]" />
                   <span>Moon Controls</span>
                 </span>
-                <span className="text-[10.5px] font-bold text-[#26734D] dark:text-[#F3C454]">
+                <span className="text-[10.5px] font-bold text-[#3E6450] dark:text-[#DEC37E]">
                   {moonPhaseLabel(moonPhase)}
                 </span>
               </div>
@@ -820,10 +820,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         moonMode: m.id,
                       }))
                     }
-                    className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap border-2 transition-colors ${
+                    className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap border transition-colors ${
                       moonMode === m.id
-                        ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                        : 'bg-[#E6F0E4] dark:bg-[#1B2F23] border-[#365B43] text-slate-800 dark:text-[#CBE0D2]'
+                        ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                        : 'bg-[#ECEFE9] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#CBD4CC]'
                     }`}
                   >
                     {m.label}
@@ -834,9 +834,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               {moonMode !== 'off' && (
                 <div className="space-y-2.5 pt-1">
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Lunar Phase</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(moonPhase * 100)}%
                       </span>
                     </div>
@@ -856,14 +856,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Moon Size</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(moonSize * 100)}%
                       </span>
                     </div>
@@ -880,14 +880,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Lunar Halo Glow</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(moonGlow * 100)}%
                       </span>
                     </div>
@@ -904,14 +904,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Moon Azimuth</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(moonAngle)}°
                       </span>
                     </div>
@@ -928,14 +928,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Moon Elevation</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(moonElevation)}°
                       </span>
                     </div>
@@ -952,12 +952,12 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1.5 pt-0.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Moon Tint</span>
                       <input
                         type="color"
@@ -969,7 +969,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                             false
                           )
                         }
-                        className="w-6 h-5 rounded border border-[#365B43] bg-transparent cursor-pointer"
+                        className="w-6 h-5 rounded border border-[#BAC4BB] dark:border-[#2C352F] bg-transparent cursor-pointer"
                       />
                     </div>
                     <div className="grid grid-cols-4 gap-1">
@@ -983,10 +983,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                               moonColor: sw.hex,
                             }))
                           }
-                          className={`flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[10px] font-extrabold border-2 whitespace-nowrap ${
+                          className={`flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[10px] font-extrabold border whitespace-nowrap ${
                             moonColor.toLowerCase() === sw.hex.toLowerCase()
-                              ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                              : 'bg-[#E6F0E4] dark:bg-[#1B2F23] border-[#365B43] text-slate-800 dark:text-[#CBE0D2]'
+                              ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                              : 'bg-[#ECEFE9] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#CBD4CC]'
                           }`}
                         >
                           <span
@@ -1003,21 +1003,21 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
             </div>
 
             {/* Starfield Controls */}
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
-                  <Sparkles size={13} className="text-[#38BDF8]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
+                  <Sparkles size={13} className="text-[#6398B5]" />
                   <span>Starfield Controls</span>
                 </span>
-                <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                   {Math.round(starIntensity * 100)}%
                 </span>
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Star Brightness</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(starIntensity * 100)}%
                   </span>
                 </div>
@@ -1037,14 +1037,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Star Density</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(starDensity * 100)}%
                   </span>
                 </div>
@@ -1061,14 +1061,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Star Size</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(starSize * 100)}%
                   </span>
                 </div>
@@ -1085,14 +1085,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Twinkle Shimmer</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(starTwinkle * 100)}%
                   </span>
                 </div>
@@ -1109,12 +1109,12 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">Star Color Tint</span>
+                <span className="text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">Star Color Tint</span>
                 <div className="grid grid-cols-3 gap-1">
                   {(
                     [
@@ -1129,10 +1129,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       onClick={() =>
                         store.updateLevel('set star tint', (lvl) => ({ ...lvl, starTint: st.id }))
                       }
-                      className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap border-2 transition-colors ${
+                      className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap border transition-colors ${
                         starTint === st.id
-                          ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                          : 'bg-[#E6F0E4] dark:bg-[#1B2F23] border-[#365B43] text-slate-800 dark:text-[#CBE0D2]'
+                          ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                          : 'bg-[#ECEFE9] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#CBD4CC]'
                       }`}
                     >
                       {st.label}
@@ -1147,10 +1147,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
         {/* SUB-TAB 3: AURORA BOREALIS */}
         {skySubTab === 'aurora' && (
           <div className="space-y-3.5">
-            <div className="space-y-3 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-3 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
-                  <Sparkles size={13} className="text-[#2BB673]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
+                  <Sparkles size={13} className="text-[#5A8770]" />
                   <span>Aurora Borealis</span>
                 </span>
                 <button
@@ -1167,9 +1167,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       true
                     )
                   }
-                  style={{ backgroundColor: auroraEnabled ? '#2BB673' : undefined }}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                    auroraEnabled ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                  style={{ backgroundColor: auroraEnabled ? '#5A8770' : undefined }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                    auroraEnabled ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                   }`}
                 >
                   <span
@@ -1181,7 +1181,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB0A3]">
+                <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                   Quick Palettes
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1202,10 +1202,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                             auroraColorB: ap.b,
                           }))
                         }
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border-2 transition-colors whitespace-nowrap ${
+                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition-colors whitespace-nowrap ${
                           active
-                            ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                            : 'bg-[#E6F0E4] dark:bg-[#1B2F23] border-[#365B43] text-slate-800 dark:text-[#CBE0D2]'
+                            ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                            : 'bg-[#ECEFE9] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#CBD4CC]'
                         }`}
                       >
                         <span
@@ -1224,7 +1224,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               {auroraEnabled && (
                 <div className="space-y-2.5 pt-1">
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-[#E6F0E4] dark:bg-[#1B2F23] border-2 border-[#365B43] text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-[#ECEFE9] dark:bg-[#1E2420] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Lower Edge</span>
                       <input
                         type="color"
@@ -1239,7 +1239,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                         className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer"
                       />
                     </label>
-                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-[#E6F0E4] dark:bg-[#1B2F23] border-2 border-[#365B43] text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-[#ECEFE9] dark:bg-[#1E2420] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Upper Crown</span>
                       <input
                         type="color"
@@ -1257,9 +1257,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Ribbon Intensity</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(auroraIntensity * 100)}%
                       </span>
                     </div>
@@ -1276,14 +1276,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#2BB673]"
+                      className="w-full accent-[#5A8770]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Curtain Wave Speed</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(auroraSpeed * 100)}%
                       </span>
                     </div>
@@ -1300,14 +1300,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#2BB673]"
+                      className="w-full accent-[#5A8770]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Sky Altitude</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(auroraHeight * 100)}%
                       </span>
                     </div>
@@ -1324,14 +1324,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#2BB673]"
+                      className="w-full accent-[#5A8770]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Curtain Spread</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(auroraSpread * 100)}%
                       </span>
                     </div>
@@ -1348,7 +1348,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#2BB673]"
+                      className="w-full accent-[#5A8770]"
                     />
                   </div>
                 </div>
@@ -1376,13 +1376,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
         {/* SUB-TAB 4: CLOUDS & STORM FRONTS */}
         {skySubTab === 'clouds' && (
           <div className="space-y-3.5">
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
-                  <Cloud size={13} className="text-[#38BDF8]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
+                  <Cloud size={13} className="text-[#6398B5]" />
                   <span>Cloud Layer Sculpting</span>
                 </span>
-                <span className="tabular-nums font-mono text-[10px] text-[#0284C7] dark:text-[#38BDF8] font-bold">
+                <span className="tabular-nums font-mono text-[10px] text-[#3A6882] dark:text-[#78AFC9] font-bold">
                   {Math.round(cloudDensity * 100)}%
                 </span>
               </div>
@@ -1404,10 +1404,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           stormLightning: cp.storm ? true : lvl.stormLightning,
                         }))
                       }
-                      className={`py-1.5 px-1 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap border-2 transition-colors ${
+                      className={`py-1.5 px-1 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap border transition-colors ${
                         active
-                          ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                          : 'bg-[#E6F0E4] dark:bg-[#1B2F23] border-[#365B43] text-slate-800 dark:text-[#CBE0D2]'
+                          ? 'bg-[#DEC37E] border-[#8F7434] text-[#1B1D19]'
+                          : 'bg-[#ECEFE9] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#CBD4CC]'
                       }`}
                     >
                       {cp.label}
@@ -1417,9 +1417,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Cloud Cover Density</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(cloudDensity * 100)}%
                   </span>
                 </div>
@@ -1439,14 +1439,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Edge Softness (Hi-Res Feather)</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(cloudSoftness * 100)}%
                   </span>
                 </div>
@@ -1466,14 +1466,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Cloud Opacity</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(cloudOpacity * 100)}%
                   </span>
                 </div>
@@ -1493,14 +1493,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Cloud Altitude / Height</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {cloudHeight >= 0 ? `+${Math.round(cloudHeight)}m` : `${Math.round(cloudHeight)}m`}
                   </span>
                 </div>
@@ -1520,14 +1520,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Cloud Drift Speed</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(cloudSpeed * 100)}%
                   </span>
                 </div>
@@ -1547,14 +1547,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   <span>Cloud Scale</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(cloudScale * 100)}%
                   </span>
                 </div>
@@ -1571,21 +1571,21 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#38BDF8]"
+                  className="w-full accent-[#6398B5]"
                 />
               </div>
             </div>
 
             {/* Storm Clouds Card */}
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-[#F7F3E9]">
-                    <CloudLightning size={13} className="text-[#F3C454]" />
+                  <div className="inline-flex items-center gap-1.5 text-xs font-black text-[#1A201B] dark:text-[#EEF0EC]">
+                    <CloudLightning size={13} className="text-[#DEC37E]" />
                     <span>Storm Clouds</span>
                   </div>
                   {stormAutoActive && currentLevel.stormClouds === undefined && (
-                    <div className="text-[10px] font-bold text-[#26734D] dark:text-[#F3C454]">
+                    <div className="text-[10px] font-bold text-[#3E6450] dark:text-[#DEC37E]">
                       Auto-enabled by Stormy weather
                     </div>
                   )}
@@ -1601,9 +1601,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       true
                     )
                   }
-                  style={{ backgroundColor: stormClouds ? '#F3C454' : undefined }}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                    stormClouds ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                  style={{ backgroundColor: stormClouds ? '#DEC37E' : undefined }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                    stormClouds ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                   }`}
                 >
                   <span
@@ -1617,9 +1617,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               {stormClouds && (
                 <div className="space-y-2.5 pt-0.5">
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                    <div className="flex justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                       <span>Storm Darkness &amp; Build</span>
-                      <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                      <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                         {Math.round(stormIntensity * 100)}%
                       </span>
                     </div>
@@ -1636,13 +1636,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           false
                         )
                       }
-                      className="w-full accent-[#F3C454]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                     <span className="inline-flex items-center gap-1.5">
-                      <Zap size={12} className="text-[#F3C454]" />
+                      <Zap size={12} className="text-[#DEC37E]" />
                       <span>Cloud Sheet Lightning</span>
                     </span>
                     <button
@@ -1656,9 +1656,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           true
                         )
                       }
-                      style={{ backgroundColor: stormLightning ? '#F3C454' : undefined }}
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                        stormLightning ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                      style={{ backgroundColor: stormLightning ? '#DEC37E' : undefined }}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                        stormLightning ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                       }`}
                     >
                       <span
@@ -1681,17 +1681,17 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          <CloudFog size={16} className="text-[#F3C454]" />
-          <h2 className="text-sm font-black tracking-wide text-slate-900 dark:text-[#F7F3E9]">Fog &amp; Ground Mist</h2>
+          <CloudFog size={16} className="text-[#DEC37E]" />
+          <h2 className="text-sm font-black tracking-wide text-[#1A201B] dark:text-[#EEF0EC]">Fog &amp; Ground Mist</h2>
         </div>
 
         {/* Distance Fog & Atmospheric Haze */}
-        <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+        <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
           <FieldLabel text="Distance Fog &amp; Horizon Haze" />
           <div className="space-y-1">
             <div className="flex justify-between text-xs font-semibold">
               <span>Distance fog depth</span>
-              <span className="tabular-nums text-[#3C5C47] dark:text-[#9CB0A3]">
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                 {Math.round(distanceFog * 100)}%
               </span>
             </div>
@@ -1711,13 +1711,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   false
                 )
               }
-              className="w-full accent-[#2BB673]"
+              className="w-full accent-[#5A8770]"
             />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs font-semibold">
               <span>Valley &amp; horizon mist</span>
-              <span className="tabular-nums text-[#3C5C47] dark:text-[#9CB0A3]">
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                 {Math.round(vistaHeightFog * 100)}%
               </span>
             </div>
@@ -1737,7 +1737,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   false
                 )
               }
-              className="w-full accent-[#2BB673]"
+              className="w-full accent-[#5A8770]"
             />
           </div>
         </div>
@@ -1754,9 +1754,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
             Math.abs((currentLevel.volumetricFogSpeed ?? 0.75) - 0.75) > 0.02;
           const mistOn = currentLevel.volumetricFogEnabled ?? true;
           return (
-        <div className="group/volfog space-y-3 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+        <div className="group/volfog space-y-3 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-slate-900 dark:text-[#EFE9DB] truncate">
+            <span className="text-xs font-extrabold text-[#1A201B] dark:text-[#EEF0EC] truncate">
               Rolling Valley Mist
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1781,7 +1781,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   }
                   title="Reset volumetric fog to defaults"
                   aria-label="Reset volumetric fog to defaults"
-                  className="p-1 rounded-lg text-emerald-900/70 dark:text-[#9CB0A3] hover:text-emerald-950 dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/volfog:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C454]/70 transition-opacity duration-150"
+                  className="p-1 rounded-lg text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#DEC37E] hover:bg-black/5 dark:hover:bg-white/10 opacity-0 group-hover/volfog:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DEC37E]/70 transition-opacity duration-150"
                 >
                   <RotateCcw size={12} />
                 </button>
@@ -1832,10 +1832,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   )
                 }
                 style={{
-                  backgroundColor: mistOn ? '#2BB673' : undefined,
+                  backgroundColor: mistOn ? '#5A8770' : undefined,
                 }}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                  mistOn ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                  mistOn ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                 }`}
               >
                 <span
@@ -1854,7 +1854,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold">
                   <span>Mist Density</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round((currentLevel.volumetricFogDensity ?? 1.0) * 100)}%
                   </span>
                 </div>
@@ -1874,14 +1874,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#2BB673]"
+                  className="w-full accent-[#5A8770]"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold">
                   <span>Mist Elevation</span>
-                  <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     {(currentLevel.volumetricFogHeight !== undefined
                       ? currentLevel.volumetricFogHeight
                       : 2.2
@@ -1909,7 +1909,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#2BB673]"
+                  className="w-full accent-[#5A8770]"
                 />
               </div>
             </div>
@@ -1932,8 +1932,8 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          <Wind size={16} className="text-[#F3C454]" />
-          <h2 className="text-sm font-black tracking-wide text-slate-900 dark:text-[#F7F3E9]">Weather &amp; Wind</h2>
+          <Wind size={16} className="text-[#DEC37E]" />
+          <h2 className="text-sm font-black tracking-wide text-[#1A201B] dark:text-[#EEF0EC]">Weather &amp; Wind</h2>
         </div>
 
         <div className="space-y-2">
@@ -1984,7 +1984,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           : `Active weather set to ${w.title}. Adjust Wind Strength below to control gusts and sway.`,
                     });
                   }}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black border-2 transition-colors ${
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black border transition-colors ${
                     active
                       ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
                       : `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`
@@ -1999,9 +1999,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
         </div>
 
         {(currentLevel.weather === 'storm' || stormActive) && (
-          <div className="p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
+          <div className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-[#F3C454]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1A201B] dark:text-[#DEC37E]">
                 <CloudLightning size={13} />
                 <span>Storm Clouds &amp; Lightning</span>
               </span>
@@ -2015,9 +2015,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     stormLightning: !stormLightning,
                   }))
                 }
-                style={{ backgroundColor: stormLightning ? '#F3C454' : undefined }}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                  stormLightning ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                style={{ backgroundColor: stormLightning ? '#DEC37E' : undefined }}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                  stormLightning ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                 }`}
               >
                 <span
@@ -2030,7 +2030,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Storm Cloud Darkness</span>
-                <span className="tabular-nums font-mono text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                <span className="tabular-nums font-mono text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                   {Math.round(stormIntensity * 100)}%
                 </span>
               </div>
@@ -2047,24 +2047,24 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     false
                   )
                 }
-                className="w-full accent-[#F3C454]"
+                className="w-full accent-[#DEC37E]"
               />
             </div>
           </div>
         )}
 
         {currentLevel.weather === 'snow' && (
-          <div className="p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-3">
+          <div className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-[#EFE9DB]">
-                <Snowflake size={13} className="text-[#2BB673]" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1A201B] dark:text-[#EEF0EC]">
+                <Snowflake size={13} className="text-[#5A8770]" />
                 <span>Snowfall &amp; Sky Drifts</span>
               </span>
               <button
                 type="button"
                 onClick={() => dispatchResetSnowAccumulation()}
                 title="Reset ground & tree snow back to a fresh dusting so you can watch it accumulate"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black bg-[#E6F0E4] dark:bg-[#1B2F23] text-[#1D8A52] dark:text-[#86E6B0] border-2 border-[#365B43] hover:border-[#F3C454] transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black bg-[#ECEFE9] dark:bg-[#1E2420] text-[#3E6450] dark:text-[#7FA992] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] transition-colors"
               >
                 <RotateCcw size={10} />
                 <span>Fresh Dusting</span>
@@ -2073,10 +2073,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
 
             <div className="flex items-center justify-between gap-2">
               <div className="space-y-0.5">
-                <span className="text-[11px] font-bold text-slate-800 dark:text-[#EFE9DB]">
+                <span className="text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]">
                   Accumulate While Snowing
                 </span>
-                <p className="text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                <p className="text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                   Gradually blankets terrain, trees, rocks, bushes &amp; roads
                 </p>
               </div>
@@ -2090,9 +2090,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     snowAutoAccumulate: !snowAutoAccumulate,
                   }))
                 }
-                style={{ backgroundColor: snowAutoAccumulate ? '#2BB673' : undefined }}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                  snowAutoAccumulate ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+                style={{ backgroundColor: snowAutoAccumulate ? '#5A8770' : undefined }}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                  snowAutoAccumulate ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
                 }`}
               >
                 <span
@@ -2106,7 +2106,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Snow Cover Depth</span>
-                <span className="tabular-nums font-mono text-[10px] text-[#2BB673]">
+                <span className="tabular-nums font-mono text-[10px] text-[#3E6450] dark:text-[#7FA992]">
                   {snowAccumulation <= 0.04
                     ? 'Bare'
                     : snowAccumulation <= 0.35
@@ -2129,14 +2129,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     false
                   )
                 }
-                className="w-full accent-[#2BB673]"
+                className="w-full accent-[#5A8770]"
               />
             </div>
 
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Sky Snow Drift (Wind Gusts)</span>
-                <span className="tabular-nums font-mono text-[10px] text-[#2BB673]">
+                <span className="tabular-nums font-mono text-[10px] text-[#3E6450] dark:text-[#7FA992]">
                   {snowDriftIntensity <= 0.02
                     ? 'Off'
                     : snowDriftIntensity <= 0.38
@@ -2159,9 +2159,9 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     false
                   )
                 }
-                className="w-full accent-[#2BB673]"
+                className="w-full accent-[#5A8770]"
               />
-              <p className="text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+              <p className="text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                 Localized pockets of blowing snow sweep across the sky in intermittent bursts driven by Wind Strength.
               </p>
             </div>
@@ -2169,8 +2169,8 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
         )}
 
         {(currentLevel.weather === 'leaves' || currentLevel.season === 'fall') && (
-          <div className="p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
-            <div className="flex justify-between text-xs font-extrabold text-amber-700 dark:text-[#F3C454]">
+          <div className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
+            <div className="flex justify-between text-xs font-extrabold text-[#856A28] dark:text-[#DEC37E]">
               <span>Falling Autumn Leaves</span>
               <span className="tabular-nums font-mono text-[10px]">
                 {(currentLevel.fallLeafAmount ?? 0.65) <= 0.01
@@ -2195,21 +2195,21 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   false
                 )
               }
-              className="w-full accent-[#F3C454]"
+              className="w-full accent-[#DEC37E]"
             />
-            <p className="text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+            <p className="text-[10px] text-[#555F56] dark:text-[#9CA69D]">
               Controls how many 3D yellow, orange, and red autumn leaves drift and tumble through the air from None to Lots.
             </p>
           </div>
         )}
 
-        <div className="p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+        <div className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="inline-flex items-center gap-1.5">
-              <Wind size={13} className="text-[#2BB673]" />
+              <Wind size={13} className="text-[#5A8770]" />
               <span>Wind Strength</span>
             </span>
-            <span className="tabular-nums text-[#2BB673]">
+            <span className="tabular-nums text-[#3E6450] dark:text-[#7FA992]">
               {(currentLevel.wind ?? 0.45) <= 0.12
                 ? 'Calm'
                 : (currentLevel.wind ?? 0.45) <= 0.65
@@ -2234,7 +2234,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                 wind: Number(e.target.value),
               }))
             }
-            className="w-full accent-[#2BB673]"
+            className="w-full accent-[#5A8770]"
           />
         </div>
       </div>
@@ -2245,13 +2245,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          <Sun size={16} className="text-[#F3C454]" />
-          <h2 className="text-sm font-black tracking-wide text-slate-900 dark:text-[#F7F3E9]">God Rays &amp; Dust</h2>
+          <Sun size={16} className="text-[#DEC37E]" />
+          <h2 className="text-sm font-black tracking-wide text-[#1A201B] dark:text-[#EEF0EC]">God Rays &amp; Dust</h2>
         </div>
 
-        <div className="space-y-3 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+        <div className="space-y-3 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-slate-900 dark:text-[#EFE9DB]">
+            <span className="text-xs font-extrabold text-[#1A201B] dark:text-[#EEF0EC]">
               3D Volumetric Light Shafts
             </span>
             <button
@@ -2269,10 +2269,10 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                 )
               }
               style={{
-                backgroundColor: (currentLevel.godRaysEnabled ?? true) ? '#F3C454' : undefined,
+                backgroundColor: (currentLevel.godRaysEnabled ?? true) ? '#DEC37E' : undefined,
               }}
-              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#365B43] transition-colors ${
-                (currentLevel.godRaysEnabled ?? true) ? '' : 'bg-[#E6F0E4] dark:bg-[#1B2F23]'
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[#BAC4BB] dark:border-[#2C352F] transition-colors ${
+                (currentLevel.godRaysEnabled ?? true) ? '' : 'bg-[#ECEFE9] dark:bg-[#1E2420]'
               }`}
             >
               <span
@@ -2289,7 +2289,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
             <div className="space-y-1">
               <div className="flex justify-between text-xs font-semibold">
                 <span>Shafts Intensity</span>
-                <span className="tabular-nums font-mono text-[11px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                <span className="tabular-nums font-mono text-[11px] text-[#555F56] dark:text-[#9CA69D]">
                   {Math.round((currentLevel.godRaysIntensity ?? 0.75) * 100)}%
                 </span>
               </div>
@@ -2309,15 +2309,15 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                     false
                   )
                 }
-                className="w-full accent-[#F3C454]"
+                className="w-full accent-[#DEC37E]"
               />
             </div>
           )}
 
-          <div className="space-y-1 pt-2 border-t border-[#365B43]/60">
+          <div className="space-y-1 pt-2 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex justify-between text-xs font-semibold">
               <span>Sunbeam Dust Motes</span>
-              <span className="tabular-nums font-mono text-[11px] text-[#3C5C47] dark:text-[#9CB0A3]">
+              <span className="tabular-nums font-mono text-[11px] text-[#555F56] dark:text-[#9CA69D]">
                 {Math.round((currentLevel.atmosphericDust ?? 0.5) * 100)}%
               </span>
             </div>
@@ -2337,7 +2337,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   false
                 )
               }
-              className="w-full accent-[#F3C454]"
+              className="w-full accent-[#DEC37E]"
             />
           </div>
         </div>
@@ -2349,8 +2349,8 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          <Palette size={16} className="text-[#F3C454]" />
-          <h2 className="text-sm font-black tracking-wide text-slate-900 dark:text-[#F7F3E9]">Visual Style &amp; Biome</h2>
+          <Palette size={16} className="text-[#DEC37E]" />
+          <h2 className="text-sm font-black tracking-wide text-[#1A201B] dark:text-[#EEF0EC]">Visual Style &amp; Biome</h2>
         </div>
 
         <div className="space-y-1.5">
@@ -2373,7 +2373,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       detail: st.blurb,
                     });
                   }}
-                  className={`px-3 py-2 rounded-xl text-left border-2 transition-colors ${
+                  className={`px-3 py-2 rounded-xl text-left border transition-colors ${
                     active
                       ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
                       : `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`
@@ -2404,7 +2404,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       detail: `Terrain base colors and natural ground palette switched to ${b.title}.`,
                     });
                   }}
-                  className={`flex flex-col items-center gap-1 p-2 rounded-xl border-2 text-[11px] font-black transition-all ${
+                  className={`flex flex-col items-center gap-1 p-2 rounded-xl border text-[11px] font-black transition-all ${
                     active
                       ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
                       : `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`
@@ -2429,13 +2429,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Film size={16} className="text-[#F3C454]" />
-            <h2 className="text-sm font-black tracking-wide text-slate-900 dark:text-[#F7F3E9]">Post FX &amp; Lighting</h2>
+            <Film size={16} className="text-[#DEC37E]" />
+            <h2 className="text-sm font-black tracking-wide text-[#1A201B] dark:text-[#EEF0EC]">Post FX &amp; Lighting</h2>
           </div>
           <button
             type="button"
             onClick={() => store.setShowingPostFx(true)}
-            className="text-[11px] font-bold text-[#2BB673] hover:underline"
+            className="text-[11px] font-bold text-[#3E6450] dark:text-[#7FA992] hover:underline"
           >
             Full FX Menu
           </button>
@@ -2451,13 +2451,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Mountain size={16} className="text-[#2BB673]" />
-          <h2 className="text-sm font-black tracking-wide text-slate-900 dark:text-[#F7F3E9]">360° Horizon Vista</h2>
+          <Mountain size={16} className="text-[#5A8770]" />
+          <h2 className="text-sm font-black tracking-wide text-[#1A201B] dark:text-[#EEF0EC]">360° Horizon Vista</h2>
         </div>
         <button
           type="button"
           onClick={() => store.openTreeMaker()}
-          className="text-[11px] font-bold text-[#2BB673] hover:underline inline-flex items-center gap-1"
+          className="text-[11px] font-bold text-[#3E6450] dark:text-[#7FA992] hover:underline inline-flex items-center gap-1"
         >
           <Trees size={11} />
           <span>Tree Maker</span>
@@ -2465,13 +2465,13 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
       </div>
 
       {!(envType === 'openWorld' || envType === 'castle') ? (
-        <div className="p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs text-[#3C5C47] dark:text-[#9CB0A3] leading-relaxed">
-          Distant 360° horizon mountains and forests are available in Open World and Castle templates. Try <strong className="text-slate-900 dark:text-[#EFE9DB]">Fog &amp; Mist</strong> or <strong className="text-slate-900 dark:text-[#EFE9DB]">Sky &amp; Time</strong> for this template!
+        <div className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs text-[#555F56] dark:text-[#9CA69D] leading-relaxed">
+          Distant 360° horizon mountains and forests are available in Open World and Castle templates. Try <strong className="text-[#1A201B] dark:text-[#EEF0EC]">Fog &amp; Mist</strong> or <strong className="text-[#1A201B] dark:text-[#EEF0EC]">Sky &amp; Time</strong> for this template!
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="text-[11px] font-semibold text-[#3C5C47] dark:text-[#9CB0A3] flex items-center gap-1.5">
-            <Trees size={12} className="text-[#2BB673] shrink-0" />
+          <div className="text-[11px] font-semibold text-[#555F56] dark:text-[#9CA69D] flex items-center gap-1.5">
+            <Trees size={12} className="text-[#5A8770] shrink-0" />
             <span>
               {hasSavedDefaultTrees || currentLevel.canopyEngine?.enabled
                 ? 'Horizon trees synced to your Tree Maker defaults'
@@ -2498,7 +2498,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       detail: vp.blurb,
                     });
                   }}
-                  className={`px-2.5 py-2 rounded-xl text-xs font-black border-2 text-left truncate transition-colors ${
+                  className={`px-2.5 py-2 rounded-xl text-xs font-black border text-left truncate transition-colors ${
                     active
                       ? `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`
                       : `${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`
@@ -2511,11 +2511,11 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
           </div>
 
           {vistaPreset !== 'none' && (
-            <div className="space-y-2.5 p-3 rounded-2xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold">
                   <span>Horizon trees amount</span>
-                  <span className="tabular-nums text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(vistaTreeDensity * 100)}%
                   </span>
                 </div>
@@ -2535,14 +2535,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#2BB673]"
+                  className="w-full accent-[#5A8770]"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold">
                   <span>Horizon tree size</span>
-                  <span className="tabular-nums text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                     {vistaTreeScale.toFixed(2)}×
                   </span>
                 </div>
@@ -2559,14 +2559,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#2BB673]"
+                  className="w-full accent-[#5A8770]"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold">
                   <span>Mountains height &amp; relief</span>
-                  <span className="tabular-nums text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                     {Math.round(vistaMountainScale * 100)}%
                   </span>
                 </div>
@@ -2583,14 +2583,14 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold">
                   <span>Vista distance from shore</span>
-                  <span className="tabular-nums text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                     {vistaDistance > 0
                       ? `+${Math.round(vistaDistance)}m`
                       : vistaDistance < 0
@@ -2611,15 +2611,15 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                       false
                     )
                   }
-                  className="w-full accent-[#F3C454]"
+                  className="w-full accent-[#DEC37E]"
                 />
               </div>
             </div>
           )}
 
           {/* Horizon Landmarks */}
-          <div className="space-y-1.5 pt-1 border-t border-[#365B43]/60">
-            <div className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB0A3]">
+          <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
+            <div className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
               Add Horizon Landmarks
             </div>
             <div className="grid grid-cols-3 gap-1">
@@ -2639,7 +2639,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                 <select
                   value={activeVistaAssetId}
                   onChange={(e) => setVistaCustomAssetId(e.target.value)}
-                  className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#1B2F23] border-2 border-[#365B43] text-[11px] font-bold text-slate-900 dark:text-[#EFE9DB]"
+                  className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#ECEFE9] dark:bg-[#1E2420] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC]"
                 >
                   {store.customAssets.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -2652,7 +2652,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                   onClick={() => {
                     if (activeVistaAssetId) handleAddVista('custom', activeVistaAssetId);
                   }}
-                  className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2BB673] border border-[#2F503B] text-[#0D1A12] text-[10px] font-black"
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-[#5A8770] border border-[#2C352F] text-[#F4F7F4] text-[10px] font-black"
                 >
                   + GLB
                 </button>
@@ -2665,7 +2665,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
               {vistaItems.map((item) => (
                 <div
                   key={item.id}
-                  className="p-2 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] space-y-1.5 border-2 border-[#365B43]"
+                  className="p-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] space-y-1.5 border border-[#BAC4BB] dark:border-[#2C352F]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold truncate">{item.name}</span>
@@ -2677,12 +2677,12 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                           vistaItems: (lvl.vistaItems ?? []).filter((v) => v.id !== item.id),
                         }))
                       }
-                      className="text-[#3C5C47] dark:text-[#9CB0A3] hover:text-[#F2545B]"
+                      className="text-[#555F56] dark:text-[#9CA69D] hover:text-[#C95E5E]"
                     >
                       <Trash2 size={11} />
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-[10px] text-[#3C5C47] dark:text-[#9CB0A3]">
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px] text-[#555F56] dark:text-[#9CA69D]">
                     <label className="space-y-0.5">
                       <span className="block tabular-nums">Dir {Math.round(item.angle)}°</span>
                       <input
@@ -2702,7 +2702,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                             false
                           )
                         }
-                        className="w-full accent-[#F3C454]"
+                        className="w-full accent-[#DEC37E]"
                       />
                     </label>
                     <label className="space-y-0.5">
@@ -2725,7 +2725,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                             false
                           )
                         }
-                        className="w-full accent-[#2BB673]"
+                        className="w-full accent-[#5A8770]"
                       />
                     </label>
                     <label className="space-y-0.5">
@@ -2748,7 +2748,7 @@ export const AtmosphereInspectorPanel: React.FC<AtmosphereInspectorPanelProps> =
                             false
                           )
                         }
-                        className="w-full accent-[#F3C454]"
+                        className="w-full accent-[#DEC37E]"
                       />
                     </label>
                   </div>

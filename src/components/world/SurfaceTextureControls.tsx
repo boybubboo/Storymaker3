@@ -36,13 +36,13 @@ const SliderControl: React.FC<SliderControlProps> = ({
   max,
   step,
   display,
-  accent = '#7C5CFF',
+  accent = '#DEC37E',
   onChange,
 }) => (
   <div className="space-y-1">
     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-      <span className="text-slate-600 dark:text-slate-300 truncate">{label}</span>
-      <span className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-[#949BB0] shrink-0">
+      <span className="text-[#555F56] dark:text-[#CBD4CC] truncate">{label}</span>
+      <span className="font-mono tabular-nums text-[10px] text-[#555F56] dark:text-[#9CA69D] shrink-0">
         {display ?? value.toFixed(step >= 1 ? 0 : 2)}
       </span>
     </div>
@@ -78,7 +78,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
   value,
   onChange,
   compact = false,
-  accent = '#7C5CFF',
+  accent = '#DEC37E',
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [maxRes, setMaxRes] = useState<CustomTextureResolution>(512);
@@ -170,7 +170,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
 
         <div className="flex items-center gap-1.5 flex-wrap">
           {settings.textureId && (
-            <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-[#171A23] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-bold cursor-pointer select-none">
+            <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={settings.enabled}
@@ -185,7 +185,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
             value={maxRes}
             onChange={(e) => setMaxRes(Number(e.target.value) as CustomTextureResolution)}
             title="Auto-resize uploaded images down to this max power-of-2 resolution"
-            className="px-2 py-1 rounded-lg bg-white dark:bg-[#171A23] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-bold"
+            className="px-2 py-1 rounded-lg bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold"
           >
             {RES_OPTIONS.map((r) => (
               <option key={r} value={r}>
@@ -208,14 +208,14 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
       </div>
 
       {error && (
-        <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/30 text-[11px] font-semibold text-red-500">
+        <div className="p-2 rounded-lg bg-[#C95E5E]/10 border border-[#C95E5E]/30 text-[11px] font-semibold text-[#C95E5E]">
           {error}
         </div>
       )}
 
       {/* Active Texture Badge + On-the-spot Downsize */}
       {activeMeta && (
-        <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white dark:bg-[#151922] border border-slate-200/80 dark:border-white/[0.08]">
+        <div className="flex items-center gap-2.5 p-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
           <img
             src={activeMeta.thumbnailDataUrl}
             alt={activeMeta.name}
@@ -223,7 +223,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
           />
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold truncate">{activeMeta.name}</div>
-            <div className="text-[10px] font-mono text-slate-500 dark:text-[#8E96AB] flex flex-wrap items-center gap-1.5">
+            <div className="text-[10px] font-mono text-[#555F56] dark:text-[#9CA69D] flex flex-wrap items-center gap-1.5">
               <span>
                 {activeMeta.width}×{activeMeta.height}
               </span>
@@ -235,7 +235,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               <span>· {formatBytes(activeMeta.byteSize)}</span>
             </div>
             <div className="flex items-center gap-1 mt-1 flex-wrap">
-              <span className="text-[10px] text-slate-400">Resize down:</span>
+              <span className="text-[10px] text-[#555F56] dark:text-[#9CA69D]">Resize down:</span>
               {RES_OPTIONS.map((r) => {
                 const isCur = Math.max(activeMeta.width, activeMeta.height) === r;
                 const canDownsize = Math.max(activeMeta.width, activeMeta.height) > r;
@@ -247,10 +247,10 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                     onClick={() => handleDownsizeActive(r)}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors ${
                       isCur
-                        ? 'bg-slate-200 dark:bg-white/[0.12] border-transparent text-slate-700 dark:text-white'
+                        ? 'bg-[#D6DDD3] dark:bg-white/[0.12] border-transparent text-[#1A201B] dark:text-[#EEF0EC]'
                         : canDownsize
-                        ? 'border-slate-200 dark:border-white/[0.12] text-slate-600 dark:text-slate-300 hover:border-[#7C5CFF]'
-                        : 'opacity-35 border-transparent text-slate-400 cursor-not-allowed'
+                        ? 'border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC] hover:border-[#DEC37E]'
+                        : 'opacity-35 border-transparent text-[#555F56] dark:text-[#9CA69D] cursor-not-allowed'
                     }`}
                   >
                     {r}px
@@ -264,7 +264,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
             type="button"
             onClick={() => onChange(undefined, true)}
             title="Clear custom texture from this surface"
-            className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.06] hover:bg-red-500/15 hover:text-red-500 text-[11px] font-bold shrink-0"
+            className="px-2 py-1 rounded-lg bg-[#D6DDD3] dark:bg-[#1E2420] hover:bg-[#C95E5E]/15 hover:text-[#C95E5E] text-[11px] font-bold shrink-0"
           >
             Clear
           </button>
@@ -274,7 +274,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
       {/* Project Texture Library Picker */}
       {store.customTextures.length > 0 && (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#8E96AB]">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#555F56] dark:text-[#9CA69D]">
             <span>Project Texture Library ({store.customTextures.length})</span>
             <span>Click to assign</span>
           </div>
@@ -286,8 +286,8 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                   key={tex.id}
                   className={`relative group shrink-0 w-16 rounded-lg overflow-hidden border transition-all ${
                     selected
-                      ? 'border-[#7C5CFF] ring-2 ring-[#7C5CFF]/40'
-                      : 'border-slate-200/80 dark:border-white/[0.1] hover:border-slate-400'
+                      ? 'border-[#DEC37E] ring-2 ring-[#DEC37E]/40'
+                      : 'border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#8E9B90]'
                   }`}
                 >
                   <button
@@ -309,7 +309,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                       alt={tex.name}
                       className="w-16 h-12 object-cover block"
                     />
-                    <div className="px-1 py-0.5 bg-white dark:bg-[#151922] text-[9px] font-bold truncate">
+                    <div className="px-1 py-0.5 bg-[#E7ECE5] dark:bg-[#161A17] text-[9px] font-bold truncate">
                       {tex.name}
                     </div>
                   </button>
@@ -323,7 +323,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                       void store.removeCustomTexture(tex.id);
                     }}
                     title="Delete texture from library"
-                    className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/70 text-white opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-opacity"
+                    className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/70 text-white opacity-0 group-hover:opacity-100 hover:bg-[#C95E5E] transition-opacity"
                   >
                     <Trash2 size={9} />
                   </button>
@@ -335,9 +335,9 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
       )}
 
       {!activeMeta && store.customTextures.length === 0 && (
-        <div className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-white/[0.12] text-center space-y-1">
-          <ImageIcon size={16} className="mx-auto text-slate-400" />
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-[#8E96AB]">
+        <div className="p-3 rounded-xl border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-center space-y-1">
+          <ImageIcon size={16} className="mx-auto text-[#555F56] dark:text-[#9CA69D]" />
+          <p className="text-[11px] font-semibold text-[#555F56] dark:text-[#9CA69D]">
             Upload any seamless PNG, JPG, or WebP map. Large textures auto-resize cleanly to power-of-2.
           </p>
         </div>
@@ -345,7 +345,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
 
       {/* Placement, Transform, Bump & Color Controls (visible once a texture is assigned) */}
       {settings.textureId && settings.enabled && (
-        <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-white/[0.08]">
+        <div className="space-y-3 pt-2 border-t border-[#BAC4BB]/70 dark:border-white/[0.08]">
           {/* Flip H / Flip V / Lock Aspect / Reset */}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -354,8 +354,8 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                 onClick={() => patch({ flipX: !settings.flipX }, true)}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                   settings.flipX
-                    ? 'bg-[#7C5CFF]/15 border-[#7C5CFF] text-[#7C5CFF]'
-                    : 'bg-white dark:bg-[#171A23] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                    ? 'bg-[#DEC37E]/18 border-[#DEC37E] text-[#856A28] dark:text-[#DEC37E]'
+                    : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC]'
                 }`}
               >
                 <FlipHorizontal2 size={11} />
@@ -366,8 +366,8 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                 onClick={() => patch({ flipY: !settings.flipY }, true)}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                   settings.flipY
-                    ? 'bg-[#7C5CFF]/15 border-[#7C5CFF] text-[#7C5CFF]'
-                    : 'bg-white dark:bg-[#171A23] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                    ? 'bg-[#DEC37E]/18 border-[#DEC37E] text-[#856A28] dark:text-[#DEC37E]'
+                    : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC]'
                 }`}
               >
                 <FlipVertical2 size={11} />
@@ -383,8 +383,8 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                 }
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                   settings.lockScale !== false
-                    ? 'bg-slate-200/80 dark:bg-white/[0.1] border-transparent text-slate-700 dark:text-slate-200'
-                    : 'bg-white dark:bg-[#171A23] border-slate-200/80 dark:border-white/[0.08] text-slate-500'
+                    ? 'bg-[#D6DDD3] dark:bg-white/[0.1] border-transparent text-[#1A201B] dark:text-[#EEF0EC]'
+                    : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#9CA69D]'
                 }`}
                 title="Lock horizontal & vertical tiling scale together"
               >
@@ -478,14 +478,14 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
           </div>
 
           {/* Bump, Roughness & Color Grading */}
-          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 pt-2 border-t border-[#BAC4BB]/70 dark:border-white/[0.06]">
             <SliderControl
               label="Bump / Normal Relief"
               value={settings.bumpStrength}
               min={0}
               max={1}
               step={0.02}
-              accent="#20B46A"
+              accent="#5A8770"
               display={`${Math.round(settings.bumpStrength * 100)}%`}
               onChange={(v) => patch({ bumpStrength: v })}
             />
@@ -496,7 +496,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               min={0.05}
               max={1.0}
               step={0.02}
-              accent="#20B46A"
+              accent="#5A8770"
               display={`${Math.round(settings.roughness * 100)}%`}
               onChange={(v) => patch({ roughness: v })}
             />
@@ -507,7 +507,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               min={-180}
               max={180}
               step={1}
-              accent="#F59E0B"
+              accent="#DEC37E"
               display={`${settings.hueShift >= 0 ? '+' : ''}${Math.round(settings.hueShift)}°`}
               onChange={(v) => patch({ hueShift: v })}
             />
@@ -518,7 +518,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               min={-1}
               max={1}
               step={0.02}
-              accent="#F59E0B"
+              accent="#DEC37E"
               display={`${settings.saturation >= 0 ? '+' : ''}${Math.round(settings.saturation * 100)}%`}
               onChange={(v) => patch({ saturation: v })}
             />
@@ -529,7 +529,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               min={-0.6}
               max={0.6}
               step={0.02}
-              accent="#F59E0B"
+              accent="#DEC37E"
               display={`${settings.value >= 0 ? '+' : ''}${Math.round(settings.value * 100)}%`}
               onChange={(v) => patch({ value: v })}
             />
@@ -540,7 +540,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               min={0.5}
               max={1.8}
               step={0.02}
-              accent="#F59E0B"
+              accent="#DEC37E"
               display={`${Math.round(settings.contrast * 100)}%`}
               onChange={(v) => patch({ contrast: v })}
             />
@@ -551,13 +551,13 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
               min={0}
               max={1}
               step={0.02}
-              accent="#20B46A"
+              accent="#5A8770"
               display={`${Math.round((settings.diffuseRoughness ?? 0.65) * 100)}%`}
               onChange={(v) => patch({ diffuseRoughness: v })}
             />
 
             <div className="col-span-2 space-y-1">
-              <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <div className="text-[11px] font-semibold text-[#555F56] dark:text-[#CBD4CC]">
                 Weathering / Degrading Form
               </div>
               <div className="grid grid-cols-5 gap-1">
@@ -571,8 +571,8 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                       onClick={() => patch({ weathering: wp.id }, true)}
                       className={`flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[10px] font-bold border transition-colors ${
                         active
-                          ? 'bg-[#20B46A]/18 border-[#20B46A] text-[#20B46A]'
-                          : 'bg-white dark:bg-[#171A23] border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-300'
+                          ? 'bg-[#5A8770]/18 border-[#5A8770] text-[#3E6450] dark:text-[#7FA992]'
+                          : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC]'
                       }`}
                     >
                       <span
@@ -594,7 +594,7 @@ export const SurfaceTextureControls: React.FC<SurfaceTextureControlsProps> = ({
                   min={0.05}
                   max={1}
                   step={0.02}
-                  accent="#20B46A"
+                  accent="#5A8770"
                   display={`${Math.round((settings.weatheringIntensity ?? 0.65) * 100)}%`}
                   onChange={(v) => patch({ weatheringIntensity: v })}
                 />

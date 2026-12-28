@@ -139,7 +139,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
   };
 
   return (
-    <div className="h-dvh w-full overflow-y-auto md:overflow-hidden flex flex-col bg-[#B7D0B2] dark:bg-[#0A160E] text-slate-900 dark:text-[#F4EFE4] transition-colors">
+    <div className="h-dvh w-full overflow-y-auto md:overflow-hidden flex flex-col bg-[#DCE3DA] dark:bg-[#0E110F] text-slate-900 dark:text-[#F0F2EF] transition-colors">
       <div className="w-full max-w-[1920px] mx-auto flex-1 md:min-h-0 flex flex-col px-3 sm:px-7 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.875rem,env(safe-area-inset-bottom))] gap-3 sm:gap-3.5">
         {/* Top Bar */}
         <header className={`shrink-0 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl ${EMBOSSED_PANEL_CLASS}`}>
@@ -173,7 +173,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                 presetsMenuOpen ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
               }`}
             >
-              <Bookmark size={14} className={presetsMenuOpen ? 'text-[#171C18]' : 'text-[#2BB673]'} />
+              <Bookmark size={14} className={presetsMenuOpen ? 'text-[#1B1D19]' : 'text-[#5A8770] dark:text-[#7FA992]'} />
               <span>Presets</span>
               <ChevronDown size={12} />
             </button>
@@ -183,7 +183,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
               onClick={() => store.setShowingAssetVault(true)}
               className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
             >
-              <Box size={14} className="text-[#F3C454]" />
+              <Box size={14} className="text-[#856A28] dark:text-[#DEC37E]" />
               <span>3D Assets ({store.customAssets.length})</span>
             </button>
 
@@ -243,7 +243,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                 title="Load a saved .character.zip or .glb directly into Story Studio"
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs disabled:opacity-50 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARK}`}
               >
-                <UserCheck size={14} className="text-[#2BB673]" />
+                <UserCheck size={14} className="text-[#5A8770] dark:text-[#7FA992]" />
                 <span>{loadingChar ? 'Loading Character…' : 'Load Character'}</span>
               </button>
               <button
@@ -263,7 +263,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
           {store.projects.length === 0 ? (
             <div className={`rounded-2xl p-8 text-center space-y-3 ${EMBOSSED_PANEL_CLASS}`}>
               <p className="text-base font-black">No saved projects yet</p>
-              <p className="text-xs text-slate-600 dark:text-[#9CB0A3]">
+              <p className="text-xs text-slate-600 dark:text-[#9AA39C]">
                 Open Presets at the top to choose a starter template or import a saved file.
               </p>
             </div>
@@ -280,7 +280,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') store.openProject(project.id);
                     }}
-                    className={`group rounded-2xl p-4 flex flex-col justify-between gap-3 text-left cursor-pointer border-[3px] border-[#386047] bg-[#14251B] hover:border-[#F3C454] transition-all shadow-[inset_0_2px_0_rgba(255,255,255,0.1),0_4px_0_rgba(8,17,11,0.5)]`}
+                    className="group rounded-2xl p-4 flex flex-col justify-between gap-3 text-left cursor-pointer border-2 border-[#BAC4BB] dark:border-[#2C352F] bg-[#F3F5F2] dark:bg-[#161A17] hover:border-[#DEC37E] transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_3px_0_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_0_rgba(0,0,0,0.4)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <IconBadge symbol={project.symbol} tint={project.colorHex} size={42} />
@@ -292,7 +292,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                             e.stopPropagation();
                             openExportModal(project.id);
                           }}
-                          className="p-1.5 rounded-lg text-[#8FA597] hover:text-[#F3C454] hover:bg-white/5"
+                          className="p-1.5 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E] hover:bg-black/5 dark:hover:bg-white/5"
                         >
                           <Archive size={14} />
                         </button>
@@ -303,7 +303,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                             e.stopPropagation();
                             store.duplicateProject(project.id);
                           }}
-                          className="p-1.5 rounded-lg text-[#8FA597] hover:text-white hover:bg-white/5"
+                          className="p-1.5 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
                         >
                           <Copy size={14} />
                         </button>
@@ -318,18 +318,18 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                               store.deleteProject(project.id);
                             }
                           }}
-                          className="p-1.5 rounded-lg text-[#8FA597] hover:text-[#F2545B] hover:bg-[#F2545B]/10"
+                          className="p-1.5 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-[#E26D72] hover:bg-[#E26D72]/10"
                         >
                           <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <h3 className="text-lg font-black text-[#FBE69A] group-hover:text-[#FFF5C8] line-clamp-1">
+                      <h3 className="text-lg font-black text-slate-900 dark:text-[#E8DFC5] group-hover:text-[#5A8770] dark:group-hover:text-[#DEC37E] line-clamp-1 transition-colors">
                         {project.name}
                       </h3>
-                      <p className="text-xs text-[#C8DCD0] line-clamp-2">{project.tagline}</p>
-                      <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#9CB0A3] capitalize">
+                      <p className="text-xs text-slate-600 dark:text-[#BAC2BC] line-clamp-2">{project.tagline}</p>
+                      <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-[#9AA39C] capitalize tabular-nums">
                         <span>{project.levels.length} level{project.levels.length === 1 ? '' : 's'}</span>
                         <span aria-hidden="true">·</span>
                         <span>{firstBiome}</span>
@@ -370,14 +370,14 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
             className={`w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <header className="px-5 py-4 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex items-center justify-between gap-3">
+            <header className="px-5 py-4 bg-[#E7ECE5] dark:bg-[#161A17] border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#F3C454] border-2 border-[#2F503B] text-[#171C18] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#DEC37E] border border-[#9B854B]/70 dark:border-[#2C332D] text-[#1B1D19] flex items-center justify-center shrink-0">
                   <FolderOpen size={17} />
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-base font-extrabold truncate">Open Saved World</h2>
-                  <p className="text-[11px] text-slate-600 dark:text-[#9CB0A3] truncate tabular-nums">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9AA39C] truncate tabular-nums">
                     {store.projects.length} saved in this browser
                   </p>
                 </div>
@@ -430,7 +430,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                             store.openProject(project.id);
                           }
                         }}
-                        className="group rounded-2xl p-4 flex flex-col justify-between gap-3 text-left bg-[#D9E7D6] dark:bg-[#101D15] border-2 border-[#365B43] hover:border-[#F3C454] transition-colors cursor-pointer"
+                        className="group rounded-2xl p-4 flex flex-col justify-between gap-3 text-left bg-[#E7ECE5] dark:bg-[#161A17] border-2 border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] transition-colors cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <IconBadge symbol={project.symbol} tint={project.colorHex} size={42} />
@@ -443,7 +443,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                                 setOpenModalVisible(false);
                                 openExportModal(project.id);
                               }}
-                              className="p-1.5 rounded-lg text-slate-500 dark:text-[#8FA597] hover:text-[#1D7F4F] dark:hover:text-[#F3C454] hover:bg-black/5 dark:hover:bg-white/5"
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-[#5A8770] dark:hover:text-[#DEC37E] hover:bg-black/5 dark:hover:bg-white/5"
                             >
                               <Archive size={14} />
                             </button>
@@ -454,7 +454,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                                 e.stopPropagation();
                                 store.duplicateProject(project.id);
                               }}
-                              className="p-1.5 rounded-lg text-slate-500 dark:text-[#8FA597] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
                             >
                               <Copy size={14} />
                             </button>
@@ -469,7 +469,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                                   store.deleteProject(project.id);
                                 }
                               }}
-                              className="p-1.5 rounded-lg text-slate-500 dark:text-[#8FA597] hover:text-[#F2545B] hover:bg-[#F2545B]/10"
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-[#9AA39C] hover:text-[#E26D72] hover:bg-[#E26D72]/10"
                             >
                               <Trash2 size={14} />
                             </button>
@@ -477,10 +477,10 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                         </div>
 
                         <div className="space-y-1">
-                          <h3 className="text-base font-extrabold line-clamp-1 group-hover:text-[#1D7F4F] dark:group-hover:text-[#F3C454] transition-colors">
+                          <h3 className="text-base font-extrabold line-clamp-1 group-hover:text-[#5A8770] dark:group-hover:text-[#DEC37E] transition-colors">
                             {project.name}
                           </h3>
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-[#9CB0A3] capitalize tabular-nums">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-[#9AA39C] capitalize tabular-nums">
                             <span>
                               {project.levels.length} level{project.levels.length === 1 ? '' : 's'}
                             </span>
@@ -508,14 +508,14 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
       {exportTargetProject && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className={`w-full max-w-md rounded-2xl shadow-2xl overflow-hidden ${EMBOSSED_PANEL_CLASS}`}>
-            <header className="px-5 py-4 bg-[#D3E3D0] dark:bg-[#111F16] border-b-2 border-[#365B43] flex items-center justify-between gap-3">
+            <header className="px-5 py-4 bg-[#E7ECE5] dark:bg-[#161A17] border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#F3C454] border-2 border-[#2F503B] text-[#171C18] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#DEC37E] border border-[#9B854B]/70 dark:border-[#2C332D] text-[#1B1D19] flex items-center justify-center shrink-0">
                   <Archive size={17} />
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-sm font-extrabold truncate">Export Compressed .maker</h2>
-                  <p className="text-[11px] text-slate-600 dark:text-[#9CB0A3] truncate">
+                  <p className="text-[11px] text-slate-600 dark:text-[#9AA39C] truncate">
                     Compact gzip archive for sharing or local backup
                   </p>
                 </div>
@@ -532,7 +532,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
 
             <div className="p-5 space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-[#CBE0D2]">
+                <label className="text-xs font-bold text-slate-700 dark:text-[#D7DDD8]">
                   Project to export
                 </label>
                 <select
@@ -541,7 +541,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                     setExportModalProjectId(e.target.value);
                     setLastExportResult(null);
                   }}
-                  className="w-full px-3 py-2 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs font-bold focus:outline-none focus:border-[#F3C454]"
+                  className="w-full px-3 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold focus:outline-none focus:border-[#DEC37E]"
                 >
                   {store.projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -549,7 +549,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                     </option>
                   ))}
                 </select>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#949BB0] tabular-nums pt-0.5">
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#9AA39C] tabular-nums pt-0.5">
                   <span>
                     {exportTargetProject.levels.length} level
                     {exportTargetProject.levels.length === 1 ? '' : 's'}
@@ -566,7 +566,7 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-[#CBE0D2]">
+                <label className="text-xs font-bold text-slate-700 dark:text-[#D7DDD8]">
                   Creator or backup label (optional)
                 </label>
                 <input
@@ -574,23 +574,23 @@ export const ProjectBrowser: React.FC<{ store: MakerStore }> = ({ store }) => {
                   value={exportAuthor}
                   onChange={(e) => setExportAuthor(e.target.value)}
                   placeholder="e.g. Matt · v1 backup"
-                  className="w-full px-3 py-2 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs font-semibold focus:outline-none focus:border-[#F3C454]"
+                  className="w-full px-3 py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-semibold focus:outline-none focus:border-[#DEC37E]"
                 />
               </div>
 
-              <label className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl bg-[#D1E2CE] dark:bg-[#0F1C14] border-2 border-[#365B43] text-xs font-semibold cursor-pointer">
+              <label className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-semibold cursor-pointer">
                 <span>Include custom 3D `.glb` models &amp; textures</span>
                 <input
                   type="checkbox"
                   checked={exportIncludeAssets}
                   onChange={(e) => setExportIncludeAssets(e.target.checked)}
-                  className="accent-[#2BB673] w-4 h-4 shrink-0"
+                  className="accent-[#5A8770] w-4 h-4 shrink-0"
                 />
               </label>
 
               {lastExportResult && (
-                <div className="p-3 rounded-xl bg-[#20B46A]/12 border-2 border-[#264733] text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-extrabold text-[#20B46A]">
+                <div className="p-3 rounded-xl bg-[#5A8770]/15 border border-[#5A8770]/40 text-xs space-y-1">
+                  <div className="flex items-center gap-1.5 font-extrabold text-[#49725D] dark:text-[#8BB59D]">
                     <CheckCircle2 size={14} />
                     <span>Exported {lastExportResult.filename}</span>
                   </div>

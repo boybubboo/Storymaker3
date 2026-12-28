@@ -52,12 +52,12 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md h-full bg-[#F1F7EF] dark:bg-[#112018] border-l-2 border-[#365B43] text-slate-900 dark:text-[#F4EFE4] flex flex-col shadow-2xl overflow-hidden"
+        className="w-full max-w-md h-full bg-[#F3F5F2] dark:bg-[#111412] border-l border-[#BAC4BB] dark:border-[#2C352F] text-[#1A201B] dark:text-[#EEF0EC] flex flex-col shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b-2 border-[#365B43] bg-[#E3EEE0] dark:bg-[#0C1811]">
+        <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#161A17]">
           <div className="flex items-center gap-2">
-            <Lock size={15} className="text-[#D99B26] dark:text-[#F3C454]" />
+            <Lock size={15} className="text-[#856A28] dark:text-[#DEC37E]" />
             <span className="text-sm font-black uppercase tracking-wider">
               Building Style Lock
             </span>
@@ -74,7 +74,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
 
         <div className="flex-1 overflow-y-auto maker-scroll p-4 space-y-4">
           <div className="space-y-1.5">
-            <div className="text-[11px] font-black uppercase tracking-wider text-[#3C5C47] dark:text-[#9CB8A5]">
+            <div className="text-[11px] font-black uppercase tracking-wider text-[#555F56] dark:text-[#9CA69D]">
               Quick Presets
             </div>
             <div className="grid grid-cols-1 gap-1.5">
@@ -85,10 +85,10 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                     key={preset.id}
                     type="button"
                     onClick={() => setDraft({ ...preset.lock })}
-                    className={`px-3 py-2 rounded-xl border-2 text-left text-xs font-extrabold flex items-center justify-between transition-colors ${
+                    className={`px-3 py-2 rounded-xl border text-left text-xs font-extrabold flex items-center justify-between transition-colors ${
                       active
-                        ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                        : 'bg-[#D1E2CE] dark:bg-[#17291E] border-[#365B43] hover:border-[#F3C454]'
+                        ? 'bg-[#DEC37E] border-[#B49A52] text-[#1B1D19]'
+                        : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]/60'
                     }`}
                   >
                     <span>{preset.label}</span>
@@ -101,7 +101,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
 
           <div className="space-y-2">
             <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB8A5]">
+              <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                 Wall Material
               </span>
               <select
@@ -113,7 +113,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                     wallMaterial: e.target.value as AiBuildingStyleLock['wallMaterial'],
                   }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0C1811] border-2 border-[#365B43] text-xs font-bold"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold"
               >
                 {BUILDING_MATERIALS.map((mat) => (
                   <option key={mat.id} value={mat.id}>
@@ -124,7 +124,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB8A5]">
+              <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                 Roof Material
               </span>
               <select
@@ -136,7 +136,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                     roofMaterial: e.target.value as AiBuildingStyleLock['roofMaterial'],
                   }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0C1811] border-2 border-[#365B43] text-xs font-bold"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold"
               >
                 {BUILDING_MATERIALS.map((mat) => (
                   <option key={mat.id} value={mat.id}>
@@ -147,7 +147,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB8A5]">
+              <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                 Foundation Material
               </span>
               <select
@@ -159,7 +159,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                     foundationMaterial: e.target.value as AiBuildingStyleLock['foundationMaterial'],
                   }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0C1811] border-2 border-[#365B43] text-xs font-bold"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold"
               >
                 {BUILDING_MATERIALS.map((mat) => (
                   <option key={mat.id} value={mat.id}>
@@ -171,7 +171,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB8A5]">
+            <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
               Door Style
             </span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -180,10 +180,10 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                   key={door}
                   type="button"
                   onClick={() => setDraft((prev) => ({ ...prev, presetName: undefined, doorStyle: door }))}
-                  className={`py-2 rounded-xl border-2 text-xs font-extrabold capitalize ${
+                  className={`py-2 rounded-xl border text-xs font-extrabold capitalize ${
                     draft.doorStyle === door
-                      ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                      : 'bg-[#D1E2CE] dark:bg-[#17291E] border-[#365B43]'
+                      ? 'bg-[#DEC37E] border-[#B49A52] text-[#1B1D19]'
+                      : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F]'
                   }`}
                 >
                   {door}
@@ -193,7 +193,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB8A5]">
+            <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
               Window Style
             </span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -202,10 +202,10 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                   key={opt.id}
                   type="button"
                   onClick={() => setDraft((prev) => ({ ...prev, presetName: undefined, windowStyle: opt.id }))}
-                  className={`py-2 rounded-xl border-2 text-xs font-extrabold ${
+                  className={`py-2 rounded-xl border text-xs font-extrabold ${
                     draft.windowStyle === opt.id
-                      ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                      : 'bg-[#D1E2CE] dark:bg-[#17291E] border-[#365B43]'
+                      ? 'bg-[#DEC37E] border-[#B49A52] text-[#1B1D19]'
+                      : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F]'
                   }`}
                 >
                   {opt.label}
@@ -215,7 +215,7 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-[#3C5C47] dark:text-[#9CB8A5]">
+            <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
               Weathering &amp; Moss
             </span>
             <div className="grid grid-cols-3 gap-1.5">
@@ -232,10 +232,10 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
                       mossiness: w.mossiness,
                     }))
                   }
-                  className={`py-2 rounded-xl border-2 text-xs font-extrabold ${
+                  className={`py-2 rounded-xl border text-xs font-extrabold ${
                     draft.weatheringMood === w.id
-                      ? 'bg-[#F3C454] border-[#2F503B] text-[#171C18]'
-                      : 'bg-[#D1E2CE] dark:bg-[#17291E] border-[#365B43]'
+                      ? 'bg-[#DEC37E] border-[#B49A52] text-[#1B1D19]'
+                      : 'bg-[#E7ECE5] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F]'
                   }`}
                 >
                   {w.label}
@@ -245,18 +245,18 @@ export const BuildingStylePickerDrawer: React.FC<BuildingStylePickerDrawerProps>
           </div>
         </div>
 
-        <div className="shrink-0 p-4 border-t-2 border-[#365B43] bg-[#E3EEE0] dark:bg-[#0C1811] flex gap-2">
+        <div className="shrink-0 p-4 border-t border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#161A17] flex gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl border-2 border-[#365B43] bg-[#D1E2CE] dark:bg-[#17291E] text-xs font-black uppercase"
+            className="flex-1 py-2.5 rounded-xl border border-[#BAC4BB] dark:border-[#2C352F] bg-[#E7ECE5] dark:bg-[#1E2420] text-xs font-black uppercase"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => onLockAndSendToAi(draft)}
-            className="flex-1 py-2.5 rounded-xl border-2 border-[#2F503B] bg-[#F3C454] hover:bg-[#F7D174] text-[#171C18] text-xs font-black uppercase"
+            className="flex-1 py-2.5 rounded-xl border border-[#B49A52] bg-[#DEC37E] hover:bg-[#E5CC8D] text-[#1B1D19] text-xs font-black uppercase"
           >
             Lock &amp; Apply
           </button>

@@ -371,27 +371,31 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
   const activeColor =
     snap.targetAnchor === 'auto'
-      ? '#5EC8F2'
+      ? '#8EB6CD'
       : activeDef
       ? SMART_SNAP_GROUP_COLORS[activeDef.group]
-      : '#9CB0A3';
+      : '#9AA39C';
 
   return (
-    <div className="rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+    <div className="rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden">
       {/* Compact Header Row — stays calm until Live Poser is switched ON */}
       <div className="px-2.5 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Magnet
             size={12}
-            className={snap.enabled ? 'text-[#F3C454] shrink-0' : 'text-[#2BB673] shrink-0'}
+            className={
+              snap.enabled
+                ? 'text-[#856A28] dark:text-[#DEC37E] shrink-0'
+                : 'text-[#2D4F3E] dark:text-[#8BB59D] shrink-0'
+            }
           />
           <div className="min-w-0">
-            <div className="text-[10.5px] font-black uppercase tracking-wider text-slate-800 dark:text-[#DCE8DC] truncate">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-[#DCE2DC] truncate">
               {standaloneTab ? 'Smart Snap' : 'Live Poser'}
             </div>
             {snap.enabled && (
               <div
-                className="text-[9.5px] font-bold truncate"
+                className="text-[10px] font-bold truncate"
                 style={{ color: activeColor }}
               >
                 Stick to: {activeLabel}
@@ -409,10 +413,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               ? 'Turn off Smart Snap magnets'
               : 'Enable Live Poser with compact color-coded dots and magnetic surface snapping'
           }
-          className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition-colors shrink-0 ${
+          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-colors shrink-0 ${
             snap.enabled
-              ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/40'
-              : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+              ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]/60'
+              : 'bg-[#DCE3DA]/80 dark:bg-[#111412] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
           }`}
         >
           {snap.enabled ? 'On' : 'Off'}
@@ -421,23 +425,23 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
       {/* Contextual Smart Snap Drawer — revealed only when Live Poser is active */}
       {snap.enabled && (
-        <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/55 space-y-2.5">
+        <div className="px-2.5 pb-2.5 pt-2 border-t border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-2.5">
           {/* Stick To header + view switch */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
               Stick To
             </span>
-            <div className="inline-flex rounded-lg p-0.5 bg-[#C3D7C0]/70 dark:bg-[#13241A] border border-[#365B43]">
+            <div className="inline-flex rounded-lg p-0.5 bg-[#DCE3DA]/80 dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F]">
               <button
                 type="button"
                 onClick={() => {
                   setChartTab('face');
                   onSetPinZone?.('headFace');
                 }}
-                className={`px-2 py-0.5 rounded-md text-[9.5px] font-black transition-colors ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition-colors ${
                   chartTab === 'face'
-                    ? 'bg-[#F3C454] text-[#171C18]'
-                    : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[#DEC37E] text-[#171C18]'
+                    : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 Face
@@ -448,10 +452,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   setChartTab('body');
                   onSetPinAdjustActive?.(false);
                 }}
-                className={`px-2 py-0.5 rounded-md text-[9.5px] font-black transition-colors ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition-colors ${
                   chartTab === 'body'
-                    ? 'bg-[#5EC8F2] text-[#0D1A12]'
-                    : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[#8EB6CD] text-[#0E110F]'
+                    : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 Body
@@ -474,10 +478,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   }
                 }}
                 title="Calibrate permanent 66-pin Character Body Map across Face, Torso, Back, Arms & Legs"
-                className={`px-2 py-0.5 rounded-md text-[9.5px] font-black transition-colors ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition-colors ${
                   chartTab === 'bodyMap'
-                    ? 'bg-[#F97316] text-[#171C18]'
-                    : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[#DFB684] text-[#171C18]'
+                    : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 Body Map
@@ -486,12 +490,12 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
           </div>
 
           {/* Isolated Target Chart */}
-          <div className="relative rounded-lg bg-[#E6F0E4]/70 dark:bg-[#09130D] border border-[#365B43]/80 p-1.5">
+          <div className="relative rounded-lg bg-[#DCE3DA]/70 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] p-1.5">
             {chartTab === 'face' ? (
               <div className="relative">
                 {/* Subtle Front / Side Profile toggle for Face & Depth inspection */}
                 <div
-                  className="absolute top-0.5 right-0.5 z-10 inline-flex rounded p-0.5 bg-[#D1E2CE]/90 dark:bg-[#102016]/95 border border-[#365B43]/80"
+                  className="absolute top-0.5 right-0.5 z-10 inline-flex rounded p-0.5 bg-[#E7ECE5]/95 dark:bg-[#161A17]/95 border border-[#BAC4BB] dark:border-[#2C352F]"
                   role="group"
                   aria-label="Face chart angle"
                 >
@@ -499,10 +503,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     type="button"
                     onClick={() => setFaceChartView('front')}
                     aria-pressed={faceChartView === 'front'}
-                    className={`px-1.5 py-0.5 rounded-[3px] text-[8.5px] font-black leading-none whitespace-nowrap shrink-0 transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-extrabold leading-none whitespace-nowrap shrink-0 transition-colors ${
                       faceChartView === 'front'
-                        ? 'bg-[#F3C454] text-[#171C18]'
-                        : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-[#DEC37E] text-[#171C18]'
+                        : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     Front
@@ -512,10 +516,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     onClick={() => setFaceChartView('side')}
                     aria-pressed={faceChartView === 'side'}
                     title="Inspect vertical Height and forward Depth (e.g. muzzle/nose and tall ears) from the side"
-                    className={`px-1.5 py-0.5 rounded-[3px] text-[8.5px] font-black leading-none whitespace-nowrap shrink-0 transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-extrabold leading-none whitespace-nowrap shrink-0 transition-colors ${
                       faceChartView === 'side'
-                        ? 'bg-[#5EC8F2] text-[#09130D]'
-                        : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-[#8EB6CD] text-[#0E110F]'
+                        : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     Side
@@ -535,8 +539,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       cy="49"
                       rx="29"
                       ry="34"
-                      fill="rgba(54, 91, 67, 0.24)"
-                      stroke="rgba(156, 199, 170, 0.45)"
+                      fill="rgba(154, 163, 156, 0.14)"
+                      stroke="rgba(154, 163, 156, 0.42)"
                       strokeWidth="1.2"
                     />
                     <ellipse
@@ -544,8 +548,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       cy="46"
                       rx="4.2"
                       ry="8"
-                      fill="rgba(54, 91, 67, 0.22)"
-                      stroke="rgba(156, 199, 170, 0.35)"
+                      fill="rgba(154, 163, 156, 0.12)"
+                      stroke="rgba(154, 163, 156, 0.35)"
                       strokeWidth="1"
                     />
                     <ellipse
@@ -553,13 +557,13 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       cy="46"
                       rx="4.2"
                       ry="8"
-                      fill="rgba(54, 91, 67, 0.22)"
-                      stroke="rgba(156, 199, 170, 0.35)"
+                      fill="rgba(154, 163, 156, 0.12)"
+                      stroke="rgba(154, 163, 156, 0.35)"
                       strokeWidth="1"
                     />
                     <path
                       d="M40 80 L40 94 M60 80 L60 94"
-                      stroke="rgba(156, 199, 170, 0.35)"
+                      stroke="rgba(154, 163, 156, 0.35)"
                       strokeWidth="1.2"
                     />
                     {/* Subtle facial orientation guides */}
@@ -568,14 +572,14 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       y1="18"
                       x2="50"
                       y2="82"
-                      stroke="rgba(156, 199, 170, 0.14)"
+                      stroke="rgba(154, 163, 156, 0.16)"
                       strokeDasharray="2 2"
                       strokeWidth="0.8"
                     />
                     <path
                       d="M43 64 Q50 67 57 64"
                       fill="none"
-                      stroke="rgba(156, 199, 170, 0.32)"
+                      stroke="rgba(154, 163, 156, 0.32)"
                       strokeWidth="1"
                     />
                     <text
@@ -583,7 +587,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       y="14"
                       textAnchor="middle"
                       fontSize="4.5"
-                      fill="rgba(156, 199, 170, 0.68)"
+                      fill="rgba(154, 163, 156, 0.68)"
                       fontWeight="700"
                     >
                       FRONT
@@ -629,7 +633,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                                 y1={baseCy}
                                 x2={cx}
                                 y2={cy}
-                                stroke="rgba(249, 115, 22, 0.72)"
+                                stroke="rgba(201, 148, 90, 0.72)"
                                 strokeDasharray="1.5 1.2"
                                 strokeWidth="0.9"
                               />
@@ -637,7 +641,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                                 cx={baseCx}
                                 cy={baseCy}
                                 r={1.3}
-                                fill="rgba(251, 146, 60, 0.55)"
+                                fill="rgba(223, 182, 132, 0.55)"
                               />
                             </>
                           )}
@@ -648,7 +652,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                               cy={cy}
                               r={selected ? 7.6 : 5.3}
                               fill="none"
-                              stroke={isBridged && !hasSaved ? '#F97316' : '#EF4444'}
+                              stroke={isBridged && !hasSaved ? '#C9945A' : '#B4535A'}
                               strokeWidth="1.15"
                               strokeDasharray={hasPinOffset && !hasSaved ? '2 1.2' : undefined}
                               opacity={0.92}
@@ -670,7 +674,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                             cy={cy}
                             r={selected ? 4.2 : 3.2}
                             fill={col}
-                            stroke="#09130D"
+                            stroke="#161A17"
                             strokeWidth="1"
                             opacity={selected ? 1 : 0.78}
                           />
@@ -688,8 +692,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     {/* Clean stylized side-profile silhouette facing right (+Out Depth) */}
                     <path
                       d="M35 80 C24 72, 19 57, 20 43 C21 24, 34 15, 49 15 C63 15, 70 24, 71 36 L72 44 L78 51 L72 55 L73 62 L70 67 L71 72 C68 78, 60 80, 52 79 L48 79 L48 94 M35 80 L35 94"
-                      fill="rgba(54, 91, 67, 0.24)"
-                      stroke="rgba(156, 199, 170, 0.45)"
+                      fill="rgba(154, 163, 156, 0.14)"
+                      stroke="rgba(154, 163, 156, 0.42)"
                       strokeWidth="1.2"
                       strokeLinejoin="round"
                     />
@@ -699,13 +703,13 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       cy="46"
                       rx="4.2"
                       ry="7.8"
-                      fill="rgba(54, 91, 67, 0.2)"
-                      stroke="rgba(156, 199, 170, 0.35)"
+                      fill="rgba(154, 163, 156, 0.12)"
+                      stroke="rgba(154, 163, 156, 0.35)"
                       strokeWidth="1"
                     />
                     <path
                       d="M66 64 L72 64"
-                      stroke="rgba(156, 199, 170, 0.35)"
+                      stroke="rgba(154, 163, 156, 0.35)"
                       strokeWidth="1"
                       strokeLinecap="round"
                     />
@@ -714,7 +718,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       y1="15"
                       x2="48"
                       y2="82"
-                      stroke="rgba(156, 199, 170, 0.14)"
+                      stroke="rgba(154, 163, 156, 0.16)"
                       strokeDasharray="2 2"
                       strokeWidth="0.8"
                     />
@@ -723,7 +727,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       y1="50"
                       x2="90"
                       y2="50"
-                      stroke="rgba(156, 199, 170, 0.12)"
+                      stroke="rgba(154, 163, 156, 0.14)"
                       strokeDasharray="2 2"
                       strokeWidth="0.8"
                     />
@@ -732,7 +736,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       y="14"
                       textAnchor="start"
                       fontSize="4.3"
-                      fill="rgba(156, 199, 170, 0.65)"
+                      fill="rgba(154, 163, 156, 0.68)"
                       fontWeight="700"
                     >
                       BACK
@@ -742,7 +746,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       y="93"
                       textAnchor="end"
                       fontSize="4.3"
-                      fill="rgba(94, 200, 242, 0.8)"
+                      fill="rgba(142, 182, 205, 0.85)"
                       fontWeight="700"
                     >
                       OUT (+Z) →
@@ -828,7 +832,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                                 y1={slot.y}
                                 x2={cx}
                                 y2={cy}
-                                stroke="rgba(249, 115, 22, 0.72)"
+                                stroke="rgba(201, 148, 90, 0.72)"
                                 strokeDasharray="1.5 1.2"
                                 strokeWidth="0.9"
                               />
@@ -836,7 +840,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                                 cx={slot.x}
                                 cy={slot.y}
                                 r={1.3}
-                                fill="rgba(251, 146, 60, 0.55)"
+                                fill="rgba(223, 182, 132, 0.55)"
                               />
                             </>
                           )}
@@ -847,7 +851,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                               cy={cy}
                               r={selected ? 7.6 : 5.3}
                               fill="none"
-                              stroke={isBridged && !hasSaved ? '#F97316' : '#EF4444'}
+                              stroke={isBridged && !hasSaved ? '#C9945A' : '#B4535A'}
                               strokeWidth="1.15"
                               strokeDasharray={hasPinOffset && !hasSaved ? '2 1.2' : undefined}
                               opacity={0.92}
@@ -869,7 +873,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                             cy={cy}
                             r={selected ? 4.2 : 3.2}
                             fill={col}
-                            stroke="#09130D"
+                            stroke="#161A17"
                             strokeWidth="1"
                             opacity={selected ? 1 : 0.78}
                           />
@@ -891,21 +895,21 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   cx="50"
                   cy="11"
                   r="6.2"
-                  fill="rgba(54, 91, 67, 0.25)"
-                  stroke="rgba(156, 199, 170, 0.4)"
+                  fill="rgba(154, 163, 156, 0.15)"
+                  stroke="rgba(154, 163, 156, 0.42)"
                   strokeWidth="1"
                 />
                 <path
                   d="M34 21 L66 21 L62 56 L38 56 Z"
-                  fill="rgba(54, 91, 67, 0.25)"
-                  stroke="rgba(156, 199, 170, 0.45)"
+                  fill="rgba(154, 163, 156, 0.15)"
+                  stroke="rgba(154, 163, 156, 0.42)"
                   strokeWidth="1.1"
                 />
                 {/* Arms (exact bilateral symmetry) */}
                 <path
                   d="M34 23 L22 39 L16 52 M66 23 L78 39 L84 52"
                   fill="none"
-                  stroke="rgba(156, 199, 170, 0.38)"
+                  stroke="rgba(154, 163, 156, 0.36)"
                   strokeWidth="4.2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -914,7 +918,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                 <path
                   d="M42 56 L39 74 L37 88 M58 56 L61 74 L63 88"
                   fill="none"
-                  stroke="rgba(156, 199, 170, 0.38)"
+                  stroke="rgba(154, 163, 156, 0.36)"
                   strokeWidth="4.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -924,7 +928,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   y="17"
                   textAnchor="middle"
                   fontSize="4.6"
-                  fill="rgba(156, 199, 170, 0.72)"
+                  fill="rgba(154, 163, 156, 0.72)"
                   fontWeight="700"
                 >
                   BACK
@@ -963,7 +967,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                           cy={cy}
                           r={selected ? 7.6 : 5.3}
                           fill="none"
-                          stroke="#EF4444"
+                          stroke="#B4535A"
                           strokeWidth="1.15"
                           strokeDasharray={hasPinOffset && !hasSaved ? '2 1.2' : undefined}
                           opacity={0.92}
@@ -985,7 +989,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         cy={cy}
                         r={selected ? 4.3 : 3.3}
                         fill={col}
-                        stroke="#09130D"
+                        stroke="#161A17"
                         strokeWidth="1"
                         opacity={selected ? 1 : 0.82}
                       />
@@ -997,8 +1001,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               /* Categorized 66-Pin Character Body Map Zone Explorer */
               <div className="space-y-1.5">
                 {/* Persistence + Face Rig Auto-Bridge status bar */}
-                <div className="flex items-center justify-between gap-1.5 px-0.5 text-[9px]">
-                  <span className="font-extrabold text-orange-900 dark:text-[#FDBA74] truncate">
+                <div className="flex items-center justify-between gap-1.5 px-0.5 text-[10px]">
+                  <span className="font-extrabold text-[#8E5B28] dark:text-[#DFB684] truncate">
                     {bodyMapContext?.hasLinkedAsset
                       ? `Saved to ${bodyMapContext.assetName ?? 'Character'}`
                       : 'Scene Body Map'}
@@ -1007,9 +1011,9 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     {bridgedIds.size > 0 && (
                       <span
                         title="Facial landmarks from Face Setup are automatically synced into this Body Map with zero duplicate work"
-                        className="px-1.5 py-0.5 rounded bg-[#F97316]/15 border border-[#F97316]/50 text-orange-900 dark:text-[#FDBA74] font-extrabold text-[8.5px] inline-flex items-center gap-1"
+                        className="px-1.5 py-0.5 rounded bg-[#C9945A]/15 border border-[#C9945A]/45 text-[#8E5B28] dark:text-[#DFB684] font-extrabold text-[10px] inline-flex items-center gap-1"
                       >
-                        <Sparkles size={8.5} />
+                        <Sparkles size={9} />
                         <span>Face Rig ({bridgedIds.size})</span>
                       </span>
                     )}
@@ -1023,10 +1027,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                           onSetPinAdjustActive(next);
                         }}
                         aria-pressed={pinAdjustActive}
-                        className={`px-1.5 py-0.5 rounded border text-[8.5px] font-extrabold transition-colors ${
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-extrabold transition-colors ${
                           pinAdjustActive
-                            ? 'bg-[#F97316]/20 text-orange-950 dark:text-[#FDE047] border-[#F97316]/80'
-                            : 'bg-transparent text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                            ? 'bg-[#C9945A]/20 text-[#8E5B28] dark:text-[#DEC37E] border-[#C9945A]/70'
+                            : 'bg-transparent text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                         }`}
                       >
                         {pinAdjustActive ? '3D Pins On' : 'Show 3D Pins'}
@@ -1060,16 +1064,16 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         }}
                         title={z.label}
                         aria-pressed={isActive}
-                        className={`py-1 px-1 rounded-md border text-[9px] font-black transition-colors flex flex-col items-center justify-center leading-tight ${
+                        className={`py-1 px-1 rounded-md border text-[10px] font-extrabold transition-colors flex flex-col items-center justify-center leading-tight ${
                           isActive
-                            ? 'bg-[#F97316] text-[#171C18] border-[#171C18]/30'
-                            : 'bg-[#D1E2CE]/80 dark:bg-[#13241A] text-slate-700 dark:text-[#B9CEBF] border-[#365B43]/80 hover:border-[#F97316]'
+                            ? 'bg-[#DFB684] text-[#171C18] border-[#A88B44]/50'
+                            : 'bg-[#E7ECE5]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#C4CCC5] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#C9945A]'
                         }`}
                       >
                         <span className="truncate w-full text-center">{z.shortLabel}</span>
                         <span
-                          className={`text-[8px] font-mono tabular-nums ${
-                            isActive ? 'text-[#09130D]/80' : 'text-slate-500 dark:text-[#7D9686]'
+                          className={`text-[10px] font-mono tabular-nums ${
+                            isActive ? 'text-[#171C18]/80' : 'text-slate-500 dark:text-[#849088]'
                           }`}
                         >
                           {calibratedCount}/{z.anchorIds.length}
@@ -1106,10 +1110,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                             ? `${def.label} (calibrated & saved)`
                             : def.label
                         }
-                        className={`px-1.5 py-1 rounded-md border text-[9.5px] font-extrabold text-left inline-flex items-center justify-between gap-1 transition-colors ${
+                        className={`px-1.5 py-1 rounded-md border text-[10px] font-extrabold text-left inline-flex items-center justify-between gap-1 transition-colors ${
                           selected
-                            ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/40'
-                            : 'bg-[#D6E6D3]/85 dark:bg-[#122218] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/75 hover:border-[#F97316]'
+                            ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]/60'
+                            : 'bg-[#E7ECE5]/85 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#C9945A]'
                         }`}
                       >
                         <span className="truncate">{def.shortLabel}</span>
@@ -1119,8 +1123,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                               selected
                                 ? 'bg-[#171C18]'
                                 : isBridged && !isCustomSaved
-                                ? 'bg-[#F97316]'
-                                : 'bg-[#EF4444]'
+                                ? 'bg-[#C9945A]'
+                                : 'bg-[#B4535A]'
                             }`}
                           />
                         )}
@@ -1132,8 +1136,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
             )}
 
             {/* Quiet active target readout & Facial Pin adjust toggle inside the corner */}
-            <div className="mt-1 px-1 flex items-center justify-between gap-1.5 text-[9.5px]">
-              <span className="font-bold text-slate-700 dark:text-[#DCE8DC] inline-flex items-center gap-1.5 truncate">
+            <div className="mt-1 px-1 flex items-center justify-between gap-1.5 text-[10px]">
+              <span className="font-bold text-slate-700 dark:text-[#DCE2DC] inline-flex items-center gap-1.5 truncate">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: activeColor }}
@@ -1160,10 +1164,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     }}
                     aria-pressed={pinAdjustActive}
                     title="Reposition facial magnetic pins in 3D or by sliders (for animal ears, muzzles, or stylized heads)"
-                    className={`px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold inline-flex items-center gap-1 transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors ${
                       pinAdjustActive
-                        ? 'bg-[#F97316]/20 text-orange-950 dark:text-[#FDE047] border-[#F97316]/80'
-                        : 'bg-transparent text-slate-600 dark:text-[#9CB0A3] border-[#365B43]/70 hover:border-[#F3C454] hover:text-[#F3C454]'
+                        ? 'bg-[#C9945A]/20 text-[#8E5B28] dark:text-[#DEC37E] border-[#C9945A]/70'
+                        : 'bg-transparent text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] hover:text-[#856A28] dark:hover:text-[#DEC37E]'
                     }`}
                   >
                     <SlidersHorizontal size={9} />
@@ -1174,7 +1178,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   <button
                     type="button"
                     onClick={() => patchSnap({ targetAnchor: null })}
-                    className="inline-flex items-center gap-0.5 font-bold text-slate-500 dark:text-[#9CB0A3] hover:text-[#F3C454] shrink-0"
+                    className="inline-flex items-center gap-0.5 font-bold text-slate-500 dark:text-[#9AA39C] hover:text-[#856A28] dark:hover:text-[#DEC37E] shrink-0"
                   >
                     <RotateCcw size={9} />
                     <span>Clear</span>
@@ -1247,14 +1251,14 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
             ];
 
             return (
-              <div className="rounded-lg bg-[#C9DEC6]/80 dark:bg-[#0D1C13] border border-[#F97316]/55 p-2 space-y-2">
+              <div className="rounded-lg bg-[#DCE3DA]/80 dark:bg-[#111412] border border-[#C9945A]/50 p-2 space-y-2">
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="min-w-0">
-                    <div className="text-[9.5px] font-black uppercase tracking-wider text-orange-900 dark:text-[#FACC15] truncate">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E5B28] dark:text-[#DEC37E] truncate">
                       {editableAnchor ? `${editableAnchor.label} Pin` : 'Pick a pin'}
                     </div>
                     {editableAnchor && (
-                      <div className="text-[8.5px] font-semibold text-slate-600 dark:text-[#86A896] truncate">
+                      <div className="text-[10px] font-semibold text-slate-600 dark:text-[#849088] truncate">
                         {isBridgedPin && !isSavedPin
                           ? 'Auto-synced from Face Setup'
                           : hasPair && pinMirrorPaired && oppId
@@ -1272,10 +1276,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         onClick={() => onSetPinSurfaceConform(!pinSurfaceConform)}
                         aria-pressed={pinSurfaceConform}
                         title="Mesh Glue: dragged pins automatically slide across the 3D skin surface and align with outward normals (hold Shift to adjust depth manually)"
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                           pinSurfaceConform
-                            ? 'bg-[#F97316]/25 text-orange-950 dark:text-[#FDE047] border-[#F97316]/80'
-                            : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                            ? 'bg-[#C9945A]/20 text-[#8E5B28] dark:text-[#DEC37E] border-[#C9945A]/70'
+                            : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                         }`}
                       >
                         <Magnet size={9} />
@@ -1288,10 +1292,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         onClick={() => onSetPinPalmPreview(!pinPalmPreview)}
                         aria-pressed={pinPalmPreview}
                         title="Show 3D translucent ghost palm at exact contact distance on the selected pin"
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                           pinPalmPreview
-                            ? 'bg-[#F3C454]/25 text-amber-950 dark:text-[#FDE68A] border-[#F3C454]/80'
-                            : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                            ? 'bg-[#DEC37E]/25 text-[#856A28] dark:text-[#DEC37E] border-[#A88B44]/60'
+                            : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                         }`}
                       >
                         <Hand size={9} />
@@ -1304,10 +1308,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         onClick={() => onSetPinMirrorPaired(!pinMirrorPaired)}
                         aria-pressed={pinMirrorPaired}
                         title="Keep left and right pins symmetric as you move them"
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                           pinMirrorPaired
-                            ? 'bg-[#FB923C]/20 text-orange-950 dark:text-[#FED7AA] border-[#FB923C]/75'
-                            : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43]'
+                            ? 'bg-[#DFB684]/20 text-[#8E5B28] dark:text-[#DFB684] border-[#C9945A]/65'
+                            : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                         }`}
                       >
                         <FlipHorizontal2 size={9} />
@@ -1319,7 +1323,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         type="button"
                         onClick={() => commitOffset(null)}
                         title={`Reset ${editableAnchor.label} pin to default spot`}
-                        className="px-1.5 py-0.5 rounded text-[9px] font-extrabold border bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] whitespace-nowrap shrink-0 transition-colors"
+                        className="px-1.5 py-0.5 rounded text-[10px] font-extrabold border bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] hover:text-[#856A28] dark:hover:text-[#DEC37E] whitespace-nowrap shrink-0 transition-colors"
                       >
                         Reset
                       </button>
@@ -1341,7 +1345,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                               ? `Reset calibrated pins in ${BODY_MAP_ZONE_BY_ID[activeBodyZone]?.label}`
                               : 'Reset all custom facial pin positions for this character'
                           }
-                          className="px-1.5 py-0.5 rounded text-[9px] font-extrabold border bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-600 dark:text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] whitespace-nowrap shrink-0 transition-colors"
+                          className="px-1.5 py-0.5 rounded text-[10px] font-extrabold border bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-600 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] hover:text-[#856A28] dark:hover:text-[#DEC37E] whitespace-nowrap shrink-0 transition-colors"
                         >
                           Reset {isBodyMapMode ? 'Zone' : 'All'} ({customCountInZone})
                         </button>
@@ -1351,8 +1355,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
                 {/* Orthographic Profile Lock Switcher — exact flat Front/Side/Top views while panning & zooming */}
                 {onChangeOrthoLockMode && (
-                  <div className="flex items-center justify-between gap-1.5 rounded-md bg-[#E6F0E4]/70 dark:bg-[#102016] border border-[#365B43]/80 p-1">
-                    <span className="text-[8.5px] font-black uppercase tracking-wider text-orange-900 dark:text-[#FDBA74] inline-flex items-center gap-1 pl-0.5 shrink-0">
+                  <div className="flex items-center justify-between gap-1.5 rounded-md bg-[#E7ECE5]/75 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] p-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E5B28] dark:text-[#DFB684] inline-flex items-center gap-1 pl-0.5 shrink-0">
                       <Scan size={9} />
                       <span>Profile</span>
                     </span>
@@ -1378,12 +1382,12 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                             title={opt.title}
                             aria-pressed={activeOpt}
                             onClick={() => onChangeOrthoLockMode(opt.id)}
-                            className={`py-0.5 px-1 rounded text-[8.5px] font-black leading-tight transition-colors ${
+                            className={`py-0.5 px-1 rounded text-[10px] font-extrabold leading-tight transition-colors ${
                               activeOpt
                                 ? opt.id === 'off'
-                                  ? 'bg-[#365B43] text-white'
-                                  : 'bg-[#F97316] text-[#171C18]'
-                                : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                                  ? 'bg-[#5A8770] text-white'
+                                  : 'bg-[#DFB684] text-[#171C18]'
+                                : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
                             {opt.label}
@@ -1405,7 +1409,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                           flashSnapMsg(ok ? 'Snapped to skin' : 'No mesh hit');
                         }}
                         title="Raycast this pin straight onto the character's 3D skin mesh and capture its outward surface normal"
-                        className="flex-1 py-1 px-1.5 rounded-md border border-[#F97316]/75 bg-[#F97316]/15 hover:bg-[#F97316]/25 text-orange-950 dark:text-[#FDBA74] text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
+                        className="flex-1 py-1 px-1.5 rounded-md border border-[#C9945A]/65 bg-[#C9945A]/15 hover:bg-[#C9945A]/25 text-[#8E5B28] dark:text-[#DFB684] text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
                       >
                         <Crosshair size={10} className="shrink-0" />
                         <span className="truncate">Snap to Skin</span>
@@ -1420,9 +1424,9 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                           flashSnapMsg(count > 0 ? `Snapped ${count} pins` : 'No mesh hit');
                         }}
                         title="Automatically raycast every pin in this zone onto the character's 3D skin surface"
-                        className="flex-1 py-1 px-1.5 rounded-md border border-[#365B43] bg-[#E6F0E4]/80 dark:bg-[#15251B] hover:border-[#F97316] text-slate-700 dark:text-[#DCE8DC] text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
+                        className="flex-1 py-1 px-1.5 rounded-md border border-[#BAC4BB] dark:border-[#2C352F] bg-[#F3F5F2]/80 dark:bg-[#161A17] hover:border-[#C9945A] text-slate-700 dark:text-[#DCE2DC] text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
                       >
-                        <Sparkles size={10} className="shrink-0 text-[#F97316]" />
+                        <Sparkles size={10} className="shrink-0 text-[#C9945A]" />
                         <span className="truncate">
                           {snapFeedback ??
                             `Snap ${
@@ -1442,7 +1446,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       const val = currentOff[row.idx];
                       return (
                         <div key={row.idx} className="space-y-0.5">
-                          <div className="flex items-center justify-between text-[9.5px]">
+                          <div className="flex items-center justify-between text-[10px]">
                             <button
                               type="button"
                               onClick={() => {
@@ -1457,11 +1461,11 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                                 }
                               }}
                               title={`${row.hint} (click label to zero)`}
-                              className="font-bold text-slate-700 dark:text-[#CFE0D4] hover:text-[#F3C454] text-left"
+                              className="font-bold text-slate-700 dark:text-[#C4CCC5] hover:text-[#856A28] dark:hover:text-[#DEC37E] text-left"
                             >
                               {row.label}
                             </button>
-                            <span className="font-mono tabular-nums text-[9.5px] text-slate-700 dark:text-[#DCE8DC]">
+                            <span className="font-mono tabular-nums text-[10px] text-slate-700 dark:text-[#DCE2DC]">
                               {val >= 0 ? `+${val.toFixed(2)}` : val.toFixed(2)}m
                             </span>
                           </div>
@@ -1480,17 +1484,17 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                               next[row.idx] = Number(e.target.value);
                               commitOffset(next);
                             }}
-                            className="w-full h-1.5 cursor-pointer accent-[#F97316]"
+                            className="w-full h-1.5 cursor-pointer accent-[#C9945A]"
                           />
                         </div>
                       );
                     })}
-                    <div className="text-[9px] font-semibold text-slate-500 dark:text-[#7D9686] leading-snug pt-0.5">
+                    <div className="text-[10px] font-semibold text-slate-500 dark:text-[#849088] leading-snug pt-0.5">
                       Drag pins on skin to hug mesh · Hold Shift or turn Glue off for Out/Back depth.
                     </div>
                     {hasAnySavedJoinForAnchor(editableAnchor.id) && (
-                      <div className="mt-1 pt-1 border-t border-[#365B43]/50 flex items-center justify-between gap-2 text-[9px]">
-                        <span className="font-semibold text-orange-900 dark:text-[#FDBA74] truncate">
+                      <div className="mt-1 pt-1 border-t border-[#BAC4BB]/60 dark:border-[#2C352F] flex items-center justify-between gap-2 text-[10px]">
+                        <span className="font-semibold text-[#8E5B28] dark:text-[#DFB684] truncate">
                           Saved join overrides this pin
                         </span>
                         <button
@@ -1505,7 +1509,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                             });
                             flashCustom('Pin active');
                           }}
-                          className="px-1.5 py-0.5 rounded border border-[#F97316]/70 bg-[#F97316]/15 text-orange-950 dark:text-[#FDBA74] font-extrabold shrink-0 hover:bg-[#F97316]/25 transition-colors"
+                          className="px-1.5 py-0.5 rounded border border-[#C9945A]/60 bg-[#C9945A]/15 text-[#8E5B28] dark:text-[#DFB684] font-extrabold shrink-0 hover:bg-[#C9945A]/25 transition-colors"
                         >
                           Use Pin
                         </button>
@@ -1513,7 +1517,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="text-[9.5px] font-semibold text-slate-600 dark:text-[#9CB0A3]">
+                  <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9AA39C]">
                     Click any pin above or drag a pin directly in 3D to calibrate it.
                   </div>
                 )}
@@ -1526,10 +1530,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
             const sourceDef =
               BODY_MAP_CONNECT_SOURCE_BY_ID[connectSourceId] ?? BODY_MAP_CONNECT_SOURCES[0];
             return (
-              <div className="rounded-lg bg-[#C9DEC6]/80 dark:bg-[#102016] border border-[#365B43] p-2 space-y-1.5">
+              <div className="rounded-lg bg-[#DCE3DA]/80 dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] p-2 space-y-1.5">
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-700 dark:text-[#DCE8DC] inline-flex items-center gap-1">
-                    <Link2 size={10} className="text-[#F3C454]" />
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-[#DCE2DC] inline-flex items-center gap-1">
+                    <Link2 size={10} className="text-[#856A28] dark:text-[#DEC37E]" />
                     <span>Connect Part A → Part B</span>
                   </span>
                 </div>
@@ -1540,7 +1544,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       setConnectSourceId(e.target.value as StoryBodyMapConnectSourceId)
                     }
                     aria-label="Part A source limb and contact surface"
-                    className="flex-1 min-w-0 px-1.5 py-1 rounded-md bg-[#E6F0E4] dark:bg-[#09130D] border border-[#365B43] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE8DC] focus:outline-none focus:border-[#F3C454]"
+                    className="flex-1 min-w-0 px-1.5 py-1 rounded-md bg-[#F3F5F2] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-extrabold text-slate-800 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
                   >
                     {BODY_MAP_CONNECT_SOURCES.map((src) => (
                       <option key={src.id} value={src.id}>
@@ -1548,9 +1552,9 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       </option>
                     ))}
                   </select>
-                  <ArrowRight size={11} className="text-slate-500 dark:text-[#9CB0A3] shrink-0" />
+                  <ArrowRight size={11} className="text-slate-500 dark:text-[#9AA39C] shrink-0" />
                   <span
-                    className="px-1.5 py-1 rounded-md bg-[#E6F0E4]/75 dark:bg-[#15251B] border border-[#365B43]/80 text-[10px] font-black text-slate-800 dark:text-[#F3C454] truncate max-w-[105px]"
+                    className="px-1.5 py-1 rounded-md bg-[#F3F5F2]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-extrabold text-slate-800 dark:text-[#DEC37E] truncate max-w-[105px]"
                     title={activeDef.label}
                   >
                     {activeDef.shortLabel}
@@ -1569,7 +1573,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     if (joinTimerRef.current !== null) window.clearTimeout(joinTimerRef.current);
                     joinTimerRef.current = window.setTimeout(() => setJoinFeedback(null), 1500);
                   }}
-                  className="w-full py-1.5 px-2 rounded-md bg-[#F3C454] hover:bg-[#F7D174] text-[#171C18] border border-[#171C18]/30 text-[10.5px] font-black inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full py-1.5 px-2 rounded-md bg-[#DEC37E] hover:bg-[#E7D094] text-[#171C18] border border-[#A88B44]/60 text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Magnet size={11} className="shrink-0" />
                   <span className="truncate">
@@ -1613,11 +1617,11 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                 : 'Mirror → R Foot';
 
             return (
-              <div className="rounded-lg bg-[#C9DEC6]/75 dark:bg-[#102016] border border-[#365B43] p-1.5 space-y-1.5">
+              <div className="rounded-lg bg-[#DCE3DA]/80 dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] p-1.5 space-y-1.5">
                 <div className="flex items-center gap-1.5">
                   {activeDef.compatibleLimbs.includes('leftHand') &&
                     activeDef.compatibleLimbs.includes('rightHand') && (
-                      <div className="inline-flex rounded-md p-0.5 bg-[#E6F0E4]/80 dark:bg-[#09130D] border border-[#365B43] shrink-0">
+                      <div className="inline-flex rounded-md p-0.5 bg-[#F3F5F2]/80 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] shrink-0">
                         {(
                           [
                             { id: 'leftHand', label: 'L' },
@@ -1630,10 +1634,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                             type="button"
                             onClick={() => setJoinLimb(opt.id)}
                             aria-pressed={joinLimb === opt.id}
-                            className={`px-1.5 py-0.5 rounded text-[9.5px] font-black transition-colors ${
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold transition-colors ${
                               joinLimb === opt.id
-                                ? 'bg-[#5EC8F2] text-[#09130D]'
-                                : 'text-slate-600 dark:text-[#9CB0A3] hover:text-slate-900 dark:hover:text-white'
+                                ? 'bg-[#8EB6CD] text-[#0E110F]'
+                                : 'text-slate-600 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
                             {opt.label}
@@ -1649,7 +1653,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         ? `Snap straight to your saved manual ${activeDef.label} join`
                         : `Automatically move the palm center straight onto ${activeDef.label}`
                     }
-                    className="flex-1 min-w-0 py-1.5 px-2 rounded-md bg-[#F3C454] hover:bg-[#F7D174] text-[#171C18] border border-[#171C18]/30 text-[10.5px] font-black inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="flex-1 min-w-0 py-1.5 px-2 rounded-md bg-[#DEC37E] hover:bg-[#E7D094] text-[#171C18] border border-[#A88B44]/60 text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Magnet size={11} className="shrink-0" />
                     <span className="truncate">
@@ -1661,7 +1665,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     </span>
                     {isCustomActive && !joinFeedback && (
                       <span
-                        className="w-1.5 h-1.5 rounded-full bg-[#0E5A36] shrink-0"
+                        className="w-1.5 h-1.5 rounded-full bg-[#2D4F3E] shrink-0"
                         title="Using your saved manual join"
                       />
                     )}
@@ -1675,14 +1679,14 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       type="button"
                       onClick={handleSaveManualJoin}
                       title="Save your current manually posed hand/limb as the target for both Auto Join and Magnetic Hover Snap"
-                      className={`flex-1 min-w-0 py-1 px-1.5 rounded-md text-[9.5px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
+                      className={`flex-1 min-w-0 py-1 px-1.5 rounded-md text-[10px] font-extrabold border inline-flex items-center justify-center gap-1 transition-colors ${
                         isCustomActive
-                          ? 'bg-[#2BB673]/20 text-emerald-950 dark:text-[#6EE7B7] border-[#2BB673]/75 hover:bg-[#2BB673]/30'
-                          : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#34D399]'
+                          ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/65 hover:bg-[#5A8770]/30'
+                          : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#5A8770]'
                       }`}
                     >
                       {customFeedback === 'Saved' ? (
-                        <Check size={10} className="shrink-0 text-[#34D399]" />
+                        <Check size={10} className="shrink-0 text-[#5A8770] dark:text-[#8BB59D]" />
                       ) : (
                         <Bookmark size={10} className="shrink-0" />
                       )}
@@ -1700,7 +1704,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         type="button"
                         onClick={handleMirrorManualJoin}
                         title={`Save and mirror this manual join onto the opposite side (${mirrorBtnLabel})`}
-                        className="flex-1 min-w-0 py-1 px-1.5 rounded-md text-[9.5px] font-extrabold border bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#5EC8F2] hover:text-sky-900 dark:hover:text-[#BAE6FD] inline-flex items-center justify-center gap-1 transition-colors"
+                        className="flex-1 min-w-0 py-1 px-1.5 rounded-md text-[10px] font-extrabold border bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5] hover:text-[#3F6B82] dark:hover:text-[#8EB6CD] inline-flex items-center justify-center gap-1 transition-colors"
                       >
                         <FlipHorizontal2 size={10} className="shrink-0" />
                         <span className="truncate">
@@ -1716,7 +1720,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                         type="button"
                         onClick={handleResetCustomJoin}
                         title={`Clear saved hand pose and snap directly to the ${activeDef.label} pin`}
-                        className="px-1.5 py-1 rounded-md border bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454] text-[9.5px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
+                        className="px-1.5 py-1 rounded-md border bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E] hover:text-[#856A28] dark:hover:text-[#DEC37E] text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
                         aria-label="Use pin instead of saved join"
                       >
                         <RotateCcw size={9.5} />
@@ -1726,7 +1730,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   </div>
                 )}
                 {isCustomActive && (
-                  <div className="px-0.5 text-[9px] font-semibold text-emerald-900 dark:text-[#6EE7B7] leading-snug">
+                  <div className="px-0.5 text-[10px] font-semibold text-[#2D4F3E] dark:text-[#8BB59D] leading-snug">
                     Saved hand pose active (overrides {activeDef.shortLabel} pin). Click Use Pin to follow the pin dot.
                   </div>
                 )}
@@ -1736,14 +1740,14 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
           {/* Contextual One-Click Contact Beats — appears ONLY for the selected target anchor */}
           {onInsertContactBeat && contextualBeats.length > 0 && (
-            <div className="rounded-lg bg-[#C9DEC6]/65 dark:bg-[#112117] border border-[#365B43]/80 p-1.5 space-y-1.5">
+            <div className="rounded-lg bg-[#DCE3DA]/70 dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] p-1.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2 px-0.5">
-                <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                   Quick Beats
                 </span>
                 <div className="flex items-center gap-1.5">
                   {justAddedBeat && (
-                    <span className="text-[9px] font-bold text-emerald-800 dark:text-[#6EE7B7]">
+                    <span className="text-[10px] font-bold text-[#2D4F3E] dark:text-[#8BB59D]">
                       {autoPreviewBeat ? `Previewing ${justAddedBeat}` : `Added ${justAddedBeat}`}
                     </span>
                   )}
@@ -1752,10 +1756,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                     onClick={() => setAutoPreviewBeat((v) => !v)}
                     aria-pressed={autoPreviewBeat}
                     title="Automatically play through the beat once right after adding it"
-                    className={`px-1.5 py-0.5 rounded text-[8.5px] font-extrabold border transition-colors ${
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border transition-colors ${
                       autoPreviewBeat
-                        ? 'bg-[#2BB673]/20 text-emerald-900 dark:text-[#6EE7B7] border-[#2BB673]/60'
-                        : 'bg-transparent text-slate-500 dark:text-[#7D9686] border-[#365B43]/60'
+                        ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]/60'
+                        : 'bg-transparent text-slate-500 dark:text-[#849088] border-[#BAC4BB] dark:border-[#2C352F]'
                     }`}
                   >
                     Preview
@@ -1783,19 +1787,19 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                           ? `${beat.description} (Adapts to your saved custom join.)`
                           : beat.description
                       }
-                      className="px-2 py-1.5 rounded-md bg-[#E6F0E4]/90 dark:bg-[#183022] hover:bg-[#F3C454] text-slate-800 dark:text-[#DCE8DC] hover:text-[#171C18] border border-[#365B43] hover:border-[#F3C454] text-[10px] font-extrabold inline-flex items-center justify-between gap-1 transition-colors"
+                      className="px-2 py-1.5 rounded-md bg-[#F3F5F2]/90 dark:bg-[#161A17] hover:bg-[#DEC37E] text-slate-800 dark:text-[#DCE2DC] hover:text-[#171C18] border border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#A88B44] text-[10px] font-extrabold inline-flex items-center justify-between gap-1 transition-colors"
                     >
                       <span className="inline-flex items-center gap-1 truncate">
                         <Play size={9} className="shrink-0" />
                         <span className="truncate">{beat.shortLabel}</span>
                         {usesSavedJoin && (
                           <span
-                            className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
+                            className="w-1.5 h-1.5 rounded-full bg-[#5A8770] dark:bg-[#8BB59D] shrink-0"
                             aria-hidden="true"
                           />
                         )}
                       </span>
-                      <span className="font-mono tabular-nums text-[9px] opacity-70 shrink-0">
+                      <span className="font-mono tabular-nums text-[10px] opacity-70 shrink-0">
                         {beat.durationSec.toFixed(1)}s
                       </span>
                     </button>
@@ -1813,8 +1817,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               title="Magnetize hands or feet to the nearest collision-enabled prop surface"
               className={`py-1 px-2 rounded-lg text-[10px] font-extrabold border transition-colors ${
                 snap.targetAnchor === 'propSurface'
-                  ? 'bg-[#A78BFA]/25 text-violet-950 dark:text-[#DDD6FE] border-[#A78BFA]'
-                  : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#A78BFA]'
+                  ? 'bg-[#8E7EB5]/25 text-[#514275] dark:text-[#BFB4DB] border-[#8E7EB5]'
+                  : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#8E7EB5]'
               }`}
             >
               Prop Surface
@@ -1825,8 +1829,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               title="Snap gently to whichever compatible body part or prop is closest"
               className={`py-1 px-2 rounded-lg text-[10px] font-extrabold border transition-colors ${
                 snap.targetAnchor === 'auto'
-                  ? 'bg-[#5EC8F2]/25 text-sky-950 dark:text-[#BAE6FD] border-[#5EC8F2]'
-                  : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#5EC8F2]'
+                  ? 'bg-[#6398B5]/25 text-[#3F6B82] dark:text-[#8EB6CD] border-[#6398B5]'
+                  : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5]'
               }`}
             >
               Nearest Part
@@ -1836,10 +1840,10 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
           {/* Magnetic Strength */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-slate-600 dark:text-[#9CB0A3]">
+              <span className="font-bold text-slate-600 dark:text-[#9AA39C]">
                 Snap Pull &amp; Palm Turn
               </span>
-              <span className="font-mono tabular-nums text-slate-700 dark:text-[#DCE8DC]">
+              <span className="font-mono tabular-nums text-slate-700 dark:text-[#DCE2DC]">
                 {Math.round(snap.strength * 100)}%
               </span>
             </div>
@@ -1850,7 +1854,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               step={0.05}
               value={snap.strength}
               onChange={(e) => patchSnap({ strength: Number(e.target.value) })}
-              className="w-full h-1.5 cursor-pointer accent-[#F3C454]"
+              className="w-full h-1.5 cursor-pointer accent-[#DEC37E]"
             />
           </div>
 
@@ -1860,7 +1864,7 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
               isSeatedOrReclined ? 'opacity-55' : 'opacity-100'
             }`}
           >
-            <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+            <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
               Auto Counterbalance
             </span>
             <button
@@ -1871,12 +1875,12 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   ? 'Paused automatically while sitting or lying down so legs stay relaxed; resumes when standing'
                   : 'Subtly counterbalances shoulders & torso on arm pulls and keeps the standing leg rooted when lifting a foot (Live Poser only)'
               }
-              className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition-colors ${
+              className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border transition-colors ${
                 isSeatedOrReclined
-                  ? 'bg-[#E6F0E4]/55 dark:bg-[#132219] text-slate-500 dark:text-[#8CA896] border-[#365B43]/60'
+                  ? 'bg-[#DCE3DA]/55 dark:bg-[#111412] text-slate-500 dark:text-[#849088] border-[#BAC4BB]/70 dark:border-[#2C352F]'
                   : snap.autoCounterbalance
-                  ? 'bg-[#2BB673]/25 text-[#1A7F4D] dark:text-[#6EE7B7] border-[#2BB673]'
-                  : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-500 dark:text-[#9CB0A3] border-[#365B43]/70'
+                  ? 'bg-[#5A8770]/20 text-[#2D4F3E] dark:text-[#8BB59D] border-[#5A8770]'
+                  : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-500 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
               }`}
             >
               {isSeatedOrReclined ? 'Grounded' : snap.autoCounterbalance ? 'On' : 'Off'}
@@ -1886,24 +1890,24 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
           {/* Single-Drag Posture Continuum (Stand -> Squat -> Sit -> Lie -> Roll) */}
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+              <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                 Posture Flow
               </span>
               <button
                 type="button"
                 onClick={() => patchSnap({ postureFlow: snap.postureFlow === false })}
                 title="Drag hips, chest, or head down to Squat & Sit, down & back to Lie Down, or pull a shoulder while lying to Roll Over"
-                className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition-colors ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border transition-colors ${
                   snap.postureFlow !== false
-                    ? 'bg-[#F3C454]/20 text-amber-900 dark:text-[#F3C454] border-[#F3C454]/70'
-                    : 'bg-[#E6F0E4]/75 dark:bg-[#15251B] text-slate-500 dark:text-[#9CB0A3] border-[#365B43]/70'
+                    ? 'bg-[#DEC37E]/25 text-[#856A28] dark:text-[#DEC37E] border-[#A88B44]/65'
+                    : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-500 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                 }`}
               >
                 {snap.postureFlow !== false ? 'On' : 'Off'}
               </button>
             </div>
             {snap.postureFlow !== false && (
-              <div className="text-[9px] font-semibold text-slate-500 dark:text-[#7D9686] leading-snug">
+              <div className="text-[10px] font-semibold text-slate-500 dark:text-[#849088] leading-snug">
                 Drag hips, chest, or head down to squat &amp; sit, down &amp; back to lie, or pull a shoulder while lying to roll.
               </div>
             )}
@@ -1911,8 +1915,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
           {/* Direct One-Click Body Postures (inside drawer when embedded) */}
           {!standaloneTab && onApplyPosturePreset && (
-            <div className="space-y-1 pt-1 border-t border-[#365B43]/45">
-              <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+            <div className="space-y-1 pt-1 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
                 Posture
               </div>
               <div className="grid grid-cols-3 gap-1">
@@ -1927,8 +1931,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                       aria-pressed={isActive}
                       className={`py-1 px-1.5 rounded-md text-[10px] font-extrabold border transition-colors ${
                         isActive
-                          ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/35'
-                          : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+                          ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]/60'
+                          : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                       }`}
                     >
                       {p.shortLabel}
@@ -1943,8 +1947,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
 
       {/* Direct One-Click Body Postures always accessible in standalone Live Poser tab */}
       {standaloneTab && onApplyPosturePreset && (
-        <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/55 space-y-1">
-          <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
+        <div className="px-2.5 pb-2.5 pt-2 border-t border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-1">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
             Posture
           </div>
           <div className="grid grid-cols-3 gap-1">
@@ -1959,8 +1963,8 @@ export const StorySmartSnapCard: React.FC<StorySmartSnapCardProps> = ({
                   aria-pressed={isActive}
                   className={`py-1 px-1.5 rounded-md text-[10px] font-extrabold border transition-colors ${
                     isActive
-                      ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]/35'
-                      : 'bg-[#E6F0E4]/80 dark:bg-[#15251B] text-slate-700 dark:text-[#DCE8DC] border-[#365B43]/80 hover:border-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]/60'
+                      : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] text-slate-700 dark:text-[#DCE2DC] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
                   }`}
                 >
                   {p.shortLabel}

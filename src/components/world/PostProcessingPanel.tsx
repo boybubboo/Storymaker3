@@ -41,7 +41,7 @@ interface TogglePillProps {
 const ToggleSwitch: React.FC<TogglePillProps> = ({
   checked,
   onChange,
-  accent = '#7C5CFF',
+  accent = '#DEC37E',
   ariaLabel,
 }) => (
   <button
@@ -55,7 +55,7 @@ const ToggleSwitch: React.FC<TogglePillProps> = ({
     }}
     style={{ backgroundColor: checked ? accent : undefined }}
     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-      checked ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
+      checked ? '' : 'bg-[#BAC4BB] dark:bg-[#2C352F]'
     }`}
   >
     <span
@@ -89,8 +89,8 @@ const SliderControl: React.FC<SliderControlProps> = ({
 }) => (
   <div className="space-y-0.5">
     <div className="flex items-center justify-between text-[11px] font-semibold">
-      <span className="text-slate-600 dark:text-[#C8D0E4]">{label}</span>
-      <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
+      <span className="text-[#555F56] dark:text-[#CBD4CC]">{label}</span>
+      <span className="tabular-nums font-mono text-[10px] text-[#5F6960] dark:text-[#9CA69D]">
         {display}
       </span>
     </div>
@@ -166,7 +166,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
   ];
 
   return (
-    <div className="p-3 rounded-2xl bg-slate-100 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.06] space-y-3">
+    <div className="p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-3">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
         <button
@@ -175,9 +175,9 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
           className="flex items-center gap-1.5 min-w-0 text-left group"
         >
           {expanded ? (
-            <ChevronDown size={13} className="text-slate-400 shrink-0" />
+            <ChevronDown size={13} className="text-[#5F6960] dark:text-[#9CA69D] shrink-0" />
           ) : (
-            <ChevronRight size={13} className="text-slate-400 shrink-0" />
+            <ChevronRight size={13} className="text-[#5F6960] dark:text-[#9CA69D] shrink-0" />
           )}
           <FieldLabel text="Visual Look & FX" />
         </button>
@@ -196,8 +196,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
             title="Compare Before / After split preview"
             className={`h-6 px-2 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
               splitCompare.active
-                ? 'bg-[#7C5CFF] text-white'
-                : 'bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-[#B8C0D4] hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-[#DEC37E] text-[#1B1D19]'
+                : 'bg-[#DCE3DA] dark:bg-[#232925] text-[#555F56] dark:text-[#CBD4CC] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
             }`}
           >
             <SplitSquareHorizontal size={11} />
@@ -208,7 +208,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
               type="button"
               onClick={handleReset}
               title="Reset visual look to defaults"
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.06] transition-colors"
+              className="p-1 rounded-lg text-[#5F6960] hover:text-[#1A201B] dark:hover:text-[#EEF0EC] hover:bg-[#DCE3DA] dark:hover:bg-[#232925] transition-colors"
             >
               <RotateCcw size={12} />
             </button>
@@ -219,32 +219,32 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
               patchPost({ enabled: next }, true);
               if (next) setExpanded(true);
             }}
-            accent="#7C5CFF"
+            accent="#5A8770"
             ariaLabel="Toggle Global Visual Look"
           />
         </div>
       </div>
 
       {!cfg.enabled && expanded && (
-        <p className="text-[11px] text-slate-500 dark:text-[#8E96AB] leading-snug">
+        <p className="text-[11px] text-[#5F6960] dark:text-[#9CA69D] leading-snug">
           Turn on scene lighting, glossy reflections, grounded shadows, and color moods across your
           world.
         </p>
       )}
 
       {cfg.enabled && expanded && (
-        <div className="space-y-2.5 pt-1 border-t border-slate-200/70 dark:border-white/[0.06]">
+        <div className="space-y-2.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-white/[0.06]">
           {/* 1. Color Mood Presets */}
-          <div className="space-y-2.5 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+          <div className="space-y-2.5 p-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Palette size={13} className="text-[#EC4899]" />
+                <Palette size={13} className="text-[#9B86B8]" />
                 <span>Color Mood</span>
               </div>
               <ToggleSwitch
                 checked={cfg.colorGradingEnabled}
                 onChange={(next) => patchPost({ colorGradingEnabled: next }, true)}
-                accent="#EC4899"
+                accent="#9B86B8"
                 ariaLabel="Toggle Color Mood"
               />
             </div>
@@ -262,8 +262,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                         onClick={() => applyPreset(preset.id)}
                         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition-colors ${
                           active
-                            ? 'border-[#EC4899] bg-[#EC4899]/15 text-[#EC4899]'
-                            : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                            ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                            : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                         }`}
                       >
                         <span
@@ -278,11 +278,11 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   })}
                 </div>
 
-                <div className="pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                <div className="pt-1 border-t border-[#BAC4BB]/60 dark:border-white/[0.06]">
                   <button
                     type="button"
                     onClick={() => setShowColorTune((v) => !v)}
-                    className="w-full flex items-center justify-between py-0.5 text-[10px] font-bold text-slate-500 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white"
+                    className="w-full flex items-center justify-between py-0.5 text-[10px] font-bold text-[#5F6960] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]"
                   >
                     <span>Fine-Tune Balance</span>
                     {showColorTune ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
@@ -297,7 +297,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                         max={1.8}
                         step={0.02}
                         display={`${cfg.exposure.toFixed(2)}×`}
-                        accent="#EC4899"
+                        accent="#DEC37E"
                         onChange={(v) => patchPost({ exposure: v })}
                       />
                       <SliderControl
@@ -307,7 +307,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                         max={0.6}
                         step={0.02}
                         display={formatSignedPct(cfg.contrast)}
-                        accent="#EC4899"
+                        accent="#DEC37E"
                         onChange={(v) => patchPost({ contrast: v })}
                       />
                       <SliderControl
@@ -317,7 +317,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                         max={0.8}
                         step={0.02}
                         display={formatSignedPct(cfg.saturation)}
-                        accent="#EC4899"
+                        accent="#9B86B8"
                         onChange={(v) => patchPost({ saturation: v })}
                       />
                       <SliderControl
@@ -333,7 +333,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                             ? `Cool ${Math.round(Math.abs(cfg.temperature) * 100)}%`
                             : 'Neutral'
                         }
-                        accent={cfg.temperature >= 0 ? '#F59E0B' : '#38BDF8'}
+                        accent={cfg.temperature >= 0 ? '#DEC37E' : '#6398B5'}
                         onChange={(v) => patchPost({ temperature: v })}
                       />
                       <SliderControl
@@ -349,7 +349,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                             ? `Green ${Math.round(Math.abs(cfg.tint) * 100)}%`
                             : 'Neutral'
                         }
-                        accent={cfg.tint >= 0 ? '#EC4899' : '#20B46A'}
+                        accent={cfg.tint >= 0 ? '#9B86B8' : '#5A8770'}
                         onChange={(v) => patchPost({ tint: v })}
                       />
                       <div className="grid grid-cols-2 gap-2 pt-0.5">
@@ -360,7 +360,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                           max={0.5}
                           step={0.02}
                           display={formatSignedPct(cfg.highlightsWarmth)}
-                          accent="#F59E0B"
+                          accent="#DEC37E"
                           onChange={(v) => patchPost({ highlightsWarmth: v })}
                         />
                         <SliderControl
@@ -370,7 +370,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                           max={0.5}
                           step={0.02}
                           display={formatSignedPct(cfg.shadowsCoolness)}
-                          accent="#6366F1"
+                          accent="#6398B5"
                           onChange={(v) => patchPost({ shadowsCoolness: v })}
                         />
                       </div>
@@ -381,7 +381,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                         max={1.0}
                         step={0.02}
                         display={`${Math.round(cfg.vignette * 100)}%`}
-                        accent="#7C5CFF"
+                        accent="#9B86B8"
                         onChange={(v) => patchPost({ vignetteEnabled: v > 0.005, vignette: v })}
                       />
                     </div>
@@ -392,16 +392,16 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
           </div>
 
           {/* 2. Soft Bloom Glow */}
-          <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+          <div className="space-y-2 p-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Sparkles size={13} className="text-[#F59E0B]" />
+                <Sparkles size={13} className="text-[#DEC37E]" />
                 <span>Soft Bloom Glow</span>
               </div>
               <ToggleSwitch
                 checked={cfg.bloomEnabled}
                 onChange={(next) => patchPost({ bloomEnabled: next }, true)}
-                accent="#F59E0B"
+                accent="#DEC37E"
                 ariaLabel="Toggle Bloom"
               />
             </div>
@@ -415,7 +415,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={2.2}
                   step={0.02}
                   display={`${Math.round(cfg.bloomIntensity * 100)}%`}
-                  accent="#F59E0B"
+                  accent="#DEC37E"
                   onChange={(v) => patchPost({ bloomIntensity: v })}
                 />
                 <SliderControl
@@ -425,7 +425,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={1.2}
                   step={0.02}
                   display={cfg.bloomThreshold.toFixed(2)}
-                  accent="#F59E0B"
+                  accent="#DEC37E"
                   onChange={(v) => patchPost({ bloomThreshold: v })}
                 />
                 <SliderControl
@@ -435,7 +435,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={1.2}
                   step={0.02}
                   display={cfg.bloomRadius.toFixed(2)}
-                  accent="#F59E0B"
+                  accent="#DEC37E"
                   onChange={(v) => patchPost({ bloomRadius: v })}
                 />
               </div>
@@ -443,16 +443,16 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
           </div>
 
           {/* 3. Grounded Crevice Shadows (r188 XeGTAO) */}
-          <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+          <div className="space-y-2 p-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Sparkles size={13} className="text-[#8B5CF6]" />
+                <Sparkles size={13} className="text-[#9B86B8]" />
                 <span>Grounded Crevice Shadows</span>
               </div>
               <ToggleSwitch
                 checked={cfg.gtaoEnabled ?? true}
                 onChange={(next) => patchPost({ gtaoEnabled: next }, true)}
-                accent="#8B5CF6"
+                accent="#9B86B8"
                 ariaLabel="Toggle Grounded Crevice Shadows"
               />
             </div>
@@ -466,7 +466,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={1.6}
                   step={0.02}
                   display={`${Math.round((cfg.gtaoIntensity ?? 0.72) * 100)}%`}
-                  accent="#8B5CF6"
+                  accent="#9B86B8"
                   onChange={(v) => patchPost({ gtaoIntensity: v })}
                 />
                 <SliderControl
@@ -476,17 +476,17 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={2.4}
                   step={0.05}
                   display={`${(cfg.gtaoRadius ?? 0.85).toFixed(2)}m`}
-                  accent="#8B5CF6"
+                  accent="#9B86B8"
                   onChange={(v) => patchPost({ gtaoRadius: v })}
                 />
                 <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-[11px] font-semibold text-slate-600 dark:text-[#C8D0E4]">
+                  <span className="text-[11px] font-semibold text-[#555F56] dark:text-[#CBD4CC]">
                     Block Glare in Crevices
                   </span>
                   <ToggleSwitch
                     checked={cfg.gtaoSpecularOcclusion ?? true}
                     onChange={(next) => patchPost({ gtaoSpecularOcclusion: next }, true)}
-                    accent="#8B5CF6"
+                    accent="#9B86B8"
                     ariaLabel="Toggle Crevice Specular Occlusion"
                   />
                 </div>
@@ -495,16 +495,16 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
           </div>
 
           {/* 4. Surface Reflections (r188 Stochastic SSR) */}
-          <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+          <div className="space-y-2 p-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <Droplets size={13} className="text-[#06B6D4]" />
+                <Droplets size={13} className="text-[#6398B5]" />
                 <span>Surface Reflections</span>
               </div>
               <ToggleSwitch
                 checked={Boolean(cfg.ssrEnabled)}
                 onChange={(next) => patchPost({ ssrEnabled: next }, true)}
-                accent="#06B6D4"
+                accent="#6398B5"
                 ariaLabel="Toggle Surface Reflections"
               />
             </div>
@@ -517,8 +517,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     onClick={() => patchPost({ ssrStochastic: true }, true)}
                     className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                       (cfg.ssrStochastic ?? true)
-                        ? 'border-[#06B6D4] bg-[#06B6D4]/15 text-[#06B6D4]'
-                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                        ? 'border-[#6398B5] bg-[#6398B5]/15 text-[#3A6882] dark:text-[#78AFC9]'
+                        : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
                     }`}
                   >
                     Soft Glossy
@@ -528,8 +528,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     onClick={() => patchPost({ ssrStochastic: false }, true)}
                     className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                       !(cfg.ssrStochastic ?? true)
-                        ? 'border-[#06B6D4] bg-[#06B6D4]/15 text-[#06B6D4]'
-                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                        ? 'border-[#6398B5] bg-[#6398B5]/15 text-[#3A6882] dark:text-[#78AFC9]'
+                        : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
                     }`}
                   >
                     Crisp Mirror
@@ -542,7 +542,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={1.5}
                   step={0.02}
                   display={`${Math.round((cfg.ssrIntensity ?? 0.65) * 100)}%`}
-                  accent="#06B6D4"
+                  accent="#6398B5"
                   onChange={(v) => patchPost({ ssrIntensity: v })}
                 />
                 <SliderControl
@@ -552,7 +552,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={0.9}
                   step={0.02}
                   display={`${Math.round((cfg.ssrMaxRoughness ?? 0.55) * 100)}%`}
-                  accent="#06B6D4"
+                  accent="#6398B5"
                   onChange={(v) => patchPost({ ssrMaxRoughness: v })}
                 />
               </div>
@@ -560,18 +560,18 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
           </div>
 
           {/* 5. Sunbeams, Motion Blur & Sun Lens Flare */}
-          <div className="space-y-2.5 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+          <div className="space-y-2.5 p-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
             {/* Sunbeams */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                  <Sun size={13} className="text-[#F59E0B]" />
+                  <Sun size={13} className="text-[#DEC37E]" />
                   <span>Sunbeams &amp; Air Dust</span>
                 </div>
                 <ToggleSwitch
                   checked={cfg.godRaysEnabled ?? true}
                   onChange={(next) => patchPost({ godRaysEnabled: next }, true)}
-                  accent="#F59E0B"
+                  accent="#DEC37E"
                   ariaLabel="Toggle Sunbeams"
                 />
               </div>
@@ -585,7 +585,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     max={1.4}
                     step={0.02}
                     display={`${Math.round((cfg.godRaysIntensity ?? 0.52) * 100)}%`}
-                    accent="#F59E0B"
+                    accent="#DEC37E"
                     onChange={(v) => patchPost({ godRaysIntensity: v })}
                   />
                   <SliderControl
@@ -595,7 +595,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     max={1.0}
                     step={0.05}
                     display={`${Math.round((cfg.atmosphericDust ?? 0.5) * 100)}%`}
-                    accent="#F59E0B"
+                    accent="#DEC37E"
                     onChange={(v) => patchPost({ atmosphericDust: v })}
                   />
                 </div>
@@ -603,16 +603,16 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
             </div>
 
             {/* Cinema Motion Blur */}
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] space-y-2">
+            <div className="pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                  <Wind size={13} className="text-[#38BDF8]" />
+                  <Wind size={13} className="text-[#6398B5]" />
                   <span>Cinema Motion Blur</span>
                 </div>
                 <ToggleSwitch
                   checked={Boolean(cfg.motionBlurEnabled)}
                   onChange={(next) => patchPost({ motionBlurEnabled: next }, true)}
-                  accent="#38BDF8"
+                  accent="#6398B5"
                   ariaLabel="Toggle Cinema Motion Blur"
                 />
               </div>
@@ -624,23 +624,23 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                   max={1.2}
                   step={0.05}
                   display={`${Math.round((cfg.motionBlurStrength ?? 0.45) * 100)}%`}
-                  accent="#38BDF8"
+                  accent="#6398B5"
                   onChange={(v) => patchPost({ motionBlurStrength: v })}
                 />
               )}
             </div>
 
             {/* Sun Lens Flare */}
-            <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] space-y-2">
+            <div className="pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                  <Sun size={13} className="text-[#38BDF8]" />
+                  <Sun size={13} className="text-[#6398B5]" />
                   <span>Sun Lens Flare</span>
                 </div>
                 <ToggleSwitch
                   checked={cfg.lensFlareEnabled}
                   onChange={(next) => patchPost({ lensFlareEnabled: next }, true)}
-                  accent="#38BDF8"
+                  accent="#6398B5"
                   ariaLabel="Toggle Sun Lens Flare"
                 />
               </div>
@@ -654,7 +654,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     max={2.0}
                     step={0.02}
                     display={`${Math.round(cfg.lensFlareIntensity * 100)}%`}
-                    accent="#38BDF8"
+                    accent="#6398B5"
                     onChange={(v) => patchPost({ lensFlareIntensity: v })}
                   />
                   <SliderControl
@@ -664,7 +664,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     max={1.5}
                     step={0.02}
                     display={`${Math.round(cfg.lensFlareGhosts * 100)}%`}
-                    accent="#38BDF8"
+                    accent="#6398B5"
                     onChange={(v) => patchPost({ lensFlareGhosts: v })}
                   />
                   <SliderControl
@@ -674,7 +674,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                     max={1.5}
                     step={0.02}
                     display={`${Math.round(cfg.lensFlareHalo * 100)}%`}
-                    accent="#38BDF8"
+                    accent="#6398B5"
                     onChange={(v) => patchPost({ lensFlareHalo: v })}
                   />
                 </div>
@@ -685,7 +685,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
       )}
 
       {/* Collapsible Advanced & Renderer Performance */}
-      <div className="space-y-2 p-2.5 rounded-xl bg-white dark:bg-[#171A23] border border-slate-200/60 dark:border-white/[0.06]">
+      <div className="space-y-2 p-2.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
         <button
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
@@ -693,24 +693,24 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
         >
           <div className="flex items-center gap-1.5 text-xs font-extrabold">
             {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            <SlidersHorizontal size={12} className="text-[#20B46A]" />
+            <SlidersHorizontal size={12} className="text-[#5A8770]" />
             <span>Advanced &amp; Quality</span>
           </div>
-          <span className="text-[10px] font-mono font-bold text-[#20B46A] tabular-nums">
+          <span className="text-[10px] font-mono font-bold text-[#3E6450] dark:text-[#7FA992] tabular-nums">
             {store.viewportResolutionScale}× · {store.viewportShadowQuality.toUpperCase()} ·{' '}
             {(cfg.toneMapping ?? 'agx').toUpperCase()}
           </span>
         </button>
 
         {showAdvanced && (
-          <div className="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div className="space-y-2.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06]">
             {cfg.enabled && (
-              <div className="space-y-2 pb-2 border-b border-slate-200/60 dark:border-white/[0.06]">
+              <div className="space-y-2 pb-2 border-b border-[#BAC4BB]/60 dark:border-white/[0.06]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                  <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                     Tone Mapper
                   </span>
-                  <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#12151E] p-0.5">
+                  <div className="inline-flex rounded-lg bg-[#E7ECE5] dark:bg-[#161A17] p-0.5">
                     {(['agx', 'aces'] as const).map((tm) => {
                       const active = (cfg.toneMapping ?? 'agx') === tm;
                       return (
@@ -720,8 +720,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                           onClick={() => patchPost({ toneMapping: tm }, true)}
                           className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase transition-colors ${
                             active
-                              ? 'bg-[#7C5CFF] text-white'
-                              : 'text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                              ? 'bg-[#DEC37E] text-[#1B1D19]'
+                              : 'text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                           }`}
                         >
                           {tm === 'agx' ? 'AgX' : 'ACES'}
@@ -732,26 +732,26 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                  <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                     Anti-Shimmer (TRAA)
                   </span>
                   <ToggleSwitch
                     checked={Boolean(cfg.traaEnabled)}
                     onChange={(next) => patchPost({ traaEnabled: next }, true)}
-                    accent="#10B981"
+                    accent="#5A8770"
                     ariaLabel="Toggle Temporal Anti-Aliasing (TRAA)"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                    <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                       Crisp Detail (RCAS)
                     </span>
                     <ToggleSwitch
                       checked={Boolean(cfg.sharpenEnabled)}
                       onChange={(next) => patchPost({ sharpenEnabled: next }, true)}
-                      accent="#10B981"
+                      accent="#5A8770"
                       ariaLabel="Toggle RCAS Sharpening"
                     />
                   </div>
@@ -763,7 +763,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                       max={1.0}
                       step={0.05}
                       display={`${Math.round((cfg.sharpenStrength ?? 0.35) * 100)}%`}
-                      accent="#10B981"
+                      accent="#5A8770"
                       onChange={(v) => patchPost({ sharpenStrength: v })}
                     />
                   )}
@@ -771,13 +771,13 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                    <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                       Filmic 3D LUT
                     </span>
                     <ToggleSwitch
                       checked={cfg.lutEnabled ?? true}
                       onChange={(next) => patchPost({ lutEnabled: next }, true)}
-                      accent="#F59E0B"
+                      accent="#DEC37E"
                       ariaLabel="Toggle 3D LUT Color Transform"
                     />
                   </div>
@@ -789,33 +789,33 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                       max={1.0}
                       step={0.05}
                       display={`${Math.round((cfg.lutIntensity ?? 0.36) * 100)}%`}
-                      accent="#F59E0B"
+                      accent="#DEC37E"
                       onChange={(v) => patchPost({ lutIntensity: v })}
                     />
                   )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#949BB0]">
+                  <span className="text-[11px] font-bold text-[#555F56] dark:text-[#9CA69D]">
                     Lens Fringe (Chromatic)
                   </span>
                   <ToggleSwitch
                     checked={Boolean(cfg.chromaticAberrationEnabled)}
                     onChange={(next) => patchPost({ chromaticAberrationEnabled: next }, true)}
-                    accent="#F59E0B"
+                    accent="#DEC37E"
                     ariaLabel="Toggle Chromatic Aberration"
                   />
                 </div>
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
-              <Gauge size={12} className="text-[#20B46A]" />
+            <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
+              <Gauge size={12} className="text-[#5A8770]" />
               <span>Renderer Performance</span>
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
+              <div className="flex items-center justify-between text-[10px] font-bold text-[#5F6960] dark:text-[#9CA69D]">
                 <span>Resolution Scale</span>
                 <span className="font-mono tabular-nums">
                   {Math.round(store.viewportResolutionScale * 100)}%
@@ -831,8 +831,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                       onClick={() => store.setViewportResolutionScale(scale)}
                       className={`py-1 rounded-lg text-[10px] font-bold tabular-nums border transition-colors ${
                         active
-                          ? 'border-[#20B46A] bg-[#20B46A]/18 text-[#16A34A] dark:text-[#20B46A]'
-                          : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#5A8770] bg-[#5A8770]/18 text-[#3E6450] dark:text-[#7FA992]'
+                          : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       {scale}×
@@ -843,7 +843,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
+              <div className="flex items-center justify-between text-[10px] font-bold text-[#5F6960] dark:text-[#9CA69D]">
                 <span>Shadow Map Quality</span>
                 <span className="font-mono">
                   {store.viewportShadowQuality === 'off'
@@ -865,8 +865,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                       onClick={() => store.setViewportShadowQuality(opt.id)}
                       className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                         active
-                          ? 'border-[#7C5CFF] bg-[#7C5CFF]/18 text-[#7C5CFF]'
-                          : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#DEC37E] bg-[#DEC37E]/18 text-[#856A28] dark:text-[#DEC37E]'
+                          : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       {opt.label}
@@ -877,7 +877,7 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-[#949BB0]">
+              <div className="flex items-center justify-between text-[10px] font-bold text-[#5F6960] dark:text-[#9CA69D]">
                 <span>Terrain Detail</span>
                 <span className="font-mono capitalize">{store.terrainQuality}</span>
               </div>
@@ -897,8 +897,8 @@ export const PostProcessingPanel: React.FC<{ store: MakerStore }> = ({ store }) 
                       onClick={() => store.setTerrainQuality(opt.id)}
                       className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                         active
-                          ? 'border-[#EA580C] bg-[#EA580C]/18 text-[#EA580C]'
-                          : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                          ? 'border-[#CF8B57] bg-[#CF8B57]/18 text-[#CF8B57]'
+                          : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                       }`}
                     >
                       {opt.label}

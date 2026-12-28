@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, Check, RotateCcw, X } from 'lucide-react';
 import type { SavedPosePreset } from '../../types/maker';
+import {
+  EMBOSSED_TAB_BASE,
+  EMBOSSED_TAB_DARK,
+  EMBOSSED_TAB_DARKER,
+  EMBOSSED_TAB_GREEN,
+  EMBOSSED_TAB_YELLOW,
+} from '../world/DrawnWorldIcons';
 
 interface StoryViewportPoseControlsProps {
   charId: string;
@@ -85,7 +92,7 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
 
   const btnSizeClass = compact
     ? 'px-2 py-0.5 text-[10.5px]'
-    : 'px-2 py-1 text-[10.5px]';
+    : 'px-2.5 py-1 text-[10.5px]';
 
   const handleReset = () => {
     if (!onResetPose) return;
@@ -110,10 +117,8 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
           onClick={handleReset}
           aria-label="Reset Pose"
           title="Reset Pose — return body joints, hand pose, and limb pins to neutral (keeps placement, expressions, and saved joins)"
-          className={`${resetBtnClass} rounded-lg inline-flex items-center justify-center border transition-colors shrink-0 ${
-            resetFlash
-              ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673]'
-              : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+          className={`${resetBtnClass} rounded-lg inline-flex items-center justify-center shrink-0 ${EMBOSSED_TAB_BASE} ${
+            resetFlash ? EMBOSSED_TAB_GREEN : EMBOSSED_TAB_DARK
           }`}
         >
           {resetFlash ? <Check size={resetIconSize} /> : <RotateCcw size={resetIconSize} />}
@@ -123,12 +128,12 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
         type="button"
         onClick={toggleSaveDialog}
         title="Save the character's current pose under Assets → Animations → Poses"
-        className={`${btnSizeClass} rounded-lg font-bold inline-flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
+        className={`${btnSizeClass} rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${
           savedFlash
-            ? 'bg-[#2BB673]/25 text-[#6EE7B7] border-[#2BB673]'
+            ? EMBOSSED_TAB_GREEN
             : openSave
-            ? 'bg-[#F3C454] text-[#171C18] border-[#F3C454]'
-            : 'bg-[#15261B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454] hover:text-[#F3C454]'
+            ? EMBOSSED_TAB_YELLOW
+            : EMBOSSED_TAB_DARK
         }`}
       >
         {savedFlash ? <Check size={10} /> : <BookmarkPlus size={10} />}
@@ -139,17 +144,17 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
         <form
           onSubmit={commitSave}
           aria-label="Save Pose Name"
-          className="absolute bottom-full mb-2 right-0 z-30 w-64 p-3 rounded-xl bg-[#0D1A12]/98 border border-[#365B43] shadow-2xl text-[#F3F5FA] space-y-2"
+          className="absolute bottom-full mb-2 right-0 z-30 w-64 p-3 rounded-2xl bg-[#161A17]/98 border border-[#2C352F] shadow-2xl text-[#ECEFEA] space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-[#F3C454] truncate">
+            <span className="text-[11px] font-bold text-[#DEC37E] truncate">
               Save Pose · {charName}
             </span>
             <button
               type="button"
               onClick={() => setOpenSave(false)}
               aria-label="Close save pose popover"
-              className="p-0.5 rounded text-[#9CB0A3] hover:text-white"
+              className="p-0.5 rounded text-[#9AA39C] hover:text-white"
             >
               <X size={12} />
             </button>
@@ -160,9 +165,9 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             placeholder="Pose name"
-            className="w-full px-2.5 py-1.5 rounded-lg bg-[#15261B] border border-[#365B43] focus:border-[#F3C454] focus:outline-none text-xs font-semibold text-white"
+            className="w-full px-2.5 py-1.5 rounded-xl bg-[#0E110F] border border-[#2C352F] focus:border-[#DEC37E] focus:outline-none text-xs font-semibold text-[#ECEFEA]"
           />
-          <div className="flex items-center justify-between gap-2 text-[10px] text-[#9CB0A3]">
+          <div className="flex items-center justify-between gap-2 text-[10px] text-[#9AA39C]">
             <span>Assets → Animations → Poses</span>
             {onOpenPosesInAssets && (
               <button
@@ -171,7 +176,7 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
                   setOpenSave(false);
                   onOpenPosesInAssets();
                 }}
-                className="font-bold text-[#F3C454] hover:underline whitespace-nowrap shrink-0"
+                className="font-bold text-[#DEC37E] hover:underline whitespace-nowrap shrink-0"
               >
                 Browse
               </button>
@@ -181,13 +186,13 @@ export const StoryViewportPoseControls: React.FC<StoryViewportPoseControlsProps>
             <button
               type="button"
               onClick={() => setOpenSave(false)}
-              className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-[#15261B] text-[#B8CEBF] border border-[#365B43] hover:text-white whitespace-nowrap"
+              className={`px-2.5 py-1 rounded-lg text-[10.5px] whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_DARKER}`}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-3 py-1 rounded-lg text-[10.5px] font-bold bg-[#2BB673] hover:bg-[#34C882] text-[#0D1A12] whitespace-nowrap"
+              className={`px-3 py-1 rounded-lg text-[10.5px] whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
             >
               Save Pose
             </button>

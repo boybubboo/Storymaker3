@@ -110,13 +110,13 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
         if (e.target === e.currentTarget) store.setShowingAtmosphereDrawer(false);
       }}
     >
-      <aside className="w-full max-w-[360px] h-full bg-white dark:bg-[#171A23] border-l border-slate-200/80 dark:border-white/[0.1] shadow-2xl flex flex-col overflow-hidden">
-        <header className="shrink-0 px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#131720]">
+      <aside className="w-full max-w-[360px] h-full bg-[#F3F5F2] dark:bg-[#111412] border-l border-[#BAC4BB] dark:border-[#2C352F] shadow-2xl flex flex-col overflow-hidden">
+        <header className="shrink-0 px-4 py-3 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between gap-2 bg-[#E7ECE5] dark:bg-[#161A17]">
           <div className="flex items-center gap-2">
-            <CloudSun size={16} className="text-[#38BDF8]" />
+            <CloudSun size={16} className="text-[#6398B5]" />
             <div>
               <h2 className="text-sm font-extrabold">Atmosphere, Sky &amp; Vista</h2>
-              <p className="text-[10px] text-slate-500 dark:text-[#949BB0]">
+              <p className="text-[10px] text-[#5F6960] dark:text-[#9CA69D]">
                 Lighting, weather, visual style &amp; distant horizon
               </p>
             </div>
@@ -125,7 +125,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
             type="button"
             onClick={() => store.setShowingAtmosphereDrawer(false)}
             aria-label="Close Atmosphere Drawer"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-[#23293A]"
+            className="p-1.5 rounded-lg hover:bg-[#DCE3DA] dark:hover:bg-[#1E2420]"
           >
             <X size={15} />
           </button>
@@ -140,7 +140,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                 store.setShowingAtmosphereDrawer(false);
                 store.setShowingSkybox(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#0284C7] dark:text-[#38BDF8] text-xs font-extrabold whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#6398B5]/15 hover:bg-[#6398B5]/25 text-[#3A6882] dark:text-[#78AFC9] text-xs font-extrabold whitespace-nowrap"
             >
               <Sun size={13} />
               <span>Skybox &amp; Clouds</span>
@@ -151,7 +151,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                 store.setShowingAtmosphereDrawer(false);
                 store.setShowingPostFx(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#EC4899]/15 hover:bg-[#EC4899]/25 text-[#DB2777] dark:text-[#F472B6] text-xs font-extrabold whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#DEC37E]/15 hover:bg-[#DEC37E]/25 text-[#856A28] dark:text-[#DEC37E] text-xs font-extrabold whitespace-nowrap"
             >
               <Film size={13} />
               <span>Post FX Menu</span>
@@ -177,8 +177,8 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     }
                     className={`px-2 py-2 rounded-xl text-[11px] font-bold border transition-colors ${
                       active
-                        ? 'border-[#7C5CFF] bg-[#7C5CFF]/15 text-[#7C5CFF]'
-                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                        ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                        : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
                     }`}
                   >
                     {st.title.split(' ')[0]}
@@ -189,10 +189,10 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
           </div>
 
           {/* Time of Day */}
-          <div className="space-y-2 p-3 rounded-2xl bg-slate-100 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.06]">
+          <div className="space-y-2 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
             <div className="flex items-center justify-between">
               <FieldLabel text="Time of day" />
-              <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#F59E0B] tabular-nums">
+              <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#856A28] dark:text-[#DEC37E] tabular-nums">
                 <Clock size={11} />
                 {currentLevel.timeOfDay !== undefined ? formatClock(timeOfDay) : 'Preset'}
               </span>
@@ -210,7 +210,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                   false
                 )
               }
-              className="w-full accent-[#F59E0B]"
+              className="w-full accent-[#DEC37E]"
             />
             <div className="flex items-center justify-between text-[11px] font-semibold">
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -224,7 +224,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                       autoCycleTime: e.target.checked,
                     }))
                   }
-                  className="accent-[#7C5CFF]"
+                  className="accent-[#5A8770]"
                 />
                 <span>Auto Day / Night in Play</span>
               </label>
@@ -238,7 +238,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                       autoCycleTime: false,
                     }))
                   }
-                  className="text-[#7C5CFF] hover:underline"
+                  className="text-[#856A28] dark:text-[#DEC37E] hover:underline"
                 >
                   Use sky
                 </button>
@@ -261,8 +261,8 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     }
                     className={`flex flex-col items-center gap-1 p-2 rounded-xl border text-[10px] font-bold transition-all ${
                       active
-                        ? 'border-[#7C5CFF] bg-[#7C5CFF]/15 text-[#7C5CFF]'
-                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0] hover:text-slate-900 dark:hover:text-white'
+                        ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                        : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#EEF0EC]'
                     }`}
                   >
                     <span
@@ -295,11 +295,11 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     }
                     className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-semibold border ${
                       active
-                        ? 'border-[#7C5CFF] bg-[#7C5CFF]/15 text-[#7C5CFF]'
-                        : 'border-transparent bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                        ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                        : 'border-transparent bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
                     }`}
                   >
-                    <MakerIcon symbol={s.symbol} size={12} color={active ? '#7C5CFF' : s.tint} />
+                    <MakerIcon symbol={s.symbol} size={12} color={active ? '#DEC37E' : s.tint} />
                     <span className="truncate">{s.title.split(' ')[0]}</span>
                   </button>
                 );
@@ -327,8 +327,8 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     }
                     className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-semibold ${
                       active
-                        ? 'bg-[#38BDF8]/18 text-[#38BDF8]'
-                        : 'bg-slate-100 dark:bg-[#1F2430] text-slate-600 dark:text-[#949BB0]'
+                        ? 'bg-[#6398B5]/18 text-[#3A6882] dark:text-[#78AFC9]'
+                        : 'bg-[#E7ECE5] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
                     }`}
                   >
                     <MakerIcon symbol={w.symbol} size={11} />
@@ -339,11 +339,11 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
             </div>
             <div className="pt-1 space-y-1">
               <div className="flex items-center justify-between text-[11px] font-semibold">
-                <span className="inline-flex items-center gap-1 text-slate-600 dark:text-[#949BB0]">
+                <span className="inline-flex items-center gap-1 text-[#555F56] dark:text-[#9CA69D]">
                   <Wind size={11} />
                   <span>Wind Strength</span>
                 </span>
-                <span className="tabular-nums text-[#38BDF8] font-bold">
+                <span className="tabular-nums text-[#3A6882] dark:text-[#78AFC9] font-bold">
                   {(currentLevel.wind ?? 0.45) <= 0.12
                     ? 'Calm'
                     : (currentLevel.wind ?? 0.45) <= 0.65
@@ -365,21 +365,21 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     wind: Number(e.target.value),
                   }))
                 }
-                className="w-full accent-[#38BDF8]"
+                className="w-full accent-[#6398B5]"
               />
             </div>
 
             {currentLevel.weather === 'snow' && (
-              <div className="pt-2 mt-1 border-t border-slate-200/70 dark:border-white/[0.06] space-y-2">
+              <div className="pt-2 mt-1 border-t border-[#BAC4BB]/70 dark:border-white/[0.06] space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0284C7] dark:text-[#7DD3FC]">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#3A6882] dark:text-[#78AFC9]">
                     <Snowflake size={11} />
                     <span>Snow Cover &amp; Sky Drifts</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => dispatchResetSnowAccumulation()}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#38BDF8]/15 text-[#0284C7] dark:text-[#7DD3FC] hover:bg-[#38BDF8]/25"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#6398B5]/15 text-[#3A6882] dark:text-[#78AFC9] hover:bg-[#6398B5]/25"
                   >
                     <RotateCcw size={9} />
                     <span>Fresh Dusting</span>
@@ -387,8 +387,8 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                 </div>
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#949BB0]">Snow Cover</span>
-                    <span className="tabular-nums text-[#38BDF8] font-bold">
+                    <span className="text-[#555F56] dark:text-[#9CA69D]">Snow Cover</span>
+                    <span className="tabular-nums text-[#3A6882] dark:text-[#78AFC9] font-bold">
                       {Math.round((currentLevel.snowAccumulation ?? 0.78) * 100)}%
                     </span>
                   </div>
@@ -405,13 +405,13 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                         false
                       )
                     }
-                    className="w-full accent-[#38BDF8]"
+                    className="w-full accent-[#6398B5]"
                   />
                 </div>
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#949BB0]">Sky Snow Drift</span>
-                    <span className="tabular-nums text-[#38BDF8] font-bold">
+                    <span className="text-[#555F56] dark:text-[#9CA69D]">Sky Snow Drift</span>
+                    <span className="tabular-nums text-[#3A6882] dark:text-[#78AFC9] font-bold">
                       {(currentLevel.snowDriftIntensity ?? 0.68) <= 0.02
                         ? 'Off'
                         : `${Math.round((currentLevel.snowDriftIntensity ?? 0.68) * 100)}%`}
@@ -430,7 +430,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                         false
                       )
                     }
-                    className="w-full accent-[#38BDF8]"
+                    className="w-full accent-[#6398B5]"
                   />
                 </div>
               </div>
@@ -441,15 +441,15 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
           <PostProcessingPanel store={store} />
 
           {/* Distance Fog & Atmospheric Haze */}
-          <div className="space-y-2.5 p-3 rounded-2xl bg-slate-100 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.06]">
+          <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
             <div className="flex items-center justify-between">
               <FieldLabel text="Distance Fog & Horizon Haze" />
-              <CloudFog size={13} className="text-[#38BDF8]" />
+              <CloudFog size={13} className="text-[#6398B5]" />
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Distance fog depth</span>
-                <span className="tabular-nums text-slate-500 dark:text-[#949BB0]">
+                <span className="tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
                   {Math.round(distanceFog * 100)}%
                 </span>
               </div>
@@ -466,13 +466,13 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     false
                   )
                 }
-                className="w-full accent-[#38BDF8]"
+                className="w-full accent-[#6398B5]"
               />
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Valley &amp; horizon mist</span>
-                <span className="tabular-nums text-slate-500 dark:text-[#949BB0]">
+                <span className="tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
                   {Math.round(vistaHeightFog * 100)}%
                 </span>
               </div>
@@ -489,16 +489,16 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     false
                   )
                 }
-                className="w-full accent-[#38BDF8]"
+                className="w-full accent-[#6398B5]"
               />
             </div>
           </div>
 
           {/* Volumetric Fog & Light Shafts (God Rays) */}
-          <div className="space-y-3 p-3 rounded-2xl bg-slate-100 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.06]">
+          <div className="space-y-3 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
             <div className="flex items-center justify-between">
               <FieldLabel text="Volumetric Atmosphere & God Rays" />
-              <Sun size={13} className="text-[#F59E0B]" />
+              <Sun size={13} className="text-[#DEC37E]" />
             </div>
 
             {/* Volumetric Ground Fog Toggle + Hover-Revealed Reset */}
@@ -515,7 +515,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
               return (
                 <div className="group/volfog space-y-2.5">
                   <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-[#E2E8F0] truncate">
+                    <span className="text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC] truncate">
                       Rolling Valley Mist
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -540,7 +540,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                           }
                           title="Reset volumetric fog to defaults"
                           aria-label="Reset volumetric fog to defaults"
-                          className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-sky-300 hover:bg-slate-200/80 dark:hover:bg-white/10 opacity-0 group-hover/volfog:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 transition-opacity duration-150"
+                          className="p-1 rounded-md text-[#5F6960] dark:text-[#9CA69D] hover:text-[#1A201B] dark:hover:text-[#78AFC9] hover:bg-[#DCE3DA] dark:hover:bg-white/10 opacity-0 group-hover/volfog:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6398B5]/70 transition-opacity duration-150"
                         >
                           <RotateCcw size={11} />
                         </button>
@@ -587,9 +587,9 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                             true
                           )
                         }
-                        style={{ backgroundColor: mistOn ? '#38BDF8' : undefined }}
+                        style={{ backgroundColor: mistOn ? '#6398B5' : undefined }}
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                          mistOn ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
+                          mistOn ? '' : 'bg-[#BAC4BB] dark:bg-[#2C352F]'
                         }`}
                       >
                         <span
@@ -602,11 +602,11 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                   </div>
 
                   {mistOn && (
-                    <div className="space-y-2.5 pl-1 border-l-2 border-[#38BDF8]/30">
+                    <div className="space-y-2.5 pl-1 border-l-2 border-[#6398B5]/35">
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Mist Density</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
+                    <span className="text-[#555F56] dark:text-[#CBD4CC]">Mist Density</span>
+                    <span className="tabular-nums font-mono text-[10px] text-[#5F6960] dark:text-[#9CA69D]">
                       {Math.round((currentLevel.volumetricFogDensity ?? 1.0) * 100)}%
                     </span>
                   </div>
@@ -623,14 +623,14 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                         false
                       )
                     }
-                    className="w-full accent-[#38BDF8]"
+                    className="w-full accent-[#6398B5]"
                   />
                 </div>
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Mist Elevation</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
+                    <span className="text-[#555F56] dark:text-[#CBD4CC]">Mist Elevation</span>
+                    <span className="tabular-nums font-mono text-[10px] text-[#5F6960] dark:text-[#9CA69D]">
                       {(currentLevel.volumetricFogHeight !== undefined ? currentLevel.volumetricFogHeight : 2.2).toFixed(1)}m
                     </span>
                   </div>
@@ -647,7 +647,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                         false
                       )
                     }
-                    className="w-full accent-[#38BDF8]"
+                    className="w-full accent-[#6398B5]"
                   />
                 </div>
               </div>
@@ -657,9 +657,9 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
             })()}
 
             {/* Volumetric Light Shafts (God Rays) Toggle + Contextual Tune Popover */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+            <div className="space-y-2.5 pt-2 border-t border-[#BAC4BB]/60 dark:border-white/[0.06]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-700 dark:text-[#E2E8F0] truncate">
+                <span className="text-[11px] font-bold text-[#1A201B] dark:text-[#EEF0EC] truncate">
                   3D Light Shafts
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
@@ -699,9 +699,9 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                         true
                       )
                     }
-                    style={{ backgroundColor: (currentLevel.godRaysEnabled ?? true) ? '#F59E0B' : undefined }}
+                    style={{ backgroundColor: (currentLevel.godRaysEnabled ?? true) ? '#DEC37E' : undefined }}
                     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                      (currentLevel.godRaysEnabled ?? true) ? '' : 'bg-slate-300 dark:bg-[#2C3346]'
+                      (currentLevel.godRaysEnabled ?? true) ? '' : 'bg-[#BAC4BB] dark:bg-[#2C352F]'
                     }`}
                   >
                     <span
@@ -716,8 +716,8 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
               {(currentLevel.godRaysEnabled ?? true) && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold">
-                    <span className="text-slate-600 dark:text-[#C8D0E4]">Shafts Intensity</span>
-                    <span className="tabular-nums font-mono text-[10px] text-slate-500 dark:text-[#949BB0]">
+                    <span className="text-[#555F56] dark:text-[#CBD4CC]">Shafts Intensity</span>
+                    <span className="tabular-nums font-mono text-[10px] text-[#5F6960] dark:text-[#9CA69D]">
                       {Math.round((currentLevel.godRaysIntensity ?? 0.75) * 100)}%
                     </span>
                   </div>
@@ -734,7 +734,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                         false
                       )
                     }
-                    className="w-full accent-[#F59E0B]"
+                    className="w-full accent-[#DEC37E]"
                   />
                 </div>
               )}
@@ -743,15 +743,15 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
 
           {/* Distant Vista */}
           {(envType === 'openWorld' || envType === 'castle') && (
-            <div className="space-y-2.5 p-3 rounded-2xl bg-slate-100 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.06]">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F]">
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel text="360° Distant Horizon Vista" />
-                <Mountain size={12} className="text-[#20B46A]" />
+                <Mountain size={12} className="text-[#5A8770]" />
               </div>
 
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#171A23] border border-slate-200/70 dark:border-white/[0.06]">
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-600 dark:text-[#949BB0] truncate">
-                  <Trees size={11} className="text-[#20B46A] shrink-0" />
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB]/70 dark:border-[#2C352F]">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#555F56] dark:text-[#9CA69D] truncate">
+                  <Trees size={11} className="text-[#5A8770] shrink-0" />
                   <span className="truncate">
                     {hasSavedDefaultTrees || currentLevel.canopyEngine?.enabled
                       ? 'Trees synced to your defaults'
@@ -764,7 +764,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     store.setShowingAtmosphereDrawer(false);
                     store.openTreeMaker();
                   }}
-                  className="shrink-0 text-[10px] font-extrabold text-[#20B46A] hover:underline"
+                  className="shrink-0 text-[10px] font-extrabold text-[#3E6450] dark:text-[#7FA992] hover:underline"
                 >
                   Tree Maker
                 </button>
@@ -786,8 +786,8 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                       }
                       className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border text-left truncate transition-colors ${
                         active
-                          ? 'border-[#7C5CFF] bg-[#7C5CFF]/15 text-[#7C5CFF]'
-                          : 'border-transparent bg-white dark:bg-[#171A23] text-slate-600 dark:text-[#949BB0]'
+                          ? 'border-[#DEC37E] bg-[#DEC37E]/15 text-[#856A28] dark:text-[#DEC37E]'
+                          : 'border-transparent bg-[#F3F5F2] dark:bg-[#1E2420] text-[#555F56] dark:text-[#9CA69D]'
                       }`}
                     >
                       {vp.title}
@@ -801,7 +801,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] font-semibold">
                       <span>Horizon trees amount</span>
-                      <span className="tabular-nums text-slate-500 dark:text-[#949BB0]">
+                      <span className="tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
                         {Math.round(vistaTreeDensity * 100)}%
                       </span>
                     </div>
@@ -818,14 +818,14 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                           false
                         )
                       }
-                      className="w-full accent-[#20B46A]"
+                      className="w-full accent-[#5A8770]"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] font-semibold">
                       <span>Horizon tree size</span>
-                      <span className="tabular-nums text-slate-500 dark:text-[#949BB0]">
+                      <span className="tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
                         {vistaTreeScale.toFixed(2)}×
                       </span>
                     </div>
@@ -842,14 +842,14 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                           false
                         )
                       }
-                      className="w-full accent-[#20B46A]"
+                      className="w-full accent-[#5A8770]"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] font-semibold">
                       <span>Mountains height &amp; relief</span>
-                      <span className="tabular-nums text-slate-500 dark:text-[#949BB0]">
+                      <span className="tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
                         {Math.round(vistaMountainScale * 100)}%
                       </span>
                     </div>
@@ -866,14 +866,14 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                           false
                         )
                       }
-                      className="w-full accent-[#7C5CFF]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] font-semibold">
                       <span>Vista distance from shore</span>
-                      <span className="tabular-nums text-slate-500 dark:text-[#949BB0]">
+                      <span className="tabular-nums text-[#5F6960] dark:text-[#9CA69D]">
                         {vistaDistance > 0
                           ? `+${Math.round(vistaDistance)}m`
                           : vistaDistance < 0
@@ -894,14 +894,14 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                           false
                         )
                       }
-                      className="w-full accent-[#F59E0B]"
+                      className="w-full accent-[#DEC37E]"
                     />
                   </div>
                 </div>
               )}
 
-              <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-white/[0.06]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#8E96AB]">
+              <div className="space-y-1.5 pt-1 border-t border-[#BAC4BB]/70 dark:border-white/[0.06]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#5F6960] dark:text-[#9CA69D]">
                   Add Horizon Landmarks
                 </div>
                 <div className="grid grid-cols-3 gap-1">
@@ -910,7 +910,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                       key={vk.id}
                       type="button"
                       onClick={() => handleAddVistaItem(vk.id)}
-                      className="px-2 py-1 rounded-lg bg-white dark:bg-[#171A23] hover:bg-[#7C5CFF]/15 hover:text-[#7C5CFF] text-[10px] font-bold transition-colors"
+                      className="px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#1E2420] hover:bg-[#DEC37E]/15 hover:text-[#856A28] dark:hover:text-[#DEC37E] text-[10px] font-bold transition-colors"
                     >
                       + {vk.title}
                     </button>
@@ -921,7 +921,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                     <select
                       value={activeVistaAssetId}
                       onChange={(e) => setVistaCustomAssetId(e.target.value)}
-                      className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white dark:bg-[#171A23] text-[11px] font-semibold"
+                      className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] text-[11px] font-semibold"
                     >
                       {store.customAssets.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -934,7 +934,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                       onClick={() => {
                         if (activeVistaAssetId) handleAddVistaItem('custom', activeVistaAssetId);
                       }}
-                      className="shrink-0 px-2.5 py-1 rounded-lg bg-[#20B46A] text-white text-[10px] font-bold"
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-[#5A8770] text-[#F4F7F4] text-[10px] font-bold"
                     >
                       + GLB
                     </button>
@@ -947,7 +947,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                   {vistaItems.map((item) => (
                     <div
                       key={item.id}
-                      className="p-2 rounded-xl bg-white dark:bg-[#171A23] space-y-1.5 border border-slate-200/60 dark:border-white/[0.06]"
+                      className="p-2 rounded-xl bg-[#F3F5F2] dark:bg-[#111412] space-y-1.5 border border-[#BAC4BB]/70 dark:border-[#2C352F]"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold truncate">{item.name}</span>
@@ -959,12 +959,12 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                               vistaItems: (lvl.vistaItems ?? []).filter((v) => v.id !== item.id),
                             }))
                           }
-                          className="text-slate-400 hover:text-[#F2545B]"
+                          className="text-[#5F6960] hover:text-[#C95E5E]"
                         >
                           <Trash2 size={11} />
                         </button>
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5 text-[10px] text-slate-500 dark:text-[#949BB0]">
+                      <div className="grid grid-cols-3 gap-1.5 text-[10px] text-[#5F6960] dark:text-[#9CA69D]">
                         <label className="space-y-0.5">
                           <span className="block tabular-nums">Dir {Math.round(item.angle)}°</span>
                           <input
@@ -984,7 +984,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                                 false
                               )
                             }
-                            className="w-full accent-[#7C5CFF]"
+                            className="w-full accent-[#DEC37E]"
                           />
                         </label>
                         <label className="space-y-0.5">
@@ -1009,7 +1009,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                                 false
                               )
                             }
-                            className="w-full accent-[#20B46A]"
+                            className="w-full accent-[#5A8770]"
                           />
                         </label>
                         <label className="space-y-0.5">
@@ -1032,7 +1032,7 @@ export const AtmosphereDrawer: React.FC<{ store: MakerStore }> = ({ store }) => 
                                 false
                               )
                             }
-                            className="w-full accent-[#F59E0B]"
+                            className="w-full accent-[#DEC37E]"
                           />
                         </label>
                       </div>

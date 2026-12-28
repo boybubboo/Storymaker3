@@ -68,10 +68,10 @@ const CHANNEL_CHIPS: {
   label: string;
   swatch: string;
 }[] = [
-  { id: 'pos', label: 'Pos X/Y/Z', swatch: '#F43F5E' },
-  { id: 'rot', label: 'Rot X/Y/Z', swatch: '#2BB673' },
-  { id: 'scale', label: 'Scale', swatch: '#A855F7' },
-  { id: 'face', label: 'Face/Viseme', swatch: '#F3C454' },
+  { id: 'pos', label: 'Pos X/Y/Z', swatch: '#D6707C' },
+  { id: 'rot', label: 'Rot X/Y/Z', swatch: '#5A8770' },
+  { id: 'scale', label: 'Scale', swatch: '#8E84B8' },
+  { id: 'face', label: 'Face/Viseme', swatch: '#DEC37E' },
 ];
 
 export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
@@ -296,12 +296,12 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
       : selectedKf?.curvePreset ?? null;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#E6F0E4] dark:bg-[#0B1710] overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#E7ECE5] dark:bg-[#0E110F] overflow-hidden">
       {/* Top Bar: Presets + Cleanup Tools + Channel Toggles + Fit View */}
-      <div className="shrink-0 px-2.5 py-1 bg-[#D3E3D0] dark:bg-[#102016] border-b border-[#365B43] flex flex-wrap items-center justify-between gap-1.5">
+      <div className="shrink-0 px-3 py-1.5 bg-[#DCE3DA] dark:bg-[#141916] border-b border-[#BAC4BB] dark:border-[#2C352F] flex flex-wrap items-center justify-between gap-2">
         {/* Left: One-Click Curve Presets & Cleanup Tools */}
-        <div className="flex flex-wrap items-center gap-1">
-          <div className="inline-flex items-center rounded-lg bg-[#0B1710] border border-[#365B43] p-0.5 gap-0.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex items-center rounded-xl bg-[#E7ECE5] dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] p-0.5 gap-0.5">
             {CURVE_PRESET_BUTTONS.map((p) => {
               const isAct = activePresetOnSelection === p.id;
               return (
@@ -311,10 +311,10 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                   title={p.title}
                   disabled={!activeLayer || sortedKeyframes.length === 0}
                   onClick={() => handleApplyPreset(p.id)}
-                  className={`px-2 py-0.5 rounded text-[10px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-40 ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition-colors disabled:opacity-40 ${
                     isAct
-                      ? 'bg-[#F3C454] text-[#171C18]'
-                      : 'text-[#DCE8DC] hover:text-[#F3C454]'
+                      ? 'bg-[#DEC37E] text-[#1B1D19]'
+                      : 'text-slate-700 dark:text-[#D5DCD6] hover:text-[#856A28] dark:hover:text-[#DEC37E]'
                   }`}
                 >
                   {p.label}
@@ -323,7 +323,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
             })}
           </div>
 
-          <div className="w-px h-4 bg-[#365B43] mx-0.5" />
+          <div className="w-px h-4 bg-[#BAC4BB] dark:bg-[#2C352F] mx-0.5" />
 
           {/* Cleanup Tools */}
           <button
@@ -331,13 +331,13 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
             disabled={!activeLayer || sortedKeyframes.length < 3}
             onClick={() => setActiveCleanup((c) => (c === 'optimize' ? null : 'optimize'))}
             title="Reduce redundant keyframes while preserving motion shape"
-            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border disabled:opacity-40 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border disabled:opacity-40 ${
               activeCleanup === 'optimize'
-                ? 'bg-[#F3C454] text-[#171C18] border-[#171C18]'
-                : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#F3C454]'
+                ? 'bg-[#DEC37E] text-[#1B1D19] border-[#9B854B]'
+                : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#D5DCD6] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#DEC37E]'
             }`}
           >
-            <Zap size={10} />
+            <Zap size={11} />
             <span>Optimize</span>
           </button>
 
@@ -346,13 +346,13 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
             disabled={!activeLayer || sortedKeyframes.length < 3}
             onClick={() => setActiveCleanup((c) => (c === 'smooth' ? null : 'smooth'))}
             title="Soften jittery or noisy curves"
-            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border disabled:opacity-40 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border disabled:opacity-40 ${
               activeCleanup === 'smooth'
-                ? 'bg-[#2BB673] text-[#09150E] border-[#09150E]'
-                : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#2BB673]'
+                ? 'bg-[#5A8770] text-[#F4F7F4] border-[#3F6351]'
+                : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#D5DCD6] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#5A8770]'
             }`}
           >
-            <Sparkles size={10} />
+            <Sparkles size={11} />
             <span>Smooth</span>
           </button>
 
@@ -361,21 +361,21 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
             disabled={!activeLayer || sortedKeyframes.length < 3}
             onClick={() => setActiveCleanup((c) => (c === 'peaks' ? null : 'peaks'))}
             title="Flatten sudden unwanted spikes or pops"
-            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border disabled:opacity-40 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border disabled:opacity-40 ${
               activeCleanup === 'peaks'
-                ? 'bg-[#38BDF8] text-[#071620] border-[#071620]'
-                : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#38BDF8]'
+                ? 'bg-[#6398B5] text-[#0E1820] border-[#4A7691]'
+                : 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-700 dark:text-[#D5DCD6] border-[#BAC4BB] dark:border-[#2C352F] hover:border-[#6398B5]'
             }`}
           >
-            <TrendingUp size={10} />
+            <TrendingUp size={11} />
             <span>Remove Peaks</span>
           </button>
 
           {/* Inline Strength / Tolerance Slider when a Cleanup Tool is Active */}
           {activeCleanup && (
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#0B1710] border border-[#F3C454]/70">
-              <SlidersHorizontal size={10} className="text-[#F3C454]" />
-              <span className="text-[10px] font-bold text-[#DCE8DC] whitespace-nowrap">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#E7ECE5] dark:bg-[#0E110F] border border-[#DEC37E]/70">
+              <SlidersHorizontal size={11} className="text-[#856A28] dark:text-[#DEC37E]" />
+              <span className="text-[11px] font-bold text-slate-700 dark:text-[#D5DCD6] whitespace-nowrap">
                 {activeCleanup === 'optimize' ? 'Tolerance' : 'Strength'}
               </span>
               <input
@@ -386,15 +386,15 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                 step={0.05}
                 value={cleanupStrength}
                 onChange={(e) => setCleanupStrength(Number(e.target.value))}
-                className="w-16 accent-[#F3C454] cursor-pointer"
+                className="w-16 accent-[#DEC37E] cursor-pointer"
               />
-              <span className="font-mono tabular-nums text-[10px] font-black text-[#F3C454] w-8 text-right">
+              <span className="font-mono tabular-nums text-[11px] font-extrabold text-[#856A28] dark:text-[#DEC37E] w-9 text-right">
                 {Math.round(cleanupStrength * 100)}%
               </span>
               <button
                 type="button"
                 onClick={handleApplyCleanup}
-                className="px-2 py-0.5 rounded bg-[#F3C454] text-[#171C18] text-[10px] font-black uppercase hover:bg-[#F7D37A]"
+                className="px-2 py-0.5 rounded-md bg-[#DEC37E] text-[#1B1D19] text-[10px] font-black uppercase hover:bg-[#E5CC8D]"
               >
                 Apply
               </button>
@@ -403,7 +403,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
         </div>
 
         {/* Right: Color-Coded Channel Filters + Fit View */}
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {CHANNEL_CHIPS.map((ch) => {
             const on = enabledGroups[ch.id];
             return (
@@ -413,10 +413,10 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                 onClick={() =>
                   setEnabledGroups((prev) => ({ ...prev, [ch.id]: !prev[ch.id] }))
                 }
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap inline-flex items-center gap-1 border transition-colors ${
+                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap inline-flex items-center gap-1.5 border transition-colors ${
                   on
-                    ? 'bg-[#15251B] text-[#EFF7F0] border-[#365B43]'
-                    : 'bg-[#0B1710]/60 text-[#6F8777] border-[#365B43]/50 opacity-65'
+                    ? 'bg-[#F3F5F2] dark:bg-[#191E1B] text-slate-900 dark:text-[#ECEFEA] border-[#BAC4BB] dark:border-[#2C352F]'
+                    : 'bg-transparent text-slate-400 dark:text-[#6B756D] border-[#BAC4BB]/50 dark:border-[#2C352F]/50 opacity-65'
                 }`}
               >
                 <span
@@ -432,9 +432,9 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
             type="button"
             onClick={handleFitView}
             title="Fit View / Frame Selected Curves"
-            className="px-2 py-0.5 rounded-lg bg-[#15251B] border border-[#365B43] text-[#F3C454] hover:border-[#F3C454] text-[10px] font-black whitespace-nowrap inline-flex items-center gap-1"
+            className="px-2.5 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#191E1B] border border-[#BAC4BB] dark:border-[#2C352F] text-[#856A28] dark:text-[#DEC37E] hover:border-[#DEC37E] text-[11px] font-extrabold whitespace-nowrap inline-flex items-center gap-1"
           >
-            <Maximize2 size={10} />
+            <Maximize2 size={11} />
             <span>Fit View</span>
           </button>
         </div>
@@ -443,17 +443,17 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
       {/* Main Split: Left Animated Bones/Channels Sidebar + Right Shared Ruler & Curve Canvas */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Sidebar: Animated Bones / Channels Only */}
-        <div className="w-40 sm:w-44 shrink-0 border-r-2 border-[#365B43] bg-[#D3E3D0] dark:bg-[#122218] flex flex-col min-h-0">
-          <div className="h-7 px-2.5 border-b border-[#365B43] flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3] shrink-0">
-            <span>Animated Channels</span>
-            <span className="truncate max-w-[60px] text-right text-[#D99B26] dark:text-[#F3C454]">
+        <div className="w-42 sm:w-46 shrink-0 border-r-2 border-[#BAC4BB] dark:border-[#2C352F] bg-[#DCE3DA] dark:bg-[#141916] flex flex-col min-h-0">
+          <div className="h-7 px-2.5 border-b border-[#BAC4BB] dark:border-[#2C352F] flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C] shrink-0">
+            <span>Channels</span>
+            <span className="truncate max-w-[70px] text-right text-[#856A28] dark:text-[#DEC37E]">
               {activeLayer?.name ?? 'Base'}
             </span>
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto maker-scroll p-1.5 space-y-1">
             {animatedBones.length === 0 ? (
-              <div className="p-2 rounded-lg border border-dashed border-[#365B43] text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-relaxed">
+              <div className="p-2.5 rounded-xl border border-dashed border-[#BAC4BB] dark:border-[#2C352F] text-[11px] text-slate-600 dark:text-[#9AA39C] leading-relaxed">
                 No animated keys on this layer yet. Move a joint or transform with Auto-Key or + Key.
               </div>
             ) : (
@@ -465,20 +465,20 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                     type="button"
                     onClick={(e) => handleBoneClick(bone.id, e.shiftKey || e.ctrlKey || e.metaKey)}
                     title="Click to isolate · Shift/Ctrl-click to compare"
-                    className={`w-full px-2 py-1 rounded-lg border text-left flex items-center justify-between gap-1.5 text-[11px] font-bold transition-colors ${
+                    className={`w-full px-2.5 py-1.5 rounded-lg border text-left flex items-center justify-between gap-1.5 text-xs font-bold transition-colors ${
                       isSel
-                        ? 'bg-[#F3C454]/20 border-[#F3C454] text-slate-900 dark:text-[#FFF5C8]'
-                        : 'bg-[#E6F0E4]/70 dark:bg-[#0D1A12] border-[#365B43]/70 text-slate-700 dark:text-[#C5D6C8] hover:border-[#F3C454]/60'
+                        ? 'bg-[#DEC37E]/20 border-[#DEC37E] text-slate-900 dark:text-[#EDE2C4]'
+                        : 'bg-[#F3F5F2]/80 dark:bg-[#161A17] border-[#BAC4BB] dark:border-[#2C352F] text-slate-700 dark:text-[#D5DCD6] hover:border-[#DEC37E]/60'
                     }`}
                   >
                     <span className="flex items-center gap-1.5 min-w-0 truncate">
                       <Activity
-                        size={10}
-                        className={isSel ? 'text-[#F3C454] shrink-0' : 'text-[#2BB673] shrink-0'}
+                        size={11}
+                        className={isSel ? 'text-[#856A28] dark:text-[#DEC37E] shrink-0' : 'text-[#5A8770] shrink-0'}
                       />
                       <span className="truncate">{bone.label}</span>
                     </span>
-                    <span className="font-mono tabular-nums text-[9px] text-slate-500 dark:text-[#9CB0A3] shrink-0">
+                    <span className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-[#9AA39C] shrink-0">
                       {bone.keyCount}k
                     </span>
                   </button>
@@ -491,7 +491,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
         {/* Scrollable Zoomed Shared Ruler + Bezier Curve Canvas */}
         <div
           ref={scrollWrapRef}
-          className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden maker-scroll relative bg-[#08130D]"
+          className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden maker-scroll relative bg-[#0E110F]"
         >
           <div
             style={{ width: `${zoom * 100}%` }}
@@ -518,7 +518,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                 }
                 dragRef.current = null;
               }}
-              className="h-7 shrink-0 bg-[#C7DAC3] dark:bg-[#0B1710] border-b border-[#365B43] relative cursor-ew-resize select-none touch-none"
+              className="h-7 shrink-0 bg-[#DCE3DA] dark:bg-[#141916] border-b border-[#BAC4BB] dark:border-[#2C352F] relative cursor-ew-resize select-none touch-none"
             >
               {rulerTicks.map((t, i) => (
                 <div
@@ -528,10 +528,10 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                 >
                   <div
                     className={`w-px ${
-                      t.major ? 'h-3 bg-[#365B43]' : 'h-2 bg-[#365B43]/60'
+                      t.major ? 'h-3 bg-[#7E8980] dark:bg-[#3A453D]' : 'h-2 bg-[#7E8980]/60 dark:bg-[#3A453D]/60'
                     }`}
                   />
-                  <span className="absolute top-3 left-1 text-[9px] font-mono tabular-nums text-slate-700 dark:text-[#9CB0A3] whitespace-nowrap">
+                  <span className="absolute top-3 left-1 text-[10px] font-mono tabular-nums text-slate-700 dark:text-[#9AA39C] whitespace-nowrap">
                     {t.label}
                   </span>
                 </div>
@@ -545,7 +545,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => onJumpToBeat(beat)}
                   title={`Beat: ${beat.name}`}
-                  className="absolute top-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded text-[9px] font-black inline-flex items-center gap-0.5 bg-[#173323] text-[#6EE7B7] border border-[#2BB673] z-20"
+                  className="absolute top-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-extrabold inline-flex items-center gap-0.5 bg-[#1B2A21] text-[#8BB59D] border border-[#5A8770] z-20"
                 >
                   <Flag size={8} />
                   <span className="max-w-[64px] truncate">{beat.name}</span>
@@ -666,13 +666,13 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                         y1={y}
                         x2={canvasSize.width}
                         y2={y}
-                        stroke="#1E3829"
+                        stroke="#1E2420"
                         strokeWidth={1}
                       />
                       <text
                         x={6}
                         y={y - 3}
-                        fill="#6F8C78"
+                        fill="#7E8980"
                         fontSize={9}
                         fontFamily="monospace"
                       >
@@ -689,7 +689,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                     y1={valToY(0)}
                     x2={canvasSize.width}
                     y2={valToY(0)}
-                    stroke="#365B43"
+                    stroke="#323B35"
                     strokeWidth={1.2}
                     strokeDasharray="4 4"
                   />
@@ -703,7 +703,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                     y1={0}
                     x2={t.norm * canvasSize.width}
                     y2={canvasSize.height}
-                    stroke={t.major ? '#1E3829' : '#13251B'}
+                    stroke={t.major ? '#1E2420' : '#151917'}
                     strokeWidth={1}
                   />
                 ))}
@@ -803,7 +803,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                                 y1={ky}
                                 x2={hx}
                                 y2={hy}
-                                stroke="#F3C454"
+                                stroke="#DEC37E"
                                 strokeWidth={1.2}
                                 strokeOpacity={0.85}
                               />
@@ -811,8 +811,8 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                                 cx={hx}
                                 cy={hy}
                                 r={4.5}
-                                fill="#F3C454"
-                                stroke="#171C18"
+                                fill="#DEC37E"
+                                stroke="#1B1D19"
                                 strokeWidth={1.4}
                                 className="cursor-grab active:cursor-grabbing"
                                 onPointerDown={(e) => {
@@ -858,7 +858,7 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                                 y1={ky}
                                 x2={hx}
                                 y2={hy}
-                                stroke="#F3C454"
+                                stroke="#DEC37E"
                                 strokeWidth={1.2}
                                 strokeOpacity={0.85}
                               />
@@ -866,8 +866,8 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                                 cx={hx}
                                 cy={hy}
                                 r={4.5}
-                                fill="#F3C454"
-                                stroke="#171C18"
+                                fill="#DEC37E"
+                                stroke="#1B1D19"
                                 strokeWidth={1.4}
                                 className="cursor-grab active:cursor-grabbing"
                                 onPointerDown={(e) => {
@@ -912,8 +912,8 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
                         cx={x}
                         cy={y}
                         r={isSel ? 5.5 : 4.2}
-                        fill={isSel ? '#FFFFFF' : ser.color}
-                        stroke={isSel ? '#F3C454' : '#0B1710'}
+                        fill={isSel ? '#ECEFEA' : ser.color}
+                        stroke={isSel ? '#DEC37E' : '#0E110F'}
                         strokeWidth={isSel ? 2.2 : 1.5}
                         className="cursor-grab active:cursor-grabbing"
                         onPointerDown={(e) => {
@@ -952,9 +952,9 @@ export const StoryCurveEditor: React.FC<StoryCurveEditorProps> = ({
             {/* Playhead Scrubber Needle Synced with TIMELINE */}
             <div
               style={{ left: `${playhead * 100}%` }}
-              className="absolute top-0 bottom-0 w-0.5 bg-[#F3C454] -translate-x-1/2 pointer-events-none z-30"
+              className="absolute top-0 bottom-0 w-0.5 bg-[#DEC37E] -translate-x-1/2 pointer-events-none z-30"
             >
-              <div className="w-3 h-3 rounded-full bg-[#F3C454] border-2 border-[#171C18] -translate-x-[5px] -translate-y-0.5" />
+              <div className="w-3 h-3 rounded-full bg-[#DEC37E] border-2 border-[#1B1D19] -translate-x-[5px] -translate-y-0.5" />
             </div>
           </div>
         </div>

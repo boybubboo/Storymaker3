@@ -3944,16 +3944,16 @@ export class ProceduralRigController {
     const lFwd = THREE.MathUtils.clamp(cal.leftArmFwdDeg ?? 0, -45, 45);
     const rFwd = THREE.MathUtils.clamp(cal.rightArmFwdDeg ?? 0, -45, 45);
     if (Math.abs(lOut) > 0.05 || Math.abs(lFwd) > 0.05) {
-      this.applyCharSpaceAdditiveBoneAngles('leftUpperArm', [lFwd, 0, -lOut]);
+      this.applyCharSpaceAdditiveBoneAngles('leftUpperArm', [-lFwd, 0, lOut]);
     }
     if (Math.abs(rOut) > 0.05 || Math.abs(rFwd) > 0.05) {
-      this.applyCharSpaceAdditiveBoneAngles('rightUpperArm', [rFwd, 0, rOut]);
+      this.applyCharSpaceAdditiveBoneAngles('rightUpperArm', [-rFwd, 0, -rOut]);
     }
 
     const shoulderSpread = THREE.MathUtils.clamp(cal.shoulderSpreadDeg ?? 0, -25, 35);
     if (Math.abs(shoulderSpread) > 0.05) {
-      this.applyCharSpaceAdditiveBoneAngles('leftShoulder', [0, 0, -shoulderSpread]);
-      this.applyCharSpaceAdditiveBoneAngles('rightShoulder', [0, 0, shoulderSpread]);
+      this.applyCharSpaceAdditiveBoneAngles('leftShoulder', [0, 0, shoulderSpread]);
+      this.applyCharSpaceAdditiveBoneAngles('rightShoulder', [0, 0, -shoulderSpread]);
     }
 
     const lean = THREE.MathUtils.clamp(cal.torsoLeanDeg ?? 0, -35, 35);
@@ -4831,8 +4831,8 @@ export class ProceduralRigController {
 
     const spread = THREE.MathUtils.clamp(mixControl.shoulderSpreadOffsetDeg ?? 0, -30, 40);
     if (Math.abs(spread) > 0.05) {
-      this.applyCharSpaceAdditiveBoneAngles('leftUpperArm', [0, 0, -spread]);
-      this.applyCharSpaceAdditiveBoneAngles('rightUpperArm', [0, 0, spread]);
+      this.applyCharSpaceAdditiveBoneAngles('leftUpperArm', [0, 0, spread]);
+      this.applyCharSpaceAdditiveBoneAngles('rightUpperArm', [0, 0, -spread]);
     }
 
     const hipsCap = this.resolvePresetBoneTarget('hips');

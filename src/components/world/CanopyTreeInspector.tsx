@@ -53,15 +53,15 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
   const supportsFruit = species === 'oak' || species === 'fantasy' || species === 'custom';
 
   return (
-    <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-white/[0.08]">
+    <div className="space-y-3 pt-2 border-t border-[#BAC4BB]/70 dark:border-white/[0.08]">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-extrabold text-[#20B46A] truncate">
+        <span className="text-xs font-extrabold text-[#3E6450] dark:text-[#7FA992] truncate">
           {speciesLabel} Tree
         </span>
         <button
           type="button"
           onClick={() => patchTree({ seed: Math.floor(Math.random() * 90000) + 1000 }, true)}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#20B46A]/15 hover:bg-[#20B46A]/25 text-[#20B46A] text-[11px] font-bold shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#5A8770]/15 hover:bg-[#5A8770]/25 text-[#3E6450] dark:text-[#7FA992] text-[11px] font-bold shrink-0"
         >
           <Dices size={11} />
           <span>Re-Roll</span>
@@ -73,7 +73,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] font-semibold">
             <span>Trunk</span>
-            <span className="tabular-nums text-slate-500">{(cfg.trunkHeight ?? 2.85).toFixed(1)}m</span>
+            <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">{(cfg.trunkHeight ?? 2.85).toFixed(1)}m</span>
           </div>
           <input
             type="range"
@@ -82,13 +82,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             step={0.1}
             value={cfg.trunkHeight ?? 2.85}
             onChange={(e) => patchTree({ trunkHeight: Number(e.target.value) })}
-            className="w-full accent-[#20B46A]"
+            className="w-full accent-[#5A8770]"
           />
         </div>
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] font-semibold">
             <span>Gnarl</span>
-            <span className="tabular-nums text-slate-500">
+            <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
               {Math.round((cfg.gnarlAmount ?? 0.35) * 100)}%
             </span>
           </div>
@@ -99,7 +99,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             step={0.04}
             value={cfg.gnarlAmount ?? 0.35}
             onChange={(e) => patchTree({ gnarlAmount: Number(e.target.value) })}
-            className="w-full accent-[#D97706]"
+            className="w-full accent-[#DEC37E]"
           />
         </div>
       </div>
@@ -108,7 +108,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] font-semibold">
             <span>Monument Scale</span>
-            <span className="tabular-nums text-slate-500">
+            <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
               {(cfg.treeScale ?? 1.0).toFixed(2)}×
             </span>
           </div>
@@ -119,13 +119,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             step={0.05}
             value={cfg.treeScale ?? 1.0}
             onChange={(e) => patchTree({ treeScale: Number(e.target.value) })}
-            className="w-full accent-[#D97706]"
+            className="w-full accent-[#DEC37E]"
           />
         </div>
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] font-semibold">
             <span>Bark Noise</span>
-            <span className="tabular-nums text-slate-500">
+            <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
               {Math.round((cfg.trunkNoise ?? 0.34) * 100)}%
             </span>
           </div>
@@ -136,7 +136,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             step={0.04}
             value={cfg.trunkNoise ?? 0.34}
             onChange={(e) => patchTree({ trunkNoise: Number(e.target.value) })}
-            className="w-full accent-[#D97706]"
+            className="w-full accent-[#DEC37E]"
           />
         </div>
       </div>
@@ -147,7 +147,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] font-semibold">
               <span>Layer Scarcity (Gaps)</span>
-              <span className="tabular-nums text-slate-500">
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                 {Math.round((cfg.coniferScarcity ?? 0.28) * 100)}%
               </span>
             </div>
@@ -158,13 +158,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
               step={0.02}
               value={cfg.coniferScarcity ?? 0.28}
               onChange={(e) => patchTree({ coniferScarcity: Number(e.target.value) })}
-              className="w-full accent-[#20B46A]"
+              className="w-full accent-[#5A8770]"
             />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] font-semibold">
               <span>Leaf Angle / Droop</span>
-              <span className="tabular-nums text-slate-500">
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                 {(() => {
                   const d = cfg.coniferDroop ?? 0.34;
                   if (d < -0.02) return `Up ${Math.round(Math.abs(d) * 100)}%`;
@@ -180,13 +180,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
               step={0.02}
               value={cfg.coniferDroop ?? 0.34}
               onChange={(e) => patchTree({ coniferDroop: Number(e.target.value) })}
-              className="w-full accent-[#20B46A]"
+              className="w-full accent-[#5A8770]"
             />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] font-semibold">
               <span>Leaves per Tier</span>
-              <span className="tabular-nums text-slate-500">
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                 {Math.round(cfg.coniferLeavesPerTier ?? 7)} / ring
               </span>
             </div>
@@ -197,7 +197,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
               step={1}
               value={cfg.coniferLeavesPerTier ?? 7}
               onChange={(e) => patchTree({ coniferLeavesPerTier: Number(e.target.value) })}
-              className="w-full accent-[#20B46A]"
+              className="w-full accent-[#5A8770]"
             />
           </div>
         </>
@@ -206,7 +206,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] font-semibold">
               <span>Leaf Density</span>
-              <span className="tabular-nums text-slate-500">
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                 {(cfg.birchLeafDensity ?? 1.25).toFixed(2)}×
               </span>
             </div>
@@ -217,13 +217,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
               step={0.05}
               value={cfg.birchLeafDensity ?? 1.25}
               onChange={(e) => patchTree({ birchLeafDensity: Number(e.target.value) })}
-              className="w-full accent-[#20B46A]"
+              className="w-full accent-[#5A8770]"
             />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] font-semibold">
               <span>Autumn Hue Scatter</span>
-              <span className="tabular-nums text-slate-500">±{Math.round(cfg.hueVariation)}°</span>
+              <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">±{Math.round(cfg.hueVariation)}°</span>
             </div>
             <input
               type="range"
@@ -232,7 +232,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
               step={1}
               value={cfg.hueVariation}
               onChange={(e) => patchTree({ hueVariation: Number(e.target.value) })}
-              className="w-full accent-[#F59E0B]"
+              className="w-full accent-[#DEC37E]"
             />
           </div>
         </>
@@ -242,7 +242,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Min Puffs</span>
-                <span className="tabular-nums text-slate-500">{cfg.minPuffs}</span>
+                <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">{cfg.minPuffs}</span>
               </div>
               <input
                 type="range"
@@ -254,13 +254,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                   const v = Number(e.target.value);
                   patchTree({ minPuffs: v, maxPuffs: Math.max(v, cfg.maxPuffs) });
                 }}
-                className="w-full accent-[#20B46A]"
+                className="w-full accent-[#5A8770]"
               />
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Max Puffs</span>
-                <span className="tabular-nums text-slate-500">{cfg.maxPuffs}</span>
+                <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">{cfg.maxPuffs}</span>
               </div>
               <input
                 type="range"
@@ -272,7 +272,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                   const v = Number(e.target.value);
                   patchTree({ maxPuffs: v, minPuffs: Math.min(v, cfg.minPuffs) });
                 }}
-                className="w-full accent-[#20B46A]"
+                className="w-full accent-[#5A8770]"
               />
             </div>
           </div>
@@ -281,7 +281,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Vertical Squish</span>
-                <span className="tabular-nums text-slate-500">{cfg.squishY.toFixed(2)}×</span>
+                <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">{cfg.squishY.toFixed(2)}×</span>
               </div>
               <input
                 type="range"
@@ -290,13 +290,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                 step={0.02}
                 value={cfg.squishY}
                 onChange={(e) => patchTree({ squishY: Number(e.target.value) })}
-                className="w-full accent-[#20B46A]"
+                className="w-full accent-[#5A8770]"
               />
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Canopy Noise</span>
-                <span className="tabular-nums text-slate-500">
+                <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                   {Math.round((cfg.canopyNoise ?? 0.68) * 100)}%
                 </span>
               </div>
@@ -307,12 +307,12 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                 step={0.04}
                 value={cfg.canopyNoise ?? 0.68}
                 onChange={(e) => patchTree({ canopyNoise: Number(e.target.value) })}
-                className="w-full accent-[#20B46A]"
+                className="w-full accent-[#5A8770]"
               />
             </div>
           </div>
 
-          <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-bold text-amber-900 dark:text-amber-200 cursor-pointer">
+          <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#DEC37E]/12 border border-[#DEC37E]/30 text-[11px] font-bold text-[#856A28] dark:text-[#DEC37E] cursor-pointer">
             <span>Enterable Owl Hollow Den</span>
             <input
               type="checkbox"
@@ -329,13 +329,13 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                   true
                 )
               }
-              className="accent-[#D97706]"
+              className="accent-[#DEC37E]"
             />
           </label>
 
           {supportsFruit && (
             <div className="space-y-1.5">
-              <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1F2430] text-[11px] font-bold cursor-pointer">
+              <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] text-[11px] font-bold cursor-pointer">
                 <span>
                   3D Leaves (
                   {CANOPY_LEAF_SHAPE_OPTIONS.find((s) => s.id === (cfg.canopyLeafShape ?? 'basic'))
@@ -346,16 +346,16 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                   type="checkbox"
                   checked={cfg.canopyLeavesEnabled ?? true}
                   onChange={(e) => patchTree({ canopyLeavesEnabled: e.target.checked }, true)}
-                  className="accent-[#20B46A]"
+                  className="accent-[#5A8770]"
                 />
               </label>
-              <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1F2430] text-[11px] font-bold cursor-pointer">
+              <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#E7ECE5] dark:bg-[#1E2420] text-[11px] font-bold cursor-pointer">
                 <span>Grow Fruit ({cfg.fruitCount ?? 12})</span>
                 <input
                   type="checkbox"
                   checked={Boolean(cfg.fruitEnabled)}
                   onChange={(e) => patchTree({ fruitEnabled: e.target.checked }, true)}
-                  className="accent-[#E11D48]"
+                  className="accent-[#C95E5E]"
                 />
               </label>
             </div>
@@ -364,7 +364,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
       )}
 
       {/* Tree Moss Quick Controls */}
-      <div className="p-2.5 rounded-xl bg-slate-100/80 dark:bg-[#1F2430] border border-slate-200/70 dark:border-white/[0.07] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5] dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <label className="flex items-center justify-between text-[11px] font-bold cursor-pointer">
           <span>Velvety Tree Moss</span>
           <input
@@ -378,7 +378,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                 true
               )
             }
-            className="accent-[#20B46A]"
+            className="accent-[#5A8770]"
           />
         </label>
         {(cfg.mossMode ?? 'none') !== 'none' && (
@@ -391,8 +391,8 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                   onClick={() => patchTree({ mossPlacement: opt.id }, true)}
                   className={`py-1 px-1.5 rounded text-[10px] font-bold truncate border ${
                     (cfg.mossPlacement ?? 'lowerTrunk') === opt.id
-                      ? 'bg-[#20B46A]/15 border-[#20B46A] text-[#20B46A]'
-                      : 'bg-white dark:bg-[#171A23] border-slate-200/70 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                      ? 'bg-[#5A8770]/15 border-[#5A8770] text-[#3E6450] dark:text-[#7FA992]'
+                      : 'bg-[#F3F5F2] dark:bg-[#1E2420] border-[#BAC4BB] dark:border-[#2C352F] text-[#555F56] dark:text-[#CBD4CC]'
                   }`}
                 >
                   {opt.label}
@@ -402,7 +402,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold">
                 <span>Moss Thickness</span>
-                <span className="tabular-nums text-slate-500">
+                <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
                   {(cfg.mossThickness ?? 0.95).toFixed(2)}×
                 </span>
               </div>
@@ -413,7 +413,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
                 step={0.05}
                 value={cfg.mossThickness ?? 0.95}
                 onChange={(e) => patchTree({ mossThickness: Number(e.target.value) })}
-                className="w-full accent-[#20B46A]"
+                className="w-full accent-[#5A8770]"
               />
             </div>
           </div>
@@ -424,7 +424,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
       <div className="space-y-1">
         <div className="flex justify-between text-[11px] font-semibold">
           <span>Hue Shift</span>
-          <span className="tabular-nums text-slate-500">
+          <span className="tabular-nums text-[#555F56] dark:text-[#9CA69D]">
             {cfg.hueShift > 0 ? '+' : ''}
             {Math.round(cfg.hueShift)}°
           </span>
@@ -436,7 +436,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
           step={1}
           value={cfg.hueShift}
           onChange={(e) => patchTree({ hueShift: Number(e.target.value) })}
-          className="w-full accent-[#7C5CFF]"
+          className="w-full accent-[#9B86B8]"
         />
       </div>
 
@@ -445,7 +445,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
           <button
             type="button"
             onClick={onOpenVertexPainter}
-            className="w-full py-2 rounded-xl bg-[#7C5CFF]/15 hover:bg-[#7C5CFF]/25 text-[#7C5CFF] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            className="w-full py-2 rounded-xl bg-[#9B86B8]/15 hover:bg-[#9B86B8]/25 text-[#7B659A] dark:text-[#B49FCC] text-xs font-bold inline-flex items-center justify-center gap-1.5"
           >
             <Paintbrush size={13} />
             <span>Vertex Paint Leaves &amp; Branches</span>
@@ -474,7 +474,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
               true
             )
           }
-          className="w-full py-2 rounded-xl bg-[#20B46A]/15 hover:bg-[#20B46A]/25 text-[#20B46A] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          className="w-full py-2 rounded-xl bg-[#5A8770]/15 hover:bg-[#5A8770]/25 text-[#3E6450] dark:text-[#7FA992] text-xs font-bold inline-flex items-center justify-center gap-1.5"
         >
           <Trees size={13} />
           <span>Apply to Island Forest</span>
@@ -483,7 +483,7 @@ export const CanopyTreeInspector: React.FC<CanopyTreeInspectorProps> = ({
         <button
           type="button"
           onClick={onOpenStudio}
-          className="w-full py-2 rounded-xl bg-slate-100 dark:bg-[#1F2430] hover:bg-slate-200 dark:hover:bg-[#272D3C] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          className="w-full py-2 rounded-xl bg-[#E7ECE5] dark:bg-[#1E2420] hover:bg-[#DCE3DA] dark:hover:bg-[#27302A] text-xs font-bold inline-flex items-center justify-center gap-1.5"
         >
           <Sliders size={13} />
           <span>Open Tree Maker</span>

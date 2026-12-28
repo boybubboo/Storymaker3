@@ -73,18 +73,18 @@ interface StoryRightStoryboardShotSectionProps {
 
 const KEY_COLOR_MAP: Record<StoryShotKeyCategory, { dot: string; badge: string; label: string }> = {
   camera: {
-    dot: 'bg-[#38BDF8] border-[#0369A1]',
-    badge: 'bg-[#0C2D42] text-[#38BDF8] border-[#38BDF8]/60',
+    dot: 'bg-[#8EB6CD] border-[#4A7791]',
+    badge: 'bg-[#6398B5]/15 text-[#3F6B82] dark:text-[#8EB6CD] border-[#4A7791]/45',
     label: 'Camera',
   },
   movement: {
-    dot: 'bg-[#4ADE80] border-[#15803D]',
-    badge: 'bg-[#0F2E1D] text-[#4ADE80] border-[#4ADE80]/60',
+    dot: 'bg-[#8BB59D] border-[#4A705C]',
+    badge: 'bg-[#5A8770]/15 text-[#2D4F3E] dark:text-[#8BB59D] border-[#4A705C]/45',
     label: 'Move',
   },
   body: {
-    dot: 'bg-[#F3C454] border-[#A16207]',
-    badge: 'bg-[#32260B] text-[#F3C454] border-[#F3C454]/60',
+    dot: 'bg-[#DEC37E] border-[#A88B44]',
+    badge: 'bg-[#DEC37E]/18 text-[#856A28] dark:text-[#DEC37E] border-[#A88B44]/45',
     label: 'Body',
   },
 };
@@ -327,21 +327,21 @@ export const StoryRightStoryboardShotSection: React.FC<
   return (
     <div className="space-y-3">
       {/* 1. Header + Clear Shot + Preview + Add to Timeline */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Film size={13} className="text-[#F3C454] shrink-0" />
-            <span className="text-xs font-black truncate text-slate-900 dark:text-white">
+            <Film size={13} className="text-[#856A28] dark:text-[#DEC37E] shrink-0" />
+            <span className="text-xs font-extrabold truncate text-slate-900 dark:text-[#DCE2DC]">
               {shot.title}
             </span>
           </div>
           <button
             type="button"
             onClick={handleClearShot}
-            className="px-2 py-0.5 rounded-md bg-[#2A1B1B] border border-[#F2545B]/50 text-[#FCA5A5] text-[9px] font-black inline-flex items-center gap-1 hover:bg-[#3F2020] shrink-0"
+            className="px-2 py-0.5 rounded-md bg-[#B4535A]/15 border border-[#B4535A]/45 text-[#9A3C42] dark:text-[#D9888D] text-[10px] font-extrabold inline-flex items-center gap-1 hover:bg-[#B4535A]/25 shrink-0"
             title="Clear this shot's actions & keys while keeping its slot and timeline window"
           >
-            <RotateCcw size={9} />
+            <RotateCcw size={10} />
             <span>Clear Shot</span>
           </button>
         </div>
@@ -350,14 +350,14 @@ export const StoryRightStoryboardShotSection: React.FC<
           type="text"
           value={shot.title}
           onChange={(e) => onUpdateShot(shot.id, { title: e.target.value })}
-          className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-xs font-bold focus:outline-none focus:border-[#F3C454]"
+          className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-xs font-bold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
         />
 
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={onTogglePreviewShot}
-            className={`py-1.5 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
+            className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${
               isPreviewingShot ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARK
             }`}
           >
@@ -371,7 +371,7 @@ export const StoryRightStoryboardShotSection: React.FC<
               setBakedFlash(true);
               setTimeout(() => setBakedFlash(false), 1400);
             }}
-            className={`py-1.5 px-2 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+            className={`py-1.5 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
             title="Bake this shot's actions, keys, and camera into its timeline window"
           >
             <CheckCircle2 size={11} />
@@ -381,9 +381,9 @@ export const StoryRightStoryboardShotSection: React.FC<
 
         {/* Universal Transform Tools Bar */}
         {onChangeTransformTool && (
-          <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#365B43]/40">
-            <span className="text-[9px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3]">
-              Viewport Tool
+          <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#BAC4BB]/70 dark:border-[#2C352F]">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-[#9AA39C]">
+              Tool
             </span>
             <div className="flex items-center gap-1">
               {(
@@ -398,10 +398,10 @@ export const StoryRightStoryboardShotSection: React.FC<
                   type="button"
                   onClick={() => onChangeTransformTool(toolId)}
                   title={tip}
-                  className={`px-2 py-1 rounded text-[9px] font-black inline-flex items-center gap-1 border ${
+                  className={`px-2 py-1 rounded text-[10px] font-extrabold inline-flex items-center gap-1 border ${
                     transformTool === toolId
-                      ? 'bg-[#F3C454] text-[#07140C] border-[#B48A22]'
-                      : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-700 dark:text-[#9CB0A3] border-[#365B43]'
+                      ? 'bg-[#DEC37E] text-[#171C18] border-[#A88B44]'
+                      : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                   }`}
                 >
                   <Icon size={10} />
@@ -412,7 +412,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                 type="button"
                 onClick={() => onCaptureShotThumb(shot.id)}
                 title="Capture shot thumbnail"
-                className="px-1.5 py-1 rounded text-[9px] font-black bg-[#E6F0E4] dark:bg-[#15251B] text-slate-700 dark:text-[#9CB0A3] border border-[#365B43] hover:text-white"
+                className="px-1.5 py-1 rounded text-[10px] font-extrabold bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border border-[#BAC4BB] dark:border-[#2C352F] hover:text-slate-900 dark:hover:text-white"
               >
                 <Camera size={10} />
               </button>
@@ -422,19 +422,19 @@ export const StoryRightStoryboardShotSection: React.FC<
       </div>
 
       {/* 2. Exact Shot Length + Color-Coded Mini Shot Timeline Scrubber */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
               Shot Timeline
             </span>
             {onToggleLoopPreviewShot && (
-              <label className="flex items-center gap-1 text-[9px] font-bold text-slate-600 dark:text-[#9CB0A3] cursor-pointer">
+              <label className="flex items-center gap-1 text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={loopPreviewShot}
                   onChange={(e) => onToggleLoopPreviewShot(e.target.checked)}
-                  className="accent-[#F3C454]"
+                  className="accent-[#DEC37E]"
                 />
                 <span>Loop</span>
               </label>
@@ -444,7 +444,7 @@ export const StoryRightStoryboardShotSection: React.FC<
             <button
               type="button"
               onClick={() => adjustDuration(-0.5)}
-              className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#9CB0A3] hover:text-white"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
             >
               -0.5s
             </button>
@@ -460,19 +460,19 @@ export const StoryRightStoryboardShotSection: React.FC<
                   onUpdateShot(shot.id, { durationSec: Number(v.toFixed(2)) });
                 }
               }}
-              className="w-14 px-1.5 py-0.5 rounded bg-[#0B1710] border border-[#365B43] text-[10px] font-mono font-bold text-[#4ADE80] text-center"
+              className="w-14 px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-mono font-bold text-[#2D4F3E] dark:text-[#8BB59D] text-center"
             />
             <button
               type="button"
               onClick={() => adjustDuration(0.5)}
-              className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#9CB0A3] hover:text-white"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
             >
               +0.5s
             </button>
             <button
               type="button"
               onClick={() => adjustDuration(5 / fps)}
-              className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#9CB0A3] hover:text-white"
+              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
               title="Add 5 frames"
             >
               +5f
@@ -480,7 +480,7 @@ export const StoryRightStoryboardShotSection: React.FC<
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[9px] font-mono text-slate-600 dark:text-[#9CB0A3]">
+        <div className="flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-[#9AA39C]">
           <span>
             {(scrubT * shot.durationSec).toFixed(2)}s / {shot.durationSec.toFixed(1)}s
           </span>
@@ -498,7 +498,7 @@ export const StoryRightStoryboardShotSection: React.FC<
             step={0.005}
             value={scrubT}
             onChange={(e) => setScrubT(Number(e.target.value))}
-            className="w-full accent-[#F3C454] h-1.5 cursor-pointer"
+            className="w-full accent-[#DEC37E] h-1.5 cursor-pointer"
           />
           {(shot.shotKeys ?? []).length > 0 && (
             <div className="relative h-3 mt-0.5">
@@ -528,9 +528,9 @@ export const StoryRightStoryboardShotSection: React.FC<
                 key={cat}
                 type="button"
                 onClick={() => handleAddKey(cat)}
-                className={`px-1.5 py-0.5 rounded border text-[9px] font-black inline-flex items-center gap-0.5 hover:opacity-90 ${KEY_COLOR_MAP[cat].badge}`}
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-extrabold inline-flex items-center gap-0.5 hover:opacity-90 ${KEY_COLOR_MAP[cat].badge}`}
               >
-                <KeyRound size={8} />
+                <KeyRound size={9} />
                 <span>+ {KEY_COLOR_MAP[cat].label}</span>
               </button>
             ))}
@@ -539,7 +539,7 @@ export const StoryRightStoryboardShotSection: React.FC<
             <button
               type="button"
               onClick={() => onUpdateShot(shot.id, { shotKeys: [] })}
-              className="text-[9px] font-bold text-[#9CB0A3] hover:text-[#F2545B]"
+              className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C] hover:text-[#B4535A]"
             >
               Clear ({shot.shotKeys!.length})
             </button>
@@ -548,11 +548,11 @@ export const StoryRightStoryboardShotSection: React.FC<
       </div>
 
       {/* 3. Cast & Target Prop */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="grid grid-cols-2 gap-1.5">
           {characters.length > 0 && (
             <label className="block space-y-1 text-[10px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3] inline-flex items-center gap-1">
+              <span className="text-slate-600 dark:text-[#9AA39C] inline-flex items-center gap-1">
                 <User size={10} /> Character
               </span>
               <select
@@ -564,7 +564,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     characterName: c?.name ?? 'Character',
                   });
                 }}
-                className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none"
+                className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
               >
                 {characters.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -577,7 +577,7 @@ export const StoryRightStoryboardShotSection: React.FC<
 
           {sceneState.items.some((i) => i.kind === 'object' && i.visible) && (
             <label className="block space-y-1 text-[10px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Target Prop</span>
+              <span className="text-slate-600 dark:text-[#9AA39C]">Target Prop</span>
               <select
                 value={shot.targetPropId ?? ''}
                 onChange={(e) => {
@@ -588,7 +588,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     propSide: p ? shot.propSide ?? 'front' : undefined,
                   });
                 }}
-                className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold focus:outline-none"
+                className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
               >
                 <option value="">None</option>
                 {sceneState.items
@@ -604,7 +604,7 @@ export const StoryRightStoryboardShotSection: React.FC<
         </div>
 
         {shot.targetPropId && (
-          <div className="p-2 rounded-lg bg-[#E6F0E4]/70 dark:bg-[#15251B]/70 border border-[#365B43]/60 space-y-1.5">
+          <div className="p-2 rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5">
             <div className="grid grid-cols-5 gap-1">
               {(
                 [
@@ -621,10 +621,10 @@ export const StoryRightStoryboardShotSection: React.FC<
                     key={side}
                     type="button"
                     onClick={() => onUpdateShot(shot.id, { propSide: side })}
-                    className={`px-1 py-0.5 rounded text-[9px] font-bold border ${
+                    className={`px-1 py-0.5 rounded text-[10px] font-bold border ${
                       active
-                        ? 'bg-[#2E7D52] text-white border-[#1E5638]'
-                        : 'bg-[#F3F8F1] dark:bg-[#0F1B14] text-slate-700 dark:text-[#9CB0A3] border-[#365B43]/50'
+                        ? 'bg-[#5A8770] text-white border-[#4A705C]'
+                        : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                     }`}
                   >
                     {label}
@@ -672,30 +672,30 @@ export const StoryRightStoryboardShotSection: React.FC<
       </div>
 
       {/* 4. Compartmentalized Action Capsules Stack */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#856A28] dark:text-[#DEC37E]">
             Action Capsules ({actions.length})
           </span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => addCapsule('mot_walk', 'forward')}
-              className="px-1.5 py-0.5 rounded bg-[#1E3527] border border-[#4ADE80]/50 text-[#4ADE80] text-[9px] font-black inline-flex items-center gap-0.5 hover:opacity-90"
+              className="px-1.5 py-0.5 rounded bg-[#5A8770]/15 border border-[#4A705C]/45 text-[#2D4F3E] dark:text-[#8BB59D] text-[10px] font-extrabold inline-flex items-center gap-0.5 hover:opacity-90"
             >
               <Plus size={9} /> Walk
             </button>
             <button
               type="button"
               onClick={() => addCapsule('mot_walk', 'backward')}
-              className="px-1.5 py-0.5 rounded bg-[#1E3527] border border-[#4ADE80]/50 text-[#4ADE80] text-[9px] font-black inline-flex items-center gap-0.5 hover:opacity-90"
+              className="px-1.5 py-0.5 rounded bg-[#5A8770]/15 border border-[#4A705C]/45 text-[#2D4F3E] dark:text-[#8BB59D] text-[10px] font-extrabold inline-flex items-center gap-0.5 hover:opacity-90"
             >
               <Plus size={9} /> Back
             </button>
             <button
               type="button"
               onClick={() => addCapsule('mot_sit', 'forward')}
-              className="px-1.5 py-0.5 rounded bg-[#32260B] border border-[#F3C454]/50 text-[#F3C454] text-[9px] font-black inline-flex items-center gap-0.5 hover:opacity-90"
+              className="px-1.5 py-0.5 rounded bg-[#DEC37E]/18 border border-[#A88B44]/45 text-[#856A28] dark:text-[#DEC37E] text-[10px] font-extrabold inline-flex items-center gap-0.5 hover:opacity-90"
             >
               <Plus size={9} /> Sit
             </button>
@@ -724,21 +724,21 @@ export const StoryRightStoryboardShotSection: React.FC<
             return (
               <div
                 key={cap.id}
-                className="rounded-lg bg-[#E6F0E4]/80 dark:bg-[#15251B] border border-[#365B43] overflow-hidden"
+                className="rounded-lg bg-[#DCE3DA]/65 dark:bg-[#0E110F] border border-[#BAC4BB] dark:border-[#2C352F] overflow-hidden"
               >
                 {/* Capsule Header */}
                 <div
                   onClick={() =>
                     setExpandedCapIds((prev) => ({ ...prev, [cap.id]: !expanded }))
                   }
-                  className="px-2 py-1.5 flex items-center justify-between gap-1 cursor-pointer hover:bg-[#1E3527]/40"
+                  className="px-2 py-1.5 flex items-center justify-between gap-1 cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.04]"
                 >
                   <div className="flex items-center gap-1 min-w-0">
                     {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <span className="px-1 py-0.5 rounded bg-[#0B1710] text-[9px] font-black text-[#F3C454]">
+                    <span className="px-1 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] text-[10px] font-extrabold text-[#856A28] dark:text-[#DEC37E]">
                       #{idx + 1}
                     </span>
-                    <span className="text-[11px] font-extrabold truncate text-slate-900 dark:text-white">
+                    <span className="text-[11px] font-extrabold truncate text-slate-900 dark:text-[#DCE2DC]">
                       {capPresetLabel}
                       {capLoco && cap.walkDirection === 'backward' ? ' (Back)' : ''}
                     </span>
@@ -747,14 +747,14 @@ export const StoryRightStoryboardShotSection: React.FC<
                     className="flex items-center gap-0.5 shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="text-[9px] font-mono font-bold text-[#4ADE80] mr-1">
+                    <span className="text-[10px] font-mono font-bold text-[#2D4F3E] dark:text-[#8BB59D] mr-1">
                       {cap.durationSec.toFixed(1)}s
                     </span>
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveCapsule(idx, -1)}
-                      className="p-0.5 text-[#9CB0A3] hover:text-white disabled:opacity-30"
+                      className="p-0.5 text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
                     >
                       <ArrowUp size={10} />
                     </button>
@@ -762,7 +762,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                       type="button"
                       disabled={idx === actions.length - 1}
                       onClick={() => moveCapsule(idx, 1)}
-                      className="p-0.5 text-[#9CB0A3] hover:text-white disabled:opacity-30"
+                      className="p-0.5 text-slate-500 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
                     >
                       <ArrowDown size={10} />
                     </button>
@@ -770,7 +770,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                       <button
                         type="button"
                         onClick={() => removeCapsule(cap.id)}
-                        className="p-0.5 text-[#9CB0A3] hover:text-[#F2545B]"
+                        className="p-0.5 text-slate-500 dark:text-[#9AA39C] hover:text-[#B4535A]"
                       >
                         <Trash2 size={10} />
                       </button>
@@ -780,16 +780,16 @@ export const StoryRightStoryboardShotSection: React.FC<
 
                 {/* Capsule Body */}
                 {expanded && (
-                  <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/50 space-y-2">
+                  <div className="px-2 pb-2 pt-1.5 border-t border-[#BAC4BB]/70 dark:border-[#2C352F] space-y-2">
                     <div className="grid grid-cols-2 gap-1.5">
-                      <label className="space-y-0.5 text-[9px] font-bold">
-                        <span className="text-slate-600 dark:text-[#9CB0A3]">Motion</span>
+                      <label className="space-y-0.5 text-[10px] font-bold">
+                        <span className="text-slate-600 dark:text-[#9AA39C]">Motion</span>
                         <select
                           value={cap.motionPresetId}
                           onChange={(e) =>
                             updateCapsule(cap.id, { motionPresetId: e.target.value })
                           }
-                          className="w-full px-1.5 py-1 rounded bg-[#F3F8F1] dark:bg-[#0B1710] border border-[#365B43] text-[11px] font-bold"
+                          className="w-full px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC]"
                         >
                           {STORY_MOTION_PRESETS.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -819,8 +819,8 @@ export const StoryRightStoryboardShotSection: React.FC<
                       return (
                         <div className="flex items-end gap-1.5">
                           {selectableClips.length > 0 && (
-                            <label className="flex-1 min-w-0 space-y-0.5 text-[9px] font-bold">
-                              <span className="text-slate-600 dark:text-[#9CB0A3]">
+                            <label className="flex-1 min-w-0 space-y-0.5 text-[10px] font-bold">
+                              <span className="text-slate-600 dark:text-[#9AA39C]">
                                 Library Clip Variant ({selectableClips.length})
                               </span>
                               <select
@@ -837,7 +837,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                                       : {}),
                                   }, Boolean(picked));
                                 }}
-                                className="w-full px-1.5 py-1 rounded bg-[#F3F8F1] dark:bg-[#0B1710] border border-[#365B43] text-[10px] font-bold truncate"
+                                className="w-full px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC] truncate"
                               >
                                 <option value="">
                                   Auto / Procedural ({STORY_MOTION_PRESETS.find((m) => m.id === cap.motionPresetId)?.label ?? cap.motionPresetId})
@@ -863,7 +863,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                               type="button"
                               onClick={onOpenFullVisualBrowser}
                               title="Open Full Visual Motion Library & Sorter"
-                              className="px-2 py-1 rounded bg-[#0B1710] border border-[#365B43] text-[10px] font-bold text-[#9CB0A3] hover:text-white whitespace-nowrap shrink-0"
+                              className="px-2 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0"
                             >
                               Browse
                             </button>
@@ -882,32 +882,32 @@ export const StoryRightStoryboardShotSection: React.FC<
                                 key={dir}
                                 type="button"
                                 onClick={() => updateCapsule(cap.id, { walkDirection: dir })}
-                                className={`px-2 py-0.5 rounded text-[9px] font-black capitalize border ${
+                                className={`px-2 py-0.5 rounded text-[10px] font-extrabold capitalize border ${
                                   (cap.walkDirection ?? 'forward') === dir
-                                    ? 'bg-[#2E7D52] text-white border-[#1E5638]'
-                                    : 'bg-[#0B1710] text-[#9CB0A3] border-[#365B43]'
+                                    ? 'bg-[#5A8770] text-white border-[#4A705C]'
+                                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                                 }`}
                               >
                                 {dir}
                               </button>
                             ))}
                           </div>
-                          <label className="flex items-center gap-1 text-[9px] font-bold cursor-pointer">
+                          <label className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-[#C4CCC5] cursor-pointer">
                             <input
                               type="checkbox"
                               checked={cap.autoSyncWalkPace !== false}
                               onChange={(e) =>
                                 updateCapsule(cap.id, { autoSyncWalkPace: e.target.checked })
                               }
-                              className="accent-[#4ADE80]"
+                              className="accent-[#5A8770]"
                             />
                             <span>Foot-Sync</span>
                           </label>
                         </div>
 
                         {/* Pin Path A -> B Wiring */}
-                        <div className="flex items-center justify-between gap-1 p-1.5 rounded bg-[#0F1C14] border border-[#F3C454]/40">
-                          <label className="flex items-center gap-1.5 text-[10px] font-bold text-[#F3C454] cursor-pointer">
+                        <div className="flex items-center justify-between gap-1 p-1.5 rounded bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#A88B44]/40">
+                          <label className="flex items-center gap-1.5 text-[10px] font-bold text-[#856A28] dark:text-[#DEC37E] cursor-pointer">
                             <input
                               type="checkbox"
                               checked={Boolean(cap.usePinPath)}
@@ -918,10 +918,10 @@ export const StoryRightStoryboardShotSection: React.FC<
                                   onOpenPinPathPlanner(activeChar.id, shot.targetPropId ?? null);
                                 }
                               }}
-                              className="accent-[#F3C454]"
+                              className="accent-[#DEC37E]"
                             />
                             <Route size={11} />
-                            <span>Path A → B (Yellow Line &amp; Pins)</span>
+                            <span>Path A → B</span>
                           </label>
                           {activeChar && onOpenPinPathPlanner && (
                             <button
@@ -929,7 +929,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                               onClick={() =>
                                 onOpenPinPathPlanner(activeChar.id, shot.targetPropId ?? null)
                               }
-                              className="px-1.5 py-0.5 rounded bg-[#F3C454] text-[#07140C] text-[9px] font-black"
+                              className="px-1.5 py-0.5 rounded bg-[#DEC37E] text-[#171C18] text-[10px] font-extrabold"
                             >
                               Edit Pins
                             </button>
@@ -937,14 +937,14 @@ export const StoryRightStoryboardShotSection: React.FC<
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5">
-                          <label className="space-y-0.5 text-[9px] font-bold">
-                            <span className="text-slate-600 dark:text-[#9CB0A3]">Walk Style</span>
+                          <label className="space-y-0.5 text-[10px] font-bold">
+                            <span className="text-slate-600 dark:text-[#9AA39C]">Walk Style</span>
                             <select
                               value={cap.walkStyle ?? 'casual'}
                               onChange={(e) =>
                                 updateCapsule(cap.id, { walkStyle: e.target.value })
                               }
-                              className="w-full px-1.5 py-1 rounded bg-[#0B1710] border border-[#365B43] text-[10px] font-bold"
+                              className="w-full px-1.5 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
                             >
                               {PIN_LOCOMOTION_OPTIONS.filter((o) => o.slot === 'walk').map((g) => (
                                 <option key={g.id} value={g.gaitId ?? g.id}>
@@ -1015,7 +1015,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     ) : (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[9px] font-bold text-[#9CB0A3]">
+                          <span className="text-[10px] font-bold text-slate-600 dark:text-[#9AA39C]">
                             Stand ↔ Sit Blend
                           </span>
                           <div className="flex items-center gap-1">
@@ -1024,7 +1024,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                               onClick={() =>
                                 updateCapsule(cap.id, { sitBlendStart: 0, sitBlendEnd: 1 })
                               }
-                              className="px-1.5 py-0.5 rounded bg-[#0B1710] border border-[#365B43] text-[9px] font-bold text-[#9CB0A3] hover:text-white"
+                              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
                             >
                               Stand→Sit
                             </button>
@@ -1033,7 +1033,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                               onClick={() =>
                                 updateCapsule(cap.id, { sitBlendStart: 1, sitBlendEnd: 0 })
                               }
-                              className="px-1.5 py-0.5 rounded bg-[#0B1710] border border-[#365B43] text-[9px] font-bold text-[#9CB0A3] hover:text-white"
+                              className="px-1.5 py-0.5 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-700 dark:text-[#9AA39C] hover:text-slate-900 dark:hover:text-white"
                             >
                               Sit→Stand
                             </button>
@@ -1068,7 +1068,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     )}
 
                     {/* Head Turn / Tilt + Emotion inside capsule */}
-                    <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#365B43]/40">
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#BAC4BB]/60 dark:border-[#2C352F]">
                       <SliderNumericPair
                         label="Head Turn L/R"
                         value={cap.headTurnLRDeg ?? 0}
@@ -1098,11 +1098,11 @@ export const StoryRightStoryboardShotSection: React.FC<
         {/* Emotion + Dialogue */}
         <div className="grid grid-cols-2 gap-1.5 pt-1">
           <label className="space-y-0.5 text-[10px] font-bold">
-            <span className="text-slate-600 dark:text-[#9CB0A3]">Emotion</span>
+            <span className="text-slate-600 dark:text-[#9AA39C]">Emotion</span>
             <select
               value={shot.expressionId}
               onChange={(e) => onUpdateShot(shot.id, { expressionId: e.target.value })}
-              className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+              className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC]"
             >
               {STORY_EXPRESSION_PRESETS.map((exp) => (
                 <option key={exp.id} value={exp.id}>
@@ -1112,34 +1112,34 @@ export const StoryRightStoryboardShotSection: React.FC<
             </select>
           </label>
           <label className="space-y-0.5 text-[10px] font-bold">
-            <span className="text-slate-600 dark:text-[#9CB0A3]">Dialogue</span>
+            <span className="text-slate-600 dark:text-[#9AA39C]">Dialogue</span>
             <input
               type="text"
               value={shot.dialogueText ?? ''}
               onChange={(e) => onUpdateShot(shot.id, { dialogueText: e.target.value })}
               placeholder="Optional line..."
-              className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-[11px] font-medium"
+              className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-medium text-slate-900 dark:text-[#DCE2DC]"
             />
           </label>
         </div>
       </div>
 
       {/* 5. Single Camera Per Shot (Static | Manual | Auto Keep-Framing) */}
-      <div className="p-2.5 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2">
+      <div className="p-2.5 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-2">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-sky-900 dark:text-[#38BDF8] inline-flex items-center gap-1">
-            <Camera size={11} /> Shot Camera (1 per Shot)
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#3F6B82] dark:text-[#8EB6CD] inline-flex items-center gap-1">
+            <Camera size={11} /> Shot Camera
           </span>
         </div>
 
         <label className="block space-y-0.5 text-[10px] font-bold">
-          <span className="text-slate-600 dark:text-[#9CB0A3]">Assigned Camera</span>
+          <span className="text-slate-600 dark:text-[#9AA39C]">Assigned Camera</span>
           <select
             value={shot.cameraId ?? ''}
             onChange={(e) =>
               onUpdateShot(shot.id, { cameraId: e.target.value || null })
             }
-            className="w-full px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[11px] font-bold"
+            className="w-full px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-bold text-slate-900 dark:text-[#DCE2DC]"
           >
             <option value="">Auto Stage Camera ({shot.cameraFraming})</option>
             {sceneState.cameras.map((cam) => (
@@ -1170,10 +1170,10 @@ export const StoryRightStoryboardShotSection: React.FC<
                     cameraFollow: mode === 'autoFollow',
                   })
                 }
-                className={`py-1 px-1.5 rounded-lg text-[9px] font-black border ${
+                className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold border ${
                   active
-                    ? 'bg-[#0C4A6E] text-[#7DD3FC] border-[#38BDF8]'
-                    : 'bg-[#E6F0E4] dark:bg-[#15251B] text-slate-700 dark:text-[#9CB0A3] border-[#365B43]'
+                    ? 'bg-[#6398B5]/20 text-[#3F6B82] dark:text-[#8EB6CD] border-[#4A7791]'
+                    : 'bg-[#F3F5F2] dark:bg-[#111412] text-slate-700 dark:text-[#9AA39C] border-[#BAC4BB] dark:border-[#2C352F]'
                 }`}
               >
                 {label}
@@ -1184,8 +1184,8 @@ export const StoryRightStoryboardShotSection: React.FC<
 
         {!shot.cameraId && (
           <div className="grid grid-cols-3 gap-1.5">
-            <label className="space-y-0.5 text-[9px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Framing</span>
+            <label className="space-y-0.5 text-[10px] font-bold">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Framing</span>
               <select
                 value={shot.cameraFraming}
                 onChange={(e) =>
@@ -1194,7 +1194,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     explicitCameraCut: true,
                   })
                 }
-                className="w-full px-1 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[10px] font-bold"
+                className="w-full px-1 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
               >
                 <option value="establishing">Establishing</option>
                 <option value="wide">Wide</option>
@@ -1205,8 +1205,8 @@ export const StoryRightStoryboardShotSection: React.FC<
                 <option value="lowAngle">Low Angle</option>
               </select>
             </label>
-            <label className="space-y-0.5 text-[9px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Angle</span>
+            <label className="space-y-0.5 text-[10px] font-bold">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Angle</span>
               <select
                 value={shot.cameraSide}
                 onChange={(e) =>
@@ -1215,7 +1215,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     explicitCameraCut: true,
                   })
                 }
-                className="w-full px-1 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[10px] font-bold"
+                className="w-full px-1 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
               >
                 <option value="front">Front</option>
                 <option value="threeQuarter">3/4 View</option>
@@ -1223,8 +1223,8 @@ export const StoryRightStoryboardShotSection: React.FC<
                 <option value="behind">Behind</option>
               </select>
             </label>
-            <label className="space-y-0.5 text-[9px] font-bold">
-              <span className="text-slate-600 dark:text-[#9CB0A3]">Move</span>
+            <label className="space-y-0.5 text-[10px] font-bold">
+              <span className="text-slate-600 dark:text-[#9AA39C]">Move</span>
               <select
                 value={shot.cameraMove ?? (shot.cameraFollow ? 'follow' : 'static')}
                 onChange={(e) => {
@@ -1236,7 +1236,7 @@ export const StoryRightStoryboardShotSection: React.FC<
                     explicitCameraCut: true,
                   });
                 }}
-                className="w-full px-1 py-1 rounded bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] text-[10px] font-bold"
+                className="w-full px-1 py-1 rounded bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[10px] font-bold text-slate-900 dark:text-[#DCE2DC]"
               >
                 <option value="static">Static</option>
                 <option value="follow">Follow</option>
@@ -1251,16 +1251,16 @@ export const StoryRightStoryboardShotSection: React.FC<
           <button
             type="button"
             onClick={() => handleAddKey('camera')}
-            className="w-full py-1.5 px-2 rounded-lg bg-[#0C2D42] border border-[#38BDF8]/60 text-[#38BDF8] text-[10px] font-black inline-flex items-center justify-center gap-1 hover:opacity-90"
+            className="w-full py-1.5 px-2 rounded-lg bg-[#6398B5]/15 border border-[#4A7791]/45 text-[#3F6B82] dark:text-[#8EB6CD] text-[10px] font-extrabold inline-flex items-center justify-center gap-1 hover:opacity-90"
           >
             <KeyRound size={10} />
-            <span>Key Current Camera Position @ {(scrubT * shot.durationSec).toFixed(2)}s</span>
+            <span>Key Camera Position @ {(scrubT * shot.durationSec).toFixed(2)}s</span>
           </button>
         )}
       </div>
 
       {/* 6. Per-Shot AI Refine */}
-      <div className="p-2 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border border-[#365B43] space-y-1.5">
+      <div className="p-2 rounded-xl bg-[#E7ECE5]/80 dark:bg-[#161A17] border border-[#BAC4BB] dark:border-[#2C352F] space-y-1.5">
         <div className="flex gap-1.5">
           <input
             type="text"
@@ -1270,13 +1270,13 @@ export const StoryRightStoryboardShotSection: React.FC<
               if (e.key === 'Enter') void handleRefine();
             }}
             placeholder="AI refine note (e.g. 'close-up, smirk')..."
-            className="flex-1 px-2 py-1 rounded-lg bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-[11px] font-medium focus:outline-none focus:border-[#F3C454]"
+            className="flex-1 px-2 py-1 rounded-lg bg-[#F3F5F2] dark:bg-[#111412] border border-[#BAC4BB] dark:border-[#2C352F] text-[11px] font-medium text-slate-900 dark:text-[#DCE2DC] focus:outline-none focus:border-[#DEC37E]"
           />
           <button
             type="button"
             disabled={isRefining || !refineText.trim()}
             onClick={() => void handleRefine()}
-            className={`px-2.5 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_YELLOW}`}
           >
             {isRefining ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
             <span>Go</span>
