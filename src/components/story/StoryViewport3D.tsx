@@ -141,6 +141,7 @@ import {
   type StoryPbrChannelId,
   type StoryPbrChannelPreview,
   type StoryPbrMaterialSlot,
+  type StoryPinClickMode,
   type StoryPinPathPlan,
   type StoryPuppetJointPose,
   type StoryPuppetPartId,
@@ -229,6 +230,7 @@ import {
 import { solveHumanLookAtChain } from '../../three/story/storyLookAtSolver';
 import {
   computePinPathPlanPreview,
+  computeStepOverPreviewFootprints,
   DEFAULT_CHARACTER_PIN_METRICS,
   normalizeSignedDeg,
   resolvePinAnchorLocals,
@@ -242,14 +244,19 @@ import {
 import {
   applyGroundedWalkFootLock,
   applyLiveFullBodyAssist,
+  applyPathWalkFootLock,
+  applyPickUpReachIK,
   applyStepOverStanceFootLock,
   captureRagdollToPuppetPose,
   chooseStepOverLeadSide,
   computeIntentCoupledDragPatch,
   createCharacterPhysicsState,
+  evaluatePathWalkFootLockTargets,
+  evaluateStepOverFootTargets,
   evaluateWalkFootLockTargets,
   FULL_BODY_LIMB_CHAINS,
   LIMB_PIN_LABELS,
+  measureWorldLimbChainLength,
   puppetPartToLimbPin,
   type CharacterPhysicsState,
 } from '../../three/story/storyFullBodyIK';
@@ -578,7 +585,7 @@ interface StoryViewport3DProps {
   onDropAssetAt: (asset: StoryAssetPreviewTarget, position: [number, number, number]) => void;
   onCollisionTriggered?: (sourceItemId: string, ruleId: string) => void;
   activePinCharId?: string | null;
-  pinClickMode?: 'none' | 'placeRed' | 'addWaypoint';
+  pinClickMode?: StoryPinClickMode;
   selectedPinTarget?: 'none' | 'green' | 'red';
   onSelectPinTarget?: (target: 'none' | 'green' | 'red') => void;
   onUpdatePinPathPlan?: (charId: string, patch: Partial<StoryPinPathPlan>) => void;
@@ -1736,6 +1743,11 @@ interface PinPathVisualRig {
   approachRing: THREE.Mesh;
   walkRibbon: THREE.Mesh;
   backupRibbon: THREE.Mesh;
+  throwArcLine: THREE.Line;
+  throwTargetRing: THREE.Mesh;
+  verticalClimbLine: THREE.Line;
+  climbStartRing: THREE.Mesh;
+  climbEndRing: THREE.Mesh;
   chevronsGroup: THREE.Group;
   waypointsGroup: THREE.Group;
   waypointMeshes: THREE.Mesh[];
@@ -1791,12 +1803,93 @@ function createPinPathVisualRig(): PinPathVisualRig {
   );
   backupRibbon.renderOrder = 993;
 
+  const throwArcLine = new THREE.Line(
+    new THREE.BufferGeometry(),
+    new THREE.LineDashedMaterial({
+      color: '#F97316',
+      dashSize: 0.16,
+      gapSize: 0.1,
+      transparent: true,
+      opacity: 0.92,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  throwArcLine.visible = false;
+  throwArcLine.renderOrder = 995;
+
+  const throwTargetGeo = new THREE.RingGeometry(0.16, 0.26, 28);
+  throwTargetGeo.rotateX(-Math.PI / 2);
+  const throwTargetRing = new THREE.Mesh(
+    throwTargetGeo,
+    new THREE.MeshBasicMaterial({
+      color: '#F97316',
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  throwTargetRing.visible = false;
+  throwTargetRing.renderOrder = 996;
+
+  const verticalClimbLine = new THREE.Line(
+    new THREE.BufferGeometry(),
+    new THREE.LineDashedMaterial({
+      color: '#A78BFA',
+      dashSize: 0.14,
+      gapSize: 0.08,
+      transparent: true,
+      opacity: 0.94,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  verticalClimbLine.visible = false;
+  verticalClimbLine.renderOrder = 995;
+
+  const climbRingGeo = new THREE.RingGeometry(0.14, 0.22, 24);
+  climbRingGeo.rotateX(-Math.PI / 2);
+  const climbStartRing = new THREE.Mesh(
+    climbRingGeo,
+    new THREE.MeshBasicMaterial({
+      color: '#60A5FA',
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  climbStartRing.visible = false;
+  climbStartRing.renderOrder = 996;
+
+  const climbEndRing = new THREE.Mesh(
+    climbRingGeo.clone(),
+    new THREE.MeshBasicMaterial({
+      color: '#A78BFA',
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  climbEndRing.visible = false;
+  climbEndRing.renderOrder = 996;
+
   const chevronsGroup = new THREE.Group();
   const waypointsGroup = new THREE.Group();
 
   root.add(
     walkRibbon,
     backupRibbon,
+    throwArcLine,
+    throwTargetRing,
+    verticalClimbLine,
+    climbStartRing,
+    climbEndRing,
     chevronsGroup,
     approachRing,
     waypointsGroup,
@@ -1811,6 +1904,11 @@ function createPinPathVisualRig(): PinPathVisualRig {
     approachRing,
     walkRibbon,
     backupRibbon,
+    throwArcLine,
+    throwTargetRing,
+    verticalClimbLine,
+    climbStartRing,
+    climbEndRing,
     chevronsGroup,
     waypointsGroup,
     waypointMeshes: [],
@@ -2284,6 +2382,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     sig: string;
     lastPlaying: boolean;
     inputTimeNorm: number;
+    lastObservedPropTime: number;
     u: number;
     walkTravelDist: number;
     lastSlotApplied: string;
@@ -2297,6 +2396,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
     sig: '',
     lastPlaying: false,
     inputTimeNorm: 0,
+    lastObservedPropTime: 0,
     u: 0,
     walkTravelDist: 0,
     lastSlotApplied: '',
@@ -7905,6 +8005,42 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               cur.onFinishPinClickMode?.();
               return;
             }
+          } else if (cur.pinClickMode === 'placeThrowTarget') {
+            const hitSurf = raycastPinSurface(ev.clientX, ev.clientY);
+            if (hitSurf) {
+              cur.onUpdatePinPathPlan(pinCharId, {
+                enabled: true,
+                showInViewport: true,
+                endAction: 'throw',
+                throwTargetPos: hitSurf.point,
+              });
+              cur.onFinishPinClickMode?.();
+              return;
+            }
+          } else if (cur.pinClickMode === 'placeClimbStart' || cur.pinClickMode === 'placeClimbEnd') {
+            const hitSurf = raycastPinSurface(ev.clientX, ev.clientY);
+            if (hitSurf) {
+              const plan = cur.sceneState.pinPathPlans?.[pinCharId];
+              const existing = plan?.verticalConnector ?? {
+                enabled: true,
+                kind: 'ladder' as const,
+                startPoint: hitSurf.point,
+                endPoint: [hitSurf.point[0], Number((hitSurf.point[1] + 2.2).toFixed(2)), hitSurf.point[2]] as [number, number, number],
+                mantleOntoTop: true,
+                pauseBeforeClimbSec: 0.15,
+              };
+              const nextConn =
+                cur.pinClickMode === 'placeClimbStart'
+                  ? { ...existing, enabled: true, startPoint: hitSurf.point }
+                  : { ...existing, enabled: true, endPoint: hitSurf.point };
+              cur.onUpdatePinPathPlan(pinCharId, {
+                enabled: true,
+                showInViewport: true,
+                verticalConnector: nextConn,
+              });
+              cur.onFinishPinClickMode?.();
+              return;
+            }
           } else if (cur.pinClickMode === 'addWaypoint') {
             const rect = refs.renderer.domElement.getBoundingClientRect();
             _ndc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
@@ -10347,11 +10483,20 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   clk.sig = dSig;
                   clk.u = THREE.MathUtils.clamp(dp.timeNorm, 0, 1);
                   clk.inputTimeNorm = clk.u;
+                  clk.lastObservedPropTime = dp.timeNorm;
                   clk.walkTravelDist = 0;
                   clk.lastSlotApplied = '';
-                } else if (!dp.playing || Math.abs(dp.timeNorm - clk.inputTimeNorm) > 0.002) {
+                } else if (!dp.playing) {
                   clk.u = THREE.MathUtils.clamp(dp.timeNorm, 0, 1);
                   clk.inputTimeNorm = clk.u;
+                  clk.lastObservedPropTime = dp.timeNorm;
+                } else if (Math.abs(dp.timeNorm - clk.lastObservedPropTime) > 0.002) {
+                  // Only jump clk.u during playback when the user explicitly scrubbed (ignore stale React echo of our own emits)
+                  clk.lastObservedPropTime = dp.timeNorm;
+                  if (Math.abs(dp.timeNorm - clk.inputTimeNorm) > 0.002) {
+                    clk.u = THREE.MathUtils.clamp(dp.timeNorm, 0, 1);
+                    clk.inputTimeNorm = clk.u;
+                  }
                 }
 
                 const defaultPreset = rig?.getDefaultPresetForSlot(dp.slot) ?? null;
@@ -10371,11 +10516,15 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                     }
                   }
                 }
+                const fallbackCycleDur =
+                  dp.isLocomotion && rig?.getProceduralLocomotionCycleDuration
+                    ? rig.getProceduralLocomotionCycleDuration(dp.slot)
+                    : dp.slot === 'run'
+                    ? (Math.PI * 2) / 7.8
+                    : (Math.PI * 2) / 4.8;
                 const cycleDur = Math.max(
                   0.25,
-                  activeCustomPreset?.duration ||
-                    defaultPreset?.duration ||
-                    (dp.slot === 'run' ? 0.68 : 0.95)
+                  activeCustomPreset?.duration || defaultPreset?.duration || fallbackCycleDur
                 );
                 const effSpeed = Math.max(0.05, dp.speed * Math.max(0.05, dp.slowMo));
                 if (dp.playing) {
@@ -11127,6 +11276,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             const walkSpanStart = activeStepMeta?.startTime ?? 0;
             const walkSpanDur = Math.max(0.01, activeStepMeta?.durationNorm ?? 1);
             const walkSpanEnd = Math.min(1, walkSpanStart + walkSpanDur);
+            const hasKeyframedWalkMotion = Boolean(
+              activeStepMeta &&
+                activeStepMeta.slot === 'walk' &&
+                hasExplicitHorizontalKeyframeMotionInSpan(item, walkSpanStart, walkSpanEnd)
+            );
             const isGroundedWalkActive = Boolean(
               !activeShot &&
                 !isStepOverActive &&
@@ -11135,17 +11289,42 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 activeStepMeta &&
                 activeStepMeta.slot === 'walk' &&
                 !activeStepMeta.holdPose &&
-                activeStepMeta.autoTravel !== false &&
                 !activeStepMeta.mixControl?.lockRootXZ &&
-                !hasExplicitHorizontalKeyframeMotionInSpan(item, walkSpanStart, walkSpanEnd) &&
+                (activeStepMeta.autoTravel !== false || hasKeyframedWalkMotion) &&
                 !(refs.gizmoDragging && cur.selectedIds[0] === item.id)
             );
-            const hasHipDrop = rawHipDropY < -0.02 && !isStepOverActive;
+            const hasOutgoingWalkFade = Boolean(
+              !activeShot &&
+                !isStepOverActive &&
+                !isGroundedWalkActive &&
+                !hasFootPin &&
+                item.keepFeetPlanted !== false &&
+                evalMotion.outgoingBase?.slot === 'walk' &&
+                evalMotion.outgoingBase.blendAlpha < 0.99
+            );
+            const pickTargetWorld = activeStepMeta?.actionSettings?.pickupTargetWorldPos;
+            const pickSpanStart = activeStepMeta?.actionSettings?.pickupSpanStartNorm;
+            const pickSpanEnd = activeStepMeta?.actionSettings?.pickupSpanEndNorm;
+            const isPickUpReachActive = Boolean(
+              !activeShot &&
+                !isStepOverActive &&
+                !isGroundedWalkActive &&
+                pickTargetWorld &&
+                typeof pickSpanStart === 'number' &&
+                typeof pickSpanEnd === 'number' &&
+                pickSpanEnd > pickSpanStart + 0.005 &&
+                evalPlayhead >= pickSpanStart &&
+                evalPlayhead <= pickSpanEnd
+            );
+            const hasHipDrop =
+              rawHipDropY < -0.02 && !isStepOverActive && !isPickUpReachActive;
             const needsFullBodyAssist =
               hasAnyPin ||
               hasHipDrop ||
               isStepOverActive ||
+              isPickUpReachActive ||
               isGroundedWalkActive ||
+              hasOutgoingWalkFade ||
               item.autoBalance !== false ||
               (poseAssist?.naturalize ?? 0) > 0.01 ||
               (poseAssist?.physicsMode && poseAssist.physicsMode !== 'off') ||
@@ -11218,6 +11397,45 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 isSeatedOrReclined: isPuppetPoseSeatedOrReclined(activePuppetPose),
               });
 
+              if (
+                isPickUpReachActive &&
+                pickTargetWorld &&
+                typeof pickSpanStart === 'number' &&
+                typeof pickSpanEnd === 'number'
+              ) {
+                const pkHipsNode =
+                  resolveCharacterBoneNode(entry, 'hips') ??
+                  resolveCharacterBoneNode(entry, 'spine');
+                if (pkHipsNode) {
+                  const pkHipsRole = resolveCharacterBoneNode(entry, 'hips') ? 'hips' : 'spine';
+                  if (!entry.restBonePositions.has(pkHipsRole)) {
+                    entry.restBonePositions.set(pkHipsRole, pkHipsNode.position.clone());
+                  }
+                }
+                const pickProgressU = THREE.MathUtils.clamp(
+                  (evalPlayhead - pickSpanStart) / Math.max(0.005, pickSpanEnd - pickSpanStart),
+                  0,
+                  1
+                );
+                applyPickUpReachIK({
+                  resolver: {
+                    resolveBone: (role) => resolveCharacterBoneNode(entry, role),
+                    applyAdditiveCharAngles: rig
+                      ? (role, angles) => rig.applyCharSpaceAdditiveBoneAngles(role, angles)
+                      : undefined,
+                    charRoot: entry.group,
+                  },
+                  handSide: activeStepMeta?.actionSettings?.pickupHand ?? 'right',
+                  targetWorldPos: pickTargetWorld,
+                  progressU: pickProgressU,
+                  grabU: activeStepMeta?.actionSettings?.pickupGrabU ?? 0.48,
+                  groundY: charGroundY,
+                  keepFeetPlanted: item.keepFeetPlanted !== false,
+                  autoClavicle: poseAssist?.autoClavicle !== false,
+                  footRestMetrics: rig?.getFootRestMetrics?.() ?? null,
+                });
+              }
+
               if (isStepOverActive && activeStepMeta) {
                 const soHipsNode =
                   resolveCharacterBoneNode(entry, 'hips') ??
@@ -11265,8 +11483,244 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       )
                     : 0;
                 const leadKey = `${item.id}|${activeStepMeta.id ?? 'stepover'}|${spanStart.toFixed(4)}`;
+                const plannedLeadSide = activeStepMeta.actionSettings?.stepOverLeadSide;
+                const fullChainForStepOver = (item.motionChain ?? []).filter(
+                  (s) => !s.bodyMask || s.bodyMask === 'fullBody'
+                );
+                const stepOverChainExitLocked = fullChainForStepOver.some(
+                  (s) =>
+                    s.id !== activeStepMeta.id &&
+                    s.slot === 'walk' &&
+                    (s.startTime ?? 0) <= endTime + 0.025 &&
+                    (s.startTime ?? 0) + (s.durationNorm ?? 0) > spanStart
+                );
+                // Seamless Walk -> Step-Over entry continuity: sample incoming walk's EXACT live swing foot,
+                // stance foot, and pelvis using the same world bone-chain length as applyPathWalkFootLock
+                // so neither knee nor pelvis EVER snaps in 1 frame (edge-to-edge, overlapped, or speed-tuned!).
+                const soResolver = {
+                  resolveBone: (role: Parameters<typeof resolveCharacterBoneNode>[1]) =>
+                    resolveCharacterBoneNode(entry, role),
+                  applyAdditiveCharAngles: rig
+                    ? (role: string, angles: [number, number, number]) =>
+                        rig.applyCharSpaceAdditiveBoneAngles(role, angles)
+                    : undefined,
+                  charRoot: entry.group,
+                };
+                const footRestForStepOver = rig?.getFootRestMetrics?.() ?? null;
+                const measuredLegForSo = inst.getMeasuredLegLengthMeters?.() ?? 0.78;
+                const scaleYForSo = Math.max(0.25, item.scale[1] || 1);
+                const effLegForSo = measuredLegForSo * scaleYForSo;
+                const prevWalkForStepOver = fullChainForStepOver
+                  .filter((s) => {
+                    if (s.id === activeStepMeta.id || s.slot !== 'walk') return false;
+                    const ps = s.startTime ?? 0;
+                    const pe = ps + Math.max(0.01, s.durationNorm ?? 0);
+                    return ps < spanStart && pe >= spanStart - 0.025;
+                  })
+                  .sort((a, b) => (b.startTime ?? 0) - (a.startTime ?? 0))[0];
+
+                let leadEntryWorldPos: [number, number, number] | undefined;
+                let leadEntryAnklePitchDeg: number | undefined;
+                let trailEntryWorldPos: [number, number, number] | undefined;
+                let entryWalkHip: { x: number; z: number; upperLegY: number } | undefined;
+                let seamWalkLeadSide: 'left' | 'right' | null = null;
+                if (prevWalkForStepOver) {
+                  const pwStart = prevWalkForStepOver.startTime ?? 0;
+                  const pwDur = Math.max(0.01, prevWalkForStepOver.durationNorm ?? 0.2);
+                  const pwEnd = Math.min(1, pwStart + pwDur);
+                  const pwTotalSec = Math.max(0.05, pwDur * evalDuration);
+                  const pwSeamSec = THREE.MathUtils.clamp(
+                    (spanStart - pwStart) * evalDuration,
+                    0,
+                    pwTotalSec
+                  );
+                  const rigSettingsSo = rig?.getRigSettings?.();
+                  const pwPreset =
+                    rig?.resolveMotionPresetForPlayback(
+                      prevWalkForStepOver.presetId,
+                      prevWalkForStepOver.slot
+                    ) ?? null;
+                  const pwRev = Boolean(
+                    prevWalkForStepOver.reverse || pwPreset?.calibration?.reverse
+                  );
+                  const pwGait = normalizeWalkGait(
+                    prevWalkForStepOver.walkGait ?? pwPreset?.calibration?.walkGait
+                  );
+                  const pwMetrics = computeFootLockedStepMetrics({
+                    slot: prevWalkForStepOver.slot,
+                    speed: prevWalkForStepOver.speed || 1,
+                    stepLengthScale: pwGait.stepLength,
+                    legLengthMeters: effLegForSo,
+                    motionStrength: rigSettingsSo?.motionStrength ?? 1.0,
+                    slotSpeedMultiplier: rigSettingsSo?.slotTuning?.walk?.speedMultiplier,
+                    slotStrideLength: rigSettingsSo?.slotTuning?.walk?.strideLength,
+                  });
+                  const pwStepDur = Math.PI / Math.max(0.5, pwMetrics.freqRadPerSec);
+                  const fbAnk = THREE.MathUtils.clamp(effLegForSo * 0.1, 0.03, 0.13);
+                  const lAnkY =
+                    typeof footRestForStepOver?.leftAnkleRestY === 'number'
+                      ? footRestForStepOver.leftAnkleRestY * scaleYForSo
+                      : fbAnk;
+                  const rAnkY =
+                    typeof footRestForStepOver?.rightAnkleRestY === 'number'
+                      ? footRestForStepOver.rightAnkleRestY * scaleYForSo
+                      : fbAnk;
+                  entry.group.updateMatrixWorld(true);
+                  const leftIkLenSo = measureWorldLimbChainLength(
+                    soResolver,
+                    FULL_BODY_LIMB_CHAINS.leftFoot,
+                    Math.max(0.2, effLegForSo - lAnkY)
+                  );
+                  const rightIkLenSo = measureWorldLimbChainLength(
+                    soResolver,
+                    FULL_BODY_LIMB_CHAINS.rightFoot,
+                    Math.max(0.2, effLegForSo - rAnkY)
+                  );
+                  const pwIkLegLen = Math.min(leftIkLenSo, rightIkLenSo);
+                  let halfWSo = THREE.MathUtils.clamp(effLegForSo * 0.13, 0.06, 0.16);
+                  const lUpSo = resolveCharacterBoneNode(entry, 'leftUpperLeg');
+                  const rUpSo = resolveCharacterBoneNode(entry, 'rightUpperLeg');
+                  if (lUpSo && rUpSo) {
+                    const pL = new THREE.Vector3();
+                    const pR = new THREE.Vector3();
+                    lUpSo.getWorldPosition(pL);
+                    rUpSo.getWorldPosition(pR);
+                    const sp = Math.hypot(pL.x - pR.x, pL.z - pR.z);
+                    if (sp > 0.06 && sp < effLegForSo * 0.8) {
+                      halfWSo = THREE.MathUtils.clamp(sp * 0.52, 0.055, 0.22);
+                    }
+                  }
+                  const priorStepOverBeforeWalk = fullChainForStepOver
+                    .filter((s) => {
+                      if (
+                        s.id === activeStepMeta.id ||
+                        s.id === prevWalkForStepOver.id ||
+                        s.slot !== 'idle'
+                      ) {
+                        return false;
+                      }
+                      const isSo =
+                        s.label === 'Step Over Obstacle' ||
+                        typeof s.actionSettings?.stepOverHeight === 'number';
+                      if (!isSo) return false;
+                      const ps = s.startTime ?? 0;
+                      const pe = ps + Math.max(0.01, s.durationNorm ?? 0);
+                      return ps < pwStart && pe >= pwStart - 0.025;
+                    })
+                    .sort((a, b) => (b.startTime ?? 0) - (a.startTime ?? 0))[0];
+                  const priorSoKey = priorStepOverBeforeWalk
+                    ? `${item.id}|${priorStepOverBeforeWalk.id ?? 'stepover'}|${(
+                        priorStepOverBeforeWalk.startTime ?? 0
+                      ).toFixed(4)}`
+                    : '';
+                  const priorSoLead = priorStepOverBeforeWalk
+                    ? refs.stepOverLeadSides.get(priorSoKey)?.side ??
+                      priorStepOverBeforeWalk.actionSettings?.stepOverLeadSide
+                    : undefined;
+                  const pwParityOffset: 0 | 1 = priorSoLead === 'left' ? 1 : 0;
+
+                  if (hasExplicitHorizontalKeyframeMotionInSpan(item, pwStart, pwEnd)) {
+                    const prevWalkRes = evaluatePathWalkFootLockTargets({
+                      elapsedSec: pwSeamSec,
+                      clipTotalSec: pwTotalSec,
+                      stepDurationSec: pwStepDur,
+                      legLengthMeters: pwIkLegLen,
+                      leftAnkleRestY: lAnkY,
+                      rightAnkleRestY: rAnkY,
+                      halfStanceW: halfWSo,
+                      reverse: pwRev,
+                      swayScale: pwGait.sway,
+                      kneeLiftScale: pwGait.kneeLift,
+                      stepParityOffset: pwParityOffset,
+                      samplePathAtElapsedSec: (tSec) => {
+                        const tN = THREE.MathUtils.clamp(
+                          pwStart + tSec / Math.max(0.1, evalDuration),
+                          pwStart,
+                          pwEnd
+                        );
+                        const tr = evaluateLayeredItemTransform(item, tN, evalDuration);
+                        const gY =
+                          cur.sceneState.worldImported && cur.currentLevel
+                            ? sampleStoryWorldGroundY(
+                                cur.currentLevel,
+                                tr.position[0],
+                                tr.position[2]
+                              )
+                            : 0;
+                        return {
+                          xz: [tr.position[0], tr.position[2]],
+                          yawRad: THREE.MathUtils.degToRad(tr.rotationDeg[1]),
+                          groundY: gY,
+                        };
+                      },
+                    });
+                    // Always continue with the walk's live swinging foot as Step-Over lead (matches plannedLeadSide
+                    // on normal stride-fit plans, and prevents a 1-frame bent-to-straight knee snap when clips overlap
+                    // or rig speed/stride tuning shifts parity!).
+                    seamWalkLeadSide = prevWalkRes.swingFoot === 'leftFoot' ? 'left' : 'right';
+                    leadEntryWorldPos = prevWalkRes.swing.worldPos;
+                    leadEntryAnklePitchDeg = prevWalkRes.swing.anklePitchDeg;
+                    trailEntryWorldPos = prevWalkRes.stance.worldPos;
+                    entryWalkHip = {
+                      x: prevWalkRes.hipWorldPos[0],
+                      z: prevWalkRes.hipWorldPos[2],
+                      upperLegY: prevWalkRes.hipWorldPos[1],
+                    };
+                  } else if (prevWalkForStepOver.autoTravel !== false) {
+                    const seamYawRad = THREE.MathUtils.degToRad(startTr.rotationDeg[1]);
+                    const autoWalkRes = evaluateWalkFootLockTargets({
+                      elapsedSec: pwSeamSec,
+                      stepDurationSec: pwStepDur,
+                      stepLengthMeters: pwMetrics.metersPerStep,
+                      legLengthMeters: pwIkLegLen,
+                      groundY: startGroundY,
+                      leftAnkleRestY: lAnkY,
+                      rightAnkleRestY: rAnkY,
+                      yawRad: seamYawRad,
+                      reverse: pwRev,
+                      swayScale: pwGait.sway,
+                      kneeLiftScale: pwGait.kneeLift,
+                    });
+                    const fwdX = Math.sin(seamYawRad);
+                    const fwdZ = Math.cos(seamYawRad);
+                    const lftX = Math.cos(seamYawRad);
+                    const lftZ = -Math.sin(seamYawRad);
+                    const originX = startTr.position[0] - fwdX * autoWalkRes.hipS;
+                    const originZ = startTr.position[2] - fwdZ * autoWalkRes.hipS;
+                    const stanceSign = autoWalkRes.stanceFoot === 'leftFoot' ? 1 : -1;
+                    const swingSign = -stanceSign;
+                    seamWalkLeadSide = autoWalkRes.swingFoot === 'leftFoot' ? 'left' : 'right';
+                    leadEntryWorldPos = [
+                      originX + fwdX * autoWalkRes.swing.s + lftX * swingSign * halfWSo,
+                      autoWalkRes.swing.y,
+                      originZ + fwdZ * autoWalkRes.swing.s + lftZ * swingSign * halfWSo,
+                    ];
+                    leadEntryAnklePitchDeg = autoWalkRes.swing.anklePitchDeg;
+                    trailEntryWorldPos = [
+                      originX + fwdX * autoWalkRes.stance.s + lftX * stanceSign * halfWSo,
+                      autoWalkRes.stance.y,
+                      originZ + fwdZ * autoWalkRes.stance.s + lftZ * stanceSign * halfWSo,
+                    ];
+                    entryWalkHip = {
+                      x: originX + fwdX * autoWalkRes.hipS + lftX * autoWalkRes.hipLat,
+                      z: originZ + fwdZ * autoWalkRes.hipS + lftZ * autoWalkRes.hipLat,
+                      upperLegY: startGroundY + autoWalkRes.hipHeightAboveGround,
+                    };
+                  }
+                }
+
                 let cachedLead = refs.stepOverLeadSides.get(leadKey);
-                if (!cachedLead || (!cachedLead.lockedFromEntry && spanProgress <= 0.15)) {
+                if (seamWalkLeadSide) {
+                  if (!cachedLead || cachedLead.side !== seamWalkLeadSide || !cachedLead.lockedFromEntry) {
+                    cachedLead = { side: seamWalkLeadSide, lockedFromEntry: true };
+                    refs.stepOverLeadSides.set(leadKey, cachedLead);
+                  }
+                } else if (plannedLeadSide === 'left' || plannedLeadSide === 'right') {
+                  if (!cachedLead || cachedLead.side !== plannedLeadSide || !cachedLead.lockedFromEntry) {
+                    cachedLead = { side: plannedLeadSide, lockedFromEntry: true };
+                    refs.stepOverLeadSides.set(leadKey, cachedLead);
+                  }
+                } else if (!cachedLead || (!cachedLead.lockedFromEntry && spanProgress <= 0.15)) {
                   const lFootNode = resolveCharacterBoneNode(entry, 'leftFoot');
                   const rFootNode = resolveCharacterBoneNode(entry, 'rightFoot');
                   let crossDx = plantTr.position[0] - startTr.position[0];
@@ -11299,16 +11753,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   cachedLead = { side: pickedSide, lockedFromEntry: spanProgress <= 0.15 };
                   refs.stepOverLeadSides.set(leadKey, cachedLead);
                 }
+
                 applyStepOverStanceFootLock({
-                  resolver: {
-                    resolveBone: (role) => resolveCharacterBoneNode(entry, role),
-                    applyAdditiveCharAngles: rig
-                      ? (role, angles) => rig.applyCharSpaceAdditiveBoneAngles(role, angles)
-                      : undefined,
-                    charRoot: entry.group,
-                  },
+                  resolver: soResolver,
                   groundY: charGroundY,
-                  legLengthMeters: inst.getMeasuredLegLengthMeters?.() ?? 0.78,
+                  legLengthMeters: measuredLegForSo,
                   spanProgress,
                   startWorldPos: new THREE.Vector3(
                     startTr.position[0],
@@ -11330,6 +11779,12 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                   obstacle: activeStepMeta.actionSettings?.stepOverObstacle,
                   fallbackStepOverHeight: activeStepMeta.actionSettings?.stepOverHeight,
                   leadSide: cachedLead.side,
+                  chainExitLocked: stepOverChainExitLocked,
+                  leadEntryWorldPos,
+                  leadEntryAnklePitchDeg,
+                  trailEntryWorldPos,
+                  entryWalkHip,
+                  footRestMetrics: footRestForStepOver,
                 });
               } else if (isGroundedWalkActive && activeStepMeta) {
                 const rigSettings = rig?.getRigSettings?.();
@@ -11367,117 +11822,424 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                       )
                     : clipTotalSec;
                 const clipElapsedSec = Math.min(rawClipElapsedSec, maxPlaySec);
-                const bIn = Math.min(0.28, Math.max(0.08, activeStepMeta.blendIn ?? 0.22), clipTotalSec * 0.35);
-                const bOut = Math.min(0.28, Math.max(0.08, activeStepMeta.blendOut ?? 0.22), clipTotalSec * 0.35);
-                const rawEdgeIn = bIn > 0.01 ? THREE.MathUtils.clamp(rawClipElapsedSec / bIn, 0, 1) : 1;
-                const rawEdgeOut = bOut > 0.01 ? THREE.MathUtils.clamp((clipTotalSec - rawClipElapsedSec) / bOut, 0, 1) : 1;
+
+                // Keep foot lock 100% engaged across walk <-> stepOver / walk <-> walk boundaries (no pre-obstacle unlock slide!)
+                const fullChainForWalk = (item.motionChain ?? []).filter(
+                  (s) => !s.bodyMask || s.bodyMask === 'fullBody'
+                );
+                const isStepOverNeighbor = (s: (typeof fullChainForWalk)[number]) =>
+                  s.slot === 'idle' &&
+                  (s.label === 'Step Over Obstacle' ||
+                    typeof s.actionSettings?.stepOverHeight === 'number');
+                const prevStepOver = fullChainForWalk
+                  .filter((s) => {
+                    if (s.id === activeStepMeta.id || !isStepOverNeighbor(s)) return false;
+                    const ps = s.startTime ?? 0;
+                    const pe = ps + Math.max(0.01, s.durationNorm ?? 0);
+                    return ps < walkSpanStart && pe >= walkSpanStart - 0.025;
+                  })
+                  .sort((a, b) => (b.startTime ?? 0) - (a.startTime ?? 0))[0];
+                const isWalkChainedPrev =
+                  Boolean(prevStepOver) ||
+                  fullChainForWalk.some((s) => {
+                    if (s.id === activeStepMeta.id || s.slot !== 'walk') return false;
+                    const ps = s.startTime ?? 0;
+                    const pe = ps + Math.max(0.01, s.durationNorm ?? 0);
+                    return ps < walkSpanStart && pe >= walkSpanStart - 0.025;
+                  });
+                const isWalkChainedNext = fullChainForWalk.some((s) => {
+                  if (s.id === activeStepMeta.id) return false;
+                  if (s.slot !== 'walk' && !isStepOverNeighbor(s)) return false;
+                  const ns = s.startTime ?? 0;
+                  const ne = ns + Math.max(0.01, s.durationNorm ?? 0);
+                  return ns <= walkSpanEnd + 0.025 && ne > walkSpanStart;
+                });
+
+                const bIn = Math.min(0.22, Math.max(0.06, activeStepMeta.blendIn ?? 0.16), clipTotalSec * 0.3);
+                const bOut = Math.min(0.24, Math.max(0.08, activeStepMeta.blendOut ?? 0.2), clipTotalSec * 0.3);
+                const rawEdgeIn = isWalkChainedPrev
+                  ? 1
+                  : bIn > 0.01
+                  ? THREE.MathUtils.clamp(rawClipElapsedSec / bIn, 0, 1)
+                  : 1;
+                const rawEdgeOut = isWalkChainedNext
+                  ? 1
+                  : bOut > 0.01
+                  ? THREE.MathUtils.clamp((clipTotalSec - rawClipElapsedSec) / bOut, 0, 1)
+                  : 1;
                 const walkEdgeWeight = Math.min(
                   rawEdgeIn * rawEdgeIn * (3 - 2 * rawEdgeIn),
                   rawEdgeOut * rawEdgeOut * (3 - 2 * rawEdgeOut)
                 );
-                const resolvePresetFn = (
-                  presetId: string | null | undefined,
-                  slot: Parameters<NonNullable<typeof rig>['resolveMotionPresetForPlayback']>[1]
-                ) => rig?.resolveMotionPresetForPlayback(presetId, slot) ?? null;
-                const evalStartTr = evaluateLayeredItemTransform(item, walkSpanStart, evalDuration);
-                const [startTravelX, startTravelZ] = computeAutoTravelOffsetAtTime({
-                  item,
-                  timeNorm: walkSpanStart,
-                  durationSec: evalDuration,
-                  legLengthMeters: measuredLegLen,
-                  evaluateYawDegAtTime: (tNorm) => {
-                    const baseYaw = evaluateLayeredItemTransform(item, tNorm, evalDuration).rotationDeg[1];
-                    const carry = computeMotionChainYawCarryDeg(item, tNorm, evalDuration, resolvePresetFn).carryYawDeg;
-                    const seam = computeMotionChainSeamAlignment(item, tNorm, evalDuration, resolvePresetFn).seamYawDeg;
-                    return baseYaw + carry + seam;
-                  },
-                  motionStrength: rigSettings?.motionStrength ?? 1.0,
-                  slotTuningBySlot: rigSettings?.slotTuning
-                    ? { walk: rigSettings.slotTuning.walk, run: rigSettings.slotTuning.run }
-                    : undefined,
-                  isStepReversed: (s) =>
-                    Boolean(s.reverse || resolvePresetFn(s.presetId, s.slot)?.calibration?.reverse),
-                });
-                const startYawDeg =
-                  evalStartTr.rotationDeg[1] +
-                  computeMotionChainYawCarryDeg(item, walkSpanStart, evalDuration, resolvePresetFn).carryYawDeg +
-                  computeMotionChainSeamAlignment(item, walkSpanStart, evalDuration, resolvePresetFn).seamYawDeg;
-                const walkYawRad = entry.group.rotation.y;
-                const curYawDeg = THREE.MathUtils.radToDeg(walkYawRad);
-                const isStraightWalk = Math.abs(normalizeSignedDeg(curYawDeg - startYawDeg)) <= 4;
                 const footRest = rig?.getFootRestMetrics?.() ?? null;
-                const straightOriginXZ: [number, number] = [
-                  evalStartTr.position[0] + startTravelX,
-                  evalStartTr.position[2] + startTravelZ,
-                ];
-                const targetsProbe = evaluateWalkFootLockTargets({
-                  elapsedSec: clipElapsedSec,
-                  stepDurationSec: stepDurSec,
-                  stepLengthMeters: metrics.metersPerStep,
-                  legLengthMeters: effLegWorld,
-                  groundY: charGroundY,
-                  leftAnkleRestY: (footRest?.leftAnkleRestY ?? 0.08) * scaleY,
-                  rightAnkleRestY: (footRest?.rightAnkleRestY ?? 0.08) * scaleY,
-                  yawRad: walkYawRad,
-                  reverse: isReversed,
-                  swayScale: gait.sway,
-                  kneeLiftScale: gait.kneeLift,
-                  blendWeight: walkEdgeWeight,
-                });
-                const walkOriginXZ: [number, number] = isStraightWalk
-                  ? straightOriginXZ
-                  : [
-                      entry.group.position.x - targetsProbe.dirXZ[0] * targetsProbe.hipS,
-                      entry.group.position.z - targetsProbe.dirXZ[1] * targetsProbe.hipS,
+
+                if (hasKeyframedWalkMotion) {
+                  // Path-aware zero-slide foot-locking for Action Chain & keyframed walks (straight or curved!)
+                  const prevSoLeadKey = prevStepOver
+                    ? `${item.id}|${prevStepOver.id ?? 'stepover'}|${(
+                        prevStepOver.startTime ?? 0
+                      ).toFixed(4)}`
+                    : '';
+                  const resolvedPrevSoLead = prevStepOver
+                    ? refs.stepOverLeadSides.get(prevSoLeadKey)?.side ??
+                      prevStepOver.actionSettings?.stepOverLeadSide
+                    : undefined;
+                  const stepParityOffset: 0 | 1 = resolvedPrevSoLead === 'left' ? 1 : 0;
+
+                  // Seamless Step-Over -> Continuing Walk handoff: inherit exact exit footprints so rear foot lifts from leadLandS!
+                  let initialStanceFootWorldPos: [number, number, number] | undefined;
+                  let initialSwingFootWorldPos: [number, number, number] | undefined;
+                  if (prevStepOver && clipElapsedSec <= stepDurSec * 1.6) {
+                    const psoStart = prevStepOver.startTime ?? 0;
+                    const psoDur = Math.max(0.01, prevStepOver.durationNorm ?? 0.2);
+                    const psoPlant = Math.min(1, psoStart + psoDur * 0.54);
+                    const psoEnd = Math.min(1, psoStart + psoDur);
+                    const psoU = THREE.MathUtils.clamp((walkSpanStart - psoStart) / psoDur, 0, 1);
+                    const psoStartTr = evaluateLayeredItemTransform(item, psoStart, evalDuration);
+                    const psoPlantTr = evaluateLayeredItemTransform(item, psoPlant, evalDuration);
+                    const psoEndTr = evaluateLayeredItemTransform(item, psoEnd, evalDuration);
+                    const psoStartGY =
+                      cur.sceneState.worldImported && cur.currentLevel
+                        ? sampleStoryWorldGroundY(
+                            cur.currentLevel,
+                            psoStartTr.position[0],
+                            psoStartTr.position[2]
+                          )
+                        : 0;
+                    const psoPlantGY =
+                      cur.sceneState.worldImported && cur.currentLevel
+                        ? sampleStoryWorldGroundY(
+                            cur.currentLevel,
+                            psoPlantTr.position[0],
+                            psoPlantTr.position[2]
+                          )
+                        : 0;
+                    const psoEndGY =
+                      cur.sceneState.worldImported && cur.currentLevel
+                        ? sampleStoryWorldGroundY(
+                            cur.currentLevel,
+                            psoEndTr.position[0],
+                            psoEndTr.position[2]
+                          )
+                        : 0;
+                    const fbAnkW = THREE.MathUtils.clamp(effLegWorld * 0.1, 0.03, 0.13);
+                    const lAnkW =
+                      typeof footRest?.leftAnkleRestY === 'number'
+                        ? footRest.leftAnkleRestY * scaleY
+                        : fbAnkW;
+                    const rAnkW =
+                      typeof footRest?.rightAnkleRestY === 'number'
+                        ? footRest.rightAnkleRestY * scaleY
+                        : fbAnkW;
+                    const avgAnkW = (lAnkW + rAnkW) * 0.5;
+                    const psoObs = prevStepOver.actionSettings?.stepOverObstacle ?? {
+                      centerXZ: [
+                        (psoStartTr.position[0] + psoPlantTr.position[0]) * 0.5,
+                        (psoStartTr.position[2] + psoPlantTr.position[2]) * 0.5,
+                      ] as [number, number],
+                      topY:
+                        psoStartGY +
+                        Math.max(0.14, prevStepOver.actionSettings?.stepOverHeight ?? 0.35),
+                      halfDepth: 0.22,
+                    };
+                    const psoExitTargets = evaluateStepOverFootTargets({
+                      u: psoU,
+                      obstacle: psoObs,
+                      startXZ: [psoStartTr.position[0], psoStartTr.position[2]],
+                      plantXZ: [psoPlantTr.position[0], psoPlantTr.position[2]],
+                      endXZ: [psoEndTr.position[0], psoEndTr.position[2]],
+                      startGroundY: psoStartGY,
+                      plantGroundY: psoPlantGY,
+                      endGroundY: psoEndGY,
+                      ankleRestY: avgAnkW,
+                      legLengthMeters: effLegWorld,
+                      fallbackYawRad: THREE.MathUtils.degToRad(psoStartTr.rotationDeg[1]),
+                      chainExitLocked: true,
+                    });
+                    let halfWW = THREE.MathUtils.clamp(effLegWorld * 0.13, 0.06, 0.16);
+                    const lUpW = resolveCharacterBoneNode(entry, 'leftUpperLeg');
+                    const rUpW = resolveCharacterBoneNode(entry, 'rightUpperLeg');
+                    if (lUpW && rUpW) {
+                      const pL = new THREE.Vector3();
+                      const pR = new THREE.Vector3();
+                      lUpW.getWorldPosition(pL);
+                      rUpW.getWorldPosition(pR);
+                      const sp = Math.hypot(pL.x - pR.x, pL.z - pR.z);
+                      if (sp > 0.06 && sp < effLegWorld * 0.8) {
+                        halfWW = THREE.MathUtils.clamp(sp * 0.52, 0.055, 0.22);
+                      }
+                    }
+                    const [dX, dZ] = psoExitTargets.dirXZ;
+                    const [lX, lZ] = psoExitTargets.rightXZ;
+                    const pathLatC =
+                      (psoStartTr.position[0] - psoObs.centerXZ[0]) * lX +
+                      (psoStartTr.position[2] - psoObs.centerXZ[1]) * lZ;
+                    const prevLeadIsLeft = resolvedPrevSoLead === 'left';
+                    const trailSign = prevLeadIsLeft ? -1 : 1; // trail = new stance foot at k=0
+                    const leadSign = -trailSign; // lead = new swing foot at k=0
+                    const trailLat = pathLatC + trailSign * halfWW;
+                    const leadLat = pathLatC + leadSign * halfWW;
+                    const trailAnkY = trailSign > 0 ? lAnkW : rAnkW;
+                    const leadAnkY = leadSign > 0 ? lAnkW : rAnkW;
+                    initialStanceFootWorldPos = [
+                      psoObs.centerXZ[0] + dX * psoExitTargets.trail.s + lX * trailLat,
+                      psoExitTargets.trail.y - avgAnkW + trailAnkY,
+                      psoObs.centerXZ[1] + dZ * psoExitTargets.trail.s + lZ * trailLat,
                     ];
-                if (isStraightWalk && isLocomotionSlot(activeStepMeta.slot)) {
-                  const lockedWx = straightOriginXZ[0] + targetsProbe.dirXZ[0] * targetsProbe.hipS;
-                  const lockedWz = straightOriginXZ[1] + targetsProbe.dirXZ[1] * targetsProbe.hipS;
-                  const smoothOut = rawEdgeOut * rawEdgeOut * (3 - 2 * rawEdgeOut);
-                  const wx = THREE.MathUtils.lerp(entry.group.position.x, lockedWx, smoothOut);
-                  const wz = THREE.MathUtils.lerp(entry.group.position.z, lockedWz, smoothOut);
-                  const wy = resolvePlantedWorldY({
-                    worldImported: Boolean(cur.sceneState.worldImported),
-                    level: cur.currentLevel,
-                    baseX: evalStartTr.position[0],
-                    baseY: evalStartTr.position[1],
-                    baseZ: evalStartTr.position[2],
-                    worldX: wx,
-                    worldZ: wz,
-                    keepFeetPlanted: item.keepFeetPlanted !== false,
+                    initialSwingFootWorldPos = [
+                      psoObs.centerXZ[0] + dX * psoExitTargets.lead.s + lX * leadLat,
+                      psoExitTargets.lead.y - avgAnkW + leadAnkY,
+                      psoObs.centerXZ[1] + dZ * psoExitTargets.lead.s + lZ * leadLat,
+                    ];
+                  }
+
+                  applyPathWalkFootLock({
+                    resolver: {
+                      resolveBone: (role) => resolveCharacterBoneNode(entry, role),
+                      applyAdditiveCharAngles: rig
+                        ? (role, angles) => rig.applyCharSpaceAdditiveBoneAngles(role, angles)
+                        : undefined,
+                      charRoot: entry.group,
+                    },
+                    elapsedSec: clipElapsedSec,
+                    clipTotalSec,
+                    stepDurationSec: stepDurSec,
+                    legLengthMeters: measuredLegLen,
+                    reverse: isReversed,
+                    swayScale: gait.sway,
+                    kneeLiftScale: gait.kneeLift,
+                    blendWeight: walkEdgeWeight,
+                    stepParityOffset,
+                    initialStanceFootWorldPos,
+                    initialSwingFootWorldPos,
+                    footRestMetrics: footRest,
+                    samplePathAtElapsedSec: (tSec) => {
+                      const tNorm = THREE.MathUtils.clamp(
+                        walkSpanStart + tSec / Math.max(0.1, evalDuration),
+                        walkSpanStart,
+                        walkSpanEnd
+                      );
+                      const tr = evaluateLayeredItemTransform(item, tNorm, evalDuration);
+                      const gY =
+                        cur.sceneState.worldImported && cur.currentLevel
+                          ? sampleStoryWorldGroundY(
+                              cur.currentLevel,
+                              tr.position[0],
+                              tr.position[2]
+                            )
+                          : 0;
+                      return {
+                        xz: [tr.position[0], tr.position[2]],
+                        yawRad: THREE.MathUtils.degToRad(tr.rotationDeg[1]),
+                        groundY: gY,
+                      };
+                    },
                   });
-                  entry.group.position.set(wx, wy, wz);
-                  entry.group.updateMatrixWorld(true);
-                }
-                const liveWalkGroundY =
-                  cur.sceneState.worldImported && cur.currentLevel
-                    ? sampleStoryWorldGroundY(
-                        cur.currentLevel,
-                        entry.group.position.x,
-                        entry.group.position.z
-                      )
-                    : 0;
-                applyGroundedWalkFootLock({
-                  resolver: {
-                    resolveBone: (role) => resolveCharacterBoneNode(entry, role),
-                    applyAdditiveCharAngles: rig
-                      ? (role, angles) => rig.applyCharSpaceAdditiveBoneAngles(role, angles)
+                } else {
+                  const resolvePresetFn = (
+                    presetId: string | null | undefined,
+                    slot: Parameters<NonNullable<typeof rig>['resolveMotionPresetForPlayback']>[1]
+                  ) => rig?.resolveMotionPresetForPlayback(presetId, slot) ?? null;
+                  const evalStartTr = evaluateLayeredItemTransform(item, walkSpanStart, evalDuration);
+                  const [startTravelX, startTravelZ] = computeAutoTravelOffsetAtTime({
+                    item,
+                    timeNorm: walkSpanStart,
+                    durationSec: evalDuration,
+                    legLengthMeters: measuredLegLen,
+                    evaluateYawDegAtTime: (tNorm) => {
+                      const baseYaw = evaluateLayeredItemTransform(item, tNorm, evalDuration).rotationDeg[1];
+                      const carry = computeMotionChainYawCarryDeg(item, tNorm, evalDuration, resolvePresetFn).carryYawDeg;
+                      const seam = computeMotionChainSeamAlignment(item, tNorm, evalDuration, resolvePresetFn).seamYawDeg;
+                      return baseYaw + carry + seam;
+                    },
+                    motionStrength: rigSettings?.motionStrength ?? 1.0,
+                    slotTuningBySlot: rigSettings?.slotTuning
+                      ? { walk: rigSettings.slotTuning.walk, run: rigSettings.slotTuning.run }
                       : undefined,
-                    charRoot: entry.group,
-                  },
-                  originWorldXZ: walkOriginXZ,
-                  yawRad: walkYawRad,
-                  groundY: liveWalkGroundY,
-                  elapsedSec: clipElapsedSec,
-                  stepDurationSec: stepDurSec,
-                  stepLengthMeters: metrics.metersPerStep,
-                  legLengthMeters: measuredLegLen,
-                  reverse: isReversed,
-                  swayScale: gait.sway,
-                  kneeLiftScale: gait.kneeLift,
-                  blendWeight: walkEdgeWeight,
-                  footRestMetrics: footRest,
-                });
+                    isStepReversed: (s) =>
+                      Boolean(s.reverse || resolvePresetFn(s.presetId, s.slot)?.calibration?.reverse),
+                  });
+                  const startYawDeg =
+                    evalStartTr.rotationDeg[1] +
+                    computeMotionChainYawCarryDeg(item, walkSpanStart, evalDuration, resolvePresetFn).carryYawDeg +
+                    computeMotionChainSeamAlignment(item, walkSpanStart, evalDuration, resolvePresetFn).seamYawDeg;
+                  const walkYawRad = entry.group.rotation.y;
+                  const curYawDeg = THREE.MathUtils.radToDeg(walkYawRad);
+                  const isStraightWalk = Math.abs(normalizeSignedDeg(curYawDeg - startYawDeg)) <= 4;
+                  const straightOriginXZ: [number, number] = [
+                    evalStartTr.position[0] + startTravelX,
+                    evalStartTr.position[2] + startTravelZ,
+                  ];
+                  const targetsProbe = evaluateWalkFootLockTargets({
+                    elapsedSec: clipElapsedSec,
+                    stepDurationSec: stepDurSec,
+                    stepLengthMeters: metrics.metersPerStep,
+                    legLengthMeters: effLegWorld,
+                    groundY: charGroundY,
+                    leftAnkleRestY: (footRest?.leftAnkleRestY ?? 0.08) * scaleY,
+                    rightAnkleRestY: (footRest?.rightAnkleRestY ?? 0.08) * scaleY,
+                    yawRad: walkYawRad,
+                    reverse: isReversed,
+                    swayScale: gait.sway,
+                    kneeLiftScale: gait.kneeLift,
+                    blendWeight: walkEdgeWeight,
+                  });
+                  const walkOriginXZ: [number, number] = isStraightWalk
+                    ? straightOriginXZ
+                    : [
+                        entry.group.position.x - targetsProbe.dirXZ[0] * targetsProbe.hipS,
+                        entry.group.position.z - targetsProbe.dirXZ[1] * targetsProbe.hipS,
+                      ];
+                  if (isStraightWalk && isLocomotionSlot(activeStepMeta.slot)) {
+                    const lockedWx = straightOriginXZ[0] + targetsProbe.dirXZ[0] * targetsProbe.hipS;
+                    const lockedWz = straightOriginXZ[1] + targetsProbe.dirXZ[1] * targetsProbe.hipS;
+                    const smoothOut = rawEdgeOut * rawEdgeOut * (3 - 2 * rawEdgeOut);
+                    const wx = THREE.MathUtils.lerp(entry.group.position.x, lockedWx, smoothOut);
+                    const wz = THREE.MathUtils.lerp(entry.group.position.z, lockedWz, smoothOut);
+                    const wy = resolvePlantedWorldY({
+                      worldImported: Boolean(cur.sceneState.worldImported),
+                      level: cur.currentLevel,
+                      baseX: evalStartTr.position[0],
+                      baseY: evalStartTr.position[1],
+                      baseZ: evalStartTr.position[2],
+                      worldX: wx,
+                      worldZ: wz,
+                      keepFeetPlanted: item.keepFeetPlanted !== false,
+                    });
+                    entry.group.position.set(wx, wy, wz);
+                    entry.group.updateMatrixWorld(true);
+                  }
+                  const liveWalkGroundY =
+                    cur.sceneState.worldImported && cur.currentLevel
+                      ? sampleStoryWorldGroundY(
+                          cur.currentLevel,
+                          entry.group.position.x,
+                          entry.group.position.z
+                        )
+                      : 0;
+                  applyGroundedWalkFootLock({
+                    resolver: {
+                      resolveBone: (role) => resolveCharacterBoneNode(entry, role),
+                      applyAdditiveCharAngles: rig
+                        ? (role, angles) => rig.applyCharSpaceAdditiveBoneAngles(role, angles)
+                        : undefined,
+                      charRoot: entry.group,
+                    },
+                    originWorldXZ: walkOriginXZ,
+                    yawRad: walkYawRad,
+                    groundY: liveWalkGroundY,
+                    elapsedSec: clipElapsedSec,
+                    stepDurationSec: stepDurSec,
+                    stepLengthMeters: metrics.metersPerStep,
+                    legLengthMeters: measuredLegLen,
+                    reverse: isReversed,
+                    swayScale: gait.sway,
+                    kneeLiftScale: gait.kneeLift,
+                    blendWeight: walkEdgeWeight,
+                    footRestMetrics: footRest,
+                  });
+                }
+              } else if (
+                !activeShot &&
+                !hasFootPin &&
+                item.keepFeetPlanted !== false &&
+                evalMotion.outgoingBase?.slot === 'walk' &&
+                evalMotion.outgoingBase.blendAlpha < 0.99 &&
+                !(refs.gizmoDragging && cur.selectedIds[0] === item.id)
+              ) {
+                // Universal seamless Walk -> Any-Clip transition: smoothly release the outgoing walk's
+                // foot lock over the exact crossfade window instead of snapping on frame 0!
+                const outWeight = THREE.MathUtils.clamp(
+                  1 - evalMotion.outgoingBase.blendAlpha,
+                  0,
+                  1
+                );
+                const fullChainOut = (item.motionChain ?? []).filter(
+                  (s) => !s.bodyMask || s.bodyMask === 'fullBody'
+                );
+                const outWalkStep = fullChainOut
+                  .filter(
+                    (s) =>
+                      s.slot === 'walk' &&
+                      (s.startTime ?? 0) < evalPlayhead &&
+                      (s.startTime ?? 0) + Math.max(0.01, s.durationNorm ?? 0) >=
+                        evalPlayhead - 0.35
+                  )
+                  .sort((a, b) => (b.startTime ?? 0) - (a.startTime ?? 0))[0];
+                if (outWalkStep && outWeight > 0.02) {
+                  const owStart = outWalkStep.startTime ?? 0;
+                  const owDur = Math.max(0.01, outWalkStep.durationNorm ?? 0.2);
+                  const owEnd = Math.min(1, owStart + owDur);
+                  if (hasExplicitHorizontalKeyframeMotionInSpan(item, owStart, owEnd)) {
+                    const rigSettingsOut = rig?.getRigSettings?.();
+                    const measuredLegOut = inst.getMeasuredLegLengthMeters?.() ?? 0.78;
+                    const scaleYOut = Math.max(0.25, item.scale[1] || 1);
+                    const owPreset =
+                      rig?.resolveMotionPresetForPlayback(
+                        outWalkStep.presetId,
+                        outWalkStep.slot
+                      ) ?? null;
+                    const owRev = Boolean(outWalkStep.reverse || owPreset?.calibration?.reverse);
+                    const owGait = normalizeWalkGait(
+                      outWalkStep.walkGait ?? owPreset?.calibration?.walkGait
+                    );
+                    const owMetrics = computeFootLockedStepMetrics({
+                      slot: outWalkStep.slot,
+                      speed: outWalkStep.speed || 1,
+                      stepLengthScale: owGait.stepLength,
+                      legLengthMeters: measuredLegOut * scaleYOut,
+                      motionStrength: rigSettingsOut?.motionStrength ?? 1.0,
+                      slotSpeedMultiplier: rigSettingsOut?.slotTuning?.walk?.speedMultiplier,
+                      slotStrideLength: rigSettingsOut?.slotTuning?.walk?.strideLength,
+                    });
+                    const owStepDur = Math.PI / Math.max(0.5, owMetrics.freqRadPerSec);
+                    const owTotalSec = Math.max(0.05, owDur * evalDuration);
+                    const owElapsedSec = THREE.MathUtils.clamp(
+                      (evalPlayhead - owStart) * evalDuration,
+                      0,
+                      owTotalSec
+                    );
+                    applyPathWalkFootLock({
+                      resolver: {
+                        resolveBone: (role) => resolveCharacterBoneNode(entry, role),
+                        applyAdditiveCharAngles: rig
+                          ? (role, angles) => rig.applyCharSpaceAdditiveBoneAngles(role, angles)
+                          : undefined,
+                        charRoot: entry.group,
+                      },
+                      elapsedSec: owElapsedSec,
+                      clipTotalSec: owTotalSec,
+                      stepDurationSec: owStepDur,
+                      legLengthMeters: measuredLegOut,
+                      reverse: owRev,
+                      swayScale: owGait.sway,
+                      kneeLiftScale: owGait.kneeLift,
+                      blendWeight: outWeight,
+                      footRestMetrics: rig?.getFootRestMetrics?.() ?? null,
+                      samplePathAtElapsedSec: (tSec) => {
+                        const tN = THREE.MathUtils.clamp(
+                          owStart + tSec / Math.max(0.1, evalDuration),
+                          owStart,
+                          owEnd
+                        );
+                        const tr = evaluateLayeredItemTransform(item, tN, evalDuration);
+                        const gY =
+                          cur.sceneState.worldImported && cur.currentLevel
+                            ? sampleStoryWorldGroundY(
+                                cur.currentLevel,
+                                tr.position[0],
+                                tr.position[2]
+                              )
+                            : 0;
+                        return {
+                          xz: [tr.position[0], tr.position[2]],
+                          yawRad: THREE.MathUtils.degToRad(tr.rotationDeg[1]),
+                          groundY: gY,
+                        };
+                      },
+                    });
+                  }
+                }
               }
 
               // Live Anatomical Body Self-Collision & Solid Prop Seat/Limb Contact
@@ -13161,6 +13923,24 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             }
           }
 
+          const obstacleCapabilities: Record<
+            string,
+            {
+              capability?: import('../../types/maker').StoryObjectInteractionCapability;
+              capabilityActive?: boolean;
+            }
+          > = {};
+          for (const obsId of activePlan.stepOverItemIds ?? []) {
+            const obsItem = cur.sceneState.items.find((i) => i.id === obsId);
+            const cap = obsItem?.propSetup?.capability;
+            if (cap) {
+              obstacleCapabilities[obsId] = {
+                capability: cap,
+                capabilityActive: obsItem?.propSetup?.capabilityActive,
+              };
+            }
+          }
+
           const startTransform = evaluateLayeredItemTransform(
             pinCharItem,
             clampNum(activePlan.startTimeNorm, 0, 0.85),
@@ -13182,6 +13962,9 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             activePlan.waypoints,
             activePlan.stepOverItemIds ?? [],
             activePlan.obstacleActionMode ?? 'stepOver',
+            activePlan.obstacleModeOverrides ?? null,
+            activePlan.obstacleLeadFootOverrides ?? null,
+            obstacleCapabilities,
             activePlan.obstacleClearance ?? 0.16,
             activePlan.stepOverLiftScale ?? 1.0,
             activePlan.stepOverStrideMargin ?? 0.2,
@@ -13190,6 +13973,11 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
             activePlan.seatHeightFineTune,
             activePlan.locomotionStyle,
             activePlan.speedMultiplier,
+            activePlan.throwTargetPos ?? null,
+            activePlan.throwDistance ?? 4.5,
+            activePlan.throwArcHeightDeg ?? 32,
+            activePlan.actionHand ?? 'right',
+            activePlan.verticalConnector ?? null,
             targetBounds?.center ?? null,
             stepOverObstacles.map((o) => o.center),
           ]);
@@ -13204,6 +13992,7 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               metrics: pinMetrics,
               targetBounds,
               stepOverObstacles,
+              obstacleCapabilities,
               sampleGroundY: (x, z) =>
                 viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, pinCharItem.id) ?? 0,
             });
@@ -13235,6 +14024,68 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
               refs.pinRig.approachRing.visible = false;
             }
 
+            // Contextual 3D parabolic throw trajectory preview (ONLY shown when endAction is 'throw')
+            refs.pinRig.throwArcLine.geometry.dispose();
+            if (
+              activePlan.endAction === 'throw' &&
+              computed.throwPhysics &&
+              computed.throwPhysics.sampledArcPoints.length >= 2
+            ) {
+              const arcPts = computed.throwPhysics.sampledArcPoints.map(
+                (p) => new THREE.Vector3(p[0], p[1], p[2])
+              );
+              const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
+              refs.pinRig.throwArcLine.geometry = arcGeo;
+              refs.pinRig.throwArcLine.computeLineDistances();
+              refs.pinRig.throwArcLine.visible = true;
+              refs.pinRig.throwTargetRing.visible = true;
+              const tp = computed.throwPhysics.targetPos;
+              refs.pinRig.throwTargetRing.position.set(tp[0], tp[1] + 0.045, tp[2]);
+            } else {
+              refs.pinRig.throwArcLine.geometry = new THREE.BufferGeometry();
+              refs.pinRig.throwArcLine.visible = false;
+              refs.pinRig.throwTargetRing.visible = false;
+            }
+
+            // Contextual 3D 2-point vertical climb connector preview (ONLY shown when enabled)
+            refs.pinRig.verticalClimbLine.geometry.dispose();
+            if (computed.verticalPlan && computed.verticalPlan.sampledPathPoints.length >= 2) {
+              const vp = computed.verticalPlan;
+              const cPts = vp.sampledPathPoints.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+              const cGeo = new THREE.BufferGeometry().setFromPoints(cPts);
+              refs.pinRig.verticalClimbLine.geometry = cGeo;
+              (refs.pinRig.verticalClimbLine.material as THREE.LineDashedMaterial).color.set(
+                vp.colorHex
+              );
+              refs.pinRig.verticalClimbLine.computeLineDistances();
+              refs.pinRig.verticalClimbLine.visible = true;
+
+              (refs.pinRig.climbStartRing.material as THREE.MeshBasicMaterial).color.set(
+                vp.colorHex
+              );
+              (refs.pinRig.climbEndRing.material as THREE.MeshBasicMaterial).color.set(
+                vp.mantleEndPoint ? '#38BDF8' : vp.colorHex
+              );
+              refs.pinRig.climbStartRing.visible = true;
+              refs.pinRig.climbStartRing.position.set(
+                vp.startPoint[0],
+                vp.startPoint[1] + 0.04,
+                vp.startPoint[2]
+              );
+              const endRingPos = vp.mantleEndPoint ?? vp.endPoint;
+              refs.pinRig.climbEndRing.visible = true;
+              refs.pinRig.climbEndRing.position.set(
+                endRingPos[0],
+                endRingPos[1] + 0.04,
+                endRingPos[2]
+              );
+            } else {
+              refs.pinRig.verticalClimbLine.geometry = new THREE.BufferGeometry();
+              refs.pinRig.verticalClimbLine.visible = false;
+              refs.pinRig.climbStartRing.visible = false;
+              refs.pinRig.climbEndRing.visible = false;
+            }
+
             // Directional chevrons along the ground walk path
             disposeObject3D(refs.pinRig.chevronsGroup);
             refs.pinRig.chevronsGroup.clear();
@@ -13262,6 +14113,85 @@ export const StoryViewport3D: React.FC<StoryViewport3DProps> = ({
                 cone.renderOrder = 995;
                 chevWrap.add(cone);
                 refs.pinRig.chevronsGroup.add(chevWrap);
+              }
+            }
+
+            // Alternating L/R footprint ticks along step-over approaches + lead-foot crest marker
+            const footprintTicks = computeStepOverPreviewFootprints(
+              computed.walkPathPoints,
+              computed.obstacleSpans
+            );
+            if (footprintTicks.length > 0) {
+              const footGeo = new THREE.CapsuleGeometry(0.036, 0.095, 4, 8);
+              const leftMat = new THREE.MeshBasicMaterial({
+                color: '#38BDF8',
+                transparent: true,
+                opacity: 0.78,
+                depthTest: false,
+                depthWrite: false,
+              });
+              const rightMat = new THREE.MeshBasicMaterial({
+                color: '#FACC15',
+                transparent: true,
+                opacity: 0.78,
+                depthTest: false,
+                depthWrite: false,
+              });
+              const ringGeo = new THREE.RingGeometry(0.085, 0.115, 20);
+              const leadRingMatL = new THREE.MeshBasicMaterial({
+                color: '#38BDF8',
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.92,
+                depthTest: false,
+                depthWrite: false,
+              });
+              const leadRingMatR = new THREE.MeshBasicMaterial({
+                color: '#FACC15',
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.92,
+                depthTest: false,
+                depthWrite: false,
+              });
+              const stanceRingMat = new THREE.MeshBasicMaterial({
+                color: '#A7F3D0',
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.85,
+                depthTest: false,
+                depthWrite: false,
+              });
+              for (const fp of footprintTicks) {
+                const tickWrap = new THREE.Group();
+                tickWrap.position.set(fp.position[0], fp.position[1] + 0.048, fp.position[2]);
+                tickWrap.rotation.y = fp.yawRad;
+                const shoe = new THREE.Mesh(footGeo, fp.side === 'left' ? leftMat : rightMat);
+                shoe.rotation.x = Math.PI / 2;
+                shoe.scale.set(1, 1, 0.25);
+                if (fp.isLeadCrossing) {
+                  shoe.scale.set(1.22, 1.22, 0.3);
+                }
+                shoe.renderOrder = 996;
+                tickWrap.add(shoe);
+                if (fp.isLeadCrossing || fp.isFinalStance) {
+                  const ring = new THREE.Mesh(
+                    ringGeo,
+                    fp.isLeadCrossing
+                      ? fp.side === 'left'
+                        ? leadRingMatL
+                        : leadRingMatR
+                      : stanceRingMat
+                  );
+                  ring.rotation.x = -Math.PI / 2;
+                  ring.position.y = -0.004;
+                  if (fp.isLeadCrossing) {
+                    ring.scale.set(1.18, 1.18, 1);
+                  }
+                  ring.renderOrder = 995;
+                  tickWrap.add(ring);
+                }
+                refs.pinRig.chevronsGroup.add(tickWrap);
               }
             }
 

@@ -25,6 +25,7 @@ export const DEFAULT_STORY_WALK_GAIT: StoryWalkGaitSettings = {
   stepLength: 1.0,
   bob: 1.0,
   sway: 0.45,
+  upperBodySway: 0.45,
   posture: 0,
   shouldersBack: 0.15,
   armSwing: 1.0,
@@ -722,6 +723,11 @@ export function normalizeWalkGait(
     stepLength: clampVal(raw.stepLength ?? DEFAULT_STORY_WALK_GAIT.stepLength, 0.35, 1.65),
     bob: clampVal(raw.bob ?? DEFAULT_STORY_WALK_GAIT.bob, 0, 2.0),
     sway: clampVal(raw.sway ?? DEFAULT_STORY_WALK_GAIT.sway, 0, 2.0),
+    upperBodySway: clampVal(
+      raw.upperBodySway ?? raw.sway ?? DEFAULT_STORY_WALK_GAIT.upperBodySway ?? 0.45,
+      0,
+      2.5
+    ),
     posture: clampVal(raw.posture ?? DEFAULT_STORY_WALK_GAIT.posture, -1, 1),
     shouldersBack: clampVal(raw.shouldersBack ?? DEFAULT_STORY_WALK_GAIT.shouldersBack, -1, 1),
     armSwing: clampVal(raw.armSwing ?? DEFAULT_STORY_WALK_GAIT.armSwing, 0, 1.85),

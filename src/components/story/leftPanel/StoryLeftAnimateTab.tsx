@@ -153,12 +153,12 @@ export interface StoryLeftAnimateTabProps {
     options?: { forceKey?: boolean; ignoreSymmetry?: boolean }
   ) => void;
   onToggleLimbPin?: (charId: string, pinId: StoryLimbPinId) => void;
-  pinClickMode?: 'none' | 'placeRed' | 'addWaypoint';
+  pinClickMode?: 'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd';
   selectedPinTarget?: 'none' | 'green' | 'red';
   onSelectPinTarget?: (target: 'none' | 'green' | 'red') => void;
   onInitOrUpdatePinPlan?: (charId: string, patch?: Partial<StoryPinPathPlan>) => void;
   onDeletePinPlan?: (charId: string) => void;
-  onSetPinClickMode?: (mode: 'none' | 'placeRed' | 'addWaypoint') => void;
+  onSetPinClickMode?: (mode: 'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd') => void;
   onSnapRedToPropTop?: (charId: string, propId: string) => void;
   onMatchRedFrontToCamera?: (charId: string) => void;
   onProcessPinPath?: (charId: string) => void;
@@ -707,7 +707,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             );
           })()}
 
-          {/* Pillar 4: Pin & Path (Journey blocking & obstacle triggers) */}
+          {/* Pillar 4: Action Chain (Journey blocking, object capabilities & obstacle crossings) */}
           <button
             type="button"
             onClick={() => setAnimateSubTab('pinPath')}
@@ -719,10 +719,10 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-black text-slate-900 dark:text-[#F4EFE4] leading-tight">
-                  Pin &amp; Path
+                  Action Chain
                 </div>
                 <div className="text-[10px] font-semibold text-slate-600 dark:text-[#9CB0A3] leading-snug mt-0.5">
-                  Block routes, waypoints &amp; contact pins
+                  Block routes, capabilities &amp; obstacle crossings
                 </div>
               </div>
             </div>
@@ -905,7 +905,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
         </div>
       )}
 
-      {/* Motion Pillar 3 View: Pin & Path (lives inside Motion, with breadcrumb back to Motion Studio) */}
+      {/* Motion Pillar 3 View: Action Chain (lives inside Motion, with breadcrumb back to Motion Studio) */}
       {animateSubTab === 'pinPath' && sceneState && onInitOrUpdatePinPlan && onDeletePinPlan && onSetPinClickMode && onSnapRedToPropTop && onMatchRedFrontToCamera && onProcessPinPath && onPreviewSeatContact && (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 px-1">
@@ -919,7 +919,7 @@ export const StoryLeftAnimateTab: React.FC<StoryLeftAnimateTabProps> = ({
             </button>
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-[#9CB0A3] inline-flex items-center gap-1">
               <Route size={11} className="text-emerald-700 dark:text-[#4ADE80]" />
-              <span>Pin &amp; Path</span>
+              <span>Action Chain</span>
             </span>
           </div>
           <StoryLeftPinPathTab

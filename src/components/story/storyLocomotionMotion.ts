@@ -1,5 +1,6 @@
 import type {
   StoryPinObstacleActionMode,
+  StoryPropPickupHeight,
   StoryPuppetJointPose,
   StoryPuppetPartId,
 } from '../../types/maker';
@@ -590,4 +591,288 @@ export function buildTurnStepPoseFrames(params: {
   });
 
   return frames;
+}
+
+/** Normalized progress within a Pick Up span where fingers close onto the prop */
+export const PICKUP_GRAB_U = 0.48;
+/** Normalized progress within a Throw span where the prop is released from the hand */
+export const THROW_RELEASE_U = 0.54;
+
+/**
+ * Generates biomechanical 4-phase Pick Up pose keyframes:
+ *  Phase 1 (u=0.00): Upright standing at pre-prop standoff
+ *  Phase 2 (u=0.00->0.38): Height-accurate squat / bend down & reach toward prop
+ *  Phase 3 (u=0.38->0.56): Contact & grasp closure at u=PICKUP_GRAB_U (0.48)
+ *  Phase 4 (u=0.56->1.00): Smooth stand back up carrying the prop at ready height
+ */
+export function buildPickUpPoseFrames(params: {
+  pickupHeight: StoryPropPickupHeight;
+  handSide: 'left' | 'right';
+  legLengthMeters?: number;
+  /** Optional prop height above ground in meters for fine-tuning squat depth */
+  propHeightAboveGround?: number;
+}): TimedPuppetPoseFrame[] {
+  const {
+    pickupHeight,
+    handSide,
+    legLengthMeters = 0.78,
+    propHeightAboveGround,
+  } = params;
+  const isLeft = handSide === 'left';
+  const sideSign = isLeft ? -1 : 1;
+  const legScale = clampNum(legLengthMeters / 0.78, 0.72, 1.32);
+
+  const reachArm: StoryPuppetPartId = isLeft ? 'leftArm' : 'rightArm';
+  const reachForeArm: StoryPuppetPartId = isLeft ? 'leftLowerArm' : 'rightLowerArm';
+  const offArm: StoryPuppetPartId = isLeft ? 'rightArm' : 'leftArm';
+  const offForeArm: StoryPuppetPartId = isLeft ? 'rightLowerArm' : 'leftLowerArm';
+  const leadLeg: StoryPuppetPartId = isLeft ? 'leftLeg' : 'rightLeg';
+  const leadLower: StoryPuppetPartId = isLeft ? 'leftLowerLeg' : 'rightLowerLeg';
+  const leadFoot: StoryPuppetPartId = isLeft ? 'leftFoot' : 'rightFoot';
+  const trailLeg: StoryPuppetPartId = isLeft ? 'rightLeg' : 'leftLeg';
+  const trailLower: StoryPuppetPartId = isLeft ? 'rightLowerLeg' : 'leftLowerLeg';
+  const trailFoot: StoryPuppetPartId = isLeft ? 'rightFoot' : 'leftFoot';
+
+  // Compute squat/bend depth tuned to prop height above ground
+  let hipDrop = 0;
+  let hipPitch = 0;
+  let torsoPitch = 12;
+  let torsoTwist = 10 * sideSign;
+  let headPitch = 10;
+  let leadLegRx = -6;
+  let leadKneeRx = 12;
+  let trailLegRx = -4;
+  let trailKneeRx = 10;
+  let reachArmRx = -48;
+  let reachArmRz = 4 * sideSign;
+  let reachElbowRx = -30;
+  let offArmRx = 10;
+  let offArmRz = 10 * sideSign;
+
+  if (pickupHeight === 'floor') {
+    // Low rock/ground prop: athletic deep squat/half-lunge so hand genuinely reaches ground level
+    const targetH = clampNum(propHeightAboveGround ?? 0.14, 0.04, 0.48);
+    const depthScale = clampNum(1.06 - targetH * 0.45, 0.72, 1.05);
+    hipDrop = -0.36 * legScale * depthScale;
+    hipPitch = 16 * depthScale;
+    torsoPitch = 46 * depthScale;
+    torsoTwist = 14 * sideSign;
+    headPitch = 18;
+    leadLegRx = -66 * depthScale;
+    leadKneeRx = 98 * depthScale;
+    trailLegRx = -54 * depthScale;
+    trailKneeRx = 86 * depthScale;
+    reachArmRx = -56;
+    reachArmRz = 4 * sideSign;
+    reachElbowRx = -14;
+    offArmRx = 22;
+    offArmRz = 16 * sideSign;
+  } else if (pickupHeight === 'table') {
+    hipDrop = -0.06 * legScale;
+    hipPitch = 5;
+    torsoPitch = 20;
+    torsoTwist = 12 * sideSign;
+    headPitch = 12;
+    leadLegRx = -18;
+    leadKneeRx = 30;
+    trailLegRx = -14;
+    trailKneeRx = 24;
+    reachArmRx = -56;
+    reachArmRz = 4 * sideSign;
+    reachElbowRx = -22;
+    offArmRx = 10;
+    offArmRz = 10 * sideSign;
+  } else if (pickupHeight === 'overhead') {
+    hipDrop = 0.015 * legScale;
+    hipPitch = -3;
+    torsoPitch = -10;
+    torsoTwist = 8 * sideSign;
+    headPitch = -18;
+    leadLegRx = 4;
+    leadKneeRx = 4;
+    trailLegRx = 4;
+    trailKneeRx = 4;
+    reachArmRx = -144;
+    reachArmRz = -8 * sideSign;
+    reachElbowRx = -16;
+    offArmRx = 6;
+    offArmRz = 8 * sideSign;
+  }
+
+  const makeAtScale = (
+    k: number,
+    extraReachArmRx = 0,
+    extraElbowRx = 0
+  ): Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> => ({
+    hips: j(hipPitch * k, 6 * sideSign * k, -3 * sideSign * k, 0, hipDrop * k, 0.03 * k),
+    torso: j(torsoPitch * k, torsoTwist * k, 3 * sideSign * k),
+    head: j(headPitch * k, -10 * sideSign * k, 0),
+    [reachArm]: j(reachArmRx * k + extraReachArmRx, 4 * sideSign * k, reachArmRz * k),
+    [reachForeArm]: j(reachElbowRx * k + extraElbowRx, 0, 0),
+    [offArm]: j(offArmRx * k, 0, offArmRz * k),
+    [offForeArm]: j(-22 * k, 0, 0),
+    [leadLeg]: j(leadLegRx * k, 0, 0),
+    [leadLower]: j(leadKneeRx * k, 0, 0),
+    [leadFoot]: j(-(leadKneeRx + leadLegRx) * 0.55 * k, 0, 0),
+    [trailLeg]: j(trailLegRx * k, 0, 0),
+    [trailLower]: j(trailKneeRx * k, 0, 0),
+    [trailFoot]: j(-(trailKneeRx + trailLegRx) * 0.55 * k, 0, 0),
+  });
+
+  // Natural upright carry pose after standing back up with prop in hand
+  const carryPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(0, 0, 0, 0, 0, 0),
+    torso: j(3, 4 * sideSign, 0),
+    head: j(0, -4 * sideSign, 0),
+    [reachArm]: j(-32, 0, -6 * sideSign),
+    [reachForeArm]: j(-68, 0, 0),
+    [offArm]: j(4, 0, 4 * sideSign),
+    [offForeArm]: j(-16, 0, 0),
+    [leadLeg]: j(0, 0, 0),
+    [leadLower]: j(0, 0, 0),
+    [leadFoot]: j(0, 0, 0),
+    [trailLeg]: j(0, 0, 0),
+    [trailLower]: j(0, 0, 0),
+    [trailFoot]: j(0, 0, 0),
+  };
+
+  // Mid-rise pose (u=0.76): hips 70% recovered, arm drawing the grasped prop up toward waist/chest
+  const midStandPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(hipPitch * 0.3, 2 * sideSign, 0, 0, hipDrop * 0.28, 0.01),
+    torso: j(torsoPitch * 0.34 + 2, 6 * sideSign, 0),
+    head: j(headPitch * 0.25, -4 * sideSign, 0),
+    [reachArm]: j(reachArmRx * 0.35 - 22, 2 * sideSign, -4 * sideSign),
+    [reachForeArm]: j(-48, 0, 0),
+    [offArm]: j(offArmRx * 0.3, 0, 6 * sideSign),
+    [offForeArm]: j(-18, 0, 0),
+    [leadLeg]: j(leadLegRx * 0.3, 0, 0),
+    [leadLower]: j(leadKneeRx * 0.3, 0, 0),
+    [leadFoot]: j(-(leadKneeRx + leadLegRx) * 0.16, 0, 0),
+    [trailLeg]: j(trailLegRx * 0.3, 0, 0),
+    [trailLower]: j(trailKneeRx * 0.3, 0, 0),
+    [trailFoot]: j(-(trailKneeRx + trailLegRx) * 0.16, 0, 0),
+  };
+
+  return [
+    { u: 0.0, curvePreset: 'smooth', puppetPose: NEUTRAL_STEP_PUPPET_POSE },
+    { u: 0.16, curvePreset: 'smooth', puppetPose: makeAtScale(0.42) },
+    { u: 0.38, curvePreset: 'smooth', puppetPose: makeAtScale(1.0) },
+    // Hold bottom contact steadily through grasp closure (u = PICKUP_GRAB_U = 0.48)
+    { u: PICKUP_GRAB_U, curvePreset: 'linear', puppetPose: makeAtScale(1.0) },
+    { u: 0.56, curvePreset: 'smooth', puppetPose: makeAtScale(0.92, 4, -10) },
+    { u: 0.76, curvePreset: 'smooth', puppetPose: midStandPose },
+    { u: 1.0, curvePreset: 'smooth', puppetPose: carryPose },
+  ];
+}
+
+/**
+ * Generates biomechanical 4-phase Overhand Throw pose keyframes (character-space XYZ Euler):
+ *  - Character faces +Z, +Y up, +X left (`sideSign = +1` right arm at -X, `-1` left arm at +X).
+ *  - LowerArm negative rxDeg bends the elbow forward; UpperArm negative rzDeg*sideSign abducts outward.
+ *  Phase 0 (u=0.00): Upright carry pose matching the end of Pick Up
+ *  Phase 1 (u=0.00->0.36): Draw arm back & coil torso open to throwing side (hand high & behind shoulder)
+ *  Phase 2 (u=0.36->0.54): Explosive forward torso whip & overhand arm extension -> release at u=THROW_RELEASE_U
+ *  Phase 3 (u=0.54->1.00): Forward & across-body follow-through & smooth recovery to neutral stance
+ */
+export function buildThrowPoseFrames(params: {
+  handSide: 'left' | 'right';
+  arcHeightDeg?: number;
+}): TimedPuppetPoseFrame[] {
+  const { handSide, arcHeightDeg = 32 } = params;
+  const isLeft = handSide === 'left';
+  const sideSign = isLeft ? -1 : 1;
+  const elevBias = clampNum((arcHeightDeg - 32) * 0.45, -12, 18);
+
+  const throwArm: StoryPuppetPartId = isLeft ? 'leftArm' : 'rightArm';
+  const throwForeArm: StoryPuppetPartId = isLeft ? 'leftLowerArm' : 'rightLowerArm';
+  const offArm: StoryPuppetPartId = isLeft ? 'rightArm' : 'leftArm';
+  const offForeArm: StoryPuppetPartId = isLeft ? 'rightLowerArm' : 'leftLowerArm';
+  const strideLeg: StoryPuppetPartId = isLeft ? 'rightLeg' : 'leftLeg';
+  const strideLower: StoryPuppetPartId = isLeft ? 'rightLowerLeg' : 'leftLowerLeg';
+  const plantLeg: StoryPuppetPartId = isLeft ? 'leftLeg' : 'rightLeg';
+  const plantLower: StoryPuppetPartId = isLeft ? 'leftLowerLeg' : 'rightLowerLeg';
+
+  // Match end of Pick Up carry pose seamlessly at u=0
+  const startCarryPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(0, 0, 0, 0, 0, 0),
+    torso: j(3, 4 * sideSign, 0),
+    head: j(0, -4 * sideSign, 0),
+    [throwArm]: j(-32, 0, -6 * sideSign),
+    [throwForeArm]: j(-68, 0, 0),
+    [offArm]: j(4, 0, 4 * sideSign),
+    [offForeArm]: j(-16, 0, 0),
+    [strideLeg]: j(0, 0, 0),
+    [strideLower]: j(0, 0, 0),
+    [plantLeg]: j(0, 0, 0),
+    [plantLower]: j(0, 0, 0),
+  };
+
+  // Phase 1a (u=0.18): Athletic draw-back — hand drops & sweeps behind hip as torso begins coiling open
+  const drawBackPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(2, -10 * sideSign, 2 * sideSign, 0, -0.03, -0.02),
+    torso: j(-3, -18 * sideSign, 4 * sideSign),
+    head: j(2, 20 * sideSign, 0),
+    [throwArm]: j(14, -32 * sideSign, -64 * sideSign),
+    [throwForeArm]: j(-58, 0, 0),
+    [offArm]: j(-34, 8 * sideSign, 10 * sideSign),
+    [offForeArm]: j(-24, 0, 0),
+    [strideLeg]: j(-10, 0, 0),
+    [strideLower]: j(16, 0, 0),
+    [plantLeg]: j(6, 0, 0),
+    [plantLower]: j(14, 0, 0),
+  };
+
+  // Phase 1b (u=0.36): Full overhand wind-up coil — torso open to throwing side, arm cocked high & behind shoulder
+  const windUpPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(3, -18 * sideSign, 3 * sideSign, 0, -0.055, -0.04),
+    torso: j(-10, -34 * sideSign, 7 * sideSign),
+    head: j(4, 38 * sideSign, -3 * sideSign),
+    [throwArm]: j(12, -56 * sideSign, -126 * sideSign),
+    [throwForeArm]: j(-82, 0, 0),
+    [offArm]: j(-60, 14 * sideSign, 16 * sideSign),
+    [offForeArm]: j(-30, 0, 0),
+    [strideLeg]: j(-18, 0, 0),
+    [strideLower]: j(28, 0, 0),
+    [plantLeg]: j(10, 0, 0),
+    [plantLower]: j(22, 0, 0),
+  };
+
+  // Phase 2 (u = THROW_RELEASE_U = 0.54): Explosive forward torso whip, arm whips over top & extends forward
+  const releasePose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(8, 14 * sideSign, -4 * sideSign, 0, -0.045, 0.05),
+    torso: j(16 - elevBias * 0.25, 24 * sideSign, -6 * sideSign),
+    head: j(-6 - elevBias * 0.3, -26 * sideSign, 2 * sideSign),
+    [throwArm]: j(-24 - elevBias * 0.55, 62 * sideSign, -104 * sideSign),
+    [throwForeArm]: j(-14, 0, 0),
+    [offArm]: j(22, -12 * sideSign, 14 * sideSign),
+    [offForeArm]: j(-42, 0, 0),
+    [strideLeg]: j(-22, 0, 0),
+    [strideLower]: j(26, 0, 0),
+    [plantLeg]: j(16, 0, 0),
+    [plantLower]: j(14, 0, 0),
+  };
+
+  // Phase 3 (u=0.74): Athletic follow-through sweeping forward, down & across the front of the body
+  const followThroughPose: Partial<Record<StoryPuppetPartId, StoryPuppetJointPose>> = {
+    hips: j(10, 18 * sideSign, -3 * sideSign, 0, -0.04, 0.06),
+    torso: j(20, 30 * sideSign, -5 * sideSign),
+    head: j(-10, -32 * sideSign, 2 * sideSign),
+    [throwArm]: j(-42, 46 * sideSign, 14 * sideSign),
+    [throwForeArm]: j(-36, 0, 0),
+    [offArm]: j(26, -14 * sideSign, 18 * sideSign),
+    [offForeArm]: j(-36, 0, 0),
+    [strideLeg]: j(-18, 0, 0),
+    [strideLower]: j(22, 0, 0),
+    [plantLeg]: j(12, 0, 0),
+    [plantLower]: j(12, 0, 0),
+  };
+
+  return [
+    { u: 0.0, curvePreset: 'smooth', puppetPose: startCarryPose },
+    { u: 0.18, curvePreset: 'smooth', puppetPose: drawBackPose },
+    { u: 0.36, curvePreset: 'smooth', puppetPose: windUpPose },
+    { u: THROW_RELEASE_U, curvePreset: 'linear', puppetPose: releasePose },
+    { u: 0.74, curvePreset: 'smooth', puppetPose: followThroughPose },
+    { u: 1.0, curvePreset: 'smooth', puppetPose: NEUTRAL_STEP_PUPPET_POSE },
+  ];
 }

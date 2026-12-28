@@ -27,6 +27,7 @@ export type StoryActionDesignerId =
   | 'leanAgainst'
   | 'kneelCrouch'
   | 'pickUp'
+  | 'throwObject'
   | 'putDown'
   | 'reachOpen'
   | 'pushPull'
@@ -197,9 +198,9 @@ export const STORY_ACTION_CATEGORIES: {
   },
   {
     id: 'manipulate',
-    label: 'Pick Up & Manipulate',
-    shortLabel: 'Pick Up',
-    hint: 'Height-aware pickups, placement, opening, and pushing',
+    label: 'Pick Up, Throw & Manipulate',
+    shortLabel: 'Pick / Throw',
+    hint: 'Height-aware pickups, overhand throws, placement, opening, and pushing',
   },
   {
     id: 'transitions',
@@ -569,6 +570,38 @@ export const STORY_ACTION_DESIGNER_PRESETS: StoryActionDesignerPresetDef[] = [
     },
   },
   {
+    id: 'throwObject',
+    category: 'manipulate',
+    label: 'Overhand Throw',
+    shortLabel: 'Throw',
+    description: 'Athletic wind-up coil behind shoulder, over-the-top whip release, and front across-body follow-through',
+    slot: 'interact',
+    propShape: 'pickupBox',
+    defaultPropHeight: 0.16,
+    defaultPropDepth: 0.18,
+    defaultPropWidth: 0.18,
+    params: {
+      actionId: 'throwObject',
+      durationSec: 1.05,
+      approachDistance: 0.44,
+      anticipation: 1.0,
+      clearanceLift: 1.0,
+      torsoLean: 1.0,
+      handPlantHeight: 0,
+      armSpread: 1.0,
+      landingAbsorb: 1.0,
+      leadSide: 'right',
+      turnAngleDeg: 0,
+      phaseEntryEnd: 0.36,
+      phasePeakEnd: 0.54,
+      propCarry: {
+        hand: 'rightHand',
+        grabTime: 0,
+        releaseTime: 0.54,
+      },
+    },
+  },
+  {
     id: 'putDown',
     category: 'manipulate',
     label: 'Place / Put Down',
@@ -735,6 +768,7 @@ export const STORY_ACTION_DESIGNER_PRESETS: StoryActionDesignerPresetDef[] = [
 ];
 
 export const STORY_ACTION_OVERRIDES_STORAGE_KEY = 'story_action_designer_overrides_v1';
+export const STORY_ACTION_DEFAULTS_EVENT = 'story-action-defaults-changed';
 
 export function loadStoryActionPresetOverrides(): Partial<
   Record<StoryActionDesignerId, StoryActionDesignerParams>
@@ -754,6 +788,7 @@ export function saveStoryActionPresetOverrides(
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(STORY_ACTION_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides));
+    window.dispatchEvent(new CustomEvent(STORY_ACTION_DEFAULTS_EVENT));
   } catch {
     // ignore storage quota errors
   }
@@ -2139,8 +2174,8 @@ export function evaluateActionDesignerFrame(params: {
       hipsOffsetY = -leg * 0.34 * lowFactor * reachPeak;
 
       const bendDeg = (54 * lowFactor + 14 * (1 - lowFactor) - 18 * highFactor) * clampNum(lean, 0.2, 1.4) * reachPeak;
-      bones.spine = b(bendDeg, sideSign * -10 * reachPeak, 0);
-      bones.head = b(bendDeg * 0.25 - 24 * highFactor * reachPeak, 0, 0);
+      bones.spine = b(bendDeg, -sideSign * 12 * reachPeak, 0);
+      bones.head = b(bendDeg * 0.25 - 24 * highFactor * reachPeak, sideSign * 8 * reachPeak, 0);
 
       const kneeSq = 56 * lowFactor * reachPeak;
       bones.leftUpperLeg = b(-kneeSq * 0.8, 0, 4 * lowFactor * reachPeak);
@@ -2148,13 +2183,196 @@ export function evaluateActionDesignerFrame(params: {
       bones.rightUpperLeg = b(-kneeSq * 0.72, 0, -4 * lowFactor * reachPeak);
       bones.rightLowerLeg = b(kneeSq * 1.25, 0, 0);
 
-      const reachArmX = (-58 - 72 * highFactor + 18 * lowFactor) * reachPeak - 36 * holdAfter;
-      const carryElbow = -18 * reachPeak - 62 * holdAfter;
+      const reachArmX = (-58 - 72 * highFactor + 18 * lowFactor) * reachPeak - 32 * holdAfter;
+      const carryElbow = -18 * reachPeak - 68 * holdAfter;
       setLeadTrailArms(
-        b(reachArmX, 0, sideSign * 8 * spread * reachPeak),
+        b(reachArmX, 0, sideSign * 6 * spread * (reachPeak + holdAfter)),
         b(carryElbow, 0, 0),
-        b(-28 * reachPeak - 24 * holdAfter, 0, -sideSign * 10 * spread * reachPeak),
-        b(-26 * reachPeak - 48 * holdAfter, 0, 0)
+        b(-22 * reachPeak + 4 * holdAfter, 0, -sideSign * 8 * spread * reachPeak),
+        b(-22 * reachPeak - 16 * holdAfter, 0, 0)
+      );
+      break;
+    }
+
+    case 'throwObject': {
+      // Verified character-space XYZ Euler Overhand Throw:
+      // sideSign = +1 when leadLeft, -1 when right; throwSideSign = +1 right hand, -1 left hand.
+      const throwSideSign = -sideSign;
+      const coilScale = clampNum(ant, 0.25, 1.55);
+      const heightScale = clampNum(lift, 0.5, 1.6);
+      const whipLean = clampNum(lean, 0.2, 1.6);
+      const arcSpread = clampNum(spread, 0.4, 1.6);
+      const followScale = clampNum(absorb, 0.3, 1.6);
+      const elevBiasDeg = (heightScale - 1) * 18 + clampNum(action.handPlantHeight * 45, -18, 22);
+
+      // Phase knots driven directly by phaseEntryEnd (wind-up peak) & phasePeakEnd (exact release)
+      const uDraw = p1 * 0.5;
+      const uWind = p1;
+      const uRel = p2;
+      const uFollow = lerp(p2, 1.0, 0.44);
+
+      type ThrowKnot = {
+        u: number;
+        hipsY: number;
+        rootZ: number;
+        hips: BonePoseAngles;
+        spine: BonePoseAngles;
+        head: BonePoseAngles;
+        throwArm: BonePoseAngles;
+        throwFore: BonePoseAngles;
+        offArm: BonePoseAngles;
+        offFore: BonePoseAngles;
+        strideThigh: BonePoseAngles;
+        strideKnee: BonePoseAngles;
+        plantThigh: BonePoseAngles;
+        plantKnee: BonePoseAngles;
+      };
+
+      const knots: ThrowKnot[] = [
+        {
+          u: 0,
+          hipsY: 0,
+          rootZ: 0,
+          hips: [0, 0, 0],
+          spine: [3, 4 * throwSideSign, 0],
+          head: [0, -4 * throwSideSign, 0],
+          throwArm: [-32, 0, -6 * throwSideSign],
+          throwFore: [-68, 0, 0],
+          offArm: [4, 0, 4 * throwSideSign],
+          offFore: [-16, 0, 0],
+          strideThigh: [0, 0, 0],
+          strideKnee: [0, 0, 0],
+          plantThigh: [0, 0, 0],
+          plantKnee: [0, 0, 0],
+        },
+        {
+          u: uDraw,
+          hipsY: -0.03 * coilScale,
+          rootZ: -0.02 * coilScale,
+          hips: [2, -10 * coilScale * throwSideSign, 2 * throwSideSign],
+          spine: [-3 * coilScale, -18 * coilScale * throwSideSign, 4 * throwSideSign],
+          head: [2, 20 * coilScale * throwSideSign, 0],
+          throwArm: [14 * coilScale, -32 * coilScale * throwSideSign, -64 * arcSpread * throwSideSign],
+          throwFore: [-58, 0, 0],
+          offArm: [-34, 8 * throwSideSign, 10 * arcSpread * throwSideSign],
+          offFore: [-24, 0, 0],
+          strideThigh: [-10, 0, 0],
+          strideKnee: [16, 0, 0],
+          plantThigh: [6, 0, 0],
+          plantKnee: [14, 0, 0],
+        },
+        {
+          u: uWind,
+          hipsY: -0.055 * coilScale,
+          rootZ: -0.04 * coilScale,
+          hips: [3, -18 * coilScale * throwSideSign, 3 * throwSideSign],
+          spine: [-10 * coilScale, -34 * coilScale * throwSideSign, 7 * throwSideSign],
+          head: [4, 38 * coilScale * throwSideSign, -3 * throwSideSign],
+          throwArm: [
+            12 * coilScale,
+            -56 * coilScale * throwSideSign,
+            -clampNum(108 + 18 * heightScale, 92, 146) * throwSideSign,
+          ],
+          throwFore: [-82, 0, 0],
+          offArm: [-60, 14 * throwSideSign, 16 * arcSpread * throwSideSign],
+          offFore: [-30, 0, 0],
+          strideThigh: [-18, 0, 0],
+          strideKnee: [28, 0, 0],
+          plantThigh: [10, 0, 0],
+          plantKnee: [22, 0, 0],
+        },
+        {
+          u: uRel,
+          hipsY: -0.045,
+          rootZ: 0.05,
+          hips: [8 * whipLean, 14 * throwSideSign, -4 * throwSideSign],
+          spine: [16 * whipLean - elevBiasDeg * 0.25, 24 * throwSideSign, -6 * throwSideSign],
+          head: [-6 - elevBiasDeg * 0.3, -26 * throwSideSign, 2 * throwSideSign],
+          throwArm: [
+            -24 - elevBiasDeg * 0.75,
+            62 * throwSideSign,
+            -clampNum(104 + (arcSpread - 1) * 14, 84, 132) * throwSideSign,
+          ],
+          throwFore: [-14, 0, 0],
+          offArm: [22, -12 * throwSideSign, 14 * arcSpread * throwSideSign],
+          offFore: [-42, 0, 0],
+          strideThigh: [-22, 0, 0],
+          strideKnee: [26, 0, 0],
+          plantThigh: [16, 0, 0],
+          plantKnee: [14, 0, 0],
+        },
+        {
+          u: uFollow,
+          hipsY: -0.04 * followScale,
+          rootZ: 0.06 * followScale,
+          hips: [10 * whipLean, 18 * followScale * throwSideSign, -3 * throwSideSign],
+          spine: [20 * whipLean, 30 * followScale * throwSideSign, -5 * throwSideSign],
+          head: [-10, -32 * followScale * throwSideSign, 2 * throwSideSign],
+          throwArm: [-42, 46 * followScale * throwSideSign, 14 * followScale * throwSideSign],
+          throwFore: [-36, 0, 0],
+          offArm: [26, -14 * throwSideSign, 18 * arcSpread * throwSideSign],
+          offFore: [-36, 0, 0],
+          strideThigh: [-18, 0, 0],
+          strideKnee: [22, 0, 0],
+          plantThigh: [12, 0, 0],
+          plantKnee: [12, 0, 0],
+        },
+        {
+          u: 1,
+          hipsY: 0,
+          rootZ: 0,
+          hips: [0, 0, 0],
+          spine: [0, 0, 0],
+          head: [0, 0, 0],
+          throwArm: [0, 0, 0],
+          throwFore: [0, 0, 0],
+          offArm: [0, 0, 0],
+          offFore: [0, 0, 0],
+          strideThigh: [0, 0, 0],
+          strideKnee: [0, 0, 0],
+          plantThigh: [0, 0, 0],
+          plantKnee: [0, 0, 0],
+        },
+      ];
+
+      let k0 = knots[0];
+      let k1 = knots[knots.length - 1];
+      let useLinear = false;
+      for (let idx = 0; idx < knots.length - 1; idx++) {
+        if (u >= knots[idx].u && u <= knots[idx + 1].u) {
+          k0 = knots[idx];
+          k1 = knots[idx + 1];
+          // Keep explosive acceleration straight through wind-up -> release without slow-in/slow-out damping
+          useLinear = idx === 2;
+          break;
+        }
+      }
+      const rawA = clampNum((u - k0.u) / Math.max(1e-5, k1.u - k0.u), 0, 1);
+      const a = useLinear ? rawA : smoothstep(rawA);
+      const lerpB = (v0: BonePoseAngles, v1: BonePoseAngles): BonePoseAngles =>
+        b(lerp(v0[0], v1[0], a), lerp(v0[1], v1[1], a), lerp(v0[2], v1[2], a));
+
+      hipsOffsetY = lerp(k0.hipsY, k1.hipsY, a);
+      rootOffsetZ = lerp(k0.rootZ, k1.rootZ, a);
+      bones.hips = lerpB(k0.hips, k1.hips);
+      bones.spine = lerpB(k0.spine, k1.spine);
+      bones.head = lerpB(k0.head, k1.head);
+
+      // Lead arm = throwing arm, trail arm = aiming/counterbalance arm;
+      // Opposite leg strides forward (strideLeg = !leadLeft ? left : right)
+      setLeadTrailArms(
+        lerpB(k0.throwArm, k1.throwArm),
+        lerpB(k0.throwFore, k1.throwFore),
+        lerpB(k0.offArm, k1.offArm),
+        lerpB(k0.offFore, k1.offFore)
+      );
+      setLeadTrailLegs(
+        lerpB(k0.plantThigh, k1.plantThigh),
+        lerpB(k0.plantKnee, k1.plantKnee),
+        b(0, 0, 0),
+        lerpB(k0.strideThigh, k1.strideThigh),
+        lerpB(k0.strideKnee, k1.strideKnee),
+        b(0, 0, 0)
       );
       break;
     }
@@ -2626,3 +2844,129 @@ export function bakeActionDesignerToCustomPreset(params: {
 
   return { preset, actionSettings };
 }
+
+/**
+ * Converts any saved or factory Action Designer preset (including user sliders, hand-keyed
+ * `customKeys` pose sculpts, and IK `limbPins`) into `TimedPuppetPoseFrame[]` so Action Chain
+ * & Pin Path planning automatically honors every user-saved procedural default.
+ */
+export function buildTimedPuppetFramesFromActionDesigner(params: {
+  action: StoryActionDesignerParams;
+  metrics: CharacterPinMetrics;
+  propHeightMeters: number;
+  propDepthMeters: number;
+  /** Optional runtime leadSide override (e.g. Action Chain hand choice 'left' | 'right') */
+  leadSideOverride?: 'left' | 'right';
+  /** Whether to include hipsOffsetZ from rootOffsetZ (helpful for in-place throws/pickups, off for walk-driven crossings) */
+  includeRootOffsetZ?: boolean;
+  /** Whether to include rootOffsetY into hips.offsetY (for hops/vaults) */
+  includeRootOffsetY?: boolean;
+  /** Optional explicit normalized sample points to guarantee exact phase alignment */
+  extraSampleUs?: number[];
+}): import('./storyLocomotionMotion').TimedPuppetPoseFrame[] {
+  const effectiveAction: StoryActionDesignerParams = params.leadSideOverride
+    ? { ...params.action, leadSide: params.leadSideOverride }
+    : params.action;
+  const mirrorNeeded = Boolean(
+    params.leadSideOverride && params.leadSideOverride !== params.action.leadSide
+  );
+  const evalAction: StoryActionDesignerParams = mirrorNeeded
+    ? params.action
+    : effectiveAction;
+
+  const p1 = clampNum(evalAction.phaseEntryEnd, 0.14, 0.46);
+  const p2 = clampNum(evalAction.phasePeakEnd, p1 + 0.18, 0.88);
+  const rawUs: number[] = [
+    0,
+    p1 * 0.5,
+    p1,
+    lerp(p1, p2, 0.5),
+    p2,
+    lerp(p2, 1, 0.44),
+    lerp(p2, 1, 0.78),
+    1,
+  ];
+  for (const ck of evalAction.customKeys ?? []) {
+    rawUs.push(clampNum(ck.time, 0, 1));
+  }
+  for (const pin of evalAction.limbPins ?? []) {
+    const lockT = clampNum(Math.min(pin.lockTime, pin.releaseTime), 0, 1);
+    const relT = clampNum(Math.max(pin.lockTime, pin.releaseTime), 0, 1);
+    rawUs.push(lockT, relT);
+  }
+  for (const u of params.extraSampleUs ?? []) {
+    rawUs.push(clampNum(u, 0, 1));
+  }
+  rawUs.sort((a, c) => a - c);
+
+  const sampleUs: number[] = [];
+  for (const u of rawUs) {
+    if (sampleUs.length === 0 || u - sampleUs[sampleUs.length - 1] > 0.015) {
+      sampleUs.push(Math.round(u * 1000) / 1000);
+    }
+  }
+  if (sampleUs[sampleUs.length - 1] < 0.999) {
+    sampleUs.push(1);
+  }
+
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const toJoint = (
+    ang?: BonePoseAngles,
+    ox = 0,
+    oy = 0,
+    oz = 0
+  ): import('../../types/maker').StoryPuppetJointPose => ({
+    rxDeg: r1(ang?.[0] ?? 0),
+    ryDeg: r1(ang?.[1] ?? 0),
+    rzDeg: r1(ang?.[2] ?? 0),
+    offsetX: r3(ox),
+    offsetY: r3(oy),
+    offsetZ: r3(oz),
+  });
+
+  const frames: import('./storyLocomotionMotion').TimedPuppetPoseFrame[] = [];
+  for (const u of sampleUs) {
+    const ev = evaluateActionDesignerFrame({
+      action: evalAction,
+      u,
+      metrics: params.metrics,
+      propHeightMeters: params.propHeightMeters,
+      propDepthMeters: params.propDepthMeters,
+      mirror: mirrorNeeded,
+    });
+    const hipsAng = ev.bones.hips ?? [0, 0, 0];
+    const spineAng = ev.bones.spine ?? [0, 0, 0];
+    const chestAng = ev.bones.chest ?? [0, 0, 0];
+    const combinedTorso: BonePoseAngles = [
+      spineAng[0] + chestAng[0],
+      spineAng[1] + chestAng[1],
+      spineAng[2] + chestAng[2],
+    ];
+    const hipsY = ev.hipsOffsetY + (params.includeRootOffsetY ? ev.rootOffsetY : 0);
+    const hipsZ = params.includeRootOffsetZ ? clampNum(ev.rootOffsetZ, -0.18, 0.18) : 0;
+
+    frames.push({
+      u,
+      curvePreset: Math.abs(u - p2) < 0.01 ? 'linear' : 'smooth',
+      puppetPose: {
+        hips: toJoint([hipsAng[0], hipsAng[1] + ev.rootYawDeg, hipsAng[2]], 0, hipsY, hipsZ),
+        torso: toJoint(combinedTorso),
+        head: toJoint(ev.bones.head),
+        leftArm: toJoint(ev.bones.leftUpperArm),
+        rightArm: toJoint(ev.bones.rightUpperArm),
+        leftLowerArm: toJoint(ev.bones.leftLowerArm),
+        rightLowerArm: toJoint(ev.bones.rightLowerArm),
+        leftLeg: toJoint(ev.bones.leftUpperLeg),
+        leftLowerLeg: toJoint(ev.bones.leftLowerLeg),
+        leftFoot: toJoint(ev.bones.leftFoot),
+        rightLeg: toJoint(ev.bones.rightUpperLeg),
+        rightLowerLeg: toJoint(ev.bones.rightLowerLeg),
+        rightFoot: toJoint(ev.bones.rightFoot),
+      },
+    });
+  }
+
+  return frames;
+}
+

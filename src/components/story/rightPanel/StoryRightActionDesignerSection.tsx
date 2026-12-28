@@ -19,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
 import type { MakerStore } from '../../../store/useMakerStore';
 import type {
@@ -72,6 +73,18 @@ import { DesignerMiniTimelineScrubber } from './DesignerMiniTimelineScrubber';
 import { DesignerMainStageBar, SliderNumericPair } from './StoryRightShared';
 
 const KEY_SNAP_EPS = 0.02;
+
+const PIN_PATH_SYNCABLE_ACTIONS = new Set<StoryActionDesignerId>([
+  'stepOver',
+  'jumpOver',
+  'runningJump',
+  'vaultOver',
+  'climbOver',
+  'pickUp',
+  'throwObject',
+  'standToSit',
+  'pivotTurn',
+]);
 
 function sanitizeSculptDelta(delta: ActionPoseSculptDelta): ActionPoseSculptDelta {
   const clean: ActionPoseSculptDelta = {};
@@ -130,6 +143,7 @@ interface StoryRightActionDesignerSectionProps {
     bakedPresetLabel: string;
     actionSettings: StoryPropActionSettings;
   }) => void;
+  onRebakePinPath?: (characterId: string) => void;
   measureCharacterPinMetrics?: (characterId: string) => CharacterPinMetrics;
   measureItemBounds?: (itemId: string) => TargetPropBounds | null;
   designerSlowMo?: number;
@@ -154,6 +168,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   onAddAssetToScene,
   onAddMotionToChain,
   onApplyToPinPath,
+  onRebakePinPath,
   measureCharacterPinMetrics,
   measureItemBounds,
   designerSlowMo = 1,
@@ -263,11 +278,18 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
 
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [addedNotice, setAddedNotice] = useState<string | null>(null);
+  const [pendingChainRefresh, setPendingChainRefresh] = useState<boolean>(false);
+  const [chainUpdatedNotice, setChainUpdatedNotice] = useState<string | null>(null);
 
   // Sync incoming context changes (e.g. launching from Pin & Path obstacle or category shortcut)
   useEffect(() => {
     if (initialCharacterId) setSelectedCharId(initialCharacterId);
   }, [initialCharacterId]);
+
+  useEffect(() => {
+    setPendingChainRefresh(false);
+    setChainUpdatedNotice(null);
+  }, [selectedCharId]);
 
   useEffect(() => {
     if (initialTargetPropId !== undefined) {
@@ -494,6 +516,8 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
     setTimeNorm(0);
     setIsPlaying(false);
     setDraftDelta(null);
+    setPendingChainRefresh(false);
+    setChainUpdatedNotice(null);
     if (!selectedPropItem) {
       setPropHeight(def.defaultPropHeight);
       setPropDepth(def.defaultPropDepth);
@@ -502,6 +526,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   };
 
   const patchParams = (patch: Partial<StoryActionDesignerParams>) => {
+    setStageActive(true);
     setParams((prev) => ({ ...prev, ...patch }));
   };
 
@@ -837,11 +862,30 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
   };
 
   const hasSavedOverride = Boolean(savedOverrides[activeActionId]);
+  const activeCharHasPinPlan = Boolean(
+    activeCharacter && sceneState.pinPathPlans?.[activeCharacter.id]
+  );
+  const canRefreshSceneChain = Boolean(
+    onRebakePinPath &&
+      activeCharacter &&
+      activeCharHasPinPlan &&
+      PIN_PATH_SYNCABLE_ACTIONS.has(activeActionId)
+  );
+  const handleRefreshSceneChain = () => {
+    if (!onRebakePinPath || !activeCharacter) return;
+    onRebakePinPath(activeCharacter.id);
+    setPendingChainRefresh(false);
+    setIsPlaying(false);
+    setStageActive(false);
+    setChainUpdatedNotice('Scene chain updated!');
+    setTimeout(() => setChainUpdatedNotice(null), 2200);
+  };
   const showHandPlantSlider =
     activeActionId === 'vaultOver' ||
     activeActionId === 'climbOver' ||
     activeActionId === 'reachOpen' ||
-    activeActionId === 'pushPull';
+    activeActionId === 'pushPull' ||
+    activeActionId === 'throwObject';
 
   const currentSec = timeNorm * params.durationSec;
   const playheadPct = Math.round(timeNorm * 100);
@@ -1227,7 +1271,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
               {!presetsOpen && (
                 <span className="text-[10px] font-extrabold text-emerald-900 dark:text-[#DCE8DC] truncate">
                   · {activePresetDef.label}
-                  {hasSavedOverride ? ' *' : ''}
+                  {hasSavedOverride ? ' · Custom default' : ''}
                 </span>
               )}
             </button>
@@ -1239,20 +1283,25 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                   const next = { ...savedOverrides, [activeActionId]: { ...finalParams } };
                   setSavedOverrides(next);
                   saveStoryActionPresetOverrides(next);
-                  setSaveNotice('Saved!');
-                  setTimeout(() => setSaveNotice(null), 1500);
+                  setSaveNotice('Default Saved!');
+                  setTimeout(() => setSaveNotice(null), 2000);
+                  if (canRefreshSceneChain) {
+                    setChainUpdatedNotice(null);
+                    setPendingChainRefresh(true);
+                  }
                 }}
-                title={`Save current poses, locks & timing over "${activePresetDef.label}"`}
+                title={`Save current poses, locks & timing as the permanent default for "${activePresetDef.label}" across all future Action Chains`}
                 className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-1 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43] hover:border-[#F3C454] text-amber-900 dark:text-[#F3C454] whitespace-nowrap"
               >
                 <Save size={9.5} />
-                <span>{saveNotice ?? 'Save'}</span>
+                <span>{saveNotice ?? 'Save Default'}</span>
               </button>
               {(hasSavedOverride || customKeys.length > 0 || limbPins.length > 0) && (
                 <button
                   type="button"
                   onClick={() => {
-                    if (hasSavedOverride) {
+                    const hadOverride = hasSavedOverride;
+                    if (hadOverride) {
                       const next = { ...savedOverrides };
                       delete next[activeActionId];
                       setSavedOverrides(next);
@@ -1267,6 +1316,10 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                       setPropDepth(activePresetDef.defaultPropDepth);
                       setPropWidth(activePresetDef.defaultPropWidth);
                     }
+                    if (hadOverride && canRefreshSceneChain) {
+                      setChainUpdatedNotice(null);
+                      setPendingChainRefresh(true);
+                    }
                   }}
                   title="Reset preset, keyframes, and limb locks to factory default"
                   className="p-1 rounded-md text-slate-600 dark:text-[#9CB0A3] hover:text-rose-700 dark:hover:text-rose-300 bg-[#E6F0E4] dark:bg-[#15251B] border border-[#365B43]/70"
@@ -1276,6 +1329,42 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
               )}
             </div>
           </div>
+
+          {canRefreshSceneChain && (pendingChainRefresh || chainUpdatedNotice) && (
+            <div className="px-2.5 py-1.5 border-t border-[#365B43]/50 bg-emerald-500/12 dark:bg-emerald-950/55 flex items-center justify-between gap-2">
+              {chainUpdatedNotice ? (
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black text-emerald-800 dark:text-emerald-300">
+                  <Check size={11} className="shrink-0" />
+                  <span>{chainUpdatedNotice} — ready to play on stage.</span>
+                </span>
+              ) : (
+                <>
+                  <span className="text-[10px] font-bold text-slate-800 dark:text-[#DCE8DC] truncate">
+                    Refresh {activeCharacter?.name}&apos;s baked chain?
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleRefreshSceneChain}
+                      title="Re-bake the character's active Action Chain on the timeline using your new saved default"
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
+                    >
+                      <RefreshCw size={10} />
+                      <span>Update Scene Chain</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingChainRefresh(false)}
+                      title="Dismiss"
+                      className="p-0.5 rounded text-slate-500 dark:text-[#8DA897] hover:text-slate-800 dark:hover:text-white"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {presetsOpen && (
             <div className="px-2 pb-2 pt-1.5 border-t border-[#365B43]/50 space-y-1.5">
@@ -2214,7 +2303,11 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
                     />
                     {showHandPlantSlider && (
                       <SliderNumericPair
-                        label="Hand Reach / Plant Offset"
+                        label={
+                          activeActionId === 'throwObject'
+                            ? 'Release Elevation'
+                            : 'Hand Reach / Plant Offset'
+                        }
                         value={params.handPlantHeight}
                         min={-0.35}
                         max={0.45}
@@ -2395,7 +2488,7 @@ export const StoryRightActionDesignerSection: React.FC<StoryRightActionDesignerS
             type="button"
             onClick={handleApplyPinPath}
             className={`py-2 px-2.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${EMBOSSED_TAB_BASE} ${EMBOSSED_TAB_GREEN}`}
-            title="Sync this tuned action and height back into Pin & Path"
+            title="Sync this tuned action and height back into Action Chain"
           >
             <Sparkles size={11} />
             <span>Apply to Path</span>

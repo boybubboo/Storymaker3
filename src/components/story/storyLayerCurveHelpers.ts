@@ -1332,70 +1332,84 @@ export function evaluateLayeredCharacterMotionAndFace(
   }
   const activeSpan = activeBaseIdx >= 0 ? baseSpans[activeBaseIdx] : undefined;
 
-  // Compute smooth base crossfade info (used during BOTH Play and Scrub)
+  // Compute smooth base crossfade info (used during BOTH Play and Scrub).
+  // Honors active clip's blendIn, previous clip's blendOut, AND any dragged clip overlap window!
   let outgoingBase: EvaluatedOutgoingBaseClip | null = null;
-  if (activeSpan && activeSpan.step.blendIn > 0.02) {
-    const inNorm = Math.min(
-      activeSpan.durationNorm * 0.75,
-      activeSpan.step.blendIn / safeDur
+  if (activeSpan) {
+    const prevSpan = activeBaseIdx > 0 ? baseSpans[activeBaseIdx - 1] : null;
+    const prevEndNorm = prevSpan ? prevSpan.startTime + prevSpan.durationNorm : -1;
+    const hasAdjacentOrOverlappingPrev = Boolean(
+      prevSpan && activeSpan.startTime - prevEndNorm <= 0.35
     );
-    const intoSpan = timeNorm - activeSpan.startTime;
-    if (inNorm > 0.001 && intoSpan >= 0 && intoSpan < inNorm) {
-      const blendAlpha = smoothstep01(intoSpan / inNorm);
-      const prevSpan = activeBaseIdx > 0 ? baseSpans[activeBaseIdx - 1] : null;
-      if (prevSpan && activeSpan.startTime - (prevSpan.startTime + prevSpan.durationNorm) <= 0.35) {
-        const prevTrimStart = Math.max(0, prevSpan.step.trimStartSec ?? 0);
-        const prevEndNorm = prevSpan.startTime + prevSpan.durationNorm;
-        const prevEndLocalSec =
-          prevTrimStart +
-          Math.max(0, prevSpan.durationNorm * safeDur * Math.max(0.1, prevSpan.step.speed));
-        const activeTrimStart = Math.max(0, activeSpan.step.trimStartSec ?? 0);
-        const cycleSec =
-          prevSpan.step.loop &&
-          prevSpan.step.sourceDurationSec &&
-          prevSpan.step.sourceDurationSec > 0.05
-            ? prevSpan.step.sourceDurationSec
-            : null;
-        const seamSourceMatches = cycleSec
-          ? Math.abs((prevEndLocalSec % cycleSec) - (activeTrimStart % cycleSec)) <= 0.03 ||
-            Math.abs(((prevEndLocalSec % cycleSec) - (activeTrimStart % cycleSec)) - cycleSec) <= 0.03
-          : Math.abs(prevEndLocalSec - activeTrimStart) <= 0.03;
-        const isContinuousSplitSeam =
-          Math.abs(activeSpan.startTime - prevEndNorm) <= 0.004 &&
-          prevSpan.step.slot === activeSpan.step.slot &&
-          (prevSpan.step.presetId ?? null) === (activeSpan.step.presetId ?? null) &&
-          Boolean(prevSpan.step.mirror) === Boolean(activeSpan.step.mirror) &&
-          Math.abs(prevSpan.step.speed - activeSpan.step.speed) < 0.01 &&
-          seamSourceMatches;
-        if (!isContinuousSplitSeam) {
-          const sampledPrevNorm = Math.min(timeNorm, prevEndNorm);
-          const prevLocalSec =
+    const overlapSec =
+      prevSpan && prevEndNorm > activeSpan.startTime
+        ? (prevEndNorm - activeSpan.startTime) * safeDur
+        : 0;
+    const effectiveBlendSec = hasAdjacentOrOverlappingPrev
+      ? Math.max(activeSpan.step.blendIn, prevSpan?.step.blendOut ?? 0, overlapSec)
+      : activeSpan.step.blendIn;
+
+    if (effectiveBlendSec > 0.02) {
+      const inNorm = Math.min(
+        activeSpan.durationNorm * 0.75,
+        effectiveBlendSec / safeDur
+      );
+      const intoSpan = timeNorm - activeSpan.startTime;
+      if (inNorm > 0.001 && intoSpan >= 0 && intoSpan < inNorm) {
+        const blendAlpha = smoothstep01(intoSpan / inNorm);
+        if (hasAdjacentOrOverlappingPrev && prevSpan) {
+          const prevTrimStart = Math.max(0, prevSpan.step.trimStartSec ?? 0);
+          const prevEndLocalSec =
             prevTrimStart +
-            Math.max(0, (sampledPrevNorm - prevSpan.startTime) * safeDur * Math.max(0.1, prevSpan.step.speed));
+            Math.max(0, prevSpan.durationNorm * safeDur * Math.max(0.1, prevSpan.step.speed));
+          const activeTrimStart = Math.max(0, activeSpan.step.trimStartSec ?? 0);
+          const cycleSec =
+            prevSpan.step.loop &&
+            prevSpan.step.sourceDurationSec &&
+            prevSpan.step.sourceDurationSec > 0.05
+              ? prevSpan.step.sourceDurationSec
+              : null;
+          const seamSourceMatches = cycleSec
+            ? Math.abs((prevEndLocalSec % cycleSec) - (activeTrimStart % cycleSec)) <= 0.03 ||
+              Math.abs(((prevEndLocalSec % cycleSec) - (activeTrimStart % cycleSec)) - cycleSec) <= 0.03
+            : Math.abs(prevEndLocalSec - activeTrimStart) <= 0.03;
+          const isContinuousSplitSeam =
+            Math.abs(activeSpan.startTime - prevEndNorm) <= 0.004 &&
+            prevSpan.step.slot === activeSpan.step.slot &&
+            (prevSpan.step.presetId ?? null) === (activeSpan.step.presetId ?? null) &&
+            Boolean(prevSpan.step.mirror) === Boolean(activeSpan.step.mirror) &&
+            Math.abs(prevSpan.step.speed - activeSpan.step.speed) < 0.01 &&
+            seamSourceMatches;
+          if (!isContinuousSplitSeam) {
+            const sampledPrevNorm = Math.min(timeNorm, prevEndNorm);
+            const prevLocalSec =
+              prevTrimStart +
+              Math.max(0, (sampledPrevNorm - prevSpan.startTime) * safeDur * Math.max(0.1, prevSpan.step.speed));
+            outgoingBase = {
+              slot: prevSpan.step.slot,
+              presetId: prevSpan.step.presetId ?? null,
+              speed: prevSpan.step.speed,
+              mirror: prevSpan.step.mirror,
+              holdPose: Boolean(prevSpan.step.holdPose),
+              loop: Boolean(prevSpan.step.loop),
+              walkGait: prevSpan.step.walkGait ?? null,
+              mixControl: prevSpan.step.mixControl ?? null,
+              localTimeSec: prevLocalSec,
+              blendAlpha,
+            };
+          }
+        } else if (activeSpan.startTime > 0.005 || activeSpan.step.slot !== item.animSlot) {
           outgoingBase = {
-            slot: prevSpan.step.slot,
-            presetId: prevSpan.step.presetId ?? null,
-            speed: prevSpan.step.speed,
-            mirror: prevSpan.step.mirror,
-            holdPose: Boolean(prevSpan.step.holdPose),
-            loop: Boolean(prevSpan.step.loop),
-            walkGait: prevSpan.step.walkGait ?? null,
-            mixControl: prevSpan.step.mixControl ?? null,
-            localTimeSec: prevLocalSec,
+            slot: activeSpan.step.slot === item.animSlot ? 'idle' : item.animSlot,
+            speed: item.animSpeed,
+            mirror: Boolean(item.animMirror),
+            holdPose: false,
+            loop: true,
+            walkGait: null,
+            localTimeSec: timeNorm * safeDur * Math.max(0.1, item.animSpeed),
             blendAlpha,
           };
         }
-      } else if (activeSpan.startTime > 0.005 || activeSpan.step.slot !== item.animSlot) {
-        outgoingBase = {
-          slot: activeSpan.step.slot === item.animSlot ? 'idle' : item.animSlot,
-          speed: item.animSpeed,
-          mirror: Boolean(item.animMirror),
-          holdPose: false,
-          loop: true,
-          walkGait: null,
-          localTimeSec: timeNorm * safeDur * Math.max(0.1, item.animSpeed),
-          blendAlpha,
-        };
       }
     }
   } else if (!activeSpan && lastEndedBaseIdx >= 0) {
@@ -1486,12 +1500,19 @@ export function evaluateLayeredCharacterMotionAndFace(
         : undefined;
     const prevHands = hasAdjacentPrev && prevSpan ? getStepHandPoses(prevSpan.step) : undefined;
 
-    const effectiveInSec =
-      activeSpan.step.blendIn > 0.02
-        ? activeSpan.step.blendIn
-        : prevPose || prevHands
-        ? Math.max(0.18, prevSpan?.step.blendOut || 0.25)
+    const prevEndNorm = prevSpan ? prevSpan.startTime + prevSpan.durationNorm : -1;
+    const overlapSec =
+      prevSpan && prevEndNorm > activeSpan.startTime
+        ? (prevEndNorm - activeSpan.startTime) * safeDur
         : 0;
+    const effectiveInSec = hasAdjacentPrev
+      ? Math.max(
+          activeSpan.step.blendIn,
+          prevSpan?.step.blendOut ?? 0,
+          overlapSec,
+          prevPose || prevHands ? 0.18 : 0
+        )
+      : activeSpan.step.blendIn;
     const inNorm =
       effectiveInSec > 0.02 ? Math.min(activeSpan.durationNorm * 0.75, effectiveInSec / safeDur) : 0;
     const intoSpan = timeNorm - activeSpan.startTime;

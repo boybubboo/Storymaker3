@@ -944,6 +944,26 @@ const _soSwingTarget = new THREE.Vector3();
 const _soScale = new THREE.Vector3();
 const _soParentMatInv = new THREE.Matrix4();
 const _soTargetHipWorld = new THREE.Vector3();
+const _ikChainA = new THREE.Vector3();
+const _ikChainB = new THREE.Vector3();
+const _ikChainC = new THREE.Vector3();
+
+export function measureWorldLimbChainLength(
+  resolver: BoneResolver,
+  chain: FullBodyLimbChainDef,
+  fallbackWorldLen: number
+): number {
+  const uNode = resolver.resolveBone(chain.upperRole);
+  const lNode = resolver.resolveBone(chain.lowerRole);
+  const eNode = resolver.resolveBone(chain.endRole);
+  if (!uNode || !lNode || !eNode) return fallbackWorldLen;
+  uNode.getWorldPosition(_ikChainA);
+  lNode.getWorldPosition(_ikChainB);
+  eNode.getWorldPosition(_ikChainC);
+  const total = _ikChainA.distanceTo(_ikChainB) + _ikChainB.distanceTo(_ikChainC);
+  if (!Number.isFinite(total) || total < 0.14 || total > 2.4) return fallbackWorldLen;
+  return total;
+}
 
 export type StepOverStrategy = 'singleStride' | 'stepOntoAndOver';
 
@@ -1099,6 +1119,14 @@ export function evaluateStepOverFootTargets(params: {
   fallbackYawRad?: number;
   clearanceMargin?: number;
   strategyOverride?: StepOverStrategy;
+  /** When true, next clip is a continuing grounded walk so exit stance foot stays locked at full weight */
+  chainExitLocked?: boolean;
+  /** Optional world position [x,y,z] of the swinging lead foot at step-over entry (prevents snapping lifted walk foot to ground) */
+  leadEntryWorldPos?: [number, number, number];
+  /** Optional ankle pitch (deg) of the incoming lead foot at step-over entry */
+  leadEntryAnklePitchDeg?: number;
+  /** Optional world position [x,y,z] of the planted trail stance foot at step-over entry */
+  trailEntryWorldPos?: [number, number, number];
 }): StepOverEvaluatedTargets {
   const u = Math.max(0, Math.min(1, params.u));
   const {
@@ -1115,6 +1143,10 @@ export function evaluateStepOverFootTargets(params: {
     fallbackYawRad = 0,
     clearanceMargin = 0.075,
     strategyOverride,
+    chainExitLocked = false,
+    leadEntryWorldPos,
+    leadEntryAnklePitchDeg,
+    trailEntryWorldPos,
   } = params;
 
   let dx = plantXZ[0] - startXZ[0];
@@ -1165,15 +1197,39 @@ export function evaluateStepOverFootTargets(params: {
     obstacle.topY + ankleRestY + clearanceMargin
   );
 
+  // Seamless incoming walk foot continuity: if the lead foot is ALREADY lifted mid-stride at seam entry,
+  // continue upward/forward from its live height instead of snapping down to startFootY!
+  const hasLeadEntry = Boolean(leadEntryWorldPos);
+  const incomingLeadY = leadEntryWorldPos ? Math.max(startFootY, leadEntryWorldPos[1]) : startFootY;
+  const incomingLeadMidAir = hasLeadEntry && incomingLeadY > startFootY + 0.015;
+  const incomingLeadPitch = leadEntryAnklePitchDeg ?? 0;
+  const incomingTrailS =
+    trailEntryWorldPos && trailEntryWorldPos[1] <= startFootY + 0.08
+      ? projectS([trailEntryWorldPos[0], trailEntryWorldPos[2]])
+      : null;
+  const incomingTrailY =
+    trailEntryWorldPos && trailEntryWorldPos[1] <= startFootY + 0.08
+      ? Math.max(startFootY, trailEntryWorldPos[1])
+      : startFootY;
+
   // ── Mode B: Natural Step-Onto-And-Over (6-phase climb -> balance -> step down) ──
   if (strategy === 'stepOntoAndOver') {
     const topSeatY = obstacle.topY + ankleRestY - 0.01;
     const topClearY = obstacle.topY + ankleRestY + Math.max(0.06, clearanceMargin);
     const obsRiseY = Math.max(0, obstacle.topY - baseGroundY);
 
-    // Keep rear foot locked right at its natural entry spot — zero sliding closer!
-    const trailPinS = Math.max(sObsMin - 0.42, Math.min(sStart, sObsMin - 0.06));
-    const leadStartS = trailPinS + 0.02;
+    // Keep rear foot locked right at its natural entry spot — zero sliding or teleporting!
+    const defaultTrailPinS = Math.max(sObsMin - 0.42, Math.min(sStart, sObsMin - 0.06));
+    const trailPinS =
+      incomingTrailS !== null
+        ? Math.max(sObsMin - 1.1, Math.min(incomingTrailS, sObsMin - 0.02))
+        : defaultTrailPinS;
+    const leadStartS = leadEntryWorldPos
+      ? Math.max(
+          trailPinS - 0.95,
+          Math.min(projectS([leadEntryWorldPos[0], leadEntryWorldPos[2]]), sObsMax)
+        )
+      : trailPinS + 0.02;
 
     // On wide crates/boulders take a short step across the flat top; on round logs stand right near apex crest
     const isWideTop = halfDepth > 0.42;
@@ -1189,26 +1245,30 @@ export function evaluateStepOverFootTargets(params: {
     let pelvisTargetS: number;
 
     if (u < 0.22) {
-      // Phase 1: Trail foot stays solidly planted on grass; lead foot lifts cleanly above near bark and sets onto top crest
+      // Phase 1: Trail foot stays solidly planted on grass; lead foot continues smoothly up above near bark onto top crest
       stanceFoot = 'trail';
       const t = u / 0.22;
       const e = soSmoothstep(t);
       pelvisLiftY = obsRiseY * 0.08 * e;
       pelvisTargetS = soLerp(trailPinS, (trailPinS + mountS) * 0.52, e);
+      const trailSettleE = soSmoothstep(u / 0.08);
       trail = {
         s: trailPinS,
-        y: startFootY,
-        weight: soSmoothstep(u / 0.06) * 0.96,
+        y: soLerp(incomingTrailY, startFootY, trailSettleE),
+        weight: 1.0,
         anklePitchDeg: 0,
       };
       if (t < 0.5) {
         const tl = t / 0.5;
-        const ey = 1 - Math.pow(Math.max(0, 1 - tl), 2.2);
+        const ey = incomingLeadMidAir ? soSmoothstep(tl) : 1 - Math.pow(Math.max(0, 1 - tl), 2.2);
+        const es = incomingLeadMidAir ? soSmoothstep(tl) : tl * tl;
+        const climbPeakY = Math.max(topClearY, incomingLeadY + 0.02);
+        const modeBNearS = Math.max(leadStartS, sObsMin - 0.02);
         lead = {
-          s: soLerp(leadStartS, sObsMin - 0.02, tl * tl),
-          y: soLerp(startFootY, topClearY, ey),
-          weight: soSmoothstep(u / 0.06) * 0.96,
-          anklePitchDeg: -14 * ey,
+          s: soLerp(leadStartS, modeBNearS, es),
+          y: soLerp(incomingLeadY, climbPeakY, ey),
+          weight: hasLeadEntry ? 1.0 : soSmoothstep(u / 0.06) * 0.96,
+          anklePitchDeg: soLerp(incomingLeadPitch, -14, ey),
         };
       } else {
         const tl = (t - 0.5) / 0.5;
@@ -1325,19 +1385,19 @@ export function evaluateStepOverFootTargets(params: {
     } else {
       // Phase 6: Both feet grounded cleanly on far side — blend smoothly back into continuing walk
       stanceFoot = 'lead';
-      const fadeOut = soSmoothstep((1 - u) / 0.08);
+      const fadeOut = chainExitLocked ? 1.0 : soSmoothstep((1 - u) / 0.08);
       pelvisLiftY = 0;
       pelvisTargetS = (leadLandS + trailEndS) * 0.5;
       lead = {
         s: leadLandS,
         y: plantFootY,
-        weight: fadeOut * 0.92,
+        weight: chainExitLocked ? 1.0 : fadeOut * 0.92,
         anklePitchDeg: 0,
       };
       trail = {
         s: trailEndS,
         y: endFootY,
-        weight: fadeOut * 0.9,
+        weight: chainExitLocked ? 0.98 : fadeOut * 0.9,
         anklePitchDeg: 0,
       };
     }
@@ -1358,10 +1418,19 @@ export function evaluateStepOverFootTargets(params: {
   }
 
   // ── Mode A: Single-Stride Step-Over (small rocks, low roots, curbs) ──
-  // Keep trailPinS anchored at the character's actual entry position (no snapping/sliding closer!)
-  const trailPinS = Math.max(sObsMin - 0.36, Math.min(sStart, sObsMin - 0.06));
-  const leadStartS = trailPinS + 0.02;
-  const leadNearLiftS = sObsMin - 0.03;
+  // Keep trailPinS anchored at the character's exact entry planted spot (zero snapping/teleporting!)
+  const defaultTrailPinS = Math.max(sObsMin - 0.36, Math.min(sStart, sObsMin - 0.06));
+  const trailPinS =
+    incomingTrailS !== null
+      ? Math.max(sObsMin - 1.1, Math.min(incomingTrailS, sObsMin - 0.02))
+      : defaultTrailPinS;
+  const leadStartS = leadEntryWorldPos
+    ? Math.max(
+        trailPinS - 0.95,
+        Math.min(projectS([leadEntryWorldPos[0], leadEntryWorldPos[2]]), sObsMax)
+      )
+    : trailPinS + 0.02;
+  const leadNearLiftS = Math.max(leadStartS, sObsMin - 0.03);
   const leadFarClearS = sObsMax + 0.05;
   const leadLandS = Math.min(sObsMax + 0.2, Math.max(sPlant, sObsMax + 0.08));
 
@@ -1370,54 +1439,57 @@ export function evaluateStepOverFootTargets(params: {
   const trailEndS = Math.max(leadLandS + 0.06, Math.min(sEnd, leadLandS + 0.28));
 
   const handoffU = 0.54;
+  const leadClearPeakY = Math.max(clearY, incomingLeadY);
 
-  // Lead foot trajectory: climb beside near face -> sweep over crest -> plant snugly past far face
+  // Lead foot trajectory: continue smoothly from incoming mid-swing height -> sweep over crest -> plant past far face
   let lead: StepOverFootTargetState;
   if (u < 0.18) {
     const t = u / 0.18;
-    const ey = 1 - Math.pow(Math.max(0, 1 - t), 2.3);
+    const ey = incomingLeadMidAir ? soSmoothstep(t) : 1 - Math.pow(Math.max(0, 1 - t), 2.3);
+    const es = incomingLeadMidAir ? soSmoothstep(t) : t * t;
     lead = {
-      s: soLerp(leadStartS, leadNearLiftS, t * t),
-      y: soLerp(startFootY, clearY, ey),
-      weight: soSmoothstep(u / 0.05) * 0.96,
-      anklePitchDeg: -18 * ey,
+      s: soLerp(leadStartS, leadNearLiftS, es),
+      y: soLerp(incomingLeadY, leadClearPeakY, ey),
+      weight: hasLeadEntry ? 1.0 : soSmoothstep(u / 0.04) * 0.98,
+      anklePitchDeg: soLerp(incomingLeadPitch, -16, ey),
     };
   } else if (u < 0.42) {
     const t = (u - 0.18) / 0.24;
     lead = {
       s: soLerp(leadNearLiftS, leadFarClearS, soSmoothstep(t)),
-      y: clearY + Math.sin(t * Math.PI) * 0.04,
-      weight: 0.98,
-      anklePitchDeg: soLerp(-18, -4, t),
+      y: leadClearPeakY + Math.sin(t * Math.PI) * 0.04,
+      weight: 0.99,
+      anklePitchDeg: soLerp(-16, -4, t),
     };
   } else if (u < handoffU) {
     const t = (u - 0.42) / (handoffU - 0.42);
     const ey = soSmoothstep(t);
     lead = {
       s: soLerp(leadFarClearS, leadLandS, t),
-      y: soLerp(clearY, plantFootY, ey),
-      weight: 0.96,
+      y: soLerp(leadClearPeakY, plantFootY, ey),
+      weight: 1.0,
       anklePitchDeg: soLerp(-4, 0, t),
     };
   } else {
-    const fadeOut = soSmoothstep((1 - u) / 0.12);
+    const fadeOut = chainExitLocked ? 1.0 : soSmoothstep((1 - u) / 0.06);
     lead = {
       s: leadLandS,
       y: plantFootY,
-      weight: fadeOut * 0.96,
+      weight: fadeOut,
       anklePitchDeg: 0,
     };
   }
 
-  // Trail (rear) foot trajectory: pinned at actual entry spot -> immediate lift at handoff -> tuck over crest -> step past far side
+  // Trail (rear) foot trajectory: 100% locked at exact entry spot from u=0 -> immediate lift at handoff -> tuck over crest -> step past far side
   let trail: StepOverFootTargetState;
   if (u < handoffU) {
-    const fadeIn = soSmoothstep(u / 0.06);
+    const toeRollT = u > 0.42 ? soSmoothstep((u - 0.42) / (handoffU - 0.42)) : 0;
+    const trailSettleE = soSmoothstep(u / 0.08);
     trail = {
       s: trailPinS,
-      y: startFootY,
-      weight: fadeIn * 0.96,
-      anklePitchDeg: 0,
+      y: soLerp(incomingTrailY, startFootY, trailSettleE),
+      weight: 1.0,
+      anklePitchDeg: 10 * toeRollT,
     };
   } else if (u < 0.67) {
     const t = (u - handoffU) / (0.67 - handoffU);
@@ -1425,7 +1497,7 @@ export function evaluateStepOverFootTargets(params: {
     trail = {
       s: soLerp(trailPinS, trailNearLiftS, t * t),
       y: soLerp(startFootY, clearY, ey),
-      weight: 0.98,
+      weight: 0.99,
       anklePitchDeg: 18 * ey,
     };
   } else if (u < 0.85) {
@@ -1433,17 +1505,17 @@ export function evaluateStepOverFootTargets(params: {
     trail = {
       s: soLerp(trailNearLiftS, trailFarClearS, soSmoothstep(t)),
       y: clearY + Math.sin(t * Math.PI) * 0.035,
-      weight: 0.98,
+      weight: 0.99,
       anklePitchDeg: soLerp(18, 4, t),
     };
   } else {
     const t = (u - 0.85) / 0.15;
     const ey = soSmoothstep(t);
-    const fadeOut = soSmoothstep((1 - u) / 0.08);
+    const fadeOut = chainExitLocked ? 1.0 : soSmoothstep((1 - u) / 0.06);
     trail = {
       s: soLerp(trailFarClearS, trailEndS, t),
       y: soLerp(clearY, endFootY, ey),
-      weight: fadeOut * 0.94,
+      weight: fadeOut * 0.98,
       anklePitchDeg: soLerp(4, 0, t),
     };
   }
@@ -1488,6 +1560,27 @@ export function applyStepOverStanceFootLock(options: {
   /** Fallback prop height when explicit obstacle bounds aren't attached to older compiled clips */
   fallbackStepOverHeight?: number;
   leadSide?: 'left' | 'right';
+  /** When true, a continuing walk follows immediately so stance lock stays 100% engaged at exit */
+  chainExitLocked?: boolean;
+  /** Optional world position [x,y,z] of the incoming lead foot at seam entry (zero ground snap) */
+  leadEntryWorldPos?: [number, number, number];
+  /** Optional ankle pitch (deg) of the incoming lead foot at seam entry */
+  leadEntryAnklePitchDeg?: number;
+  /** Optional world position [x,y,z] of the incoming planted trail foot at seam entry */
+  trailEntryWorldPos?: [number, number, number];
+  /** Optional incoming walk pelvis world X/Z and stance upper-leg world Y at seam entry (zero 1-frame knee pop) */
+  entryWalkHip?: {
+    x: number;
+    z: number;
+    upperLegY: number;
+  };
+  /** Optional rest foot metrics for dead-flat sole alignment & accurate ankle height */
+  footRestMetrics?: {
+    leftAnkleRestY: number | null;
+    rightAnkleRestY: number | null;
+    leftFootRestCharQuat: THREE.Quaternion | null;
+    rightFootRestCharQuat: THREE.Quaternion | null;
+  } | null;
 }): { stanceFoot: 'leftFoot' | 'rightFoot'; groundShiftY: number; strategy: StepOverStrategy } | null {
   const {
     resolver,
@@ -1501,14 +1594,34 @@ export function applyStepOverStanceFootLock(options: {
     obstacle,
     fallbackStepOverHeight = 0.35,
     leadSide = 'left',
+    chainExitLocked = false,
+    leadEntryWorldPos,
+    leadEntryAnklePitchDeg,
+    trailEntryWorldPos,
+    entryWalkHip,
+    footRestMetrics,
   } = options;
 
   const hipsNode = resolver.resolveBone('hips') ?? resolver.resolveBone('spine');
   if (!hipsNode) return null;
 
+  resolver.charRoot.updateMatrixWorld(true);
+  resolver.charRoot.getWorldScale(_soScale);
+  const rootScaleY =
+    Number.isFinite(_soScale.y) && Math.abs(_soScale.y) > 1e-4 ? Math.abs(_soScale.y) : 1;
+
   const u = THREE.MathUtils.clamp(spanProgress, 0, 1);
-  const effLeg = THREE.MathUtils.clamp(legLengthMeters, 0.28, 1.5);
-  const ankleRestY = THREE.MathUtils.clamp(effLeg * 0.12, 0.03, 0.14);
+  const effLeg = THREE.MathUtils.clamp(legLengthMeters * rootScaleY, 0.28, 1.85);
+  const fallbackAnkleY = THREE.MathUtils.clamp(effLeg * 0.10, 0.03, 0.14);
+  const leftAnkleY =
+    typeof footRestMetrics?.leftAnkleRestY === 'number'
+      ? footRestMetrics.leftAnkleRestY * rootScaleY
+      : fallbackAnkleY;
+  const rightAnkleY =
+    typeof footRestMetrics?.rightAnkleRestY === 'number'
+      ? footRestMetrics.rightAnkleRestY * rootScaleY
+      : fallbackAnkleY;
+  const ankleRestY = (leftAnkleY + rightAnkleY) * 0.5;
 
   const resolvedEndPos = endWorldPos ?? plantWorldPos;
   const resolvedObstacle: StepOverObstacleInput = obstacle ?? {
@@ -1532,6 +1645,10 @@ export function applyStepOverStanceFootLock(options: {
     ankleRestY,
     legLengthMeters: effLeg,
     fallbackYawRad: startYawRad,
+    chainExitLocked,
+    leadEntryWorldPos,
+    leadEntryAnklePitchDeg,
+    trailEntryWorldPos,
   });
 
   const isTrailStance = targets.stanceFoot === 'trail';
@@ -1550,232 +1667,305 @@ export function applyStepOverStanceFootLock(options: {
 
   const stanceState = isTrailStance ? targets.trail : targets.lead;
   const swingState = isTrailStance ? targets.lead : targets.trail;
-  const targetFootY = stanceState.y;
+  const stanceAnkleExactY = stanceFootId === 'leftFoot' ? leftAnkleY : rightAnkleY;
+  const swingAnkleExactY = swingFootId === 'leftFoot' ? leftAnkleY : rightAnkleY;
+  const targetFootY = stanceState.y - ankleRestY + stanceAnkleExactY;
 
-  // Smooth edge envelope so entering/exiting the crossing blends seamlessly with walk clips
-  const edgeFade =
-    u < 0.06
-      ? THREE.MathUtils.smoothstep(u / 0.06, 0, 1)
-      : u > 0.94
-      ? THREE.MathUtils.smoothstep((1 - u) / 0.06, 0, 1)
-      : 1.0;
+  // Measure TRUE world-space 2-bone IK chain length (upperLeg -> lowerLeg -> ankle) so reach math is 100% exact
+  const stanceIkLen = measureWorldLimbChainLength(
+    resolver,
+    stanceChain,
+    Math.max(0.22, effLeg - stanceAnkleExactY)
+  );
+  const swingIkLen = measureWorldLimbChainLength(
+    resolver,
+    swingChain,
+    Math.max(0.22, effLeg - swingAnkleExactY)
+  );
 
-  let parentScaleY = 1;
-  if (hipsNode.parent) {
-    hipsNode.parent.getWorldScale(_soScale);
-    if (Number.isFinite(_soScale.y) && Math.abs(_soScale.y) > 1e-4) {
-      parentScaleY = Math.abs(_soScale.y);
+  // Measure constant natural half-stance width from hip sockets (matches grounded walk foot-lock)
+  const lUpper = resolver.resolveBone('leftUpperLeg');
+  const rUpper = resolver.resolveBone('rightUpperLeg');
+  let halfStanceW = THREE.MathUtils.clamp(effLeg * 0.13, 0.06, 0.16);
+  if (lUpper && rUpper) {
+    lUpper.getWorldPosition(_soUpperPos);
+    rUpper.getWorldPosition(_soSwingUpperPos);
+    const measuredSpan = Math.hypot(
+      _soUpperPos.x - _soSwingUpperPos.x,
+      _soUpperPos.z - _soSwingUpperPos.z
+    );
+    if (measuredSpan > 0.06 && measuredSpan < effLeg * 0.8) {
+      halfStanceW = THREE.MathUtils.clamp(measuredSpan * 0.52, 0.055, 0.22);
     }
   }
 
+  // Note: targets.rightXZ = [dirZ, -dirX] is the +X character LEFT axis in Y-up right-handed coords
   const [dirX, dirZ] = targets.dirXZ;
-  const [rightX, rightZ] = targets.rightXZ;
+  const [leftX, leftZ] = targets.rightXZ;
+  // Lock lateral track cleanly to the character's actual entry footprint (zero 1-frame lateral snap)
+  const pathLatCenter =
+    (startWorldPos.x - resolvedObstacle.centerXZ[0]) * leftX +
+    (startWorldPos.z - resolvedObstacle.centerXZ[1]) * leftZ;
+  const defaultStanceLat = pathLatCenter + stanceChain.sideSign * halfStanceW;
+  const defaultSwingLat = pathLatCenter + swingChain.sideSign * halfStanceW;
+  const entryLeadBlend = leadEntryWorldPos ? 1 - soSmoothstep(u / 0.22) : 0;
+  const incomingTrailLat =
+    trailEntryWorldPos && isTrailStance
+      ? (trailEntryWorldPos[0] - resolvedObstacle.centerXZ[0]) * leftX +
+        (trailEntryWorldPos[2] - resolvedObstacle.centerXZ[1]) * leftZ
+      : null;
+  const incomingLeadLat =
+    leadEntryWorldPos && isTrailStance
+      ? (leadEntryWorldPos[0] - resolvedObstacle.centerXZ[0]) * leftX +
+        (leadEntryWorldPos[2] - resolvedObstacle.centerXZ[1]) * leftZ
+      : null;
+  const stanceFootLat = incomingTrailLat !== null ? incomingTrailLat : defaultStanceLat;
+  const swingFootLat =
+    incomingLeadLat !== null
+      ? soLerp(defaultSwingLat, incomingLeadLat, entryLeadBlend)
+      : defaultSwingLat;
+
+  const stanceAnchorX = resolvedObstacle.centerXZ[0] + dirX * stanceState.s + leftX * stanceFootLat;
+  const stanceAnchorZ = resolvedObstacle.centerXZ[1] + dirZ * stanceState.s + leftZ * stanceFootLat;
+
+  const edgeFade =
+    u > 0.94 && !chainExitLocked ? THREE.MathUtils.smoothstep((1 - u) / 0.06, 0, 1) : 1.0;
+
   let totalHipShiftY = 0;
-  resolver.charRoot.updateMatrixWorld(true);
   hipsNode.getWorldPosition(_soHipPos);
+  stanceUpperNode.getWorldPosition(_soUpperPos);
+  const upperOffsetX = _soUpperPos.x - _soHipPos.x;
+  const upperOffsetY = THREE.MathUtils.clamp(
+    _soUpperPos.y - _soHipPos.y,
+    -stanceIkLen * 0.25,
+    stanceIkLen * 0.15
+  );
+  const upperOffsetZ = _soUpperPos.z - _soHipPos.z;
+
+  const setHipsWorldPos = (wx: number, wy: number, wz: number) => {
+    _soTargetHipWorld.set(wx, wy, wz);
+    if (hipsNode.parent) {
+      hipsNode.parent.updateMatrixWorld(true);
+      if (Math.abs(hipsNode.parent.matrixWorld.determinant()) > 1e-8) {
+        _soParentMatInv.copy(hipsNode.parent.matrixWorld).invert();
+        _soTargetHipWorld.applyMatrix4(_soParentMatInv);
+        if (
+          Number.isFinite(_soTargetHipWorld.x) &&
+          Number.isFinite(_soTargetHipWorld.y) &&
+          Number.isFinite(_soTargetHipWorld.z)
+        ) {
+          hipsNode.position.copy(_soTargetHipWorld);
+        }
+      }
+    } else if (
+      Number.isFinite(_soTargetHipWorld.x) &&
+      Number.isFinite(_soTargetHipWorld.y) &&
+      Number.isFinite(_soTargetHipWorld.z)
+    ) {
+      hipsNode.position.copy(_soTargetHipWorld);
+    }
+    resolver.charRoot.updateMatrixWorld(true);
+    hipsNode.getWorldPosition(_soHipPos);
+  };
+
+  // Smoothly blend pelvis from exact incoming walk hip XYZ over u ∈ [0, 0.22] so the stance knee
+  // NEVER snaps straight or pops sideways on Frame 0 of Step Over!
+  const entryHipBlend = entryWalkHip ? (1 - soSmoothstep(u / 0.22)) * edgeFade : 0;
 
   if (targets.strategy === 'stepOntoAndOver') {
     // ── Mode B Pelvis Control: continuous climb onto top, balanced stand, controlled step down ──
+    const prevHipY = _soHipPos.y;
     const baseStandHipY = THREE.MathUtils.clamp(
       _soHipPos.y,
-      groundY + ankleRestY + effLeg * 0.72,
-      groundY + ankleRestY + effLeg * 0.94
+      groundY + ankleRestY + stanceIkLen * 0.72 - upperOffsetY,
+      groundY + ankleRestY + stanceIkLen * 0.94 - upperOffsetY
     );
     const desiredPelvisY = baseStandHipY + targets.pelvisLiftY;
     const obsRiseMax = Math.max(0.18, resolvedObstacle.topY - groundY + 0.14);
     const shiftY =
-      THREE.MathUtils.clamp(desiredPelvisY - _soHipPos.y, -effLeg * 0.28, obsRiseMax) * edgeFade;
+      THREE.MathUtils.clamp(desiredPelvisY - _soHipPos.y, -stanceIkLen * 0.28, obsRiseMax) *
+      edgeFade;
 
     const hipS =
       (_soHipPos.x - resolvedObstacle.centerXZ[0]) * dirX +
       (_soHipPos.z - resolvedObstacle.centerXZ[1]) * dirZ;
     const targetHipS = targets.pelvisTargetS ?? hipS;
-    const hipShiftS = THREE.MathUtils.clamp(targetHipS - hipS, -0.85, 0.85) * edgeFade;
+    const hipShiftS = THREE.MathUtils.clamp(targetHipS - hipS, -0.95, 0.95) * edgeFade;
 
-    if (Math.abs(shiftY) > 0.002 || Math.abs(hipShiftS) > 0.002) {
-      _soTargetHipWorld.set(
-        _soHipPos.x + dirX * hipShiftS,
-        _soHipPos.y + shiftY,
-        _soHipPos.z + dirZ * hipShiftS
-      );
-      if (hipsNode.parent) {
-        hipsNode.parent.updateMatrixWorld(true);
-        if (Math.abs(hipsNode.parent.matrixWorld.determinant()) > 1e-8) {
-          _soParentMatInv.copy(hipsNode.parent.matrixWorld).invert();
-          _soTargetHipWorld.applyMatrix4(_soParentMatInv);
-          if (
-            Number.isFinite(_soTargetHipWorld.x) &&
-            Number.isFinite(_soTargetHipWorld.y) &&
-            Number.isFinite(_soTargetHipWorld.z)
-          ) {
-            hipsNode.position.copy(_soTargetHipWorld);
-          }
-        }
-      } else if (
-        Number.isFinite(_soTargetHipWorld.x) &&
-        Number.isFinite(_soTargetHipWorld.y) &&
-        Number.isFinite(_soTargetHipWorld.z)
-      ) {
-        hipsNode.position.copy(_soTargetHipWorld);
-      }
-      totalHipShiftY = shiftY;
-      resolver.charRoot.updateMatrixWorld(true);
-      hipsNode.getWorldPosition(_soHipPos);
+    let finalHipX = _soHipPos.x + dirX * hipShiftS;
+    let finalHipY = _soHipPos.y + shiftY;
+    let finalHipZ = _soHipPos.z + dirZ * hipShiftS;
+
+    if (entryWalkHip && entryHipBlend > 1e-4) {
+      finalHipX = soLerp(finalHipX, entryWalkHip.x, entryHipBlend);
+      finalHipZ = soLerp(finalHipZ, entryWalkHip.z, entryHipBlend);
+      finalHipY = soLerp(finalHipY, entryWalkHip.upperLegY - upperOffsetY, entryHipBlend);
+    }
+
+    if (
+      Math.abs(finalHipX - _soHipPos.x) > 0.001 ||
+      Math.abs(finalHipY - prevHipY) > 0.001 ||
+      Math.abs(finalHipZ - _soHipPos.z) > 0.001
+    ) {
+      setHipsWorldPos(finalHipX, finalHipY, finalHipZ);
+      totalHipShiftY = _soHipPos.y - prevHipY;
     }
   } else {
-    // ── Mode A Pelvis Control: stay firmly grounded with zero sky-floating ──
-    stanceNode.getWorldPosition(_soFootPos);
-    const rawDeltaY = targetFootY - _soFootPos.y;
-    totalHipShiftY =
-      THREE.MathUtils.clamp(rawDeltaY, -effLeg * 0.36, effLeg * 0.16) * edgeFade;
+    // ── Mode A Pelvis Control: keep stance hip socket geometrically inside true L1+L2 reach
+    // with natural athletic knee-dip so the planted stance foot NEVER slides! ──
+    const prevHipY = _soHipPos.y;
+    const handoffU = 0.54;
+    const hipS =
+      (_soHipPos.x - resolvedObstacle.centerXZ[0]) * dirX +
+      (_soHipPos.z - resolvedObstacle.centerXZ[1]) * dirZ;
 
-    if (Math.abs(totalHipShiftY) > 0.002 && Number.isFinite(totalHipShiftY)) {
-      hipsNode.position.y += totalHipShiftY / parentScaleY;
-      resolver.charRoot.updateMatrixWorld(true);
+    // Max horizontal reach achievable with natural athletic knee bend using true IK bone length
+    const safeReach = stanceIkLen * 0.965;
+    const minUpperAboveAnkle = stanceIkLen * 0.68;
+    const maxAthleticHoriz = Math.sqrt(
+      Math.max(0.03, safeReach * safeReach - minUpperAboveAnkle * minUpperAboveAnkle)
+    );
+
+    const handoffWindow = Math.exp(-Math.pow((u - handoffU) / 0.16, 2));
+    const desiredMidS = (targets.trail.s + targets.lead.s) * 0.5;
+    let targetHipS = hipS + (desiredMidS - hipS) * (handoffWindow * 0.45) * edgeFade;
+    if (isTrailStance) {
+      const maxAllowedHipS = targets.trail.s + maxAthleticHoriz * 0.92;
+      const minAllowedHipS = targets.trail.s - maxAthleticHoriz * 0.55;
+      targetHipS = THREE.MathUtils.clamp(targetHipS, minAllowedHipS, maxAllowedHipS);
+    } else {
+      const minAllowedHipS = targets.lead.s - maxAthleticHoriz * 0.92;
+      const maxAllowedHipS = targets.lead.s + maxAthleticHoriz * 0.55;
+      targetHipS = THREE.MathUtils.clamp(targetHipS, minAllowedHipS, maxAllowedHipS);
     }
 
-    // Minimal tip-toe assist ONLY if a single-stride prop height approaches hip socket level
-    if (swingUpperNode && swingState.weight > 0.25 && swingState.y > targetFootY + effLeg * 0.55) {
+    const hipShiftS = THREE.MathUtils.clamp(targetHipS - hipS, -0.95, 0.95) * edgeFade;
+    let desiredHipX = _soHipPos.x + dirX * hipShiftS;
+    let desiredHipZ = _soHipPos.z + dirZ * hipShiftS;
+    if (entryWalkHip && entryHipBlend > 1e-4) {
+      desiredHipX = soLerp(desiredHipX, entryWalkHip.x, entryHipBlend);
+      desiredHipZ = soLerp(desiredHipZ, entryWalkHip.z, entryHipBlend);
+    }
+
+    // Exact Pythagorean hip-socket ceiling so distance(stanceUpper, stanceAnkle) <= 0.965 * (L1 + L2)
+    const predUpperX = desiredHipX + upperOffsetX;
+    const predUpperZ = desiredHipZ + upperOffsetZ;
+    const finalHorizToStance = Math.hypot(
+      predUpperX - stanceAnchorX,
+      predUpperZ - stanceAnchorZ
+    );
+    const maxGeomUpperAboveAnkle = Math.sqrt(
+      Math.max(0.03, safeReach * safeReach - finalHorizToStance * finalHorizToStance)
+    );
+    const standUpperAboveAnkle = THREE.MathUtils.clamp(
+      _soUpperPos.y - targetFootY,
+      stanceIkLen * 0.68,
+      stanceIkLen * 0.945
+    );
+    let desiredUpperY =
+      targetFootY + Math.min(standUpperAboveAnkle, maxGeomUpperAboveAnkle * 0.985);
+
+    if (entryWalkHip && entryHipBlend > 1e-4) {
+      const clampedEntryUpperY = Math.min(
+        entryWalkHip.upperLegY,
+        targetFootY + maxGeomUpperAboveAnkle * 0.985
+      );
+      desiredUpperY = soLerp(desiredUpperY, clampedEntryUpperY, entryHipBlend);
+    }
+
+    // Gentle tip-toe assist ONLY if obstacle top approaches hip socket level and leg still has slack
+    if (swingUpperNode && swingState.weight > 0.25 && swingState.y > targetFootY + stanceIkLen * 0.58) {
       swingUpperNode.getWorldPosition(_soSwingUpperPos);
-      const comfortableAnkleCeilY = _soSwingUpperPos.y + effLeg * 0.07;
+      const comfortableAnkleCeilY = _soSwingUpperPos.y + swingIkLen * 0.07;
       const neededBoost = THREE.MathUtils.clamp(
         swingState.y - comfortableAnkleCeilY,
         0,
-        effLeg * 0.18
+        stanceIkLen * 0.12
       );
       const boostEnv = THREE.MathUtils.clamp(
         (swingState.y - targetFootY) / Math.max(0.08, targets.clearY - targetFootY),
         0,
         1
       );
-      const appliedBoost = neededBoost * boostEnv * edgeFade;
-      if (appliedBoost > 0.004 && Number.isFinite(appliedBoost)) {
-        hipsNode.position.y += appliedBoost / parentScaleY;
-        totalHipShiftY += appliedBoost;
-        resolver.charRoot.updateMatrixWorld(true);
-      }
+      desiredUpperY = Math.min(
+        targetFootY + maxGeomUpperAboveAnkle * 0.99,
+        desiredUpperY + neededBoost * boostEnv * edgeFade
+      );
     }
 
-    hipsNode.getWorldPosition(_soHipPos);
-    const handoffU = 0.54;
-    const hipS =
-      (_soHipPos.x - resolvedObstacle.centerXZ[0]) * dirX +
-      (_soHipPos.z - resolvedObstacle.centerXZ[1]) * dirZ;
-    const hipVerticalSpan = Math.max(0.18, _soHipPos.y - targetFootY);
-    const straddleMaxHoriz = Math.sqrt(
-      Math.max(0.04, effLeg * effLeg * 0.94 * 0.94 - hipVerticalSpan * hipVerticalSpan)
-    );
-    const handoffWindow = Math.exp(-Math.pow((u - handoffU) / 0.16, 2));
-    const desiredMidS = (targets.trail.s + targets.lead.s) * 0.5;
-    let targetHipS = hipS + (desiredMidS - hipS) * (handoffWindow * 0.45) * edgeFade;
-    if (isTrailStance) {
-      const maxAllowedHipS = targets.trail.s + straddleMaxHoriz * 0.96;
-      if (targetHipS > maxAllowedHipS) targetHipS = maxAllowedHipS;
-    } else {
-      const minAllowedHipS = targets.lead.s - straddleMaxHoriz * 0.96;
-      if (targetHipS < minAllowedHipS) targetHipS = minAllowedHipS;
-    }
-    const hipShiftS = THREE.MathUtils.clamp(targetHipS - hipS, -0.35, 0.35) * edgeFade;
-    if (Math.abs(hipShiftS) > 0.004) {
-      _soTargetHipWorld.set(
-        _soHipPos.x + dirX * hipShiftS,
-        _soHipPos.y,
-        _soHipPos.z + dirZ * hipShiftS
-      );
-      if (hipsNode.parent) {
-        hipsNode.parent.updateMatrixWorld(true);
-        if (Math.abs(hipsNode.parent.matrixWorld.determinant()) > 1e-8) {
-          _soParentMatInv.copy(hipsNode.parent.matrixWorld).invert();
-          _soTargetHipWorld.applyMatrix4(_soParentMatInv);
-          if (
-            Number.isFinite(_soTargetHipWorld.x) &&
-            Number.isFinite(_soTargetHipWorld.y) &&
-            Number.isFinite(_soTargetHipWorld.z)
-          ) {
-            hipsNode.position.copy(_soTargetHipWorld);
-          }
-        }
-      } else if (
-        Number.isFinite(_soTargetHipWorld.x) &&
-        Number.isFinite(_soTargetHipWorld.y) &&
-        Number.isFinite(_soTargetHipWorld.z)
-      ) {
-        hipsNode.position.copy(_soTargetHipWorld);
-      }
-      resolver.charRoot.updateMatrixWorld(true);
-      hipsNode.getWorldPosition(_soHipPos);
+    const desiredHipY = desiredUpperY - upperOffsetY;
+    const blendedHipY = THREE.MathUtils.lerp(_soHipPos.y, desiredHipY, edgeFade);
+    if (
+      Math.abs(desiredHipX - _soHipPos.x) > 0.001 ||
+      Math.abs(blendedHipY - prevHipY) > 0.001 ||
+      Math.abs(desiredHipZ - _soHipPos.z) > 0.001
+    ) {
+      setHipsWorldPos(desiredHipX, blendedHipY, desiredHipZ);
+      totalHipShiftY = _soHipPos.y - prevHipY;
     }
   }
 
-  // 2) World-space XZ stance-foot lock
+  resolver.charRoot.getWorldQuaternion(_wfCharWorldQuat);
+
+  // 2) World-space XZ stance-foot lock (100% locked to exact fixed footprint + dead-flat sole)
   if (stanceState.weight > 0.02) {
-    stanceNode.getWorldPosition(_soFootPos);
-    const latOffset = THREE.MathUtils.clamp(
-      (_soFootPos.x - _soHipPos.x) * rightX + (_soFootPos.z - _soHipPos.z) * rightZ,
-      -0.22,
-      0.22
-    );
-    _soTarget.set(
-      resolvedObstacle.centerXZ[0] + dirX * stanceState.s + rightX * latOffset,
-      stanceState.y,
-      resolvedObstacle.centerXZ[1] + dirZ * stanceState.s + rightZ * latOffset
-    );
+    const heelRollRad = THREE.MathUtils.degToRad(Math.max(0, stanceState.anklePitchDeg));
+    const forefootLen = THREE.MathUtils.clamp(effLeg * 0.14, 0.04, 0.18);
+    const heelLiftY = forefootLen * Math.sin(heelRollRad);
+
+    _soTarget.set(stanceAnchorX, targetFootY + heelLiftY, stanceAnchorZ);
 
     stanceUpperNode.getWorldPosition(_soUpperPos);
     const dx = _soTarget.x - _soUpperPos.x;
     const dy = _soTarget.y - _soUpperPos.y;
     const dz = _soTarget.z - _soUpperPos.z;
     const dist = Math.hypot(dx, dy, dz);
-    const maxReach = effLeg * 0.96;
+    const maxReach = stanceIkLen * 0.985;
     if (dist > maxReach && dist > 1e-4) {
       const s = maxReach / dist;
       _soTarget.set(
         _soUpperPos.x + dx * s,
-        Math.max(groundY + ankleRestY * 0.55, _soUpperPos.y + dy * s),
+        Math.max(groundY + stanceAnkleExactY * 0.65, _soUpperPos.y + dy * s),
         _soUpperPos.z + dz * s
       );
-      // Safety barrier for singleStride rear foot near face
-      if (targets.strategy === 'singleStride' && isTrailStance) {
-        const clampedS =
-          (_soTarget.x - resolvedObstacle.centerXZ[0]) * dirX +
-          (_soTarget.z - resolvedObstacle.centerXZ[1]) * dirZ;
-        if (clampedS > targets.sObsMin - 0.01) {
-          const pen = THREE.MathUtils.clamp((clampedS - (targets.sObsMin - 0.01)) / 0.14, 0, 1);
-          _soTarget.y = Math.max(_soTarget.y, THREE.MathUtils.lerp(stanceState.y, targets.clearY, pen));
-        }
-      }
     }
+
+    const stanceRestQuat =
+      stanceFootId === 'leftFoot'
+        ? footRestMetrics?.leftFootRestCharQuat
+        : footRestMetrics?.rightFootRestCharQuat;
 
     solveLiveTwoBoneLimbIK(resolver, stanceChain, _soTarget, {
       intent: 'neutral',
       weight: stanceState.weight,
+      anklePitchDeg: stanceRestQuat ? 0 : stanceState.anklePitchDeg,
     });
+    if (stanceRestQuat) {
+      applyFlatFootWorldOrientation(
+        stanceNode,
+        _wfCharWorldQuat,
+        stanceRestQuat,
+        stanceState.anklePitchDeg,
+        stanceState.weight
+      );
+    }
   }
 
   // 3) Guaranteed obstacle-clearing 2-bone IK on the SWING foot
   if (swingNode && swingUpperNode && swingState.weight > 0.02) {
-    swingNode.getWorldPosition(_soSwingFootPos);
-    const rawSwingLat =
-      (_soSwingFootPos.x - _soHipPos.x) * rightX + (_soSwingFootPos.z - _soHipPos.z) * rightZ;
-    const swingSideSign = swingChain.sideSign;
-    const fallbackLat = swingSideSign * 0.085;
-    const latOffset =
-      Math.abs(rawSwingLat) > 0.025
-        ? THREE.MathUtils.clamp(rawSwingLat, -0.22, 0.22)
-        : fallbackLat;
-
+    const swingY = swingState.y - ankleRestY + swingAnkleExactY;
     _soSwingTarget.set(
-      resolvedObstacle.centerXZ[0] + dirX * swingState.s + rightX * latOffset,
-      swingState.y,
-      resolvedObstacle.centerXZ[1] + dirZ * swingState.s + rightZ * latOffset
+      resolvedObstacle.centerXZ[0] + dirX * swingState.s + leftX * swingFootLat,
+      swingY,
+      resolvedObstacle.centerXZ[1] + dirZ * swingState.s + leftZ * swingFootLat
     );
 
-    // Reach-clamp while PRESERVING obstacle clearance height (pull horizontally instead of dropping into bark!)
+    // Reach-clamp while PRESERVING obstacle clearance height (pull horizontally instead of dropping into rock/bark!)
     swingUpperNode.getWorldPosition(_soSwingUpperPos);
     const sdx = _soSwingTarget.x - _soSwingUpperPos.x;
     const sdy = _soSwingTarget.y - _soSwingUpperPos.y;
     const sdz = _soSwingTarget.z - _soSwingUpperPos.z;
-    const maxSwingReach = effLeg * 0.97;
+    const maxSwingReach = swingIkLen * 0.975;
     const horizDist = Math.hypot(sdx, sdz);
     if (Math.abs(sdy) < maxSwingReach) {
       const maxHoriz = Math.sqrt(Math.max(0.0025, maxSwingReach * maxSwingReach - sdy * sdy));
@@ -1796,17 +1986,45 @@ export function applyStepOverStanceFootLock(options: {
       }
     }
 
-    // Raise knee pole vector UP (+Y) & forward (+Z) so climbing/clearing bends the knee skyward — never sideways!
-    const swingPole: [number, number, number] = isTrailStance
-      ? [swingSideSign * 0.08, 0.85, 0.55]
-      : [swingSideSign * 0.08, 0.65, 0.76];
+    // Raise knee pole vector UP (+Y) & forward (+Z) smoothly from walk's forward knee pole
+    // over u ∈ [0, 0.20] so there is zero 1-frame knee-plane pop at Walk -> Step Over seam!
+    const swingSideSign = swingChain.sideSign;
+    let swingPole: [number, number, number];
+    if (isTrailStance) {
+      if (leadEntryWorldPos || entryWalkHip) {
+        const poleT = soSmoothstep(u / 0.20);
+        swingPole = [
+          soLerp(swingSideSign * 0.06, swingSideSign * 0.08, poleT),
+          soLerp(0.25, 0.85, poleT),
+          soLerp(0.96, 0.55, poleT),
+        ];
+      } else {
+        swingPole = [swingSideSign * 0.08, 0.85, 0.55];
+      }
+    } else {
+      swingPole = [swingSideSign * 0.08, 0.65, 0.76];
+    }
+
+    const swingRestQuat =
+      swingFootId === 'leftFoot'
+        ? footRestMetrics?.leftFootRestCharQuat
+        : footRestMetrics?.rightFootRestCharQuat;
 
     solveLiveTwoBoneLimbIK(resolver, swingChain, _soSwingTarget, {
       intent: 'neutral',
       weight: swingState.weight,
       poleCharOverride: swingPole,
-      anklePitchDeg: swingState.anklePitchDeg,
+      anklePitchDeg: swingRestQuat ? 0 : swingState.anklePitchDeg,
     });
+    if (swingRestQuat) {
+      applyFlatFootWorldOrientation(
+        swingNode,
+        _wfCharWorldQuat,
+        swingRestQuat,
+        swingState.anklePitchDeg,
+        swingState.weight
+      );
+    }
   }
 
   return { stanceFoot: stanceFootId, groundShiftY: totalHipShiftY, strategy: targets.strategy };
@@ -2197,10 +2415,53 @@ export function applyGroundedWalkFootLock(options: {
   }
 
   // 1) Shift pelvis laterally over the planted stance foot and match inverted-pendulum height
+  const stanceChain = FULL_BODY_LIMB_CHAINS[targets.stanceFoot];
+  const swingChain = FULL_BODY_LIMB_CHAINS[targets.swingFoot];
+  const stanceUpper = resolver.resolveBone(stanceChain.upperRole);
+  const stanceFootNode = resolver.resolveBone(stanceChain.endRole);
+  const swingUpper = resolver.resolveBone(swingChain.upperRole);
+  const swingFootNode = resolver.resolveBone(swingChain.endRole);
+  const stanceIkLen = measureWorldLimbChainLength(
+    resolver,
+    stanceChain,
+    Math.max(0.2, effLeg - Math.min(leftAnkleRestY, rightAnkleRestY))
+  );
+  const swingIkLen = measureWorldLimbChainLength(
+    resolver,
+    swingChain,
+    Math.max(0.2, effLeg - Math.min(leftAnkleRestY, rightAnkleRestY))
+  );
+
   hipsNode.getWorldPosition(_wfHipPos);
+  let upperOffsetY = 0;
+  let upperOffsetX = 0;
+  let upperOffsetZ = 0;
+  if (stanceUpper) {
+    stanceUpper.getWorldPosition(_wfUpperPos);
+    upperOffsetX = _wfUpperPos.x - _wfHipPos.x;
+    upperOffsetY = THREE.MathUtils.clamp(
+      _wfUpperPos.y - _wfHipPos.y,
+      -stanceIkLen * 0.25,
+      stanceIkLen * 0.15
+    );
+    upperOffsetZ = _wfUpperPos.z - _wfHipPos.z;
+  }
+
   const desiredHipX = originWorldXZ[0] + dirX * targets.hipS + leftX * targets.hipLat;
   const desiredHipZ = originWorldXZ[1] + dirZ * targets.hipS + leftZ * targets.hipLat;
-  const desiredHipY = groundY + targets.hipHeightAboveGround;
+  const stanceLat = stanceChain.sideSign * halfStanceW;
+  const stanceX = originWorldXZ[0] + dirX * targets.stance.s + leftX * stanceLat;
+  const stanceZ = originWorldXZ[1] + dirZ * targets.stance.s + leftZ * stanceLat;
+  const horizToStance = Math.hypot(
+    desiredHipX + upperOffsetX - stanceX,
+    desiredHipZ + upperOffsetZ - stanceZ
+  );
+  const safeWalkReach = stanceIkLen * 0.965;
+  const maxGeomUpperY =
+    targets.stance.y +
+    Math.sqrt(Math.max(0.025, safeWalkReach * safeWalkReach - horizToStance * horizToStance)) *
+      0.985;
+  const desiredHipY = Math.min(groundY + targets.hipHeightAboveGround, maxGeomUpperY - upperOffsetY);
 
   _wfTargetHipWorld.set(
     THREE.MathUtils.lerp(_wfHipPos.x, desiredHipX, w),
@@ -2227,26 +2488,14 @@ export function applyGroundedWalkFootLock(options: {
   resolver.charRoot.getWorldQuaternion(_wfCharWorldQuat);
 
   // 2) Solve stance leg locked strictly to world footprint + 100% flat sole orientation
-  const stanceChain = FULL_BODY_LIMB_CHAINS[targets.stanceFoot];
-  const swingChain = FULL_BODY_LIMB_CHAINS[targets.swingFoot];
-  const stanceUpper = resolver.resolveBone(stanceChain.upperRole);
-  const stanceFootNode = resolver.resolveBone(stanceChain.endRole);
-  const swingUpper = resolver.resolveBone(swingChain.upperRole);
-  const swingFootNode = resolver.resolveBone(swingChain.endRole);
-
   if (stanceUpper && stanceFootNode) {
-    const stanceLat = stanceChain.sideSign * halfStanceW;
-    _wfFootTarget.set(
-      originWorldXZ[0] + dirX * targets.stance.s + leftX * stanceLat,
-      targets.stance.y,
-      originWorldXZ[1] + dirZ * targets.stance.s + leftZ * stanceLat
-    );
+    _wfFootTarget.set(stanceX, targets.stance.y, stanceZ);
     stanceUpper.getWorldPosition(_wfUpperPos);
     const dx = _wfFootTarget.x - _wfUpperPos.x;
     const dy = _wfFootTarget.y - _wfUpperPos.y;
     const dz = _wfFootTarget.z - _wfUpperPos.z;
     const dist = Math.hypot(dx, dy, dz);
-    const maxReach = effLeg * 0.965;
+    const maxReach = stanceIkLen * 0.985;
     if (dist > maxReach && dist > 1e-4) {
       const s = maxReach / dist;
       _wfFootTarget.set(
@@ -2288,7 +2537,7 @@ export function applyGroundedWalkFootLock(options: {
     const sdy = _wfSwingTarget.y - _wfUpperPos.y;
     const sdz = _wfSwingTarget.z - _wfUpperPos.z;
     const sdist = Math.hypot(sdx, sdy, sdz);
-    const maxSwingReach = effLeg * 0.97;
+    const maxSwingReach = swingIkLen * 0.975;
     if (sdist > maxSwingReach && sdist > 1e-4) {
       const s = maxSwingReach / sdist;
       _wfSwingTarget.set(
@@ -2320,3 +2569,744 @@ export function applyGroundedWalkFootLock(options: {
 
   return targets;
 }
+
+export interface PathWalkSample {
+  xz: [number, number];
+  yawRad: number;
+  groundY: number;
+}
+
+export interface PathWalkFootWorldTarget {
+  worldPos: [number, number, number];
+  anklePitchDeg: number;
+  weight: number;
+}
+
+export interface PathWalkFootLockTargets {
+  stepIndex: number;
+  stepProgress: number;
+  stanceFoot: 'leftFoot' | 'rightFoot';
+  swingFoot: 'leftFoot' | 'rightFoot';
+  stance: PathWalkFootWorldTarget;
+  swing: PathWalkFootWorldTarget;
+  hipWorldPos: [number, number, number];
+}
+
+/**
+ * Pure, scrub-safe world-space foot-lock solver for ANY keyframed walk path (straight or curved,
+ * Action Chain or manual keyframes). Locks the planted stance foot to a constant discrete world XZ
+ * footprint for the entire duration of each step until the opposite foot lands and takes over stance.
+ */
+export function evaluatePathWalkFootLockTargets(params: {
+  elapsedSec: number;
+  clipTotalSec: number;
+  stepDurationSec: number;
+  legLengthMeters: number;
+  leftAnkleRestY: number;
+  rightAnkleRestY: number;
+  halfStanceW: number;
+  reverse?: boolean;
+  swayScale?: number;
+  kneeLiftScale?: number;
+  forefootLengthMeters?: number;
+  blendWeight?: number;
+  /** Optional starting stance parity (0 = left starts planted, 1 = right starts planted) */
+  stepParityOffset?: 0 | 1;
+  /** Optional world position [x,y,z] of the foot already planted at t=0 (seamless exit from Step Over) */
+  initialStanceFootWorldPos?: [number, number, number];
+  /** Optional world position [x,y,z] of the rear foot lifting off at t=0 (seamless exit from Step Over) */
+  initialSwingFootWorldPos?: [number, number, number];
+  samplePathAtElapsedSec: (tSec: number) => PathWalkSample;
+}): PathWalkFootLockTargets {
+  const {
+    elapsedSec,
+    clipTotalSec,
+    stepDurationSec,
+    legLengthMeters,
+    leftAnkleRestY,
+    rightAnkleRestY,
+    halfStanceW,
+    reverse = false,
+    swayScale = 0.65,
+    kneeLiftScale = 1.0,
+    forefootLengthMeters,
+    blendWeight = 1,
+    stepParityOffset = 0,
+    initialStanceFootWorldPos,
+    initialSwingFootWorldPos,
+    samplePathAtElapsedSec,
+  } = params;
+
+  const effLeg = THREE.MathUtils.clamp(legLengthMeters, 0.24, 1.85);
+  const safeClipTotal = Math.max(0.05, clipTotalSec);
+  const safeStepDur = Math.max(0.18, stepDurationSec);
+  const clampedElapsed = THREE.MathUtils.clamp(elapsedSec, 0, safeClipTotal);
+  const forefootLen = THREE.MathUtils.clamp(forefootLengthMeters ?? effLeg * 0.14, 0.04, 0.18);
+
+  // Mid-stance centered step index:
+  //   k = 0 spans u ∈ [0.0, 0.5)  (first half-step from standing rest or previous step-over landing)
+  //   k = 1 spans u ∈ [0.5, 1.5)  (stance planted at t = 1*stepDur; hip passes directly over at u = 1.0)
+  //   k = N spans u ∈ [N-0.5, N]  (final stance planted right at t = N*stepDur = clipTotalSec)
+  const u = clampedElapsed / safeStepDur;
+  const uShifted = u + 0.5;
+  const k = Math.floor(uShifted);
+  const p = uShifted - k; // 0..1 inside step k (for k=0, p starts at 0.5)
+
+  const parity = (k + stepParityOffset) % 2;
+  const isLeftStance = parity === 0;
+  const stanceFoot: 'leftFoot' | 'rightFoot' = isLeftStance ? 'leftFoot' : 'rightFoot';
+  const swingFoot: 'leftFoot' | 'rightFoot' = isLeftStance ? 'rightFoot' : 'leftFoot';
+  const stanceSideSign = isLeftStance ? 1 : -1;
+  const swingSideSign = -stanceSideSign;
+  const stanceAnkleY = isLeftStance ? leftAnkleRestY : rightAnkleRestY;
+  const swingAnkleY = isLeftStance ? rightAnkleRestY : leftAnkleRestY;
+
+  const sampleFootprint = (
+    idx: number,
+    sideSign: number
+  ): { x: number; z: number; groundY: number; yawRad: number } => {
+    const tFoot = THREE.MathUtils.clamp(idx * safeStepDur, 0, safeClipTotal);
+    const pt = samplePathAtElapsedSec(tFoot);
+    const leftX = Math.cos(pt.yawRad);
+    const leftZ = -Math.sin(pt.yawRad);
+    return {
+      x: pt.xz[0] + leftX * sideSign * halfStanceW,
+      z: pt.xz[1] + leftZ * sideSign * halfStanceW,
+      groundY: pt.groundY,
+      yawRad: pt.yawRad,
+    };
+  };
+
+  // Planted stance footprint is 100% CONSTANT in world space for the entire step k
+  const defaultStanceFp = sampleFootprint(k, stanceSideSign);
+  const stanceFp =
+    k === 0 && initialStanceFootWorldPos
+      ? {
+          x: initialStanceFootWorldPos[0],
+          z: initialStanceFootWorldPos[2],
+          groundY: initialStanceFootWorldPos[1] - stanceAnkleY,
+          yawRad: defaultStanceFp.yawRad,
+        }
+      : defaultStanceFp;
+  const defaultSwingFromFp =
+    k === 0 ? sampleFootprint(0, swingSideSign) : sampleFootprint(k - 1, swingSideSign);
+  const swingFromFp =
+    k === 0 && initialSwingFootWorldPos
+      ? {
+          x: initialSwingFootWorldPos[0],
+          z: initialSwingFootWorldPos[2],
+          groundY: initialSwingFootWorldPos[1] - swingAnkleY,
+          yawRad: defaultSwingFromFp.yawRad,
+        }
+      : k === 1 && initialStanceFootWorldPos
+      ? {
+          x: initialStanceFootWorldPos[0],
+          z: initialStanceFootWorldPos[2],
+          groundY: initialStanceFootWorldPos[1] - swingAnkleY,
+          yawRad: defaultSwingFromFp.yawRad,
+        }
+      : defaultSwingFromFp;
+  const swingToFp = sampleFootprint(k + 1, swingSideSign);
+
+  // Smooth swing phase (for k=0, map p ∈ [0.5, 1.0] -> swingP ∈ [0, 1] so t=0 starts seamlessly at rest)
+  const swingP = k === 0 ? THREE.MathUtils.clamp((p - 0.5) * 2, 0, 1) : p;
+  const swingEasedP = swingP * swingP * (3 - 2 * swingP);
+  const swingX = swingFromFp.x + (swingToFp.x - swingFromFp.x) * swingEasedP;
+  const swingZ = swingFromFp.z + (swingToFp.z - swingFromFp.z) * swingEasedP;
+  const swingGroundY = swingFromFp.groundY + (swingToFp.groundY - swingFromFp.groundY) * swingEasedP;
+
+  // Stance foot roll: heel-strike -> flat sole -> toe-off
+  const flatStart = 0.14;
+  const flatEnd = 0.80;
+  let stancePitchDeg = 0;
+  if (!reverse) {
+    if (p < flatStart) {
+      if (k === 0) {
+        stancePitchDeg = 0;
+      } else {
+        const t = p / flatStart;
+        stancePitchDeg = THREE.MathUtils.lerp(-11, 0, t * t * (3 - 2 * t));
+      }
+    } else if (p <= flatEnd) {
+      stancePitchDeg = 0;
+    } else {
+      const t = (p - flatEnd) / (1 - flatEnd);
+      stancePitchDeg = THREE.MathUtils.lerp(0, 13, t * t * (3 - 2 * t));
+    }
+  } else {
+    if (p < flatStart) {
+      if (k === 0) {
+        stancePitchDeg = 0;
+      } else {
+        const t = p / flatStart;
+        stancePitchDeg = THREE.MathUtils.lerp(9, 0, t * t * (3 - 2 * t));
+      }
+    } else if (p <= flatEnd) {
+      stancePitchDeg = 0;
+    } else {
+      const t = (p - flatEnd) / (1 - flatEnd);
+      stancePitchDeg = THREE.MathUtils.lerp(0, -8, t * t * (3 - 2 * t));
+    }
+  }
+
+  const stancePitchRad = THREE.MathUtils.degToRad(Math.max(0, stancePitchDeg));
+  const stanceHeelLiftY = forefootLen * Math.sin(stancePitchRad);
+  const stanceY = stanceFp.groundY + stanceAnkleY + stanceHeelLiftY;
+
+  // Swing foot ground clearance arc (zero lift if swingFrom === swingTo at clip end)
+  const swingHorizTravel = Math.hypot(swingToFp.x - swingFromFp.x, swingToFp.z - swingFromFp.z);
+  const swingLiftGain = THREE.MathUtils.clamp(swingHorizTravel / Math.max(0.18, effLeg * 0.45), 0.15, 1.0);
+  const swingClearPeak =
+    THREE.MathUtils.clamp(
+      effLeg * 0.14 * THREE.MathUtils.clamp(kneeLiftScale, 0.5, 1.7),
+      0.045,
+      effLeg * 0.34
+    ) * swingLiftGain;
+  const swingLiftEnv = Math.pow(Math.max(0, Math.sin(Math.PI * swingP)), 0.88);
+  const swingY = swingGroundY + swingAnkleY + swingClearPeak * swingLiftEnv;
+
+  let swingPitchDeg = 0;
+  if (!reverse) {
+    const startPitch = k === 0 ? 0 : 13;
+    if (swingP < 0.45) {
+      const t = swingP / 0.45;
+      swingPitchDeg = THREE.MathUtils.lerp(startPitch, -4, t * t * (3 - 2 * t));
+    } else {
+      const t = (swingP - 0.45) / 0.55;
+      swingPitchDeg = THREE.MathUtils.lerp(-4, -11, t * t * (3 - 2 * t));
+    }
+  } else {
+    const startPitch = k === 0 ? 0 : -8;
+    if (swingP < 0.45) {
+      const t = swingP / 0.45;
+      swingPitchDeg = THREE.MathUtils.lerp(startPitch, 2, t * t * (3 - 2 * t));
+    } else {
+      const t = (swingP - 0.45) / 0.55;
+      swingPitchDeg = THREE.MathUtils.lerp(2, 9, t * t * (3 - 2 * t));
+    }
+  }
+
+  // Live pelvis position along the keyframed path + lateral weight shift + Pythagorean reach safety
+  const curPt = samplePathAtElapsedSec(clampedElapsed);
+  const curLeftX = Math.cos(curPt.yawRad);
+  const curLeftZ = -Math.sin(curPt.yawRad);
+  const maxHipShift = THREE.MathUtils.clamp(
+    0.036 * (effLeg / 0.78) * THREE.MathUtils.clamp(0.45 + swayScale * 0.55, 0.35, 1.35),
+    0.015,
+    0.068
+  );
+  const hipLat = stanceSideSign * maxHipShift * Math.sin(Math.PI * p);
+  let hipX = curPt.xz[0] + curLeftX * hipLat;
+  let hipZ = curPt.xz[1] + curLeftZ * hipLat;
+
+  // Keep pelvis inside geometric reach of the planted stance foot so the foot NEVER slips
+  const safeReach = effLeg * 0.955;
+  const minHipAboveAnkle = effLeg * 0.73;
+  const maxAthleticHoriz = Math.sqrt(
+    Math.max(0.04, safeReach * safeReach - minHipAboveAnkle * minHipAboveAnkle)
+  );
+  const hdx = hipX - stanceFp.x;
+  const hdz = hipZ - stanceFp.z;
+  const horizToStance = Math.hypot(hdx, hdz);
+  if (horizToStance > maxAthleticHoriz * 0.94 && horizToStance > 1e-4) {
+    const clampScale = (maxAthleticHoriz * 0.94) / horizToStance;
+    hipX = stanceFp.x + hdx * clampScale;
+    hipZ = stanceFp.z + hdz * clampScale;
+  }
+
+  const finalHoriz = Math.hypot(hipX - stanceFp.x, hipZ - stanceFp.z);
+  const maxGeomH = Math.sqrt(Math.max(0.04, safeReach * safeReach - finalHoriz * finalHoriz));
+  const standHipAboveAnkle = effLeg * 0.935;
+  const contactDip = effLeg * 0.042 * (1 - Math.sin(Math.PI * p));
+  const desiredHipAboveAnkle = Math.min(maxGeomH * 0.985, standHipAboveAnkle - contactDip);
+  const hipY = stanceFp.groundY + stanceAnkleY + desiredHipAboveAnkle;
+
+  const w = THREE.MathUtils.clamp(blendWeight, 0, 1);
+
+  return {
+    stepIndex: k,
+    stepProgress: p,
+    stanceFoot,
+    swingFoot,
+    stance: {
+      worldPos: [stanceFp.x, stanceY, stanceFp.z],
+      anklePitchDeg: stancePitchDeg,
+      weight: w,
+    },
+    swing: {
+      worldPos: [swingX, swingY, swingZ],
+      anklePitchDeg: swingPitchDeg,
+      weight: w,
+    },
+    hipWorldPos: [hipX, hipY, hipZ],
+  };
+}
+
+/**
+ * Scrub-safe runtime grounded walk foot-locking pass for keyframed / curved Action Chain walks.
+ * Locks the planted stance foot to its exact discrete world XZ footprint for the entire step
+ * with dead-flat sole alignment until the opposite foot lands and takes over stance.
+ */
+export function applyPathWalkFootLock(options: {
+  resolver: BoneResolver;
+  elapsedSec: number;
+  clipTotalSec: number;
+  stepDurationSec: number;
+  legLengthMeters: number;
+  reverse?: boolean;
+  swayScale?: number;
+  kneeLiftScale?: number;
+  blendWeight?: number;
+  stepParityOffset?: 0 | 1;
+  initialStanceFootWorldPos?: [number, number, number];
+  initialSwingFootWorldPos?: [number, number, number];
+  samplePathAtElapsedSec: (tSec: number) => PathWalkSample;
+  footRestMetrics?: {
+    leftAnkleRestY: number | null;
+    rightAnkleRestY: number | null;
+    leftFootRestCharQuat: THREE.Quaternion | null;
+    rightFootRestCharQuat: THREE.Quaternion | null;
+  } | null;
+}): PathWalkFootLockTargets | null {
+  const {
+    resolver,
+    elapsedSec,
+    clipTotalSec,
+    stepDurationSec,
+    legLengthMeters,
+    reverse = false,
+    swayScale = 0.65,
+    kneeLiftScale = 1.0,
+    blendWeight = 1,
+    stepParityOffset = 0,
+    initialStanceFootWorldPos,
+    initialSwingFootWorldPos,
+    samplePathAtElapsedSec,
+    footRestMetrics,
+  } = options;
+
+  const w = THREE.MathUtils.clamp(blendWeight, 0, 1);
+  if (w <= 0.01) return null;
+
+  const hipsNode = resolver.resolveBone('hips') ?? resolver.resolveBone('spine');
+  if (!hipsNode) return null;
+
+  resolver.charRoot.updateMatrixWorld(true);
+  resolver.charRoot.getWorldScale(_wfRootScale);
+  const scaleY =
+    Number.isFinite(_wfRootScale.y) && Math.abs(_wfRootScale.y) > 1e-4
+      ? Math.abs(_wfRootScale.y)
+      : 1;
+
+  const effLeg = THREE.MathUtils.clamp(legLengthMeters * scaleY, 0.24, 1.85);
+  const fallbackAnkleY = THREE.MathUtils.clamp(effLeg * 0.10, 0.03, 0.13);
+  const leftAnkleRestY =
+    typeof footRestMetrics?.leftAnkleRestY === 'number'
+      ? footRestMetrics.leftAnkleRestY * scaleY
+      : fallbackAnkleY;
+  const rightAnkleRestY =
+    typeof footRestMetrics?.rightAnkleRestY === 'number'
+      ? footRestMetrics.rightAnkleRestY * scaleY
+      : fallbackAnkleY;
+
+  const lUpper = resolver.resolveBone('leftUpperLeg');
+  const rUpper = resolver.resolveBone('rightUpperLeg');
+  let halfStanceW = THREE.MathUtils.clamp(effLeg * 0.13, 0.06, 0.16);
+  if (lUpper && rUpper) {
+    lUpper.getWorldPosition(_wfUpperPos);
+    rUpper.getWorldPosition(_wfFootTarget);
+    const measuredSpan = Math.hypot(
+      _wfUpperPos.x - _wfFootTarget.x,
+      _wfUpperPos.z - _wfFootTarget.z
+    );
+    if (measuredSpan > 0.06 && measuredSpan < effLeg * 0.8) {
+      halfStanceW = THREE.MathUtils.clamp(measuredSpan * 0.52, 0.055, 0.22);
+    }
+  }
+
+  const leftIkLen = measureWorldLimbChainLength(
+    resolver,
+    FULL_BODY_LIMB_CHAINS.leftFoot,
+    Math.max(0.2, effLeg - leftAnkleRestY)
+  );
+  const rightIkLen = measureWorldLimbChainLength(
+    resolver,
+    FULL_BODY_LIMB_CHAINS.rightFoot,
+    Math.max(0.2, effLeg - rightAnkleRestY)
+  );
+  const ikLegLen = Math.min(leftIkLen, rightIkLen);
+
+  const targets = evaluatePathWalkFootLockTargets({
+    elapsedSec,
+    clipTotalSec,
+    stepDurationSec,
+    legLengthMeters: ikLegLen,
+    leftAnkleRestY,
+    rightAnkleRestY,
+    halfStanceW,
+    reverse,
+    swayScale,
+    kneeLiftScale,
+    blendWeight: w,
+    stepParityOffset,
+    initialStanceFootWorldPos,
+    initialSwingFootWorldPos,
+    samplePathAtElapsedSec,
+  });
+
+  const stanceChain = FULL_BODY_LIMB_CHAINS[targets.stanceFoot];
+  const swingChain = FULL_BODY_LIMB_CHAINS[targets.swingFoot];
+  const stanceUpper = resolver.resolveBone(stanceChain.upperRole);
+  const stanceFootNode = resolver.resolveBone(stanceChain.endRole);
+  const swingUpper = resolver.resolveBone(swingChain.upperRole);
+  const swingFootNode = resolver.resolveBone(swingChain.endRole);
+  const stanceIkLen = targets.stanceFoot === 'leftFoot' ? leftIkLen : rightIkLen;
+  const swingIkLen = targets.swingFoot === 'leftFoot' ? leftIkLen : rightIkLen;
+
+  // 1) Shift pelvis smoothly over planted stance foot with exact bone-chain vertical arc
+  hipsNode.getWorldPosition(_wfHipPos);
+  let upperOffsetY = 0;
+  if (stanceUpper) {
+    stanceUpper.getWorldPosition(_wfUpperPos);
+    upperOffsetY = THREE.MathUtils.clamp(
+      _wfUpperPos.y - _wfHipPos.y,
+      -stanceIkLen * 0.25,
+      stanceIkLen * 0.15
+    );
+  }
+  const desiredHipY = targets.hipWorldPos[1] - upperOffsetY;
+  _wfTargetHipWorld.set(
+    THREE.MathUtils.lerp(_wfHipPos.x, targets.hipWorldPos[0], w),
+    THREE.MathUtils.lerp(_wfHipPos.y, desiredHipY, w),
+    THREE.MathUtils.lerp(_wfHipPos.z, targets.hipWorldPos[2], w)
+  );
+  if (hipsNode.parent) {
+    hipsNode.parent.updateMatrixWorld(true);
+    if (Math.abs(hipsNode.parent.matrixWorld.determinant()) > 1e-8) {
+      _wfParentMatInv.copy(hipsNode.parent.matrixWorld).invert();
+      _wfTargetHipWorld.applyMatrix4(_wfParentMatInv);
+      if (
+        Number.isFinite(_wfTargetHipWorld.x) &&
+        Number.isFinite(_wfTargetHipWorld.y) &&
+        Number.isFinite(_wfTargetHipWorld.z)
+      ) {
+        hipsNode.position.copy(_wfTargetHipWorld);
+      }
+    }
+  } else {
+    hipsNode.position.copy(_wfTargetHipWorld);
+  }
+  resolver.charRoot.updateMatrixWorld(true);
+  resolver.charRoot.getWorldQuaternion(_wfCharWorldQuat);
+
+  // 2) Lock planted stance foot to exact world footprint + dead-flat sole
+  if (stanceUpper && stanceFootNode) {
+    _wfFootTarget.set(
+      targets.stance.worldPos[0],
+      targets.stance.worldPos[1],
+      targets.stance.worldPos[2]
+    );
+    stanceUpper.getWorldPosition(_wfUpperPos);
+    const dx = _wfFootTarget.x - _wfUpperPos.x;
+    const dy = _wfFootTarget.y - _wfUpperPos.y;
+    const dz = _wfFootTarget.z - _wfUpperPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const maxReach = stanceIkLen * 0.985;
+    if (dist > maxReach && dist > 1e-4) {
+      const s = maxReach / dist;
+      _wfFootTarget.set(
+        _wfUpperPos.x + dx * s,
+        Math.max(targets.stance.worldPos[1] - 0.04, _wfUpperPos.y + dy * s),
+        _wfUpperPos.z + dz * s
+      );
+    }
+    const stanceRestQuat =
+      targets.stanceFoot === 'leftFoot'
+        ? footRestMetrics?.leftFootRestCharQuat
+        : footRestMetrics?.rightFootRestCharQuat;
+    solveLiveTwoBoneLimbIK(resolver, stanceChain, _wfFootTarget, {
+      intent: 'neutral',
+      weight: w,
+      anklePitchDeg: stanceRestQuat ? 0 : targets.stance.anklePitchDeg,
+    });
+    if (stanceRestQuat) {
+      applyFlatFootWorldOrientation(
+        stanceFootNode,
+        _wfCharWorldQuat,
+        stanceRestQuat,
+        targets.stance.anklePitchDeg,
+        w
+      );
+    }
+  }
+
+  // 3) Arc swing foot cleanly toward the next discrete world footprint
+  if (swingUpper && swingFootNode) {
+    _wfSwingTarget.set(
+      targets.swing.worldPos[0],
+      targets.swing.worldPos[1],
+      targets.swing.worldPos[2]
+    );
+    swingUpper.getWorldPosition(_wfUpperPos);
+    const sdx = _wfSwingTarget.x - _wfUpperPos.x;
+    const sdy = _wfSwingTarget.y - _wfUpperPos.y;
+    const sdz = _wfSwingTarget.z - _wfUpperPos.z;
+    const sdist = Math.hypot(sdx, sdy, sdz);
+    const maxSwingReach = swingIkLen * 0.975;
+    if (sdist > maxSwingReach && sdist > 1e-4) {
+      const s = maxSwingReach / sdist;
+      _wfSwingTarget.set(
+        _wfUpperPos.x + sdx * s,
+        _wfUpperPos.y + sdy * s,
+        _wfUpperPos.z + sdz * s
+      );
+    }
+    const swingRestQuat =
+      targets.swingFoot === 'leftFoot'
+        ? footRestMetrics?.leftFootRestCharQuat
+        : footRestMetrics?.rightFootRestCharQuat;
+    solveLiveTwoBoneLimbIK(resolver, swingChain, _wfSwingTarget, {
+      intent: 'neutral',
+      weight: w,
+      poleCharOverride: [swingChain.sideSign * 0.06, 0.25, 0.96],
+      anklePitchDeg: swingRestQuat ? 0 : targets.swing.anklePitchDeg,
+    });
+    if (swingRestQuat) {
+      applyFlatFootWorldOrientation(
+        swingFootNode,
+        _wfCharWorldQuat,
+        swingRestQuat,
+        targets.swing.anklePitchDeg,
+        w
+      );
+    }
+  }
+
+  return targets;
+}
+
+const _pkCharQuat = new THREE.Quaternion();
+const _pkLocalFoot = new THREE.Vector3();
+const _pkFootTarget = new THREE.Vector3();
+const _pkHandTarget = new THREE.Vector3();
+const _pkShoulderPos = new THREE.Vector3();
+const _pkHandPos = new THREE.Vector3();
+const _pkHipsWorld = new THREE.Vector3();
+const _pkHipsParentInv = new THREE.Matrix4();
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Evaluates deterministic, scrub-safe IK blend weights across a Pick Up span (progressU in 0..1):
+ * - `handWeight`: ramps 0->1 descending to prop, holds 1.0 across grasp closure, ramps 1->0 while standing up.
+ * - `footWeight`: locks both feet firmly flat on the ground through the entire squat & stand-up.
+ */
+export function evaluatePickUpReachWeights(
+  progressU: number,
+  grabU = 0.48
+): { handWeight: number; footWeight: number } {
+  const u = THREE.MathUtils.clamp(progressU, 0, 1);
+  const g = THREE.MathUtils.clamp(grabU, 0.25, 0.7);
+  const reachFullStart = Math.max(0.24, g - 0.12);
+  const reachHoldEnd = Math.min(0.68, g + 0.06);
+  const reachFadeEnd = Math.min(0.86, g + 0.30);
+
+  const handIn = smoothstep01(0.10, reachFullStart, u);
+  const handOut = 1 - smoothstep01(reachHoldEnd, reachFadeEnd, u);
+  const handWeight = THREE.MathUtils.clamp(Math.min(handIn, handOut), 0, 1);
+
+  const footIn = smoothstep01(0.02, 0.12, u);
+  const footOut = 1 - smoothstep01(0.88, 0.98, u);
+  const footWeight = THREE.MathUtils.clamp(Math.min(footIn, footOut), 0, 1);
+
+  return { handWeight, footWeight };
+}
+
+/**
+ * Live 2-bone Pick Up Reach + Grounded Squat Foot-Lock IK:
+ * 1) Keeps both feet planted cleanly at exact stance XZ on `groundY` throughout the squat & stand-up.
+ * 2) Adaptively deepens the hips slightly if a tall rig reaches for a very low ground rock.
+ * 3) Solves live 2-bone arm IK (with auto-clavicle) so the palm physically touches `targetWorldPos`
+ *    at `grabU` with zero gap and zero floating rock.
+ */
+export function applyPickUpReachIK(options: {
+  resolver: BoneResolver;
+  handSide: 'left' | 'right';
+  targetWorldPos: [number, number, number];
+  progressU: number;
+  grabU?: number;
+  groundY: number;
+  keepFeetPlanted?: boolean;
+  autoClavicle?: boolean;
+  footRestMetrics?: {
+    leftAnkleRestY?: number | null;
+    rightAnkleRestY?: number | null;
+    leftFootRestCharQuat?: THREE.Quaternion | null;
+    rightFootRestCharQuat?: THREE.Quaternion | null;
+  } | null;
+}): { handWeight: number; footWeight: number; handErrorMeters: number } {
+  const {
+    resolver,
+    handSide,
+    targetWorldPos,
+    progressU,
+    grabU = 0.48,
+    groundY,
+    keepFeetPlanted = true,
+    autoClavicle = true,
+    footRestMetrics,
+  } = options;
+
+  const { handWeight, footWeight } = evaluatePickUpReachWeights(progressU, grabU);
+  if (handWeight < 0.005 && (!keepFeetPlanted || footWeight < 0.005)) {
+    return { handWeight, footWeight, handErrorMeters: 0 };
+  }
+
+  resolver.charRoot.updateMatrixWorld(true);
+  resolver.charRoot.getWorldQuaternion(_pkCharQuat);
+  const charRootPos = resolver.charRoot.position;
+  const rootScaleY = Math.max(0.25, resolver.charRoot.scale.y || 1);
+
+  const handPinId: StoryLimbPinId = handSide === 'left' ? 'leftHand' : 'rightHand';
+  const handChain = FULL_BODY_LIMB_CHAINS[handPinId];
+  _pkHandTarget.set(targetWorldPos[0], targetWorldPos[1], targetWorldPos[2]);
+
+  // 1) Adaptive full-body squat & torso-hinge assist:
+  //    When a low ground rock is beyond standing arm reach, naturally hinge the spine forward
+  //    and lower/shift the pelvis over the front foot so the shoulder enters comfortable arm reach
+  //    on ANY character height or rock size!
+  if (handWeight > 0.01) {
+    const upperArm = resolver.resolveBone(handChain.upperRole);
+    const hipsNode = resolver.resolveBone('hips');
+    const spineNode = resolver.resolveBone('spine');
+    if (upperArm && hipsNode && hipsNode.parent) {
+      const armLen = measureWorldLimbChainLength(resolver, handChain, 0.56 * rootScaleY);
+      const comfortableReach = Math.max(0.25, armLen * 0.92);
+
+      // Step 1a: Natural forward torso hinge (lowers shoulder AND brings it forward over the rock)
+      upperArm.getWorldPosition(_pkShoulderPos);
+      let distToTarget = _pkShoulderPos.distanceTo(_pkHandTarget);
+      if (distToTarget > comfortableReach && spineNode) {
+        const excess = distToTarget - comfortableReach;
+        const extraPitchDeg = THREE.MathUtils.clamp(excess * 78, 0, 34) * handWeight;
+        if (resolver.applyAdditiveCharAngles) {
+          resolver.applyAdditiveCharAngles('spine', [extraPitchDeg * 0.6, 0, 0]);
+          resolver.applyAdditiveCharAngles('chest', [extraPitchDeg * 0.4, 0, 0]);
+        } else {
+          spineNode.rotation.x += THREE.MathUtils.degToRad(extraPitchDeg);
+        }
+        resolver.charRoot.updateMatrixWorld(true);
+        upperArm.getWorldPosition(_pkShoulderPos);
+        distToTarget = _pkShoulderPos.distanceTo(_pkHandTarget);
+      }
+
+      // Step 1b: Adaptive pelvis squat drop + slight forward shift toward the rock
+      if (distToTarget > comfortableReach) {
+        const deficit = distToTarget - comfortableReach;
+        const dyNeeded = Math.max(0, _pkShoulderPos.y - _pkHandTarget.y - comfortableReach * 0.72);
+        const dropWorld = Math.min(0.28 * rootScaleY, Math.max(deficit * 0.85, dyNeeded)) * handWeight;
+
+        const hDx = _pkHandTarget.x - _pkShoulderPos.x;
+        const hDz = _pkHandTarget.z - _pkShoulderPos.z;
+        const hDist = Math.hypot(hDx, hDz);
+        const fwdShift =
+          hDist > 0.04 ? Math.min(0.14 * rootScaleY, deficit * 0.45, hDist * 0.45) * handWeight : 0;
+
+        if (dropWorld > 0.002 || fwdShift > 0.002) {
+          hipsNode.getWorldPosition(_pkHipsWorld);
+          _pkHipsWorld.y = Math.max(groundY + 0.30 * rootScaleY, _pkHipsWorld.y - dropWorld);
+          if (fwdShift > 0.002 && hDist > 0.04) {
+            _pkHipsWorld.x += (hDx / hDist) * fwdShift;
+            _pkHipsWorld.z += (hDz / hDist) * fwdShift;
+          }
+          hipsNode.parent.updateMatrixWorld(true);
+          _pkHipsParentInv.copy(hipsNode.parent.matrixWorld).invert();
+          hipsNode.position.copy(_pkHipsWorld).applyMatrix4(_pkHipsParentInv);
+          resolver.charRoot.updateMatrixWorld(true);
+        }
+      }
+    }
+  }
+
+  // 2) Plant both feet cleanly flat on the ground at natural stance XZ (lead foot slightly forward)
+  if (keepFeetPlanted && footWeight > 0.01) {
+    const leftAnkleH =
+      typeof footRestMetrics?.leftAnkleRestY === 'number'
+        ? footRestMetrics.leftAnkleRestY * rootScaleY
+        : 0.06 * rootScaleY;
+    const rightAnkleH =
+      typeof footRestMetrics?.rightAnkleRestY === 'number'
+        ? footRestMetrics.rightAnkleRestY * rootScaleY
+        : 0.06 * rootScaleY;
+    const stanceHalfWidth = 0.115 * rootScaleY;
+    const leadZ = 0.045 * rootScaleY;
+    const trailZ = -0.045 * rootScaleY;
+
+    // In Three.js character space (+Z forward, +Y up), +X is character LEFT and -X is character RIGHT
+    const footSpecs: Array<{
+      pinId: 'leftFoot' | 'rightFoot';
+      localX: number;
+      localZ: number;
+      ankleH: number;
+      restQuat?: THREE.Quaternion | null;
+    }> = [
+      {
+        pinId: 'leftFoot',
+        localX: stanceHalfWidth,
+        localZ: handSide === 'left' ? leadZ : trailZ,
+        ankleH: leftAnkleH,
+        restQuat: footRestMetrics?.leftFootRestCharQuat,
+      },
+      {
+        pinId: 'rightFoot',
+        localX: -stanceHalfWidth,
+        localZ: handSide === 'right' ? leadZ : trailZ,
+        ankleH: rightAnkleH,
+        restQuat: footRestMetrics?.rightFootRestCharQuat,
+      },
+    ];
+
+    for (const fs of footSpecs) {
+      const chain = FULL_BODY_LIMB_CHAINS[fs.pinId];
+      const footNode = resolver.resolveBone(chain.endRole);
+      if (!footNode) continue;
+      _pkLocalFoot.set(fs.localX, 0, fs.localZ).applyQuaternion(_pkCharQuat);
+      _pkFootTarget.set(
+        charRootPos.x + _pkLocalFoot.x,
+        groundY + fs.ankleH,
+        charRootPos.z + _pkLocalFoot.z
+      );
+      solveLiveTwoBoneLimbIK(resolver, chain, _pkFootTarget, {
+        intent: 'neutral',
+        weight: footWeight,
+        poleCharOverride: [chain.sideSign * 0.14, 0.22, 0.96],
+      });
+      if (fs.restQuat) {
+        applyFlatFootWorldOrientation(footNode, _pkCharQuat, fs.restQuat, 0, footWeight);
+      }
+    }
+  }
+
+  // 3) Live 2-bone Hand-to-Prop Reach IK (pulls palm physically onto the rock's exact world XYZ!)
+  let handErrorMeters = 0;
+  if (handWeight > 0.01) {
+    solveLiveTwoBoneLimbIK(resolver, handChain, _pkHandTarget, {
+      autoClavicle,
+      intent: 'neutral',
+      weight: handWeight,
+    });
+    const endHand = resolver.resolveBone(handChain.endRole);
+    if (endHand) {
+      resolver.charRoot.updateMatrixWorld(true);
+      endHand.getWorldPosition(_pkHandPos);
+      handErrorMeters = _pkHandPos.distanceTo(_pkHandTarget);
+    }
+  }
+
+  return { handWeight, footWeight, handErrorMeters };
+}
+

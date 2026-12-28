@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Armchair,
   ArrowRight,
+  ArrowUpDown,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -16,12 +17,15 @@ import {
   MapPin,
   Navigation,
   Play,
+  Plus,
   RotateCcw,
   RotateCw,
   Route,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   StoryPinAnchorPart,
@@ -35,6 +39,8 @@ import type {
   StorySceneItem,
   StorySceneState,
   StorySeatSpotPreset,
+  StoryVerticalConnector,
+  StoryVerticalConnectorKind,
   StoryWalkGaitSettings,
 } from '../../../types/maker';
 import {
@@ -58,6 +64,16 @@ import {
   resolveSeatSpotLocalX,
 } from '../storyPropDefaults';
 import {
+  getObjectCapabilityDef,
+  getObjectCapabilityLiveState,
+  OBSTACLE_MODE_SHORT_LABELS,
+  resolveObstacleCrossingMode,
+} from '../storyObjectCapabilities';
+import {
+  capabilityToVerticalConnectorKind,
+  VERTICAL_CONNECTOR_DEFS,
+} from '../storyVerticalConnector';
+import {
   DEFAULT_STORY_WALK_GAIT,
   getWalkGaitPresetById,
   normalizeWalkGait,
@@ -65,7 +81,12 @@ import {
 import { evaluateLayeredItemTransform } from '../storyLayerCurveHelpers';
 import { clampNum } from '../storyHelpers';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
-import type { StoryActionDesignerId } from '../storyActionDesigner';
+import {
+  loadStoryActionPresetOverrides,
+  STORY_ACTION_DEFAULTS_EVENT,
+  type StoryActionDesignerId,
+  type StoryActionDesignerParams,
+} from '../storyActionDesigner';
 import type { StageSenseScannedTarget } from '../storyStageSense';
 import { findStageSenseObstaclesAlongPath } from '../storyStageSenseBridge';
 
@@ -73,12 +94,12 @@ export interface StoryLeftPinPathTabProps {
   sceneState: StorySceneState;
   activeCharacter: StorySceneItem | null;
   pinPlan: StoryPinPathPlan | null;
-  pinClickMode: 'none' | 'placeRed' | 'addWaypoint';
+  pinClickMode: 'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd';
   selectedPinTarget?: 'none' | 'green' | 'red';
   onSelectPinTarget?: (target: 'none' | 'green' | 'red') => void;
   onInitOrUpdatePlan: (charId: string, patch?: Partial<StoryPinPathPlan>) => void;
   onDeletePlan: (charId: string) => void;
-  onSetPinClickMode: (mode: 'none' | 'placeRed' | 'addWaypoint') => void;
+  onSetPinClickMode: (mode: 'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd') => void;
   onSnapRedToPropTop: (charId: string, propId: string) => void;
   onMatchRedFrontToCamera: (charId: string) => void;
   onProcessPinPath: (charId: string) => void;
@@ -118,6 +139,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
   const { hoverBind } = useStoryToolHelp();
   const [openTip, setOpenTip] = useState<string | null>(null);
   const [openCustomGait, setOpenCustomGait] = useState(false);
+  const [openGlobalObstacleDefault, setOpenGlobalObstacleDefault] = useState(false);
+  const [openVerticalConnector, setOpenVerticalConnector] = useState(false);
   const toggleTip = (id: string) => setOpenTip((cur) => (cur === id ? null : id));
 
   const renderTipBtn = (id: string, label: string) => (
@@ -176,6 +199,37 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
     [stepOverObstacles, stageSensePathObstacles]
   );
 
+  const obstacleCapabilities = useMemo(() => {
+    const map: Record<
+      string,
+      { capability?: import('../../../types/maker').StoryObjectInteractionCapability; capabilityActive?: boolean }
+    > = {};
+    for (const prop of propsInScene) {
+      const setup = resolveEffectivePropSetup(prop);
+      if (setup?.capability) {
+        map[prop.id] = {
+          capability: setup.capability,
+          capabilityActive: setup.capabilityActive,
+        };
+      }
+    }
+    return map;
+  }, [propsInScene]);
+
+  const [savedActionDefaults, setSavedActionDefaults] = useState<
+    Partial<Record<StoryActionDesignerId, StoryActionDesignerParams>>
+  >(() => loadStoryActionPresetOverrides());
+
+  useEffect(() => {
+    const syncDefaults = () => setSavedActionDefaults(loadStoryActionPresetOverrides());
+    window.addEventListener(STORY_ACTION_DEFAULTS_EVENT, syncDefaults);
+    window.addEventListener('storage', syncDefaults);
+    return () => {
+      window.removeEventListener(STORY_ACTION_DEFAULTS_EVENT, syncDefaults);
+      window.removeEventListener('storage', syncDefaults);
+    };
+  }, []);
+
   const previewSummary = useMemo(() => {
     if (!activeCharacter || !pinPlan) return null;
     const metrics = measureCharacterPinMetrics
@@ -198,6 +252,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       metrics,
       targetBounds,
       stepOverObstacles: combinedStepOverObstacles,
+      obstacleCapabilities,
+      actionDesignerOverrides: savedActionDefaults,
       sampleGroundY: getSurfaceHeightBelow
         ? (x, z) => getSurfaceHeightBelow(x, z, 20, activeCharacter.id)
         : undefined,
@@ -209,6 +265,8 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
     measureCharacterPinMetrics,
     measureItemBounds,
     combinedStepOverObstacles,
+    obstacleCapabilities,
+    savedActionDefaults,
     getSurfaceHeightBelow,
   ]);
 
@@ -225,7 +283,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
       <div className="p-3 rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] space-y-2.5">
         <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454]">
           <Route size={13} />
-          <span>Contact Pinning &amp; Path Blocking</span>
+          <span>Action Chain &amp; Contact Pinning</span>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-700 dark:text-[#C4D6CA]">
           Pin a <strong>Green Cross (F/B/L/R)</strong> onto any character&apos;s butt, pelvis, or
@@ -268,7 +326,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           <div className="min-w-0">
             <div className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#F3C454] flex items-center gap-1">
               <Route size={12} />
-              <span className="truncate">Walk Designer &amp; Pin Path</span>
+              <span className="truncate">Action Chain &amp; Walk Designer</span>
             </div>
             <div className="text-[10px] text-slate-600 dark:text-[#9CB0A3] truncate">
               Hidden in Play Show / Render
@@ -756,6 +814,99 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               </label>
             ))}
           </div>
+          {/* One-tap contextual prompt when the Red target prop has a live Action Capability */}
+          {(() => {
+            if (!pinPlan.redTargetItemId) return null;
+            const redProp = propsInScene.find((p) => p.id === pinPlan.redTargetItemId);
+            const redSetup = resolveEffectivePropSetup(redProp);
+            if (!redProp || !redSetup?.capability || redSetup.capabilityActive === false) return null;
+            const capDef = getObjectCapabilityDef(redSetup.capability);
+            if (!capDef) return null;
+
+            const climbKind = capabilityToVerticalConnectorKind(redSetup.capability);
+            const suggestedEndAction: StoryPinEndAction | null =
+              redSetup.capability === 'pickup'
+                ? 'pickUp'
+                : redSetup.capability === 'throwable'
+                ? 'throw'
+                : redSetup.capability === 'sit'
+                ? 'sit'
+                : null;
+
+            const showEndActionPrompt =
+              suggestedEndAction !== null && pinPlan.endAction !== suggestedEndAction;
+            const showClimbPrompt =
+              climbKind !== null &&
+              (!pinPlan.verticalConnector?.enabled || pinPlan.verticalConnector.kind !== climbKind);
+
+            if (!showEndActionPrompt && !showClimbPrompt) return null;
+
+            return (
+              <div className="mt-1 p-2 rounded-lg bg-[#11271A] border border-[#4ADE80]/55 flex items-center justify-between gap-2">
+                <span className="text-[9.5px] font-bold text-[#DCE8DC] leading-snug min-w-0">
+                  <strong className="text-[#4ADE80]">{redProp.name}</strong> is marked{' '}
+                  <strong className="text-[#F3C454]">{capDef.shortLabel}</strong>
+                </span>
+                {showEndActionPrompt && suggestedEndAction && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      update({
+                        endAction: suggestedEndAction,
+                        ...(suggestedEndAction === 'pickUp' || suggestedEndAction === 'throw'
+                          ? {
+                              anchorPart: 'feet',
+                              ...(redSetup.pickupHeight ? { pickupHeight: redSetup.pickupHeight } : {}),
+                              ...(suggestedEndAction === 'throw' && redSetup.throwDistance
+                                ? { throwDistance: redSetup.throwDistance }
+                                : {}),
+                            }
+                          : {}),
+                      })
+                    }
+                    className="px-2 py-1 rounded bg-[#4ADE80] text-[#07140C] font-black text-[9px] whitespace-nowrap shrink-0 hover:brightness-105"
+                  >
+                    {suggestedEndAction === 'pickUp'
+                      ? 'Set Pick Up'
+                      : suggestedEndAction === 'throw'
+                      ? 'Set Pick Up → Throw'
+                      : 'Switch to Sit'}
+                  </button>
+                )}
+                {!showEndActionPrompt && showClimbPrompt && climbKind && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const vDef = VERTICAL_CONNECTOR_DEFS[climbKind];
+                      const sp: [number, number, number] = [...pinPlan.redTargetPos];
+                      const ep: [number, number, number] = [
+                        sp[0],
+                        Number((sp[1] + 2.2).toFixed(2)),
+                        sp[2],
+                      ];
+                      update({
+                        endAction: 'stand',
+                        anchorPart: 'feet',
+                        verticalConnector: {
+                          enabled: true,
+                          kind: climbKind,
+                          startPoint: sp,
+                          endPoint: ep,
+                          mantleOntoTop: vDef.defaultMantle,
+                          pauseBeforeClimbSec: 0.15,
+                          speedMultiplier: 1.0,
+                        },
+                      });
+                      setOpenVerticalConnector(true);
+                    }}
+                    className="px-2 py-1 rounded bg-[#A78BFA] text-[#0B071A] font-black text-[9px] whitespace-nowrap shrink-0 hover:brightness-105"
+                  >
+                    Add {VERTICAL_CONNECTOR_DEFS[climbKind].shortLabel} Climb
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
         </>
@@ -780,105 +931,99 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
         )}
 
         {!isQuickMove && (
-          <div className="grid grid-cols-4 gap-1" {...hoverBind('pinWalkAndSit')}>
-          {(
-            [
-              { id: 'sit', label: 'Sit', icon: Armchair },
-              { id: 'stand', label: 'Stand', icon: Footprints },
-              { id: 'pickUp', label: 'Pick Up', icon: Hand },
-              { id: 'throw', label: 'Throw', icon: Send },
-            ] as { id: StoryPinEndAction; label: string; icon: typeof Armchair }[]
-          ).map((act) => {
-            const Icon = act.icon;
-            return (
-              <button
-                key={act.id}
-                type="button"
-                onClick={() => {
-                  const targetProp = pinPlan.redTargetItemId
-                    ? propsInScene.find((p) => p.id === pinPlan.redTargetItemId) ?? null
-                    : null;
-                  const propSetup = resolveEffectivePropSetup(targetProp);
-                  if (act.id === 'stand') {
-                    const gy = getSurfaceHeightBelow
-                      ? getSurfaceHeightBelow(
-                          pinPlan.redTargetPos[0],
-                          pinPlan.redTargetPos[2],
-                          20,
-                          activeCharacter.id
-                        )
-                      : 0;
-                    update({
-                      endAction: 'stand',
-                      anchorPart: 'feet',
-                      greenLocalOffset: [0, 0, 0],
-                      redTargetItemId: null,
-                      redTargetPos: [
-                        pinPlan.redTargetPos[0],
-                        Math.max(0, Number(gy.toFixed(3))),
-                        pinPlan.redTargetPos[2],
-                      ],
-                    });
-                  } else if (act.id === 'pickUp') {
-                    const gy = getSurfaceHeightBelow
-                      ? getSurfaceHeightBelow(
-                          pinPlan.redTargetPos[0],
-                          pinPlan.redTargetPos[2],
-                          20,
-                          activeCharacter.id
-                        )
-                      : 0;
-                    update({
-                      endAction: 'pickUp',
-                      anchorPart: 'feet',
-                      greenLocalOffset: [0, 0, 0],
-                      pickupHeight: pinPlan.pickupHeight ?? propSetup?.pickupHeight ?? 'waist',
-                      redTargetPos: [
-                        pinPlan.redTargetPos[0],
-                        Math.max(0, Number(gy.toFixed(3))),
-                        pinPlan.redTargetPos[2],
-                      ],
-                    });
-                  } else if (act.id === 'throw') {
-                    const gy = getSurfaceHeightBelow
-                      ? getSurfaceHeightBelow(
-                          pinPlan.redTargetPos[0],
-                          pinPlan.redTargetPos[2],
-                          20,
-                          activeCharacter.id
-                        )
-                      : 0;
-                    update({
-                      endAction: 'throw',
-                      anchorPart: 'feet',
-                      greenLocalOffset: [0, 0, 0],
-                      throwDistance: pinPlan.throwDistance ?? propSetup?.throwDistance ?? 4.5,
-                      throwArcHeightDeg: pinPlan.throwArcHeightDeg ?? 32,
-                      redTargetPos: [
-                        pinPlan.redTargetPos[0],
-                        Math.max(0, Number(gy.toFixed(3))),
-                        pinPlan.redTargetPos[2],
-                      ],
-                    });
-                  } else {
-                    update({
-                      endAction: 'sit',
-                      anchorPart: pinPlan.anchorPart === 'feet' ? 'butt' : pinPlan.anchorPart,
-                      ...(propSetup?.seatSpotPreset && !pinPlan.seatSpotPreset
-                        ? { seatSpotPreset: propSetup.seatSpotPreset }
-                        : {}),
-                    });
-                  }
-                }}
-                className={`py-1.5 px-1 rounded-lg text-[9.5px] font-extrabold inline-flex flex-col items-center justify-center gap-0.5 ${EMBOSSED_TAB_BASE} ${
-                  pinPlan.endAction === act.id ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
-                }`}
-              >
-                <Icon size={11} />
-                <span>{act.label}</span>
-              </button>
-            );
-          })}
+          <div className="space-y-1" {...hoverBind('pinWalkAndSit')}>
+            <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+              <span>At Destination</span>
+              {pinPlan.endAction === 'throw' && (
+                <span className="text-[#FDBA74] font-extrabold">Pick Up → Throw</span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'stand', label: 'Stand', icon: Footprints },
+                  { id: 'sit', label: 'Sit', icon: Armchair },
+                  { id: 'pickUp', label: 'Pick Up', icon: Hand },
+                ] as { id: 'stand' | 'sit' | 'pickUp'; label: string; icon: typeof Armchair }[]
+              ).map((act) => {
+                const Icon = act.icon;
+                const isActive =
+                  act.id === 'pickUp'
+                    ? pinPlan.endAction === 'pickUp' || pinPlan.endAction === 'throw'
+                    : pinPlan.endAction === act.id;
+                return (
+                  <button
+                    key={act.id}
+                    type="button"
+                    onClick={() => {
+                      const targetProp = pinPlan.redTargetItemId
+                        ? propsInScene.find((p) => p.id === pinPlan.redTargetItemId) ?? null
+                        : null;
+                      const propSetup = resolveEffectivePropSetup(targetProp);
+                      if (act.id === 'stand') {
+                        const gy = getSurfaceHeightBelow
+                          ? getSurfaceHeightBelow(
+                              pinPlan.redTargetPos[0],
+                              pinPlan.redTargetPos[2],
+                              20,
+                              activeCharacter.id
+                            )
+                          : 0;
+                        update({
+                          endAction: 'stand',
+                          anchorPart: 'feet',
+                          greenLocalOffset: [0, 0, 0],
+                          redTargetItemId: null,
+                          redTargetPos: [
+                            pinPlan.redTargetPos[0],
+                            Math.max(0, Number(gy.toFixed(3))),
+                            pinPlan.redTargetPos[2],
+                          ],
+                        });
+                      } else if (act.id === 'pickUp') {
+                        // Never silently wipe an active Throw follow-up when Pick Up is already active
+                        if (pinPlan.endAction === 'throw') return;
+                        const gy = getSurfaceHeightBelow
+                          ? getSurfaceHeightBelow(
+                              pinPlan.redTargetPos[0],
+                              pinPlan.redTargetPos[2],
+                              20,
+                              activeCharacter.id
+                            )
+                          : 0;
+                        update({
+                          endAction: 'pickUp',
+                          anchorPart: 'feet',
+                          greenLocalOffset: [0, 0, 0],
+                          ...(pinPlan.pickupHeight ?? propSetup?.pickupHeight
+                            ? { pickupHeight: pinPlan.pickupHeight ?? propSetup?.pickupHeight }
+                            : {}),
+                          redTargetPos: [
+                            pinPlan.redTargetPos[0],
+                            Math.max(0, Number(gy.toFixed(3))),
+                            pinPlan.redTargetPos[2],
+                          ],
+                        });
+                      } else {
+                        update({
+                          endAction: 'sit',
+                          anchorPart: pinPlan.anchorPart === 'feet' ? 'butt' : pinPlan.anchorPart,
+                          ...(propSetup?.seatSpotPreset && !pinPlan.seatSpotPreset
+                            ? { seatSpotPreset: propSetup.seatSpotPreset }
+                            : {}),
+                        });
+                      }
+                    }}
+                    className={`py-1.5 px-1 rounded-lg text-[9.5px] font-extrabold inline-flex flex-col items-center justify-center gap-0.5 ${EMBOSSED_TAB_BASE} ${
+                      isActive ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+                    }`}
+                  >
+                    <Icon size={11} />
+                    <span>{act.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -892,7 +1037,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   : pinPlan.endAction === 'pickUp'
                   ? 'pickUp'
                   : pinPlan.endAction === 'throw'
-                  ? 'reachOpen'
+                  ? 'throwObject'
                   : 'stopSettle';
               onOpenActionDesigner(activeCharacter.id, {
                 actionId: mappedAction,
@@ -1104,83 +1249,334 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           );
         })()}
 
-        {!isQuickMove && pinPlan.endAction === 'pickUp' && (
-          <div className="space-y-1.5 pt-1 border-t border-[#365B43]/50">
-            <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3] block">
-              Pick-Up Height
-            </span>
-            <div className="grid grid-cols-4 gap-1">
-              {(
-                [
-                  { id: 'floor', label: 'Floor' },
-                  { id: 'waist', label: 'Waist' },
-                  { id: 'table', label: 'Table' },
-                  { id: 'overhead', label: 'High' },
-                ] as { id: StoryPropPickupHeight; label: string }[]
-              ).map((opt) => {
-                const active = (pinPlan.pickupHeight ?? 'waist') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => update({ pickupHeight: opt.id })}
-                    className={`py-1 px-1 rounded text-[9.5px] font-extrabold border ${
-                      active
-                        ? 'bg-[#38BDF8] text-[#06151F] border-[#0EA5E9]'
-                        : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
-              Walks to the mark, stops, and reaches at{' '}
-              <strong>{formatPickupHeightLabel(pinPlan.pickupHeight ?? 'waist')}</strong> height.
-            </p>
-          </div>
-        )}
+        {!isQuickMove && (pinPlan.endAction === 'pickUp' || pinPlan.endAction === 'throw') && (
+          <div className="space-y-2 pt-1.5 border-t border-[#365B43]/50">
+            {/* Composable Numbered Action Chain Strip: 1. Walk -> 2. Squat & Pick Up -> (+ 3. Wind-Up & Throw) */}
+            {previewSummary && previewSummary.chainLinks.length > 0 && (() => {
+              const activeHeight: StoryPropPickupHeight =
+                pinPlan.pickupHeight ?? previewSummary.pickupHeight ?? 'floor';
+              const targetProp = pinPlan.redTargetItemId
+                ? propsInScene.find((p) => p.id === pinPlan.redTargetItemId) ?? null
+                : null;
+              const targetPropSetup = resolveEffectivePropSetup(targetProp);
+              const renderPauseControl = (
+                colorHex: string,
+                pauseVal: number,
+                onChangePause: (nextSec: number) => void
+              ) => (
+                <div className="flex items-center justify-between px-2.5 text-[9px] text-[#9CB0A3]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-0.5 h-3 rounded-full"
+                      style={{ backgroundColor: `${colorHex}80` }}
+                    />
+                    <span>Pause</span>
+                  </span>
+                  <div className="inline-flex items-center gap-1 font-mono">
+                    <button
+                      type="button"
+                      onClick={() => onChangePause(pauseVal - 0.1)}
+                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none hover:border-[#F3C454]"
+                    >
+                      -
+                    </button>
+                    <span className="w-8 text-center text-[#F3C454]">
+                      {pauseVal.toFixed(1)}s
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChangePause(pauseVal + 0.1)}
+                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none hover:border-[#F3C454]"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              );
 
-        {!isQuickMove && pinPlan.endAction === 'throw' && (
-          <div className="space-y-1.5 pt-1 border-t border-[#365B43]/50">
-            <div className="space-y-0.5">
-              <div className="flex items-center justify-between text-[10px] font-bold">
-                <span className="text-slate-600 dark:text-[#9CB0A3]">Throw Distance</span>
-                <span className="font-mono text-[#38BDF8]">
-                  {(pinPlan.throwDistance ?? 4.5).toFixed(1)}m
-                </span>
-              </div>
-              <input
-                type="range"
-                min={1}
-                max={12}
-                step={0.5}
-                value={pinPlan.throwDistance ?? 4.5}
-                onChange={(e) => update({ throwDistance: Number(e.target.value) })}
-                className="w-full accent-[#38BDF8] cursor-pointer"
-              />
-            </div>
-            <div className="space-y-0.5">
-              <div className="flex items-center justify-between text-[10px] font-bold">
-                <span className="text-slate-600 dark:text-[#9CB0A3]">Launch Arc</span>
-                <span className="font-mono text-[#38BDF8]">
-                  {Math.round(pinPlan.throwArcHeightDeg ?? 32)}°
-                </span>
-              </div>
-              <input
-                type="range"
-                min={5}
-                max={70}
-                step={1}
-                value={pinPlan.throwArcHeightDeg ?? 32}
-                onChange={(e) => update({ throwArcHeightDeg: Number(e.target.value) })}
-                className="w-full accent-[#38BDF8] cursor-pointer"
-              />
-            </div>
-            <p className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
-              Walks into stance, winds up, and launches along the selected distance &amp; arc.
-            </p>
+              return (
+                <div className="p-2 rounded-lg bg-[#0B1710]/85 border border-[#365B43]/80 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[9.5px] font-black uppercase tracking-wider text-[#F3C454]">
+                      Action Chain
+                    </span>
+                    <span className="text-[9px] font-mono text-[#9CB0A3]">
+                      {previewSummary.chainLinks.length} steps · {previewSummary.totalActionSec.toFixed(1)}s
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    {previewSummary.chainLinks.map((link, idx) => {
+                      const isLast = idx === previewSummary.chainLinks.length - 1;
+                      const stepTitle =
+                        link.kind === 'pickUp'
+                          ? `${activeHeight === 'floor' ? 'Squat & Pick Up' : 'Reach & Pick Up'}${
+                              targetProp ? ` ${targetProp.name}` : ''
+                            }`
+                          : link.kind === 'throw'
+                          ? `Wind-Up & Throw${targetProp ? ` ${targetProp.name}` : ''}`
+                          : link.label;
+
+                      const stepDesignerActionId: StoryActionDesignerId | null =
+                        link.kind === 'pickUp'
+                          ? 'pickUp'
+                          : link.kind === 'throw'
+                          ? 'throwObject'
+                          : null;
+                      const stepHasCustomDefault = Boolean(
+                        stepDesignerActionId && savedActionDefaults[stepDesignerActionId]
+                      );
+
+                      return (
+                        <div key={link.id} className="space-y-1">
+                          <div
+                            className="rounded-md border bg-[#112017] p-1.5 space-y-1.5"
+                            style={{ borderColor: `${link.colorHex}80` }}
+                          >
+                            {/* Step Header */}
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className="w-4 h-4 rounded text-[9px] font-black flex items-center justify-center shrink-0 text-[#07140C]"
+                                  style={{ backgroundColor: link.colorHex }}
+                                >
+                                  {idx + 1}
+                                </span>
+                                <span className="text-[10px] font-extrabold text-[#DCE8DC] truncate">
+                                  {stepTitle}
+                                </span>
+                                {stepHasCustomDefault && (
+                                  <span className="text-[8.5px] font-bold text-[#F3C454] shrink-0">
+                                    · Custom
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {stepDesignerActionId && onOpenActionDesigner && activeCharacter && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenActionDesigner(activeCharacter.id, {
+                                        actionId: stepDesignerActionId,
+                                        targetPropId: pinPlan.redTargetItemId ?? null,
+                                      })
+                                    }
+                                    title={`Tweak ${link.kind === 'throw' ? 'Overhand Throw' : 'Pick Up'} in Action Designer and save as your permanent default`}
+                                    className="px-1.5 py-0.5 rounded text-[8.5px] font-bold text-[#F3C454] hover:bg-[#F3C454]/15 inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
+                                  >
+                                    <SlidersHorizontal size={9} />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
+                                <span className="text-[9px] font-mono tabular-nums text-[#9CB0A3]">
+                                  {link.durationSec.toFixed(2)}s
+                                </span>
+                                {link.kind === 'throw' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => update({ endAction: 'pickUp' })}
+                                    title="Remove Throw follow-up (Pick Up & Carry only)"
+                                    className="w-4 h-4 rounded flex items-center justify-center text-[#9CB0A3] hover:text-white hover:bg-black/35 transition-colors"
+                                  >
+                                    <X size={10} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Step 2 Inline Controls: Hand + Height */}
+                            {link.kind === 'pickUp' && (
+                              <div className="space-y-1.5 pt-1 border-t border-[#365B43]/45">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="text-[9px] font-bold text-[#9CB0A3]">
+                                    Grasp Hand
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    {(['right', 'left'] as const).map((side) => {
+                                      const active = (pinPlan.actionHand ?? 'right') === side;
+                                      return (
+                                        <button
+                                          key={side}
+                                          type="button"
+                                          onClick={() => update({ actionHand: side })}
+                                          className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border transition-colors ${
+                                            active
+                                              ? 'bg-[#4ADE80] text-[#07140C] border-[#22C55E]'
+                                              : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43] hover:border-[#4ADE80]/60'
+                                          }`}
+                                          title={`Use ${side} hand for grasp${pinPlan.endAction === 'throw' ? ' & throw' : ''}`}
+                                        >
+                                          {side === 'right' ? 'R Hand' : 'L Hand'}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-4 gap-1">
+                                  {(
+                                    [
+                                      { id: 'floor', label: 'Floor' },
+                                      { id: 'table', label: 'Table' },
+                                      { id: 'waist', label: 'Waist' },
+                                      { id: 'overhead', label: 'High' },
+                                    ] as { id: StoryPropPickupHeight; label: string }[]
+                                  ).map((opt) => {
+                                    const active = activeHeight === opt.id;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => update({ pickupHeight: opt.id })}
+                                        className={`py-0.5 px-1 rounded text-[9px] font-extrabold border transition-colors ${
+                                          active
+                                            ? 'bg-[#38BDF8] text-[#06151F] border-[#0EA5E9]'
+                                            : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#38BDF8]/60'
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Step 3 Inline Controls: Throw Target, Distance, Arc & Ballistics */}
+                            {link.kind === 'throw' && (
+                              <div className="space-y-1.5 pt-1 border-t border-[#F97316]/30">
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onSetPinClickMode(
+                                        pinClickMode === 'placeThrowTarget'
+                                          ? 'none'
+                                          : 'placeThrowTarget'
+                                      )
+                                    }
+                                    className={`flex-1 py-1 px-2 rounded-md text-[9.5px] font-black inline-flex items-center justify-center gap-1 border transition-colors ${
+                                      pinClickMode === 'placeThrowTarget'
+                                        ? 'bg-[#F97316] text-[#0B1710] border-[#EA580C]'
+                                        : 'bg-[#15251B] text-[#FDBA74] border-[#F97316]/60 hover:border-[#F97316]'
+                                    }`}
+                                    title="Click any spot or prop in 3D to aim the throw off-axis; leave empty to throw straight ahead"
+                                  >
+                                    <Crosshair size={11} />
+                                    <span>
+                                      {pinClickMode === 'placeThrowTarget'
+                                        ? 'Click Scene Target…'
+                                        : pinPlan.throwTargetPos
+                                        ? 'Move Throw Target'
+                                        : 'Pin Custom Target'}
+                                    </span>
+                                  </button>
+                                  {pinPlan.throwTargetPos && (
+                                    <button
+                                      type="button"
+                                      onClick={() => update({ throwTargetPos: null })}
+                                      className="px-2 py-1 rounded-md text-[9px] font-bold bg-[#15251B] text-[#9CB0A3] border border-[#365B43] hover:text-white"
+                                      title="Throw straight ahead in facing direction"
+                                    >
+                                      Straight
+                                    </button>
+                                  )}
+                                </div>
+
+                                {!pinPlan.throwTargetPos && (
+                                  <div className="space-y-0.5">
+                                    <div className="flex items-center justify-between text-[9.5px] font-bold">
+                                      <span className="text-[#9CB0A3]">Forward Distance</span>
+                                      <span className="font-mono text-[#FDBA74]">
+                                        {(pinPlan.throwDistance ?? 4.5).toFixed(1)}m
+                                      </span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={1}
+                                      max={12}
+                                      step={0.5}
+                                      value={pinPlan.throwDistance ?? 4.5}
+                                      onChange={(e) =>
+                                        update({ throwDistance: Number(e.target.value) })
+                                      }
+                                      className="w-full accent-[#F97316] cursor-pointer"
+                                    />
+                                  </div>
+                                )}
+
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center justify-between text-[9.5px] font-bold">
+                                    <span className="text-[#9CB0A3]">Launch Arc</span>
+                                    <span className="font-mono text-[#FDBA74]">
+                                      {Math.round(pinPlan.throwArcHeightDeg ?? 32)}°
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={10}
+                                    max={70}
+                                    step={1}
+                                    value={pinPlan.throwArcHeightDeg ?? 32}
+                                    onChange={(e) =>
+                                      update({ throwArcHeightDeg: Number(e.target.value) })
+                                    }
+                                    className="w-full accent-[#F97316] cursor-pointer"
+                                  />
+                                </div>
+
+                                {previewSummary?.throwPhysics && (
+                                  <div className="flex items-center justify-between pt-0.5 text-[9px] font-mono text-[#FDBA74]/90">
+                                    <span>{previewSummary.throwPhysics.speedMps.toFixed(1)} m/s</span>
+                                    <span className="text-[#9CB0A3]/60">·</span>
+                                    <span>{previewSummary.throwPhysics.estimatedForceN.toFixed(0)} N</span>
+                                    <span className="text-[#9CB0A3]/60">·</span>
+                                    <span>{previewSummary.throwPhysics.flightDurationSec.toFixed(2)}s arc</span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Pause Gap Between Consecutive Steps */}
+                          {!isLast &&
+                            renderPauseControl(link.colorHex, link.pauseAfterSec, (nextSec) => {
+                              const clamped = Math.round(clampNum(nextSec, 0, 3.0) * 10) / 10;
+                              if (link.kind === 'walk') update({ pauseBeforePickUpSec: clamped });
+                              else if (link.kind === 'pickUp')
+                                update({ pauseBeforeThrowSec: clamped });
+                            })}
+                        </div>
+                      );
+                    })}
+
+                    {/* Contextual Follow-Up Trigger: Add Throw right onto the end of Pick Up */}
+                    {pinPlan.endAction === 'pickUp' && (
+                      <div className="space-y-1 pt-0.5">
+                        <div className="flex items-center px-2.5">
+                          <span className="w-0.5 h-2.5 rounded-full bg-[#F97316]/45" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              endAction: 'throw',
+                              throwDistance:
+                                pinPlan.throwDistance ?? targetPropSetup?.throwDistance ?? 5.5,
+                              throwArcHeightDeg: pinPlan.throwArcHeightDeg ?? 32,
+                            })
+                          }
+                          className="w-full py-1.5 px-2 rounded-md border border-dashed border-[#F97316]/65 bg-[#1A120B]/55 hover:bg-[#1A120B] hover:border-[#F97316] text-[9.5px] font-extrabold text-[#FDBA74] flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Plus size={11} />
+                          <Send size={10} />
+                          <span>Add Follow-Up: Throw</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -1422,13 +1818,31 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       const saved = resolveEffectivePropSetup(obs)?.stepOverClearance ?? 0;
                       return Math.max(maxVal, saved);
                     }, 0);
+                    const autoOverrides: Record<string, StoryPinObstacleActionMode> = {
+                      ...(pinPlan.obstacleModeOverrides ?? {}),
+                    };
+                    for (const obsId of detected) {
+                      const cap = obstacleCapabilities[obsId];
+                      const existingAssess = previewSummary.obstacleAssessments.find(
+                        (a) => a.propId === obsId
+                      );
+                      autoOverrides[obsId] = resolveObstacleCrossingMode({
+                        propId: obsId,
+                        overrideMap: pinPlan.obstacleModeOverrides,
+                        propCapability: cap?.capability,
+                        propCapabilityActive: cap?.capabilityActive,
+                        assessment: existingAssess ?? null,
+                        fallbackMode: pinPlan.obstacleActionMode ?? 'stepOver',
+                      });
+                    }
                     update({
                       stepOverItemIds: detected,
+                      obstacleModeOverrides: autoOverrides,
                       ...(maxSavedClearance > 0
                         ? { obstacleClearance: maxSavedClearance }
                         : {}),
                       ...(detected.length > 0 && !pinPlan.obstacleActionMode
-                        ? { obstacleActionMode: 'hopOver' as StoryPinObstacleActionMode }
+                        ? { obstacleActionMode: 'stepOver' as StoryPinObstacleActionMode }
                         : {}),
                     });
                   }}
@@ -1470,27 +1884,63 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                   </div>
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-1" {...hoverBind('pinObstacleAction')}>
-                {(
-                  [
-                    { id: 'hopOver', label: 'Hop Over' },
-                    { id: 'vaultOver', label: 'Vault' },
-                    { id: 'stepOver', label: 'Step Over' },
-                    { id: 'goAround', label: 'Go Around' },
-                  ] as { id: StoryPinObstacleActionMode; label: string }[]
-                ).map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => update({ obstacleActionMode: mode.id })}
-                    className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
-                      actionMode === mode.id ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+              {(() => {
+                const hasMultiObstacles =
+                  (previewSummary?.obstacleAssessments.length ?? 0) >= 2;
+                const modeGrid = (
+                  <div
+                    className={`grid grid-cols-2 gap-1 ${
+                      hasMultiObstacles ? 'opacity-75' : ''
                     }`}
+                    {...hoverBind('pinObstacleAction')}
                   >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
+                    {(
+                      [
+                        { id: 'hopOver', label: 'Hop Over' },
+                        { id: 'vaultOver', label: 'Vault' },
+                        { id: 'stepOver', label: 'Step Over' },
+                        { id: 'goAround', label: 'Go Around' },
+                      ] as { id: StoryPinObstacleActionMode; label: string }[]
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => update({ obstacleActionMode: mode.id })}
+                        className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold ${EMBOSSED_TAB_BASE} ${
+                          actionMode === mode.id ? EMBOSSED_TAB_YELLOW : EMBOSSED_TAB_DARKER
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                );
+                if (!hasMultiObstacles) return modeGrid;
+                return (
+                  <div className="rounded-lg bg-[#0B1710]/60 border border-[#365B43]/60 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setOpenGlobalObstacleDefault((v) => !v)}
+                      className="w-full px-2 py-1 flex items-center justify-between text-[9.5px] font-bold text-[#9CB0A3] hover:text-[#DCE8DC] transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {openGlobalObstacleDefault ? (
+                          <ChevronDown size={11} />
+                        ) : (
+                          <ChevronRight size={11} />
+                        )}
+                        <span>Default for new obstacles</span>
+                      </span>
+                      <span className="font-mono text-[#FACC15]/80">
+                        {OBSTACLE_MODE_SHORT_LABELS[actionMode]}
+                      </span>
+                    </button>
+                    {openGlobalObstacleDefault && (
+                      <div className="p-1.5 pt-0.5">{modeGrid}</div>
+                    )}
+                  </div>
+                );
+              })()}
               {actionMode === 'stepOver' && (
                 <div className="space-y-1.5">
                   <div className="space-y-0.5">
@@ -1590,6 +2040,17 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                 <div className="space-y-1">
                   {previewSummary.obstacleAssessments.map((assess, idx) => {
                     const propObj = propsInScene.find((p) => p.id === assess.propId);
+                    const propSetupObj = resolveEffectivePropSetup(propObj);
+                    const capDef = getObjectCapabilityDef(propSetupObj?.capability);
+                    const capLiveState = getObjectCapabilityLiveState(propSetupObj, true);
+                    const effectivePropMode = resolveObstacleCrossingMode({
+                      propId: assess.propId,
+                      overrideMap: pinPlan.obstacleModeOverrides,
+                      propCapability: propSetupObj?.capability,
+                      propCapabilityActive: propSetupObj?.capabilityActive,
+                      assessment: assess,
+                      fallbackMode: actionMode,
+                    });
                     const isWarn = assess.status === 'tooTall' || assess.status === 'tooWide';
                     const isTight = assess.status === 'tight';
                     const modeLabels: Record<StoryPinObstacleActionMode, string> = {
@@ -1598,10 +2059,22 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                       stepOver: 'Step Over',
                       goAround: 'Go Around',
                     };
+                    const setPerObstacleMode = (nextMode: StoryPinObstacleActionMode) => {
+                      if (!assess.propId) {
+                        update({ obstacleActionMode: nextMode });
+                        return;
+                      }
+                      update({
+                        obstacleModeOverrides: {
+                          ...(pinPlan.obstacleModeOverrides ?? {}),
+                          [assess.propId]: nextMode,
+                        },
+                      });
+                    };
                     return (
                       <div
                         key={assess.propId ?? idx}
-                        className={`p-1.5 rounded-lg border text-[9.5px] leading-snug space-y-1 ${
+                        className={`p-1.5 rounded-lg border text-[9.5px] leading-snug space-y-1.5 ${
                           isWarn
                             ? 'bg-rose-950/35 border-rose-500/50 text-rose-200'
                             : isTight
@@ -1617,6 +2090,25 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                               <CheckCircle2 size={11} className="shrink-0" />
                             )}
                             <span className="truncate">{propObj?.name ?? 'Obstacle'}</span>
+                            {capDef && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-1 py-0.5 rounded text-[8px] font-black uppercase border shrink-0 ${
+                                  capLiveState === 'live'
+                                    ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/50'
+                                    : 'bg-black/30 text-[#9CB0A3] border-white/15'
+                                }`}
+                                title={`Assigned capability: ${capDef.label}`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    capLiveState === 'live'
+                                      ? 'bg-[#4ADE80]'
+                                      : 'bg-[#9CB0A3]/60'
+                                  }`}
+                                />
+                                {capDef.shortLabel}
+                              </span>
+                            )}
                           </span>
                           <span className="uppercase text-[8.5px] font-black px-1.5 py-0.5 rounded bg-black/30 shrink-0">
                             {assess.status === 'clearable'
@@ -1629,11 +2121,118 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                           </span>
                         </div>
                         <div className="opacity-90">{assess.summary}</div>
+                        {(() => {
+                          const matchedSpan = previewSummary.obstacleSpans.find(
+                            (sp) =>
+                              (assess.propId && sp.propId === assess.propId) ||
+                              sp.index === idx
+                          );
+                          const fit =
+                            matchedSpan?.mode === 'stepOver'
+                              ? matchedSpan.approachStrideFit
+                              : undefined;
+                          if (!fit) return null;
+                          const overrideKey = assess.propId ?? '';
+                          const currentOverride = overrideKey
+                            ? pinPlan.obstacleLeadFootOverrides?.[overrideKey]
+                            : undefined;
+                          const setLeadOverride = (val: 'auto' | 'left' | 'right') => {
+                            if (!overrideKey) return;
+                            const nextMap = { ...(pinPlan.obstacleLeadFootOverrides ?? {}) };
+                            if (val === 'auto') {
+                              delete nextMap[overrideKey];
+                            } else {
+                              nextMap[overrideKey] = val;
+                            }
+                            update({
+                              obstacleLeadFootOverrides:
+                                Object.keys(nextMap).length > 0 ? nextMap : undefined,
+                            });
+                          };
+                          return (
+                            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                              <span className="text-[8.5px] font-mono text-[#9CB0A3] opacity-90 truncate">
+                                Lead:{' '}
+                                <span
+                                  className={
+                                    fit.leadSide === 'left'
+                                      ? 'text-[#38BDF8] font-bold'
+                                      : 'text-[#FACC15] font-bold'
+                                  }
+                                >
+                                  {fit.leadSide === 'left' ? 'Left' : 'Right'}
+                                </span>{' '}
+                                · {fit.stepCount} {fit.stepCount === 1 ? 'step' : 'steps'} (
+                                {fit.adjustedStepLengthScale.toFixed(2)}×)
+                              </span>
+                              {overrideKey && (
+                                <div className="inline-flex items-center rounded bg-black/35 border border-white/15 p-0.5 shrink-0">
+                                  {(
+                                    [
+                                      { id: 'auto', label: 'Auto', title: 'Auto-calculate lead foot from path' },
+                                      { id: 'left', label: 'L', title: 'Adjust steps so Left foot leads over' },
+                                      { id: 'right', label: 'R', title: 'Adjust steps so Right foot leads over' },
+                                    ] as const
+                                  ).map((opt) => {
+                                    const active =
+                                      opt.id === 'auto'
+                                        ? !currentOverride
+                                        : currentOverride === opt.id;
+                                    const activeCls =
+                                      opt.id === 'left'
+                                        ? 'bg-[#38BDF8] text-[#071520]'
+                                        : opt.id === 'right'
+                                        ? 'bg-[#FACC15] text-[#0B1710]'
+                                        : 'bg-[#2BB673] text-[#061A10]';
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => setLeadOverride(opt.id)}
+                                        title={opt.title}
+                                        className={`px-1.5 py-0.5 rounded-[3px] text-[8px] font-black leading-none transition-colors ${
+                                          active
+                                            ? activeCls
+                                            : 'text-[#9CB0A3] hover:text-white'
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                        {/* Per-object crossing mode override */}
+                        <div className="grid grid-cols-4 gap-1">
+                          {(['stepOver', 'hopOver', 'vaultOver', 'goAround'] as StoryPinObstacleActionMode[]).map(
+                            (m) => {
+                              const active = effectivePropMode === m;
+                              return (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => setPerObstacleMode(m)}
+                                  className={`py-0.5 px-1 rounded text-[8.5px] font-black border transition-colors whitespace-nowrap ${
+                                    active
+                                      ? 'bg-[#FACC15] text-[#0B1710] border-[#EAB308]'
+                                      : 'bg-black/30 text-[#DCE8DC] border-white/15 hover:border-[#FACC15]/60'
+                                  }`}
+                                  title={`Set ${propObj?.name ?? 'obstacle'} crossing to ${modeLabels[m]}`}
+                                >
+                                  {OBSTACLE_MODE_SHORT_LABELS[m]}
+                                </button>
+                              );
+                            }
+                          )}
+                        </div>
                         <div className="flex items-center gap-1 pt-0.5">
-                          {isWarn && assess.recommendedMode !== actionMode && (
+                          {isWarn && assess.recommendedMode !== effectivePropMode && (
                             <button
                               type="button"
-                              onClick={() => update({ obstacleActionMode: assess.recommendedMode })}
+                              onClick={() => setPerObstacleMode(assess.recommendedMode)}
                               className="flex-1 py-1 px-2 rounded bg-[#FACC15] text-[#0B1710] font-black text-[9px] hover:brightness-105 whitespace-nowrap"
                             >
                               Use {modeLabels[assess.recommendedMode]}
@@ -1643,7 +2242,7 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                const targetMode = isWarn ? assess.recommendedMode : actionMode;
+                                const targetMode = isWarn ? assess.recommendedMode : effectivePropMode;
                                 const mappedAction: StoryActionDesignerId =
                                   targetMode === 'vaultOver'
                                     ? 'vaultOver'
@@ -1679,6 +2278,232 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
           );
         })()}
       </div>
+
+      {/* 3B. PHASE 3: 2-POINT VERTICAL CONNECTOR (STAIRS · LADDER · ROPE · WALL + MANTLE) */}
+      {!isQuickMove && (() => {
+        const vc = pinPlan.verticalConnector;
+        const vcEnabled = Boolean(vc?.enabled);
+        const vp = previewSummary?.verticalPlan ?? null;
+        const isExpanded = openVerticalConnector || vcEnabled;
+        const activeKind: StoryVerticalConnectorKind = vc?.kind ?? 'ladder';
+        const ensureConnector = (patch: Partial<StoryVerticalConnector>) => {
+          const sp: [number, number, number] = vc?.startPoint ?? [...pinPlan.redTargetPos];
+          const ep: [number, number, number] = vc?.endPoint ?? [
+            sp[0],
+            Number((sp[1] + 2.2).toFixed(2)),
+            sp[2],
+          ];
+          update({
+            verticalConnector: {
+              enabled: vc?.enabled ?? true,
+              kind: activeKind,
+              startPoint: sp,
+              endPoint: ep,
+              mantleOntoTop: vc?.mantleOntoTop ?? VERTICAL_CONNECTOR_DEFS[activeKind].defaultMantle,
+              pauseBeforeClimbSec: vc?.pauseBeforeClimbSec ?? 0.15,
+              speedMultiplier: vc?.speedMultiplier ?? 1.0,
+              ...patch,
+            },
+          });
+        };
+
+        return (
+          <div className="rounded-xl bg-[#D1E2CE]/65 dark:bg-[#0F1C14] border-2 border-[#365B43] overflow-hidden">
+            <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setOpenVerticalConnector((v) => !v)}
+                className="flex-1 min-w-0 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-[#C4B5FD] text-left"
+              >
+                <ArrowUpDown size={12} className="shrink-0" />
+                <span className="truncate">Vertical Connector (Climb / Stairs)</span>
+                <ChevronDown
+                  size={12}
+                  className={`text-[#9CB0A3] shrink-0 transition-transform ${
+                    isExpanded ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (vcEnabled) {
+                    update({ verticalConnector: vc ? { ...vc, enabled: false } : null });
+                  } else {
+                    ensureConnector({ enabled: true });
+                    setOpenVerticalConnector(true);
+                  }
+                }}
+                className={`px-2 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 transition-colors ${
+                  vcEnabled
+                    ? 'bg-[#A78BFA]/25 text-[#DDD6FE] border-[#A78BFA]/70'
+                    : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43] hover:border-[#A78BFA]/60'
+                }`}
+              >
+                {vcEnabled ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            {isExpanded && (
+              <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2">
+                <div className="grid grid-cols-4 gap-1">
+                  {(['stairs', 'ladder', 'rope', 'climbWall'] as StoryVerticalConnectorKind[]).map(
+                    (k) => {
+                      const def = VERTICAL_CONNECTOR_DEFS[k];
+                      const active = activeKind === k;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() =>
+                            ensureConnector({
+                              enabled: true,
+                              kind: k,
+                              mantleOntoTop: def.defaultMantle,
+                            })
+                          }
+                          className={`py-1 px-1 rounded text-[9px] font-black border transition-colors ${
+                            active
+                              ? 'text-[#07140C] border-transparent'
+                              : 'bg-[#15251B] text-[#DCE8DC] border-[#365B43] hover:border-[#A78BFA]/60'
+                          }`}
+                          style={active ? { backgroundColor: def.colorHex } : undefined}
+                        >
+                          {def.shortLabel}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetPinClickMode(
+                        pinClickMode === 'placeClimbStart' ? 'none' : 'placeClimbStart'
+                      )
+                    }
+                    className={`py-1.5 px-2 rounded-lg text-[9.5px] font-black border inline-flex items-center justify-center gap-1 transition-colors ${
+                      pinClickMode === 'placeClimbStart'
+                        ? 'bg-[#60A5FA] text-[#07140C] border-[#3B82F6]'
+                        : 'bg-[#15251B] text-[#BFDBFE] border-[#60A5FA]/50 hover:border-[#60A5FA]'
+                    }`}
+                  >
+                    <MapPin size={11} />
+                    <span>
+                      {pinClickMode === 'placeClimbStart' ? 'Click Bottom…' : 'Pin Start'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetPinClickMode(
+                        pinClickMode === 'placeClimbEnd' ? 'none' : 'placeClimbEnd'
+                      )
+                    }
+                    className={`py-1.5 px-2 rounded-lg text-[9.5px] font-black border inline-flex items-center justify-center gap-1 transition-colors ${
+                      pinClickMode === 'placeClimbEnd'
+                        ? 'bg-[#A78BFA] text-[#07140C] border-[#8B5CF6]'
+                        : 'bg-[#15251B] text-[#DDD6FE] border-[#A78BFA]/50 hover:border-[#A78BFA]'
+                    }`}
+                  >
+                    <MapPin size={11} />
+                    <span>{pinClickMode === 'placeClimbEnd' ? 'Click Top…' : 'Pin End'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-[9.5px]">
+                  <label className="inline-flex items-center gap-1.5 font-bold text-[#DCE8DC] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={
+                        vc?.mantleOntoTop ?? VERTICAL_CONNECTOR_DEFS[activeKind].defaultMantle
+                      }
+                      onChange={(e) => ensureConnector({ mantleOntoTop: e.target.checked })}
+                      className="accent-[#38BDF8]"
+                    />
+                    <span>Mantle onto top ledge</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sp = vc?.startPoint ?? [...pinPlan.redTargetPos];
+                      const ep = vc?.endPoint ?? [sp[0], sp[1] + 2.2, sp[2]];
+                      ensureConnector({ startPoint: ep, endPoint: sp });
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-[#15251B] border border-[#365B43] text-[9px] font-bold text-[#C4B5FD] hover:border-[#A78BFA]"
+                    title="Swap bottom and top pins to switch between climbing Up and climbing Down"
+                  >
+                    Swap Up/Down
+                  </button>
+                </div>
+
+                {vp && (
+                  <div className="grid grid-cols-3 gap-1 p-1.5 rounded-lg bg-[#141022] border border-[#A78BFA]/40 text-center font-mono">
+                    <div>
+                      <div className="text-[8px] uppercase text-[#9CB0A3]">Height</div>
+                      <div className="text-[10px] font-black text-[#DDD6FE]">
+                        {vp.heightDeltaMeters >= 0 ? '+' : ''}
+                        {vp.heightDeltaMeters.toFixed(1)}m
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[8px] uppercase text-[#9CB0A3]">
+                        {vp.kind === 'stairs' ? 'Steps' : 'Rungs'}
+                      </div>
+                      <div className="text-[10px] font-black text-[#DDD6FE]">{vp.stepCount}</div>
+                    </div>
+                    <div>
+                      <div className="text-[8px] uppercase text-[#9CB0A3]">Time</div>
+                      <div className="text-[10px] font-black text-[#DDD6FE]">
+                        {vp.totalDurationSec.toFixed(1)}s
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[9.5px] text-[#9CB0A3]">
+                  <span className="font-bold">Pause before climb</span>
+                  <div className="inline-flex items-center gap-1 font-mono">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        ensureConnector({
+                          pauseBeforeClimbSec: Math.max(
+                            0,
+                            Math.round(((vc?.pauseBeforeClimbSec ?? 0.15) - 0.1) * 10) / 10
+                          ),
+                        })
+                      }
+                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none"
+                    >
+                      -
+                    </button>
+                    <span className="w-8 text-center text-[#F3C454]">
+                      {(vc?.pauseBeforeClimbSec ?? 0.15).toFixed(1)}s
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        ensureConnector({
+                          pauseBeforeClimbSec: Math.min(
+                            3,
+                            Math.round(((vc?.pauseBeforeClimbSec ?? 0.15) + 0.1) * 10) / 10
+                          ),
+                        })
+                      }
+                      className="w-4 h-4 rounded bg-[#15251B] border border-[#365B43] text-[#DCE8DC] leading-none"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 4. PROCESS / BAKE MOTION */}
       <div className="p-2.5 rounded-xl bg-[#D1E2CE]/80 dark:bg-[#0B1710] border-2 border-[#365B43] space-y-2">
@@ -1728,20 +2553,22 @@ export const StoryLeftPinPathTab: React.FC<StoryLeftPinPathTabProps> = ({
               )}
             </div>
             {previewSummary.obstacleSpans.length > 0 && (() => {
-              const modeLabels: Record<StoryPinObstacleActionMode, string> = {
-                hopOver: 'Hop Over',
-                vaultOver: 'Vault',
-                stepOver: 'Step Over',
-                goAround: 'Go Around',
-              };
+              const uniqueModes = Array.from(
+                new Set(previewSummary.obstacleSpans.map((s) => s.mode))
+              );
+              const mixedSummary = previewSummary.obstacleSpans
+                .map((s) => OBSTACLE_MODE_SHORT_LABELS[s.mode])
+                .join(' · ');
               const peakY = Math.max(...previewSummary.obstacleSpans.map((s) => s.peakY));
               return (
                 <div className="text-[#FACC15]">
-                  {previewSummary.obstacleSpans.length}{' '}
-                  {modeLabels[previewSummary.obstacleActionMode]}
-                  {previewSummary.obstacleActionMode === 'stepOver'
-                    ? ` (lift ${(pinPlan.stepOverLiftScale ?? 1).toFixed(2)}x)`
-                    : ` arc · peak ${peakY.toFixed(2)}m`}
+                  {uniqueModes.length > 1
+                    ? `${previewSummary.obstacleSpans.length} crossings (${mixedSummary})`
+                    : `${previewSummary.obstacleSpans.length} ${OBSTACLE_MODE_SHORT_LABELS[uniqueModes[0]]}${
+                        uniqueModes[0] === 'stepOver'
+                          ? ` (lift ${(pinPlan.stepOverLiftScale ?? 1).toFixed(2)}x)`
+                          : ` arc · peak ${peakY.toFixed(2)}m`
+                      }`}
                 </div>
               );
             })()}

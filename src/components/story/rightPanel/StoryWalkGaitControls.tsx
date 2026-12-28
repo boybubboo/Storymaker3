@@ -969,7 +969,7 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
               onToggle={() => setBodyArmsOpen((v) => !v)}
             >
               <SliderNumericPair
-                label="Side-to-Side Sway"
+                label="Hip Sway (Side-to-Side)"
                 value={current.sway}
                 min={0}
                 max={2.0}
@@ -977,6 +977,18 @@ export const StoryWalkGaitControls: React.FC<StoryWalkGaitControlsProps> = ({
                 unit="x"
                 defaultValue={activeEffectivePreset.gait.sway}
                 onChange={(sway) => patchGait({ sway })}
+              />
+              <SliderNumericPair
+                label="Upper Body Sway"
+                value={current.upperBodySway ?? current.sway}
+                min={0}
+                max={2.5}
+                step={0.05}
+                unit="x"
+                defaultValue={
+                  activeEffectivePreset.gait.upperBodySway ?? activeEffectivePreset.gait.sway
+                }
+                onChange={(upperBodySway) => patchGait({ upperBodySway })}
               />
               <SliderNumericPair
                 label="Torso Twist"

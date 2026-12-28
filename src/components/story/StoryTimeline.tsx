@@ -122,11 +122,24 @@ import {
 
 export type TimelineSelectionTarget = TimelineSelectableTarget | null;
 
+export interface StorySeamLoopWindow {
+  seamId: string;
+  seamNorm: number;
+  startNorm: number;
+  endNorm: number;
+  speed: number;
+  label: string;
+}
+
 interface StoryTimelineProps {
   sceneState: StorySceneState;
   selectedIds: string[];
   activeCharacter: StorySceneItem | null;
   modifyContext: StoryModifyContext;
+  seamLoopWindow?: StorySeamLoopWindow | null;
+  onToggleSeamLoop?: (seam: { seamId: string; seamNorm: number; label: string }) => void;
+  onCycleSeamLoopSpeed?: () => void;
+  onClearSeamLoop?: () => void;
   isPlaying: boolean;
   playhead: number; // 0..1
   isRecording: boolean;
@@ -221,6 +234,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
   selectedIds,
   activeCharacter,
   modifyContext,
+  seamLoopWindow = null,
+  onToggleSeamLoop,
+  onCycleSeamLoopSpeed,
+  onClearSeamLoop,
   onUpdateVisibleTracks,
   audioScrubEnabled = true,
   onToggleAudioScrub,
@@ -362,6 +379,14 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
       }
     | {
         mode: 'motionBlendIn';
+        itemId: string;
+        stepId: string;
+        startTime: number;
+        durationNorm: number;
+        startX: number;
+      }
+    | {
+        mode: 'motionBlendOut';
         itemId: string;
         stepId: string;
         startTime: number;
@@ -1177,6 +1202,12 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
         return;
       }
 
+      if (ev.key === 'Escape' && seamLoopWindow && onClearSeamLoop) {
+        ev.preventDefault();
+        onClearSeamLoop();
+        return;
+      }
+
       if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key.toLowerCase() === 's') {
         if (playheadSplitTarget) {
           ev.preventDefault();
@@ -1227,6 +1258,8 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
     handleActionSplit,
     playheadSplitTarget,
     multiSelection.length,
+    seamLoopWindow,
+    onClearSeamLoop,
   ]);
 
   const computeMarqueeHits = useCallback(
@@ -2110,7 +2143,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
             {/* 2. Character Motion & Pose Label */}
             {visibleTracks.character !== false && (
-              <div className="flex-1 min-h-[44px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
+              <div className="flex-1 min-h-[54px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <User size={12} className="text-[#2BB673] shrink-0" />
                   <div className="min-w-0 flex-1">
@@ -2196,7 +2229,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
 
             {/* 3. Prop / Object Keyframes Label */}
             {visibleTracks.prop !== false && (
-              <div className="flex-1 min-h-[38px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
+              <div className="flex-1 min-h-[46px] px-2.5 border-b border-[#365B43]/70 flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <Package size={12} className="text-[#A78BFA] shrink-0" />
                   <div className="min-w-0 flex-1">
@@ -2373,6 +2406,46 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   )}
                 </div>
               ))}
+
+              {/* Contextual Active Seam Loop Window Bracket (auto-hidden when inactive) */}
+              {seamLoopWindow && (
+                <div
+                  style={{
+                    left: `${seamLoopWindow.startNorm * 100}%`,
+                    width: `${Math.max(1.2, (seamLoopWindow.endNorm - seamLoopWindow.startNorm) * 100)}%`,
+                  }}
+                  className="absolute top-0 bottom-0 bg-[#F3C454]/22 border-x-2 border-[#F3C454] z-20 pointer-events-none"
+                >
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="absolute top-0.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#141E18]/92 border border-[#F3C454]/75 shadow-sm pointer-events-auto whitespace-nowrap"
+                  >
+                    <Repeat size={8} className="text-[#F3C454] shrink-0" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCycleSeamLoopSpeed?.();
+                      }}
+                      title="Click to cycle Seam Loop slow-motion speed (0.35× / 0.2× / 0.5×)"
+                      className="text-[9px] font-black font-mono text-[#F3C454] hover:text-white cursor-pointer"
+                    >
+                      {seamLoopWindow.speed.toFixed(2).replace(/0$/, '')}×
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onClearSeamLoop?.();
+                      }}
+                      title="Stop Seam Loop (Esc)"
+                      className="text-[10px] leading-none font-bold text-[#9CB0A3] hover:text-white pl-0.5 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Story Beat Markers on Ruler */}
               {beats.map((beat) => {
@@ -3260,6 +3333,19 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   onUpdateMotionStep(act.itemId, act.stepId, {
                     blendIn: nextBlendIn,
                   });
+                } else if (act.mode === 'motionBlendOut') {
+                  const pointerNorm = clampNum((e.clientX - rect.left) / rect.width, 0, 1);
+                  const clipEndNorm = act.startTime + act.durationNorm;
+                  const fromEndNorm = clampNum(
+                    clipEndNorm - pointerNorm,
+                    0,
+                    act.durationNorm * 0.75
+                  );
+                  const nextBlendOut =
+                    Math.round(clampNum(fromEndNorm * durationSec, 0, 2.5) * 20) / 20;
+                  onUpdateMotionStep(act.itemId, act.stepId, {
+                    blendOut: nextBlendOut,
+                  });
                 } else if (act.mode === 'motionStretch') {
                   const dxNorm = (e.clientX - act.startX) / rect.width;
                   const patch = computeStretchedMotionStepPatch({
@@ -3303,7 +3389,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                 }
                 dragActionRef.current = null;
               }}
-              className="flex-1 min-h-[44px] bg-[#DCEAD9] dark:bg-[#09140E] border-b border-[#365B43]/70 relative select-none touch-none"
+              className="flex-1 min-h-[54px] bg-[#DCEAD9] dark:bg-[#09140E] border-b border-[#365B43]/70 relative select-none touch-none"
             >
               {/* Chained Motion Clips */}
               {motionTargetItem &&
@@ -3330,6 +3416,11 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     const isSel = isTargetSelected(motionTarget);
                     const clipDurSec = Math.max(0.05, durationNorm * durationSec);
                     const blendPct = Math.min(75, Math.max(0, (step.blendIn / clipDurSec) * 100));
+                    const rawBlendOutPct = Math.min(
+                      75,
+                      Math.max(0, ((step.blendOut ?? 0) / clipDurSec) * 100)
+                    );
+                    const blendOutPct = Math.min(rawBlendOutPct, Math.max(0, 96 - blendPct));
                     const isOverlayMask =
                       step.bodyMask === 'upperBody' ||
                       step.bodyMask === 'armsOnly' ||
@@ -3348,12 +3439,28 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             end: m.startTime + m.durationNorm,
                           }))
                       : [];
+                    const prevOverlapSpan = !isOverlayMask
+                      ? otherBaseSpans.find(
+                          (other) =>
+                            other.start < startTime - 0.001 && other.end > startTime + 0.001
+                        )
+                      : undefined;
+                    const overlapPct = prevOverlapSpan
+                      ? Math.min(
+                          85,
+                          Math.max(
+                            0,
+                            ((prevOverlapSpan.end - startTime) / Math.max(0.005, durationNorm)) *
+                              100
+                          )
+                        )
+                      : 0;
                     const badge = maskShortLabel(step.bodyMask);
                     const laneClass = hasMaskedOverlays
                       ? isOverlayMask
-                        ? 'top-0.5 h-[18px] z-20'
-                        : 'bottom-0.5 h-[19px] z-10'
-                      : 'top-1.5 bottom-1.5';
+                        ? 'top-0.5 h-[19px] z-20'
+                        : 'top-[21px] h-[17px] z-10'
+                      : 'top-1 bottom-1';
                     const loopMarkers = computeMotionClipLoopMarkers(
                       step,
                       durationNorm,
@@ -3438,10 +3545,12 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             target: motionTarget,
                           });
                         }}
-                        title={`${step.label}${badge ? ` [${badge}]` : ''}${step.alignToPrev ? ' · Auto-Aligned to Prev' : ''}${hasCustomOverrides ? ' ★ (Personalized)' : ''} (${step.speed.toFixed(2)}x · Blend ${step.blendIn.toFixed(2)}s${
+                        title={`${step.label}${badge ? ` [${badge}]` : ''}${step.alignToPrev ? ' · Auto-Aligned to Prev' : ''}${hasCustomOverrides ? ' ★ (Personalized)' : ''} (${step.speed.toFixed(2)}x · Blend In ${step.blendIn.toFixed(2)}s / Out ${(step.blendOut ?? 0).toFixed(2)}s${
                           step.loop ? ' · Loop' : isTrimmedShorter ? ' · Trimmed' : ''
-                        }) — Drag body to move or overlap · Drag corner dot for blend · ${edgeActionHint}`}
-                        className={`absolute ${laneClass} rounded-lg border-2 flex items-center gap-1 px-2 cursor-grab active:cursor-grabbing overflow-hidden ${
+                        }) — Drag body to move or overlap · Drag corner dots for blend in/out · ${edgeActionHint}`}
+                        className={`group absolute ${laneClass} rounded-lg border-2 flex ${
+                          hasMaskedOverlays ? 'items-center' : 'items-start pt-1'
+                        } gap-1 px-2 cursor-grab active:cursor-grabbing overflow-hidden ${
                           step.holdPose
                             ? isSel
                               ? 'bg-[#6366F1]/35 border-[#F3C454] shadow-[0_0_0_1px_rgba(243,196,84,0.45)]'
@@ -3455,10 +3564,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             : 'bg-[#2BB673]/22 border-[#2BB673]'
                         }`}
                       >
-                        {/* Diagonal Smooth Crossfade Zone */}
-                        {blendPct > 0.5 && (
+                        {/* Diagonal Smooth Blend-In / Overlap X-Crossfade Zone */}
+                        {(blendPct > 0.5 || overlapPct > 0.5) && (
                           <div
-                            style={{ width: `${blendPct}%` }}
+                            style={{ width: `${Math.max(blendPct, overlapPct)}%` }}
                             className="absolute left-0 top-0 bottom-0 pointer-events-none overflow-hidden"
                           >
                             <svg
@@ -3473,6 +3582,43 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                 x2="100"
                                 y2="0"
                                 stroke="rgba(243,196,84,0.85)"
+                                strokeWidth="2.5"
+                                vectorEffect="non-scaling-stroke"
+                              />
+                              {overlapPct > 0.5 && (
+                                <line
+                                  x1="0"
+                                  y1="0"
+                                  x2="100"
+                                  y2="100"
+                                  stroke="rgba(243,196,84,0.55)"
+                                  strokeWidth="2"
+                                  strokeDasharray="4 3"
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                              )}
+                            </svg>
+                          </div>
+                        )}
+
+                        {/* Diagonal Smooth Blend-Out Zone */}
+                        {blendOutPct > 0.5 && (
+                          <div
+                            style={{ width: `${blendOutPct}%` }}
+                            className="absolute right-0 top-0 bottom-0 pointer-events-none overflow-hidden"
+                          >
+                            <svg
+                              viewBox="0 0 100 100"
+                              preserveAspectRatio="none"
+                              className="w-full h-full block"
+                            >
+                              <polygon points="0,0 100,100 100,0" fill="rgba(243,196,84,0.16)" />
+                              <line
+                                x1="0"
+                                y1="0"
+                                x2="100"
+                                y2="100"
+                                stroke="rgba(243,196,84,0.75)"
                                 strokeWidth="2.5"
                                 vectorEffect="non-scaling-stroke"
                               />
@@ -3501,8 +3647,35 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                           style={{
                             left: blendPct > 2 ? `${blendPct}%` : '7px',
                           }}
-                          title={`Transition Blend In: ${step.blendIn.toFixed(2)}s — drag horizontally to adjust speed`}
+                          title={`Transition Blend In: ${step.blendIn.toFixed(2)}s — drag horizontally to adjust`}
                           className="absolute top-0.5 -translate-x-1/2 w-2.5 h-2.5 rounded-sm bg-[#F3C454] border border-[#171C18] shadow-sm cursor-ew-resize z-30 opacity-80 hover:opacity-100 hover:scale-110 transition-transform"
+                        />
+
+                        {/* Draggable Corner Blend-Out Handle */}
+                        <div
+                          onPointerDown={(e) => {
+                            if (e.button === 2) return;
+                            e.stopPropagation();
+                            onSelectTimelineTarget(motionTarget);
+                            (
+                              e.currentTarget.parentElement?.parentElement as HTMLElement
+                            )?.setPointerCapture(e.pointerId);
+                            dragActionRef.current = {
+                              mode: 'motionBlendOut',
+                              itemId: motionTargetItem.id,
+                              stepId: step.id,
+                              startTime,
+                              durationNorm,
+                              startX: e.clientX,
+                            };
+                          }}
+                          style={{
+                            right: blendOutPct > 2 ? `${blendOutPct}%` : '7px',
+                          }}
+                          title={`Transition Blend Out: ${(step.blendOut ?? 0).toFixed(2)}s — drag horizontally to adjust`}
+                          className={`absolute top-0.5 translate-x-1/2 w-2.5 h-2.5 rounded-sm bg-[#F3C454] border border-[#171C18] shadow-sm cursor-ew-resize z-30 transition-all hover:opacity-100 hover:scale-110 ${
+                            isSel ? 'opacity-85' : 'opacity-0 group-hover:opacity-80'
+                          }`}
                         />
 
                         {/* Loop Cycle Repeat Markers */}
@@ -3621,6 +3794,79 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   });
                 })()}
 
+              {/* Contextual Seam Loop Trigger (appears only when hovering a clip seam or while looping that seam) */}
+              {motionTargetItem &&
+                onToggleSeamLoop &&
+                (() => {
+                  const baseSpans = resolveMotionChainSpans(motionTargetItem.motionChain ?? [])
+                    .filter(
+                      (s) =>
+                        !s.step.bodyMask ||
+                        s.step.bodyMask === 'fullBody' ||
+                        s.step.bodyMask === 'legsOnly'
+                    )
+                    .sort((a, b) => a.startTime - b.startTime);
+                  const seams: {
+                    seamId: string;
+                    seamNorm: number;
+                    label: string;
+                  }[] = [];
+                  for (let i = 1; i < baseSpans.length; i++) {
+                    const prev = baseSpans[i - 1];
+                    const next = baseSpans[i];
+                    const prevEnd = prev.startTime + prev.durationNorm;
+                    if (next.startTime - prevEnd > 0.03) continue;
+                    const seamNorm =
+                      prevEnd > next.startTime
+                        ? (next.startTime + prevEnd) * 0.5
+                        : next.startTime;
+                    seams.push({
+                      seamId: `${motionTargetItem.id}:${prev.step.id}:${next.step.id}`,
+                      seamNorm: clampNum(seamNorm, 0.005, 0.995),
+                      label: `${prev.step.label} → ${next.step.label}`,
+                    });
+                  }
+                  return seams.map((seam) => {
+                    const isActiveSeam = seamLoopWindow?.seamId === seam.seamId;
+                    return (
+                      <div
+                        key={seam.seamId}
+                        style={{ left: `${seam.seamNorm * 100}%` }}
+                        className="group/seam absolute top-0 bottom-0 -translate-x-1/2 w-6 z-30 pointer-events-none flex items-end justify-center"
+                      >
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleSeamLoop(seam);
+                          }}
+                          title={
+                            isActiveSeam
+                              ? `Stop Seam Loop (${seam.label}) · Esc`
+                              : `Seam Loop: ${seam.label} (0.8s slow-mo)`
+                          }
+                          className="pointer-events-auto relative w-6 h-6 flex items-end justify-center pb-0.5 cursor-pointer"
+                        >
+                          {/* Subtle hairline indicator at rest so seams stay clean yet discoverable */}
+                          {!isActiveSeam && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F3C454]/55 group-hover/seam:opacity-0 transition-opacity duration-150 mb-0.5" />
+                          )}
+                          <span
+                            className={`absolute bottom-0.5 w-5 h-5 rounded-full flex items-center justify-center border transition-all duration-150 ${
+                              isActiveSeam
+                                ? 'opacity-100 scale-100 bg-[#F3C454] text-[#171C18] border-[#171C18] shadow-[0_0_10px_rgba(243,196,84,0.75)]'
+                                : 'opacity-0 scale-75 group-hover/seam:opacity-100 group-hover/seam:scale-100 hover:scale-110 bg-[#122018]/92 text-[#F3C454] border-[#F3C454]/80 shadow-md'
+                            }`}
+                          >
+                            <Repeat size={10} strokeWidth={2.5} />
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  });
+                })()}
+
               {/* Keyframe Diamond Markers (Transform, Puppet Pose, Face/Viseme) */}
               {motionTargetItem &&
                 activeLayerKeyframes.map((kf, idx) => {
@@ -3687,10 +3933,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                     title={`Key ${idx + 1} (${kf.kind ?? 'transform'}${
                       kf.holdPose ? ' · HOLD' : ''
                     }) — Click to jump, drag to move`}
-                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-grab active:cursor-grabbing z-20"
+                    className="absolute bottom-[3px] -translate-x-1/2 w-4 h-4 flex items-center justify-center cursor-grab active:cursor-grabbing z-20"
                   >
                     <span
-                      className={`w-3 h-3 rotate-45 rounded-[2px] border-2 transition-transform ${diamondColor} ${
+                      className={`w-2.5 h-2.5 rotate-45 rounded-[2px] border-[1.5px] transition-transform ${diamondColor} ${
                         isSel
                           ? 'border-white scale-125 shadow-[0_0_8px_#F3C454]'
                           : 'border-[#171C18]'
@@ -3837,7 +4083,7 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                   }
                   dragActionRef.current = null;
                 }}
-                className="flex-1 min-h-[38px] bg-[#D7E2DC]/60 dark:bg-[#0B1510] border-b border-[#365B43]/70 relative select-none touch-none"
+                className="flex-1 min-h-[46px] bg-[#D7E2DC]/60 dark:bg-[#0B1510] border-b border-[#365B43]/70 relative select-none touch-none"
               >
                 {propItems.length === 0 ? (
                   <div className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-slate-500 dark:text-[#748C7B] pointer-events-none select-none">
@@ -3898,9 +4144,9 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                 title={`Attached (${sp.label}) ${(sp.start * durationSec).toFixed(
                                   2
                                 )}s – ${(sp.end * durationSec).toFixed(2)}s`}
-                                className="absolute top-1.5 bottom-1.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 pointer-events-none flex items-center px-2 overflow-hidden z-10"
+                                className="absolute top-1 bottom-1 rounded-md bg-emerald-500/20 border border-emerald-400/50 pointer-events-none flex items-start pt-1 px-2 overflow-hidden z-10"
                               >
-                                <span className="text-[8.5px] font-black uppercase tracking-wider text-emerald-300/90 truncate">
+                                <span className="text-[8.5px] font-black uppercase tracking-wider text-emerald-300/90 truncate leading-none">
                                   {sp.label}
                                 </span>
                               </div>
@@ -3926,13 +4172,13 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                                         ).toFixed(2)}s`
                                       : `Detach at ${(ak.time * durationSec).toFixed(2)}s`
                                   }
-                                  className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 flex items-center justify-center shadow-sm transition-transform hover:scale-115 z-30 ${
+                                  className={`absolute bottom-[3px] -translate-x-1/2 w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shadow-sm transition-transform hover:scale-115 z-30 ${
                                     isAttach
                                       ? 'bg-[#2BB673] border-[#07140C] text-[#07140C]'
                                       : 'bg-[#F3C454] border-[#07140C] text-[#07140C]'
                                   }`}
                                 >
-                                  {isAttach ? <Link2 size={10} /> : <Unlink size={10} />}
+                                  {isAttach ? <Link2 size={9} /> : <Unlink size={9} />}
                                 </button>
                               );
                             })}
@@ -3997,10 +4243,10 @@ export const StoryTimeline: React.FC<StoryTimelineProps> = ({
                             title={`Prop Keyframe at ${(kf.time * durationSec).toFixed(2)}s (${Math.round(
                               kf.time * durationSec * fps
                             )}f)`}
-                            className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-grab active:cursor-grabbing z-20"
+                            className="absolute bottom-[3px] -translate-x-1/2 w-4 h-4 flex items-center justify-center cursor-grab active:cursor-grabbing z-20"
                           >
                             <span
-                              className={`w-3 h-3 rotate-45 rounded-[2px] border-2 transition-transform bg-[#A78BFA] ${
+                              className={`w-2.5 h-2.5 rotate-45 rounded-[2px] border-[1.5px] transition-transform bg-[#A78BFA] ${
                                 isSel
                                   ? 'border-white scale-125 shadow-[0_0_8px_#A78BFA]'
                                   : 'border-[#171C18]'

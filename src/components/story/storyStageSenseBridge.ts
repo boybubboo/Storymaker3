@@ -319,6 +319,7 @@ export function resolveStageSenseDirectActionPlan(params: {
   target: StageSenseScannedTarget;
   resolvedSceneItemId: string | null;
   cameraPosition?: [number, number, number] | null;
+  characterPosition?: [number, number, number] | null;
   characterYawDeg?: number;
   startTimeNorm?: number;
 }): StageSenseDirectPinPatch {
@@ -327,6 +328,7 @@ export function resolveStageSenseDirectActionPlan(params: {
     target,
     resolvedSceneItemId,
     cameraPosition,
+    characterPosition,
     characterYawDeg = 0,
     startTimeNorm = 0,
   } = params;
@@ -343,6 +345,14 @@ export function resolveStageSenseDirectActionPlan(params: {
         ).toFixed(1)
       )
     : characterYawDeg;
+
+  // Natural forward approach direction from character toward target prop (e.g. both facing North)
+  const approachDx = characterPosition ? target.contactPin[0] - characterPosition[0] : 0;
+  const approachDz = characterPosition ? target.contactPin[2] - characterPosition[2] : 0;
+  const approachYawDeg =
+    characterPosition && Math.hypot(approachDx, approachDz) > 0.15
+      ? Number(((Math.atan2(approachDx, approachDz) * 180) / Math.PI).toFixed(1))
+      : characterYawDeg;
 
   if (actionId === 'walkSit') {
     return {
@@ -372,7 +382,7 @@ export function resolveStageSenseDirectActionPlan(params: {
         redTargetPos: [...target.contactPin],
         redTargetItemId: resolvedSceneItemId,
         pickupHeight: inferPickupHeightFromTarget(target),
-        redTargetYawDeg: faceCamYaw,
+        redTargetYawDeg: approachYawDeg,
         startTimeNorm,
         showInViewport: true,
       },
@@ -392,7 +402,7 @@ export function resolveStageSenseDirectActionPlan(params: {
         pickupHeight: inferPickupHeightFromTarget(target),
         throwDistance: 5.5,
         throwArcHeightDeg: 32,
-        redTargetYawDeg: faceCamYaw,
+        redTargetYawDeg: approachYawDeg,
         startTimeNorm,
         showInViewport: true,
       },

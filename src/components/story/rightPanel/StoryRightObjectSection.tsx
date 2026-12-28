@@ -31,6 +31,7 @@ import type {
   StoryCollisionTriggerRule,
   StoryHandPose,
   StoryMaterialFinish,
+  StoryObjectInteractionCapability,
   StoryPropColliderSettings,
   StoryPropColliderShape,
   StoryPropHandShape,
@@ -48,6 +49,12 @@ import {
   normalizePropCollider,
 } from '../../../three/story/storyBodyCollision';
 import { useStoryToolHelp } from '../StoryToolHelpContext';
+import {
+  getObjectCapabilityDef,
+  getObjectCapabilityLiveState,
+  OBJECT_CAPABILITY_DEFS,
+  OBJECT_CAPABILITY_GROUPS,
+} from '../storyObjectCapabilities';
 import { uid } from '../../../utils/terrain';
 import {
   EMBOSSED_TAB_BASE,
@@ -228,6 +235,17 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
     const next: StoryPropSetup = { ...propSetup, ...patch };
     onUpdateSceneItem(sceneItem.id, { propSetup: next });
   };
+  const isLinkedInActionChain = useMemo(() => {
+    const plans = sceneState.pinPathPlans;
+    if (!plans) return false;
+    return Object.values(plans).some(
+      (p) =>
+        p?.redTargetItemId === sceneItem.id ||
+        (p?.stepOverItemIds ?? []).includes(sceneItem.id)
+    );
+  }, [sceneState.pinPathPlans, sceneItem.id]);
+  const capabilityDef = getObjectCapabilityDef(propSetup.capability);
+  const capabilityLiveState = getObjectCapabilityLiveState(propSetup, isLinkedInActionChain);
   const [propSetupSavedFlash, setPropSetupSavedFlash] = useState(false);
 
   // Progressive disclosure — keep the panel calm and uncluttered
@@ -873,13 +891,29 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
             />
           </button>
           <span
-            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 ${
-              propSetup.savedAt
+            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border shrink-0 inline-flex items-center gap-1 ${
+              capabilityLiveState === 'live'
                 ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/60'
+                : propSetup.savedAt
+                ? 'bg-[#2BB673]/15 text-[#4ADE80] border-[#2BB673]/50'
                 : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43]'
             }`}
+            title={
+              capabilityDef
+                ? `${capabilityDef.label} (${capabilityLiveState === 'live' ? 'Live in Action Chain' : 'Paused'})`
+                : 'No interaction capability assigned'
+            }
           >
-            {propSetup.role ?? 'obstacle'}
+            {capabilityLiveState !== 'none' && (
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  capabilityLiveState === 'live'
+                    ? 'bg-[#4ADE80] shadow-[0_0_5px_#4ADE80]'
+                    : 'bg-[#9CB0A3]/60'
+                }`}
+              />
+            )}
+            <span>{capabilityDef ? capabilityDef.shortLabel : propSetup.role ?? 'obstacle'}</span>
             {propSetup.savedAt ? ' ✓' : ''}
           </span>
         </div>
@@ -887,8 +921,79 @@ export const StoryRightObjectSection: React.FC<StoryRightObjectSectionProps> = (
         {openPropSetup && (
           <div className="px-2.5 pb-2.5 pt-2 border-t border-[#365B43]/50 space-y-2.5">
             <p className="text-[10px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
-              Save these once for this prop so Storyboard, Pin &amp; Path, and manual clips automatically reuse the right seat spot, step-over height, throw distance, and grip.
+              Save these once for this prop so Storyboard, Action Chain, and manual clips automatically reuse the right capability, seat spot, step-over height, throw distance, and grip.
             </p>
+
+            {/* Grouped Action Capability Selector + Live Toggle */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold text-slate-600 dark:text-[#9CB0A3]">
+                  Action Capability
+                </span>
+                {capabilityDef && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePropSetup({
+                        capabilityActive: propSetup.capabilityActive === false ? true : false,
+                      })
+                    }
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border inline-flex items-center gap-1 transition-colors ${
+                      capabilityLiveState === 'live'
+                        ? 'bg-[#2BB673]/20 text-[#4ADE80] border-[#2BB673]/70'
+                        : 'bg-[#15251B] text-[#9CB0A3] border-[#365B43] hover:border-[#F3C454]/60'
+                    }`}
+                    title={
+                      capabilityLiveState === 'live'
+                        ? 'Live: Action Chain automatically uses this capability'
+                        : 'Off: capability is saved but skipped by Action Chain'
+                    }
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        capabilityLiveState === 'live'
+                          ? 'bg-[#4ADE80] shadow-[0_0_5px_#4ADE80]'
+                          : 'bg-[#9CB0A3]/60'
+                      }`}
+                    />
+                    <span>{capabilityLiveState === 'live' ? 'Live' : 'Off'}</span>
+                  </button>
+                )}
+              </div>
+              <select
+                value={propSetup.capability ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value as StoryObjectInteractionCapability | '';
+                  if (!val) {
+                    updatePropSetup({ capability: undefined, capabilityActive: false });
+                    return;
+                  }
+                  const def = getObjectCapabilityDef(val);
+                  updatePropSetup({
+                    capability: val,
+                    capabilityActive: true,
+                    ...(def ? { role: def.defaultRole } : {}),
+                  });
+                }}
+                className="w-full px-2 py-1.5 rounded-md bg-[#E6F0E4] dark:bg-[#0B1710] border border-[#365B43] text-[10.5px] font-bold text-slate-900 dark:text-[#DCE8DC] focus:outline-none focus:border-[#F3C454]"
+              >
+                <option value="">None (use path auto-detect)</option>
+                {OBJECT_CAPABILITY_GROUPS.map((group) => (
+                  <optgroup key={group.id} label={group.label}>
+                    {OBJECT_CAPABILITY_DEFS.filter((d) => d.group === group.id).map((def) => (
+                      <option key={def.id} value={def.id}>
+                        {def.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              {capabilityDef && (
+                <div className="text-[9.5px] text-slate-600 dark:text-[#9CB0A3] leading-snug">
+                  {capabilityDef.description}
+                </div>
+              )}
+            </div>
 
             {/* Role Selector */}
             <div className="space-y-1">

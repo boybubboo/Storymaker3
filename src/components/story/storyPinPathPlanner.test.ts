@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createDefaultLivingLife, type StorySceneItem } from '../../types/maker';
 import {
   computePinPathPlanPreview,
+  computeStepOverPreviewFootprints,
+  computeWalkApproachStrideFit,
   createDefaultPinPathPlan,
   DEFAULT_CHARACTER_PIN_METRICS,
   normalizeSignedDeg,
@@ -550,21 +552,28 @@ test('4-phase foot-lock stepOver keeps rear foot anchored while lead foot climbs
   const stepPoses = result.keyframes.filter((k) => k.kind === 'pose' && k.puppetPose?.leftLeg);
   assert.ok(stepPoses.length >= 6, `expected 4-phase step-over frames, got ${stepPoses.length}`);
 
-  // Phase 2: Lead leg climbs high with toes pitched up while rear foot stays anchored behind
+  const plannedLead = result.computed.obstacleSpans[0]?.approachStrideFit?.leadSide ?? 'left';
+  const leadLegKey = plannedLead === 'left' ? 'leftLeg' : 'rightLeg';
+  const leadFootKey = plannedLead === 'left' ? 'leftFoot' : 'rightFoot';
+  const trailLegKey = plannedLead === 'left' ? 'rightLeg' : 'leftLeg';
+  const trailLowerKey = plannedLead === 'left' ? 'rightLowerLeg' : 'leftLowerLeg';
+  const trailFootKey = plannedLead === 'left' ? 'rightFoot' : 'leftFoot';
+
+  // Phase 2: Exact planned lead leg climbs high with toes pitched up while rear foot stays anchored behind
   const climbPose = stepPoses.find(
     (k) =>
-      (k.puppetPose?.leftLeg?.rxDeg ?? 0) <= -35 &&
-      (k.puppetPose?.leftFoot?.rxDeg ?? 0) <= -8 &&
-      (k.puppetPose?.rightLeg?.rxDeg ?? 0) >= 10
+      (k.puppetPose?.[leadLegKey]?.rxDeg ?? 0) <= -35 &&
+      (k.puppetPose?.[leadFootKey]?.rxDeg ?? 0) <= -8 &&
+      (k.puppetPose?.[trailLegKey]?.rxDeg ?? 0) >= 10
   );
-  assert.ok(climbPose, 'expected climb phase with high lead leg, toes-up ankle, and anchored rear foot');
+  assert.ok(climbPose, `expected climb phase with high ${plannedLead} lead leg, toes-up ankle, and anchored rear foot`);
 
   // Phase 4: Rear foot bends tightly backward & pulls over top after lead foot plants
   const tuckPose = stepPoses.find(
     (k) =>
-      (k.puppetPose?.leftLeg?.rxDeg ?? 0) >= 0 &&
-      (k.puppetPose?.rightLowerLeg?.rxDeg ?? 0) >= 58 &&
-      (k.puppetPose?.rightFoot?.rxDeg ?? 0) >= 12
+      (k.puppetPose?.[leadLegKey]?.rxDeg ?? 0) >= 0 &&
+      (k.puppetPose?.[trailLowerKey]?.rxDeg ?? 0) >= 58 &&
+      (k.puppetPose?.[trailFootKey]?.rxDeg ?? 0) >= 12
   );
   assert.ok(tuckPose, 'expected rear-foot release & knee-tuck clearance phase');
   assert.ok(
@@ -723,3 +732,190 @@ test('Walk connected to Step Over ends right at obstacle front standoff with str
   );
 });
 
+test('computeWalkApproachStrideFit picks exact lead foot and hits integer phase for even & odd steps', () => {
+  // Odd step count (~3 steps): 1.90m / ~0.624m = 3.04 -> right foot lands forward, left swings over
+  const oddFit = computeWalkApproachStrideFit({
+    distanceToFrontMeters: 1.9,
+    segmentDurationSec: 2.0,
+    slot: 'walk',
+    baseSpeed: 1.0,
+    baseStepLengthScale: 1.0,
+    legLengthMeters: 0.78,
+    frontStandoffMeters: 0.14,
+  });
+  assert.equal(oddFit.stepCount % 2, 1, `expected odd stepCount, got ${oddFit.stepCount}`);
+  assert.equal(oddFit.stanceSide, 'right');
+  assert.equal(oddFit.leadSide, 'left');
+  assert.ok(
+    Math.abs(oddFit.phaseErrorRad) <= 0.02,
+    `expected tight integer phase fit on odd walk, got error=${oddFit.phaseErrorRad}`
+  );
+
+  // Even step count (~4 steps): 2.50m / ~0.624m = 4.01 -> left foot lands forward, right swings over
+  const evenFit = computeWalkApproachStrideFit({
+    distanceToFrontMeters: 2.5,
+    segmentDurationSec: 2.6,
+    slot: 'walk',
+    baseSpeed: 1.0,
+    baseStepLengthScale: 1.0,
+    legLengthMeters: 0.78,
+    frontStandoffMeters: 0.14,
+  });
+  assert.equal(evenFit.stepCount % 2, 0, `expected even stepCount, got ${evenFit.stepCount}`);
+  assert.equal(evenFit.stanceSide, 'left');
+  assert.equal(evenFit.leadSide, 'right');
+  assert.ok(
+    Math.abs(evenFit.phaseErrorRad) <= 0.02,
+    `expected tight integer phase fit on even walk, got error=${evenFit.phaseErrorRad}`
+  );
+});
+
+test('synthesizePinPathAnimation locks stepOver pose keyframes and actionSettings to the exact planned lead foot', () => {
+  const seenLeadSides = new Set<'left' | 'right'>();
+  for (const obsZ of [-0.6, 0.0]) {
+    const charItem = makeTestCharacter({ position: [0, 0, -2.5], rotationDeg: [0, 0, 0] });
+    const plan = createDefaultPinPathPlan({
+      charItem,
+      redTargetPos: [0, 0, 2.5],
+      redTargetYawDeg: 0,
+      redTargetItemId: null,
+      startTimeNorm: 0,
+    });
+    plan.inputMode = 'pinPath';
+    plan.endAction = 'stand';
+    plan.obstacleActionMode = 'stepOver';
+    plan.stepOverItemIds = ['prop_rock'];
+
+    const rock = {
+      id: 'prop_rock',
+      name: 'Small Rock',
+      min: [-0.45, 0, obsZ - 0.16] as [number, number, number],
+      max: [0.45, 0.28, obsZ + 0.16] as [number, number, number],
+      center: [0, 0.14, obsZ] as [number, number, number],
+      size: [0.9, 0.28, 0.32] as [number, number, number],
+    };
+
+    const result = synthesizePinPathAnimation({
+      item: charItem,
+      plan,
+      startPos: charItem.position,
+      startYawDeg: 0,
+      sceneDurationSec: 6,
+      metrics: DEFAULT_CHARACTER_PIN_METRICS,
+      stepOverObstacles: [rock],
+      sampleGroundY: () => 0,
+    });
+
+    const span = result.computed.obstacleSpans[0];
+    assert.ok(span.approachStrideFit, 'expected approachStrideFit');
+    const plannedLead = span.approachStrideFit!.leadSide;
+    seenLeadSides.add(plannedLead);
+    assert.notEqual(plannedLead, span.approachStrideFit!.stanceSide);
+
+    const stepOverClip = result.motionChain.find((s) => s.label === 'Step Over Obstacle');
+    assert.ok(stepOverClip, 'expected Step Over Obstacle clip');
+    assert.equal(
+      stepOverClip!.actionSettings?.stepOverLeadSide,
+      plannedLead,
+      'stepOver clip actionSettings must carry the exact planned leadSide'
+    );
+
+    const approachWalk = result.motionChain.find((s) => s.slot === 'walk' && /To Obstacle/.test(s.label));
+    assert.ok(approachWalk, 'expected approach walk clip');
+    approx(
+      approachWalk!.speed,
+      span.approachStrideFit!.adjustedSpeed,
+      0.001,
+      'approach walk preserves 3-decimal accommodated speed'
+    );
+
+    // At peak climb (~u=0.34 of step-over span), the planned lead thigh must lift much higher (more negative rxDeg) than trail thigh
+    const peakTime = span.startNorm + (span.endNorm - span.startNorm) * 0.34;
+    const peakPoseKf = result.keyframes
+      .filter((k) => k.kind === 'pose' && k.puppetPose?.leftLeg && k.puppetPose?.rightLeg)
+      .reduce((best, k) =>
+        Math.abs(k.time - peakTime) < Math.abs(best.time - peakTime) ? k : best
+      );
+    assert.ok(peakPoseKf, 'expected peak step-over pose keyframe');
+    const leftThighX = peakPoseKf.puppetPose!.leftLeg!.rxDeg ?? 0;
+    const rightThighX = peakPoseKf.puppetPose!.rightLeg!.rxDeg ?? 0;
+    if (plannedLead === 'left') {
+      assert.ok(
+        leftThighX < rightThighX - 20,
+        `expected left thigh leading at climb peak (L=${leftThighX}, R=${rightThighX})`
+      );
+    } else {
+      assert.ok(
+        rightThighX < leftThighX - 20,
+        `expected right thigh leading at climb peak (L=${leftThighX}, R=${rightThighX})`
+      );
+    }
+  }
+  assert.equal(seenLeadSides.size, 2, 'test covers both left-lead (odd steps) and right-lead (even steps) paths');
+});
+
+test('obstacleLeadFootOverrides flips approach step parity naturally and preview footprints alternate L/R', () => {
+  const charItem = makeTestCharacter({ position: [0, 0, -2.5], rotationDeg: [0, 0, 0] });
+  const rock = {
+    id: 'prop_rock_ov',
+    name: 'Rock',
+    min: [-0.4, 0, -0.15] as [number, number, number],
+    max: [0.4, 0.28, 0.15] as [number, number, number],
+    center: [0, 0.14, 0] as [number, number, number],
+    size: [0.8, 0.28, 0.3] as [number, number, number],
+  };
+
+  for (const desiredLead of ['left', 'right'] as const) {
+    const plan = createDefaultPinPathPlan({
+      charItem,
+      redTargetPos: [0, 0, 2.5],
+      redTargetYawDeg: 0,
+      redTargetItemId: null,
+      startTimeNorm: 0,
+    });
+    plan.inputMode = 'pinPath';
+    plan.endAction = 'stand';
+    plan.obstacleActionMode = 'stepOver';
+    plan.stepOverItemIds = ['prop_rock_ov'];
+    plan.obstacleLeadFootOverrides = { prop_rock_ov: desiredLead };
+
+    const result = synthesizePinPathAnimation({
+      item: charItem,
+      plan,
+      startPos: charItem.position,
+      startYawDeg: 0,
+      sceneDurationSec: 6,
+      metrics: DEFAULT_CHARACTER_PIN_METRICS,
+      stepOverObstacles: [rock],
+      sampleGroundY: () => 0,
+    });
+    const span = result.computed.obstacleSpans[0];
+    assert.ok(span.approachStrideFit, 'expected approachStrideFit');
+    assert.equal(span.approachStrideFit!.leadSide, desiredLead);
+    assert.equal(
+      span.approachStrideFit!.stepCount % 2,
+      desiredLead === 'left' ? 1 : 0,
+      'step count parity must naturally produce the overridden lead foot'
+    );
+
+    const stepOverClip = result.motionChain.find((s) => s.label === 'Step Over Obstacle');
+    assert.equal(stepOverClip?.actionSettings?.stepOverLeadSide, desiredLead);
+
+    const ticks = computeStepOverPreviewFootprints(
+      result.computed.walkPathPoints,
+      result.computed.obstacleSpans
+    );
+    const approachTicks = ticks.filter((t) => !t.isLeadCrossing);
+    const leadTicks = ticks.filter((t) => t.isLeadCrossing);
+    assert.equal(approachTicks.length, span.approachStrideFit!.stepCount);
+    assert.equal(leadTicks.length, 1);
+    assert.equal(leadTicks[0].side, desiredLead);
+    // Final planted stance foot must be opposite the crossing lead foot
+    assert.equal(approachTicks[approachTicks.length - 1].isFinalStance, true);
+    assert.notEqual(approachTicks[approachTicks.length - 1].side, desiredLead);
+    // Verify alternating left/right order along approach
+    for (let i = 1; i < approachTicks.length; i++) {
+      assert.notEqual(approachTicks[i].side, approachTicks[i - 1].side);
+    }
+  }
+});

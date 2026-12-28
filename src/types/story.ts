@@ -308,8 +308,10 @@ export interface StoryWalkGaitSettings {
   stepLength: number;
   /** Vertical hop/bob amplitude (0..2.0) */
   bob: number;
-  /** Side-to-side hip & shoulder sway (0..2.0) */
+  /** Side-to-side hip sway (0..2.0) */
   sway: number;
+  /** Independent side-to-side upper-body (spine/chest/shoulder) sway (0..2.5; defaults to sway) */
+  upperBodySway?: number;
   /** Spine lean posture (-1 proud/upright chest out .. +1 slumped/hunched forward) */
   posture: number;
   /** Clavicle & chest roll (-1 slumped forward .. +1 shoulders pulled back optimistically) */
@@ -424,8 +426,32 @@ export interface StoryPropGripPreset {
   handShape: StoryPropHandShape;
 }
 
+export type StoryObjectInteractionCapability =
+  // Feet / Legs
+  | 'stepOver'
+  | 'stepOn'
+  | 'jumpOverStationary'
+  | 'jumpOverRunning'
+  | 'kick'
+  | 'stairs'
+  // Hands / Climbing
+  | 'vaultOver'
+  | 'climbOnto'
+  | 'climbVertical'
+  | 'ladder'
+  | 'rope'
+  | 'pushOpen'
+  // Carry / Throw / Rest
+  | 'pickup'
+  | 'throwable'
+  | 'sit';
+
 export interface StoryPropSetup {
   role?: StoryPropSetupRole;
+  /** Assigned Action Chain interaction capability (Feet / Hands / Carry & Throw) */
+  capability?: StoryObjectInteractionCapability;
+  /** Whether the assigned capability is currently live/active for Action Chains (default true) */
+  capabilityActive?: boolean;
   /** Local X/Y/Z offset from prop top/center where the character's hips land */
   seatOffset?: [number, number, number];
   /** Default sitting spot preset across wide seats (bench/log) */
@@ -452,9 +478,20 @@ export interface StoryStepOverObstacleBounds {
 export interface StoryPropActionSettings {
   stepOverHeight?: number;
   stepOverObstacle?: StoryStepOverObstacleBounds;
+  /** Exact planned lead foot calculated from the approach walk's integer step count */
+  stepOverLeadSide?: 'left' | 'right';
   throwDistance?: number;
   seatSpotPreset?: StorySeatSpotPreset;
   pickupHeight?: StoryPropPickupHeight;
+  /** Hand performing a Pick Up action for live 2-bone reach IK */
+  pickupHand?: 'left' | 'right';
+  /** Exact world-space grasp point on the target prop so the reaching palm physically touches it */
+  pickupTargetWorldPos?: [number, number, number];
+  /** Full normalized timeline span [start, end] of the combined Reach + Pick Up & Stand motion */
+  pickupSpanStartNorm?: number;
+  pickupSpanEndNorm?: number;
+  /** Normalized progress within the Pick Up span where fingers close on the prop (default 0.48) */
+  pickupGrabU?: number;
   turnStyle?: StoryPinTurnStyle;
   turnStepHeight?: number;
   turnStepSpeed?: number;
@@ -1442,6 +1479,10 @@ export interface StoryPinPathPlan {
   stepOverItemIds?: string[];
   /** How to cross selected obstacles: stepOver, hopOver, vaultOver, or goAround */
   obstacleActionMode?: StoryPinObstacleActionMode;
+  /** Per-obstacle mode overrides keyed by scene item ID (enables Step Over → Hop → Vault on one path) */
+  obstacleModeOverrides?: Record<string, StoryPinObstacleActionMode>;
+  /** Optional per-obstacle step-over lead foot override keyed by scene item ID (forces odd/even approach steps naturally) */
+  obstacleLeadFootOverrides?: Record<string, 'left' | 'right'>;
   /** Extra vertical clearance (meters) above obstacle tops to prevent leg clipping */
   obstacleClearance?: number;
   /** Automatically decelerate from run/sprint into a short walk step before pivoting to sit */
@@ -1488,6 +1529,59 @@ export interface StoryPinPathPlan {
   stepOverLiftScale?: number;
   /** Extra approach/landing clearance (meters) in front of and behind obstacles during step-over */
   stepOverStrideMargin?: number;
+  /** World-space pinned landing target [x, y, z] when endAction is 'throw' */
+  throwTargetPos?: [number, number, number] | null;
+  /** Which hand grasps the prop when endAction is 'pickUp' or 'throw' */
+  actionHand?: 'right' | 'left';
+  /** Optional pause gap (seconds) between walking up to an object and picking it up */
+  pauseBeforePickUpSec?: number;
+  /** Optional pause gap (seconds) between picking up an object and throwing it */
+  pauseBeforeThrowSec?: number;
+  /** Optional explicit color-coded chain link overrides */
+  chainLinks?: StoryActionChainLink[];
+  /** Optional Phase 3 2-point vertical connector (stairs, ladder, rope, vertical wall + mantle) */
+  verticalConnector?: StoryVerticalConnector | null;
+}
+
+export type StoryPinClickMode =
+  | 'none'
+  | 'placeRed'
+  | 'addWaypoint'
+  | 'placeThrowTarget'
+  | 'placeClimbStart'
+  | 'placeClimbEnd';
+
+export type StoryVerticalConnectorKind = 'stairs' | 'ladder' | 'rope' | 'climbWall';
+
+export interface StoryVerticalConnector {
+  enabled: boolean;
+  kind: StoryVerticalConnectorKind;
+  /** World-space bottom or entry point of the climb/stairs */
+  startPoint: [number, number, number];
+  /** World-space top or exit point of the climb/stairs */
+  endPoint: [number, number, number];
+  /** Pull up / crawl onto the top ledge or roof after reaching endPoint */
+  mantleOntoTop?: boolean;
+  /** Optional pause gap (seconds) before starting the climb */
+  pauseBeforeClimbSec?: number;
+  /** Optional pause gap (seconds) after finishing climb/mantle */
+  pauseAfterClimbSec?: number;
+  /** Relative climb speed multiplier (0.5..2.0) */
+  speedMultiplier?: number;
+}
+
+export type StoryActionChainLinkKind = 'walk' | 'pickUp' | 'throw' | 'climb' | 'mantle';
+
+export interface StoryActionChainLink {
+  id: string;
+  kind: StoryActionChainLinkKind;
+  label: string;
+  colorHex: string;
+  durationSec: number;
+  pauseAfterSec: number;
+  handSide?: 'right' | 'left';
+  targetPropId?: string | null;
+  targetPoint?: [number, number, number] | null;
 }
 
 export interface StoryStudioCameraPose {

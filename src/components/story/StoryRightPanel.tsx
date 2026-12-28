@@ -193,6 +193,7 @@ interface StoryRightPanelProps {
     bakedPresetLabel: string;
     actionSettings: StoryPropActionSettings;
   }) => void;
+  onRebakePinPath?: (characterId: string) => void;
   measureCharacterPinMetrics?: (charId: string) => CharacterPinMetrics;
   measureItemBounds?: (itemId: string) => TargetPropBounds | null;
   onSelectPuppetPart: (part: StoryPuppetPartId | null) => void;
@@ -548,6 +549,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
   onOpenPinPath,
   onReturnToPinPath,
   onApplyActionToPinPath,
+  onRebakePinPath,
   measureCharacterPinMetrics,
   measureItemBounds,
   onSelectPuppetPart,
@@ -1071,20 +1073,20 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                     <button
                       type="button"
                       onClick={onReturnToPinPath}
-                      title="Back to Pin & Path"
+                      title="Back to Action Chain"
                       className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-400/50 transition-colors"
                     >
                       <ArrowLeft size={9.5} />
-                      <span>Pin &amp; Path</span>
+                      <span>Action Chain</span>
                     </button>
                   ) : onOpenPinPath ? (
                     <button
                       type="button"
                       onClick={onOpenPinPath}
-                      title="Open Pin & Path"
+                      title="Open Action Chain"
                       className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
                     >
-                      <span>Pin &amp; Path</span>
+                      <span>Action Chain</span>
                       <ArrowRight size={9.5} />
                     </button>
                   ) : null}
@@ -1114,20 +1116,20 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
                     <button
                       type="button"
                       onClick={onReturnToPinPath}
-                      title="Back to Pin & Path"
+                      title="Back to Action Chain"
                       className="px-1.5 py-0.5 rounded-md text-[9.5px] font-black inline-flex items-center gap-0.5 whitespace-nowrap bg-emerald-700/90 hover:bg-emerald-600 text-white border border-emerald-400/50 transition-colors"
                     >
                       <ArrowLeft size={9.5} />
-                      <span>Pin &amp; Path</span>
+                      <span>Action Chain</span>
                     </button>
                   ) : onOpenPinPath ? (
                     <button
                       type="button"
                       onClick={onOpenPinPath}
-                      title="Open Pin & Path"
+                      title="Open Action Chain"
                       className="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold text-emerald-900 dark:text-[#A4BFA9] hover:text-slate-900 dark:hover:text-[#F4EFE4] hover:border-emerald-400/60 bg-[#D1E2CE]/75 dark:bg-[#13241A] border border-[#365B43]/80 inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
                     >
-                      <span>Pin &amp; Path</span>
+                      <span>Action Chain</span>
                       <ArrowRight size={9.5} />
                     </button>
                   ) : null}
@@ -1556,6 +1558,7 @@ export const StoryRightPanel: React.FC<StoryRightPanelProps> = ({
             onAddAssetToScene={onAddAssetToScene}
             onAddMotionToChain={onAddMotionToChain}
             onApplyToPinPath={onApplyActionToPinPath}
+            onRebakePinPath={onRebakePinPath}
             measureCharacterPinMetrics={measureCharacterPinMetrics}
             measureItemBounds={measureItemBounds}
             designerSlowMo={designerSlowMo}

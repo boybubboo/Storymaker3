@@ -3091,6 +3091,17 @@ export class ProceduralRigController {
     );
   }
 
+  /**
+   * Returns the exact 2π cycle duration (in seconds) for a built-in procedural walk/run slot,
+   * accounting for the character's slot speedMultiplier so timeline loops wrap with zero snap.
+   */
+  public getProceduralLocomotionCycleDuration(slot: CustomClipSlot): number {
+    const slotTuning = resolveSlotMotionTuning(this.settings, slot);
+    const freq = slot === 'run' ? 7.8 : 4.8;
+    const effFreq = Math.max(0.15, freq * Math.max(0.15, slotTuning.speedMultiplier));
+    return (Math.PI * 2) / effFreq;
+  }
+
   public getDefaultPresetForSlot(slot: CustomClipSlot): CustomMotionPreset | null {
     const presetId = this.defaultSlotPresets[slot];
     if (presetId) {
@@ -4042,6 +4053,7 @@ export class ProceduralRigController {
 
     const bob = THREE.MathUtils.clamp(gait.bob ?? 1.0, 0, 2.0);
     const sway = THREE.MathUtils.clamp(gait.sway ?? 0.45, 0, 2.0);
+    const upperBodySway = THREE.MathUtils.clamp(gait.upperBodySway ?? sway, 0, 2.5);
     const posture = THREE.MathUtils.clamp(gait.posture ?? 0, -1, 1);
     const shouldersBack = THREE.MathUtils.clamp(gait.shouldersBack ?? 0.15, -1, 1);
     const armSwing = THREE.MathUtils.clamp(gait.armSwing ?? 1.0, 0, 1.85);
@@ -4055,6 +4067,7 @@ export class ProceduralRigController {
 
     const dShoulders = shouldersBack - 0.15;
     const dSway = sway - 0.45;
+    const dUpperSway = upperBodySway - 0.45;
     const dSpreadDeg = feetSpreadDeg - -2;
     const dTwist =
       torsoTwist <= 1.0 ? torsoTwist - 1.0 : (torsoTwist - 1.0) * 1.45;
@@ -4066,9 +4079,14 @@ export class ProceduralRigController {
         ? 7.8
         : 4.8;
     const swingSin = Math.cos(effTime * freq);
-    // Low-frequency uneven stagger wave for drunk/stumble/silly wobble
-    const wobbleRollDeg = wobble * (Math.sin(effTime * freq * 0.48) * 6.8 + Math.sin(effTime * freq * 0.23) * 3.4);
-    const wobblePitchDeg = wobble * Math.cos(effTime * freq * 0.72) * 3.8;
+    // Seamless integer-harmonic stagger wave for drunk/stumble/silly wobble (exact 2π loop wrap)
+    const wobblePhase = effTime * freq;
+    const wobbleRollDeg =
+      wobble *
+      (Math.sin(wobblePhase) * 6.4 +
+        Math.sin(wobblePhase * 2 - 0.65) * 3.4 +
+        Math.sin(wobblePhase * 3 + 0.45) * 1.4);
+    const wobblePitchDeg = wobble * Math.cos(wobblePhase * 2 + 0.35) * 3.6;
 
     const hipsCap = this.resolvePresetBoneTarget('hips');
     if (hipsCap) {
@@ -4078,7 +4096,7 @@ export class ProceduralRigController {
         hipsCap.node.position.y = hipsCap.restPos.y + dy * bob + gOff;
       }
       if (wobble > 0.02) {
-        hipsCap.node.position.x += Math.sin(effTime * freq * 0.48) * 0.045 * wobble;
+        hipsCap.node.position.x += Math.sin(wobblePhase) * 0.045 * wobble;
       }
     }
 
@@ -4150,13 +4168,23 @@ export class ProceduralRigController {
       ]);
     }
 
-    // Subtle sinusoidal hip & shoulder sway delta synced to walk/run cadence
-    if (Math.abs(dSway) > 0.02 || Math.abs(dTwist) > 0.02 || wobble > 0.02) {
+    // Independent hip sway vs upper-body (spine/chest/shoulders) side-to-side sway synced to cadence
+    if (
+      Math.abs(dSway) > 0.02 ||
+      Math.abs(dTwist) > 0.02 ||
+      wobble > 0.02
+    ) {
       const hipsRollDeg = swingSin * 2.4 * dSway + wobbleRollDeg * 0.45;
-      const shoulderCounterDeg = -swingSin * 2.1 * dSway;
       this.applyCharSpaceAdditiveBoneAngles('hips', [0, hipsTwistDeg, hipsRollDeg]);
-      this.applyCharSpaceAdditiveBoneAngles('spine', [0, 0, shoulderCounterDeg * 0.5]);
-      this.applyCharSpaceAdditiveBoneAngles('chest', [0, 0, shoulderCounterDeg * 0.7]);
+    }
+    if (Math.abs(dUpperSway) > 0.02) {
+      const upperSwayDeg = -swingSin * 5.2 * dUpperSway;
+      this.applyCharSpaceAdditiveBoneAngles('spine', [0, 0, upperSwayDeg * 0.55]);
+      if (hasChestBone) {
+        this.applyCharSpaceAdditiveBoneAngles('chest', [0, 0, upperSwayDeg * 0.85]);
+      }
+      this.applyCharSpaceAdditiveBoneAngles('leftShoulder', [0, 0, upperSwayDeg * 0.4]);
+      this.applyCharSpaceAdditiveBoneAngles('rightShoulder', [0, 0, upperSwayDeg * 0.4]);
     }
 
     // Scale arm swing deviation around rest pose softly
@@ -8863,6 +8891,7 @@ export class ProceduralRigController {
         THREE.MathUtils.lerp(walkTuning.bounce, runTuning.bounce, rb) *
         THREE.MathUtils.clamp(gaitOv?.bob ?? 1.0, 0, 2.0);
       const swayScale = THREE.MathUtils.clamp(gaitOv?.sway ?? 0.45, 0, 2.0);
+      const upperSwayScale = THREE.MathUtils.clamp(gaitOv?.upperBodySway ?? swayScale, 0, 2.5);
       const postureBias = THREE.MathUtils.clamp(gaitOv?.posture ?? 0, -1, 1);
       const shouldersBack = THREE.MathUtils.clamp(gaitOv?.shouldersBack ?? 0.12, -1, 1);
       const headMoodTilt = THREE.MathUtils.clamp(gaitOv?.headTilt ?? 0, -1, 1);
@@ -8889,9 +8918,13 @@ export class ProceduralRigController {
       const phiL = this.locoPhase;
       const phiR = this.locoPhase + Math.PI;
       const swingSin = Math.cos(phiL); // +1 when Left leg is forward (Contact), -1 when Right leg is forward
-      // Low-frequency uneven stagger wave for drunk/stumble/silly motion
-      const wobbleRoll = wobbleAmt * (Math.sin(phiL * 0.48) * 0.11 + Math.sin(phiL * 0.23) * 0.06);
-      const wobblePitch = wobbleAmt * Math.cos(phiL * 0.72) * 0.065;
+      // Seamless integer-harmonic stagger wave for drunk/stumble/silly motion (exact 2π loop wrap)
+      const wobbleRoll =
+        wobbleAmt *
+        (Math.sin(phiL) * 0.1 +
+          Math.sin(phiL * 2 - 0.65) * 0.055 +
+          Math.sin(phiL * 3 + 0.45) * 0.02);
+      const wobblePitch = wobbleAmt * Math.cos(phiL * 2 + 0.35) * 0.058;
 
       const legAmp = Math.min(1.18, THREE.MathUtils.lerp(0.45, 0.65, rb) * strength * strideScale);
       const armAmp = THREE.MathUtils.lerp(0.24, 0.56, rb) * strength * armSwingScale;
@@ -8913,7 +8946,7 @@ export class ProceduralRigController {
         const bounce = (bobWave < 0 ? bobWave * dipRatio : bobWave * riseRatio) * refLen * bounceScale * strength;
         lateralHipShiftX =
           (swingSin * 0.024 * Math.max(0, swayScale - 0.25) +
-            Math.sin(phiL * 0.48) * 0.055 * wobbleAmt) *
+            Math.sin(phiL) * 0.055 * wobbleAmt) *
           refLen *
           strength;
         this.setHipsCharOffset(hipsCap, lateralHipShiftX, bounce, 0);
@@ -8942,7 +8975,7 @@ export class ProceduralRigController {
         swingSin * THREE.MathUtils.lerp(0.032, 0.042, rb) * swayRollFactor * strength +
         wobbleRoll * 0.45;
       const chestOpenPitch = -shouldersBack * 0.12;
-      const shoulderSwayRoll = -swingSin * 0.042 * swayScale * strength + wobbleRoll * 0.6;
+      const shoulderSwayRoll = -swingSin * 0.085 * upperSwayScale * strength + wobbleRoll * 0.6;
       const shoulderTwistYaw = swingSin * 0.075 * twistGain * strength;
 
       this.applyCharSpacePose('hips', lean * 0.25, hipsYawY, hipsRollZ);

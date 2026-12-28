@@ -750,7 +750,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   // Pin & Path (Phase 1 Effortless Blocking)
   pinEnable: {
     title: 'Enable Green & Red Pins',
-    tag: 'Pin & Path',
+    tag: 'Action Chain',
     summary:
       'Turns on visual 3D blocking pins so you can send a character along a curved path, hop or vault over obstacles, slow down, and sit flush on a seat in one click.',
     tip: 'Pins and yellow path guides are hidden automatically during Play Show and final video renders.',
@@ -758,7 +758,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinGreenMark: {
     title: 'Green Character Mark (Source)',
-    tag: 'Pin & Path · Step 1',
+    tag: 'Action Chain · Step 1',
     summary:
       'Chooses which part of the character locks onto the Red Destination Mark: Butt/Seat for sitting on logs or chairs, Pelvis for perched poses, or Feet for walking to a standing spot.',
     tip: 'The F / B / L / R letters on the cross show which way your character faces when arriving.',
@@ -766,7 +766,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinSeatHeight: {
     title: 'Seat / Contact Height Tune',
-    tag: 'Pin & Path · Precision',
+    tag: 'Action Chain · Precision',
     summary:
       'Nudges the final contact height slightly up or down (in meters) so thighs or boots rest cleanly on soft cushions, uneven rocks, or curved logs without floating or sinking.',
     tip: 'Click "Jump to Final Pin Contact" after adjusting to inspect the exact contact right away.',
@@ -774,7 +774,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinGreenSpin: {
     title: 'Green Cross Spin',
-    tag: 'Pin & Path · Orientation',
+    tag: 'Action Chain · Orientation',
     summary:
       'Rotates which side of the character counts as Front when matching the Red Mark—handy for seated props or characters whose imported rig faces sideways.',
     tip: 'Keep it at 0° for standard characters; try 90° or 180° only if they arrive facing the wrong way.',
@@ -782,7 +782,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinSnapFeet: {
     title: 'Snap Under Feet',
-    tag: 'Pin & Path · Quick Action',
+    tag: 'Action Chain · Quick Action',
     summary:
       'Instantly centers the Green Mark under your character’s feet and switches the ending action to Walk & Stand.',
     tip: 'Use this whenever you want the character to walk or hop across the scene and stay standing at the destination.',
@@ -790,7 +790,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinGreenGizmo: {
     title: 'Tweak Green Pin (3D Gizmo)',
-    tag: 'Pin & Path · 3D Edit',
+    tag: 'Action Chain · 3D Edit',
     summary:
       'Attaches the 3D Move/Rotate arrows directly to the Green Mark so you can slide it to the exact spot on your character’s hips, back legs, or boots.',
     tip: 'Click the button again when you are done to return the gizmo to the character.',
@@ -798,7 +798,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinRedMark: {
     title: 'Red Destination Mark',
-    tag: 'Pin & Path · Step 2',
+    tag: 'Action Chain · Step 2',
     summary:
       'Sets where the character will finish. Click this button, then click any spot on the ground, rock, chair, or fallen log in the 3D viewport.',
     tip: 'Switch to Top View (T) for fast, exact placement across wide outdoor sets.',
@@ -806,7 +806,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinRedGizmo: {
     title: 'Tweak Red Pin (3D Gizmo)',
-    tag: 'Pin & Path · 3D Edit',
+    tag: 'Action Chain · 3D Edit',
     summary:
       'Attaches the 3D Move/Rotate gizmo straight to the Red Cross so you can fine-tune the exact seat spot and final facing angle in the scene.',
     tip: 'Match the Red "F" arrow to the direction you want the character looking once seated.',
@@ -814,7 +814,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinSnapPropTop: {
     title: 'Snap Red Pin to Prop Top',
-    tag: 'Pin & Path · Shortcut',
+    tag: 'Action Chain · Shortcut',
     summary:
       'Drops the Red Mark automatically onto the top center of any prop in your scene (like a log, bench, or boulder) so you never have to guess seat height.',
     tip: 'Slide the Red Pin slightly forward or sideways with the gizmo if two characters are sharing the same log.',
@@ -822,7 +822,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinFaceCamera: {
     title: 'Face Camera',
-    tag: 'Pin & Path · Aim',
+    tag: 'Action Chain · Aim',
     summary:
       'Turns the Red Cross so its Front ("F") arrow points directly toward your active camera—perfect for dialogue beats or reaction shots.',
     tip: 'Frame your shot first, then hit Face Camera before baking the walk and sit.',
@@ -830,7 +830,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinFaceStart: {
     title: 'Face Start',
-    tag: 'Pin & Path · Aim',
+    tag: 'Action Chain · Aim',
     summary:
       'Turns the Red Cross back toward where the character begins walking so they sit facing the direction they came from.',
     tip: 'Great when a character walks back toward a friend or fireplace and sits down.',
@@ -838,7 +838,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinWalkAndSit: {
     title: 'Walk & Sit / Walk & Stand',
-    tag: 'Pin & Path · End Action',
+    tag: 'Action Chain · End Action',
     summary:
       'Choose Walk & Sit to automatically approach, pivot, settle onto a prop, and apply a seated pose—or Walk & Stand to stop upright on the ground.',
     tip: 'Switching to Walk & Stand automatically snaps the anchor to Feet and drops the Red Mark to terrain height.',
@@ -846,7 +846,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinLocomotionStyle: {
     title: 'Locomotion Style',
-    tag: 'Pin & Path · Gait',
+    tag: 'Action Chain · Gait',
     summary:
       'Sets the mood and pace of the travel path—from casual Walk and Happy/Sneaky styles to full Run, Jog, or Sprint.',
     tip: 'When you pick a Run style with Walk & Sit, Phase 1 automatically inserts a smooth slowdown walk before the seat turn.',
@@ -854,7 +854,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinBackupBeforeSit: {
     title: 'Turn & Back Up Onto Seat',
-    tag: 'Pin & Path · Natural Sit',
+    tag: 'Action Chain · Natural Sit',
     summary:
       'Stops the character slightly in front of the seat, pivots to face away, and backs up flush onto the edge so they never clip straight through the log or chair.',
     tip: 'Adjust Approach Clearance if the seat is extra deep (higher) or narrow like a stool (lower).',
@@ -862,7 +862,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinAutoDecelerate: {
     title: 'Smooth Slowdown Before Seat',
-    tag: 'Pin & Path · Phase 1',
+    tag: 'Action Chain · Phase 1',
     summary:
       'Automatically transitions a Run into a short, natural Walk slowdown right before the character reaches the seat—eliminating jarring instant stops.',
     tip: 'Keep this turned on for realistic pacing; turn it off only if you want a frantic, abrupt slide-to-sit gag.',
@@ -870,7 +870,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinAutoSeatedPose: {
     title: 'Auto Seated Pose',
-    tag: 'Pin & Path · Phase 1',
+    tag: 'Action Chain · Phase 1',
     summary:
       'Applies your chosen seated hand & posture preset (Hands on Lap, Hands on Knees, Folded Hands, Recline, or Upright) strictly to the generated Sit clip.',
     tip: 'Any tweaks you saved over those presets in the Motion panel are used automatically—and your arms still blend cleanly back to neutral afterward.',
@@ -878,7 +878,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinStartAndPace: {
     title: 'Start At & Pace',
-    tag: 'Pin & Path · Timing',
+    tag: 'Action Chain · Timing',
     summary:
       'Start At chooses what second on the timeline the character begins moving. Pace multiplies speed without causing foot-skating.',
     tip: 'If the path needs more room to avoid foot-sliding, the preview box tells you and extends the scene automatically on bake.',
@@ -886,7 +886,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinBendPath: {
     title: 'Bend Path (Waypoints)',
-    tag: 'Pin & Path · Steering',
+    tag: 'Action Chain · Steering',
     summary:
       'Click the ground to add curve points that steer the yellow path gently around trees, campfires, or other characters.',
     tip: 'You can also drag any yellow curve joint directly in the 3D viewport to reshape the route live.',
@@ -894,7 +894,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinObstacleAction: {
     title: 'Obstacle Action',
-    tag: 'Pin & Path · Phase 1',
+    tag: 'Action Chain · Phase 1',
     summary:
       'Decides how the character handles selected logs, rocks, or props in the path: Hop Over (energetic jump arc), Vault (low athletic pass), Step Over (quick high leg lift), or Go Around (sideways ground detour).',
     tip: 'Pick Hop Over or Vault for fallen logs in a run—the yellow path immediately updates to preview the exact arc.',
@@ -902,7 +902,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinObstacleClearance: {
     title: 'Obstacle Clearance',
-    tag: 'Pin & Path · Phase 1',
+    tag: 'Action Chain · Phase 1',
     summary:
       'Adds extra vertical breathing room above the obstacle’s top surface so boots and knees never slice through the mesh.',
     tip: 'Start around +0.16m for low logs; raise to +0.25m–0.35m for wider or jagged rocks.',
@@ -910,7 +910,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinAutoDetectObstacles: {
     title: 'Auto-Detect Obstacles',
-    tag: 'Pin & Path · Shortcut',
+    tag: 'Action Chain · Shortcut',
     summary:
       'Scans every prop along your yellow path and selects any rocks or logs that intersect it automatically (excluding your destination seat).',
     tip: 'After clicking Auto-Detect, switch between Hop Over, Vault, Step Over, or Go Around to compare paths instantly.',
@@ -918,7 +918,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinProcessBake: {
     title: 'Process & Bake Motion',
-    tag: 'Pin & Path · Build Clip',
+    tag: 'Action Chain · Build Clip',
     summary:
       'Generates the complete multi-segment animation—Run/Walk, Hop/Vault arc, Slowdown walk, Turn & Sit, and your Seated Pose—onto the character’s timeline with foot-matched speed.',
     tip: 'Changed a pin or obstacle height? Just adjust it and hit Process & Bake Motion again to replace the path cleanly.',
@@ -926,7 +926,7 @@ export const STORY_TOOL_HELP: Record<StoryHelpId, ToolHelpEntry> = {
   },
   pinJumpFinalContact: {
     title: 'Jump to Final Pin Contact',
-    tag: 'Pin & Path · Inspect',
+    tag: 'Action Chain · Inspect',
     summary:
       'Moves the playhead straight to the final seated or standing moment so you can orbit close and verify feet, knees, and seat contact.',
     tip: 'Pair with Seat / Contact Height Tune if you spot even a tiny gap or dip on uneven ground.',

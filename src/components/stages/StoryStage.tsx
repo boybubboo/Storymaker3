@@ -184,6 +184,7 @@ import type { JawCalibrationPreviewState } from '../story/rightPanel/StoryJawCal
 import { StoryRightPanel } from '../story/StoryRightPanel';
 import {
   StoryTimeline,
+  type StorySeamLoopWindow,
   type TimelineSelectionTarget,
 } from '../story/StoryTimeline';
 import {
@@ -375,7 +376,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   const [leftTab, setLeftTab] = useState<StoryLeftTab>('scene');
   const [animateSubTab, setAnimateSubTab] = useState<StoryAnimateSubTab>('mannequin');
   const [audioScrubEnabled, setAudioScrubEnabled] = useState<boolean>(true);
-  const [pinClickMode, setPinClickMode] = useState<'none' | 'placeRed' | 'addWaypoint'>('none');
+  const [pinClickMode, setPinClickMode] = useState<'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd'>('none');
   const [selectedPinTarget, setSelectedPinTarget] = useState<'none' | 'green' | 'red'>('none');
   const [selectedFaceRegion, setSelectedFaceRegion] = useState<StoryFaceRegion | null>(null);
   const [isExpressionPresetMode, setIsExpressionPresetMode] = useState<boolean>(false);
@@ -1216,6 +1217,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(0);
+  const [seamLoopWindow, setSeamLoopWindow] = useState<StorySeamLoopWindow | null>(null);
+  const seamLoopWindowRef = useRef<StorySeamLoopWindow | null>(null);
+  seamLoopWindowRef.current = seamLoopWindow;
   const [activeViewportFov, setActiveViewportFov] = useState(45);
   const [cameraPoseDirty, setCameraPoseDirty] = useState(false);
   const [switchLiveOnAdd, setSwitchLiveOnAdd] = useState<boolean>(() => {
@@ -2062,9 +2066,15 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
       const dt = smoothedDt;
       const dur = Math.max(0.5, sceneState.duration);
       const prevNorm = curNorm;
-      let nextNorm = curNorm + dt / dur;
+      const activeSeam = !isRecording ? seamLoopWindowRef.current : null;
+      const playbackRate = activeSeam ? activeSeam.speed : 1;
+      let nextNorm = curNorm + (dt * playbackRate) / dur;
 
-      if (nextNorm >= 1) {
+      if (activeSeam) {
+        if (nextNorm < activeSeam.startNorm || nextNorm >= activeSeam.endNorm) {
+          nextNorm = activeSeam.startNorm;
+        }
+      } else if (nextNorm >= 1) {
         if (sceneState.loop && !isRecording) {
           nextNorm = nextNorm % 1;
           stopAllSceneAudio();
@@ -2079,8 +2089,8 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         }
       }
 
-      // Trigger Audio Clips & Character Speech Audio Clips
-      for (const item of sceneState.items) {
+      // Trigger Audio Clips & Character Speech Audio Clips (muted during slow-mo Seam Loop inspection)
+      for (const item of activeSeam ? [] : sceneState.items) {
         if (!item.visible) continue;
         if (item.kind === 'audio' && item.audioClipId) {
           const already = triggeredAudioThisLoopRef.current.has(item.id);
@@ -9031,6 +9041,25 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             charId,
             enabled: true,
           };
+          // When switching endAction to Pick Up or Throw without an explicit custom yaw,
+          // align the target facing with the natural forward approach direction (character -> prop).
+          if (
+            (patch?.endAction === 'pickUp' || patch?.endAction === 'throw') &&
+            patch.redTargetYawDeg === undefined
+          ) {
+            const charItem = prev.items.find((i) => i.id === charId);
+            if (charItem) {
+              const dx = nextPlan.redTargetPos[0] - charItem.position[0];
+              const dz = nextPlan.redTargetPos[2] - charItem.position[2];
+              if (Math.hypot(dx, dz) > 0.15) {
+                nextPlan.redTargetYawDeg = Number(
+                  ((Math.atan2(dx, dz) * 180) / Math.PI).toFixed(1)
+                );
+              } else {
+                nextPlan.redTargetYawDeg = charItem.rotationDeg[1] ?? 0;
+              }
+            }
+          }
           return {
             ...prev,
             pinPathPlans: {
@@ -9229,6 +9258,24 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             : undefined,
       };
 
+      const obstacleCapabilities: Record<
+        string,
+        {
+          capability?: import('../../types/maker').StoryObjectInteractionCapability;
+          capabilityActive?: boolean;
+        }
+      > = {};
+      for (const obsId of effectivePlan.stepOverItemIds ?? []) {
+        const obsItem = sceneState.items.find((i) => i.id === obsId);
+        const obsSetup = resolveEffectivePropSetup(obsItem);
+        if (obsSetup?.capability) {
+          obstacleCapabilities[obsId] = {
+            capability: obsSetup.capability,
+            capabilityActive: obsSetup.capabilityActive,
+          };
+        }
+      }
+
       const baked = synthesizePinPathAnimation({
         item: charItem,
         plan: effectivePlan,
@@ -9238,6 +9285,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         metrics,
         targetBounds,
         stepOverObstacles,
+        obstacleCapabilities,
         sampleGroundY: viewportActionsRef.current
           ? (x, z) => viewportActionsRef.current?.getSurfaceHeightBelow(x, z, 20, charId) ?? 0
           : undefined,
@@ -9258,14 +9306,15 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         0.04,
         baked.computed.settleEndNorm - baked.computed.walkEndNorm
       );
+      // Use exact synchronized grasp & release timeline milestones from the Pick Up / Throw motion planner
       const grabNorm = clampNum(
-        baked.computed.walkEndNorm + actionSpan * 0.36,
+        baked.computed.pickUpGrabNorm ?? baked.computed.walkEndNorm + actionSpan * 0.36,
         0.01,
         0.95
       );
       const releaseNorm = clampNum(
-        baked.computed.walkEndNorm + actionSpan * 0.72,
-        Math.min(0.97, grabNorm + 0.025),
+        baked.computed.throwReleaseNorm ?? baked.computed.walkEndNorm + actionSpan * 0.72,
+        Math.min(0.97, grabNorm + 0.02),
         0.98
       );
 
@@ -9386,12 +9435,50 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                   }))
                   .filter((a) => a.time < grabNorm - 0.01);
 
+                // Keep the prop 100% motionless on its resting spot until the exact hand-contact grabNorm!
+                // (Prevents transform keyframes for the later throw from lifting/floating the rock early.)
+                const preGrabKfs = scaledKfs.filter((k) => k.time < grabNorm - 0.004);
+                const restTr =
+                  preGrabKfs.length > 0
+                    ? evaluateLayeredItemTransform(it, baked.computed.startTimeNorm, oldDur)
+                    : {
+                        position: [...it.position] as [number, number, number],
+                        rotationDeg: [...it.rotationDeg] as [number, number, number],
+                        scale: [...it.scale] as [number, number, number],
+                      };
+                const groundedPreGrabKfs = [...preGrabKfs];
+                if (groundedPreGrabKfs.length === 0) {
+                  groundedPreGrabKfs.push({
+                    id: `kf_${uid()}`,
+                    time: 0,
+                    kind: 'transform',
+                    curvePreset: 'linear',
+                    position: [...restTr.position],
+                    rotationDeg: [...restTr.rotationDeg],
+                    scale: [...restTr.scale],
+                  });
+                }
+                const holdTime = Math.max(0.001, Number((grabNorm - 0.002).toFixed(4)));
+                groundedPreGrabKfs.push({
+                  id: `kf_${uid()}`,
+                  time: holdTime,
+                  kind: 'transform',
+                  curvePreset: 'linear',
+                  position: [...restTr.position],
+                  rotationDeg: [...restTr.rotationDeg],
+                  scale: [...restTr.scale],
+                });
+
+                const handJoint =
+                  baked.computed.actionHand === 'left'
+                    ? ('leftHand' as const)
+                    : ('rightHand' as const);
                 const grabKey = {
                   id: `att_${uid()}`,
                   time: grabNorm,
                   parentItemId: charId,
-                  attachJoint: 'rightHand' as const,
-                  localPosition: [0, 0, 0.05] as [number, number, number],
+                  attachJoint: handJoint,
+                  localPosition: [0, -0.02, 0.045] as [number, number, number],
                   localRotationDeg: [0, 0, 0] as [number, number, number],
                   scale: it.scale,
                 };
@@ -9402,25 +9489,30 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                     time: releaseNorm,
                     parentItemId: null,
                   };
-                  const yawRad = ((baked.rotationDeg[1] ?? 0) * Math.PI) / 180;
-                  const fwdX = Math.sin(yawRad);
-                  const fwdZ = Math.cos(yawRad);
-                  const releasePos: [number, number, number] = [
-                    baked.position[0] + fwdX * 0.42,
-                    baked.position[1] + 1.28,
-                    baked.position[2] + fwdZ * 0.42,
-                  ];
-                  const throwDist = baked.computed.throwDistance || 5.5;
-                  const throwAngleDeg = baked.computed.throwArcHeightDeg || 32;
-                  const sin2Theta = Math.max(
-                    0.25,
-                    Math.sin((2 * throwAngleDeg * Math.PI) / 180)
-                  );
-                  const throwSpeed = clampNum(
-                    Math.sqrt((throwDist * 9.81) / sin2Theta),
-                    2.5,
-                    13.5
-                  );
+                  const tp = baked.computed.throwPhysics;
+                  const yawRad = ((baked.computed.finalYawDeg ?? baked.rotationDeg[1] ?? 0) * Math.PI) / 180;
+                  const fwdX = tp ? tp.forwardXZ[0] : Math.sin(yawRad);
+                  const fwdZ = tp ? tp.forwardXZ[1] : Math.cos(yawRad);
+                  const releasePos: [number, number, number] = tp
+                    ? tp.fromPos
+                    : [
+                        baked.computed.finalRootPos[0] + fwdX * 0.42,
+                        baked.computed.finalRootPos[1] + 1.32,
+                        baked.computed.finalRootPos[2] + fwdZ * 0.42,
+                      ];
+                  const throwAngleDeg = tp
+                    ? tp.launchAngleDeg
+                    : baked.computed.throwArcHeightDeg || 32;
+                  const throwSpeed = tp
+                    ? clampNum(tp.speedMps, 1.5, 18.0)
+                    : clampNum(
+                        Math.sqrt(
+                          ((baked.computed.throwDistance || 5.5) * 9.81) /
+                            Math.max(0.25, Math.sin((2 * throwAngleDeg * Math.PI) / 180))
+                        ),
+                        2.5,
+                        13.5
+                      );
                   const phys = {
                     mode: 'dynamic' as const,
                     gravityScale: it.propPhysics?.gravityScale ?? 1.0,
@@ -9439,8 +9531,8 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                     () => `kf_${uid()}`,
                     {
                       startPosition: releasePos,
-                      startRotationDeg: it.rotationDeg,
-                      startScale: it.scale,
+                      startRotationDeg: restTr.rotationDeg,
+                      startScale: restTr.scale,
                       forwardXZ: [fwdX, fwdZ],
                       sampleGroundY: (x, z, y) => {
                         const hit = viewportActionsRef.current?.getSurfaceHeightBelow(
@@ -9453,21 +9545,20 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                       },
                     }
                   );
-                  const preReleaseKfs = scaledKfs.filter((k) => k.time < releaseNorm - 0.01);
                   return {
                     ...it,
                     propPhysics: phys,
                     attachmentKeys: [...existingAtt, grabKey, detachKey].sort(
                       (a, b) => a.time - b.time
                     ),
-                    keyframes: [...preReleaseKfs, ...throwKfs].sort((a, b) => a.time - b.time),
+                    keyframes: [...groundedPreGrabKfs, ...throwKfs].sort((a, b) => a.time - b.time),
                   };
                 }
 
                 return {
                   ...it,
                   attachmentKeys: [...existingAtt, grabKey].sort((a, b) => a.time - b.time),
-                  keyframes: scaledKfs,
+                  keyframes: groundedPreGrabKfs.sort((a, b) => a.time - b.time),
                 };
               }
 
@@ -9544,6 +9635,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
         target,
         resolvedSceneItemId,
         cameraPosition: camPose?.position ?? null,
+        characterPosition: activeCharacter.position,
         characterYawDeg: activeCharacter.rotationDeg[1] ?? 0,
         startTimeNorm,
       });
@@ -9649,7 +9741,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             },
           };
         },
-        { label: 'Open Contact Pin & Path' }
+        { label: 'Open Action Chain' }
       );
     },
     [buildInitialPinPlan, updateStoryScene]
@@ -11234,6 +11326,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                     patch.pickupHeight = payload.actionSettings.pickupHeight;
                   }
                   if (payload.targetPropId) patch.redTargetItemId = payload.targetPropId;
+                } else if (payload.actionId === 'throwObject') {
+                  patch.endAction = 'throw';
+                  if (payload.targetPropId) patch.redTargetItemId = payload.targetPropId;
                 }
                 if (Object.keys(patch).length > 0) {
                   handleInitOrUpdatePinPlan(payload.characterId, patch);
@@ -11241,6 +11336,9 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
                 setLeftTab('animate');
                 setAnimateSubTab('pinPath');
                 setModifyContext({ kind: 'sceneItem', itemId: payload.characterId });
+              }}
+              onRebakePinPath={(charId) => {
+                handleProcessPinPath(charId, false);
               }}
               measureCharacterPinMetrics={(charId) =>
                 viewportActionsRef.current?.measureCharacterPinMetrics(charId) ?? {
@@ -11655,12 +11753,14 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             fps={sceneState.fps ?? 30}
             onTogglePlay={() => {
               stopAudioScrubGrain();
+              setSeamLoopWindow(null);
               setIsPreviewingStoryboardShot(false);
               setViewportPreviewSource('main');
               if (!isPlaying && playhead >= 0.99) setPlayhead(0);
               setIsPlaying((p) => !p);
             }}
             onScrub={(t) => {
+              setSeamLoopWindow(null);
               setIsPreviewingStoryboardShot(false);
               setViewportPreviewSource('main');
               setIsPlaying(false);
@@ -11676,6 +11776,43 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             selectedIds={selectedIds}
             activeCharacter={activeCharacter}
             modifyContext={modifyContext}
+            seamLoopWindow={seamLoopWindow}
+            onToggleSeamLoop={(seam) => {
+              stopAudioScrubGrain();
+              setIsPreviewingStoryboardShot(false);
+              setViewportPreviewSource('main');
+              if (seamLoopWindow?.seamId === seam.seamId) {
+                setSeamLoopWindow(null);
+                setIsPlaying(false);
+                return;
+              }
+              const dur = Math.max(0.5, sceneState.duration);
+              const halfNorm = Math.min(0.45, Math.max(0.015, 0.4 / dur));
+              const startNorm = clampNum(seam.seamNorm - halfNorm, 0, 0.98);
+              const endNorm = clampNum(seam.seamNorm + halfNorm, startNorm + 0.02, 1);
+              setSeamLoopWindow({
+                seamId: seam.seamId,
+                seamNorm: seam.seamNorm,
+                startNorm,
+                endNorm,
+                speed: 0.35,
+                label: seam.label,
+              });
+              playheadRef.current = startNorm;
+              setPlayhead(startNorm);
+              setIsPlaying(true);
+            }}
+            onCycleSeamLoopSpeed={() => {
+              setSeamLoopWindow((prev) => {
+                if (!prev) return null;
+                const nextSpeed = prev.speed < 0.25 ? 0.5 : prev.speed < 0.45 ? 0.2 : 0.35;
+                return { ...prev, speed: nextSpeed };
+              });
+            }}
+            onClearSeamLoop={() => {
+              setSeamLoopWindow(null);
+              setIsPlaying(false);
+            }}
             isPlaying={isPlaying}
             playhead={playhead}
             isRecording={isRecording}
@@ -11691,6 +11828,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             onRedo={handleStoryRedo}
             onTogglePlay={() => {
               stopAudioScrubGrain();
+              setSeamLoopWindow(null);
               setIsPreviewingStoryboardShot(false);
               setViewportPreviewSource('main');
               if (!isPlaying && playhead >= 0.99) setPlayhead(0);
@@ -11698,6 +11836,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
             }}
             onStop={() => {
               stopAudioScrubGrain();
+              setSeamLoopWindow(null);
               setIsPreviewingStoryboardShot(false);
               setViewportPreviewSource('main');
               setIsPlaying(false);
@@ -11705,6 +11844,7 @@ export const StoryStage: React.FC<{ store: MakerStore }> = ({ store }) => {
               setPlayhead(0);
             }}
             onScrub={(t) => {
+              setSeamLoopWindow(null);
               setIsPreviewingStoryboardShot(false);
               setViewportPreviewSource('main');
               setIsPlaying(false);

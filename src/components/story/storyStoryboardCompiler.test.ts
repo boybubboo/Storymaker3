@@ -16,13 +16,24 @@ import {
   parseTurnDeltaDeg,
   splitScriptIntoSequentialBeats,
 } from './storyStoryboarder';
-import type { TargetPropBounds } from './storyPinPathPlanner';
+import * as THREE from 'three';
+import {
+  createDefaultPinPathPlan,
+  DEFAULT_CHARACTER_PIN_METRICS,
+  synthesizePinPathAnimation,
+  type TargetPropBounds,
+} from './storyPinPathPlanner';
 import { resolveSharedPropAnchor } from './storyPropAnchor';
 import {
+  applyPathWalkFootLock,
+  applyStepOverStanceFootLock,
   chooseStepOverLeadSide,
   classifyStepOverStrategy,
+  evaluatePathWalkFootLockTargets,
   evaluateStepOverFootTargets,
   evaluateWalkFootLockTargets,
+  FULL_BODY_LIMB_CHAINS,
+  measureWorldLimbChainLength,
 } from '../../three/story/storyFullBodyIK';
 import { buildNativeStoryAnimationLibrary } from '../../data/motionLibrary';
 import {
@@ -30,6 +41,7 @@ import {
   countLimbPinKeyframes,
   evaluateLimbPinsAtTime,
   evaluateLayeredCharacterMotionAndFace,
+  evaluateLayeredItemTransform,
   resolveMotionSampleNorm,
   sampleMiniKeyOverlay,
 } from './storyLayerCurveHelpers';
@@ -1987,4 +1999,617 @@ test('single hand keyframe and upper layer partial hand poses merge per side ins
   assert.equal(evaluated.handPoses?.left?.wristBendDeg, 22);
   assert.equal(evaluated.handPoses?.left?.fingerBend, 0.65);
 });
+
+test('evaluatePathWalkFootLockTargets locks stance foot XZ with zero slide along curved paths and hands off cleanly', () => {
+  const stepDur = 0.6;
+  const clipTotalSec = stepDur * 4;
+  const radius = 2.0;
+  const ikLegLen = 0.72;
+  const ankleY = 0.08;
+
+  // Quarter-circle curved keyframed path
+  const sampleCurvedPath = (tSec: number) => {
+    const frac = Math.max(0, Math.min(1, tSec / clipTotalSec));
+    const theta = frac * (Math.PI * 0.5);
+    const x = radius * Math.sin(theta);
+    const z = radius * (1 - Math.cos(theta));
+    // Tangent along increasing theta: dx = cos(theta), dz = sin(theta) -> yawRad = atan2(dx, dz)
+    const yawRad = Math.atan2(Math.cos(theta), Math.sin(theta));
+    return { xz: [x, z] as [number, number], yawRad, groundY: 0 };
+  };
+
+  // 1) For every full step k=1,2,3 verify stance foot XZ is bit-for-bit constant across the entire step
+  //    AND pelvis stays strictly inside safe geometric leg reach (zero drag!)
+  for (let k = 1; k <= 3; k++) {
+    let lockedXZ: [number, number] | null = null;
+    let lockedFoot: 'leftFoot' | 'rightFoot' | null = null;
+    for (let i = 0; i <= 10; i++) {
+      const pSample = 0.02 + (i / 10) * 0.96; // inside step k: u ∈ [k - 0.48, k + 0.48]
+      const elapsedSec = (k - 0.5 + pSample) * stepDur;
+      if (elapsedSec > clipTotalSec) continue;
+      const res = evaluatePathWalkFootLockTargets({
+        elapsedSec,
+        clipTotalSec,
+        stepDurationSec: stepDur,
+        legLengthMeters: ikLegLen,
+        leftAnkleRestY: ankleY,
+        rightAnkleRestY: ankleY,
+        halfStanceW: 0.1,
+        samplePathAtElapsedSec: sampleCurvedPath,
+      });
+      assert.equal(res.stepIndex, k);
+      if (!lockedXZ) {
+        lockedXZ = [res.stance.worldPos[0], res.stance.worldPos[2]];
+        lockedFoot = res.stanceFoot;
+      } else {
+        assert.equal(res.stanceFoot, lockedFoot);
+        const drift = Math.hypot(
+          res.stance.worldPos[0] - lockedXZ[0],
+          res.stance.worldPos[2] - lockedXZ[1]
+        );
+        assert.ok(
+          drift < 1e-9,
+          `Expected 0.0000m stance foot slide during step ${k}, got ${drift}`
+        );
+      }
+      // Verify 3D hip-to-stance-ankle distance NEVER exceeds safe geometric reach
+      const dist3d = Math.hypot(
+        res.hipWorldPos[0] - res.stance.worldPos[0],
+        res.hipWorldPos[1] - res.stance.worldPos[1],
+        res.hipWorldPos[2] - res.stance.worldPos[2]
+      );
+      assert.ok(
+        dist3d <= ikLegLen * 0.965,
+        `Expected hip-to-stance distance (${dist3d.toFixed(4)}) <= safe reach (${(ikLegLen * 0.965).toFixed(4)})`
+      );
+    }
+  }
+
+  // 2) Verify seamless swing-to-stance handoff across boundary k=1 -> k=2 (zero pop/slide)
+  const endStep1 = evaluatePathWalkFootLockTargets({
+    elapsedSec: 1.4999 * stepDur,
+    clipTotalSec,
+    stepDurationSec: stepDur,
+    legLengthMeters: ikLegLen,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    halfStanceW: 0.1,
+    samplePathAtElapsedSec: sampleCurvedPath,
+  });
+  const startStep2 = evaluatePathWalkFootLockTargets({
+    elapsedSec: 1.5001 * stepDur,
+    clipTotalSec,
+    stepDurationSec: stepDur,
+    legLengthMeters: ikLegLen,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    halfStanceW: 0.1,
+    samplePathAtElapsedSec: sampleCurvedPath,
+  });
+  assert.equal(startStep2.stanceFoot, endStep1.swingFoot);
+  const handoffErr = Math.hypot(
+    startStep2.stance.worldPos[0] - endStep1.swing.worldPos[0],
+    startStep2.stance.worldPos[2] - endStep1.swing.worldPos[2]
+  );
+  assert.ok(
+    handoffErr < 1e-4,
+    `Expected seamless swing-to-stance handoff (<0.1mm), got ${handoffErr.toFixed(6)}m`
+  );
+
+  // 3) Verify stepParityOffset: 1 starts with rightFoot planted instead of leftFoot
+  const parity0 = evaluatePathWalkFootLockTargets({
+    elapsedSec: 0.05,
+    clipTotalSec,
+    stepDurationSec: stepDur,
+    legLengthMeters: ikLegLen,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    halfStanceW: 0.1,
+    stepParityOffset: 0,
+    samplePathAtElapsedSec: sampleCurvedPath,
+  });
+  const parity1 = evaluatePathWalkFootLockTargets({
+    elapsedSec: 0.05,
+    clipTotalSec,
+    stepDurationSec: stepDur,
+    legLengthMeters: ikLegLen,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    halfStanceW: 0.1,
+    stepParityOffset: 1,
+    samplePathAtElapsedSec: sampleCurvedPath,
+  });
+  assert.equal(parity0.stanceFoot, 'leftFoot');
+  assert.equal(parity1.stanceFoot, 'rightFoot');
+});
+
+test('evaluateStepOverFootTargets keeps planted stance foot locked at 100% weight with zero entry/exit slide', () => {
+  const smallRock = { centerXZ: [0, 1.0] as [number, number], topY: 0.22, halfDepth: 0.16 };
+  const bigLog = { centerXZ: [0, 1.0] as [number, number], topY: 0.52, halfDepth: 0.34 };
+
+  // Single-stride small rock: trail foot stays bit-for-bit constant at weight=1.0 from u=0..0.53
+  let pinnedS: number | null = null;
+  for (const u of [0, 0.01, 0.05, 0.2, 0.4, 0.53]) {
+    const t = evaluateStepOverFootTargets({
+      u,
+      obstacle: smallRock,
+      startXZ: [0, 0.62],
+      plantXZ: [0, 1.32],
+      endXZ: [0, 1.56],
+      startGroundY: 0,
+      plantGroundY: 0,
+      endGroundY: 0,
+      ankleRestY: 0.08,
+      legLengthMeters: 0.78,
+      chainExitLocked: true,
+    });
+    assert.equal(t.strategy, 'singleStride');
+    assert.equal(t.stanceFoot, 'trail');
+    assert.equal(t.trail.weight, 1.0, `Expected full trail lock weight=1.0 at u=${u}`);
+    if (pinnedS === null) pinnedS = t.trail.s;
+    else assert.equal(t.trail.s, pinnedS, `Expected zero trail.s slide at u=${u}`);
+  }
+
+  // Chained exit keeps lead foot locked at 1.0 all the way to u=0.99 (both small rock & big log)
+  const rockExit = evaluateStepOverFootTargets({
+    u: 0.99,
+    obstacle: smallRock,
+    startXZ: [0, 0.62],
+    plantXZ: [0, 1.32],
+    endXZ: [0, 1.56],
+    startGroundY: 0,
+    plantGroundY: 0,
+    endGroundY: 0,
+    ankleRestY: 0.08,
+    legLengthMeters: 0.78,
+    chainExitLocked: true,
+  });
+  assert.equal(rockExit.lead.weight, 1.0);
+
+  const logEntry = evaluateStepOverFootTargets({
+    u: 0,
+    obstacle: bigLog,
+    startXZ: [0, 0.48],
+    plantXZ: [0, 1.52],
+    endXZ: [0, 1.76],
+    startGroundY: 0,
+    plantGroundY: 0,
+    endGroundY: 0,
+    ankleRestY: 0.08,
+    legLengthMeters: 0.78,
+    chainExitLocked: true,
+  });
+  assert.equal(logEntry.strategy, 'stepOntoAndOver');
+  assert.equal(logEntry.trail.weight, 1.0);
+
+  const logExit = evaluateStepOverFootTargets({
+    u: 0.99,
+    obstacle: bigLog,
+    startXZ: [0, 0.48],
+    plantXZ: [0, 1.52],
+    endXZ: [0, 1.76],
+    startGroundY: 0,
+    plantGroundY: 0,
+    endGroundY: 0,
+    ankleRestY: 0.08,
+    legLengthMeters: 0.78,
+    chainExitLocked: true,
+  });
+  assert.equal(logExit.lead.weight, 1.0);
+});
+
+test('evaluateStepOverFootTargets continues smoothly from mid-air walk lead foot with zero ground snap', () => {
+  const smallRock = { centerXZ: [0, 1.0] as [number, number], topY: 0.22, halfDepth: 0.16 };
+  const ankleY = 0.08;
+  const incomingMidAirY = 0.21; // Walk swing foot already lifted mid-height at seam!
+
+  let prevY = incomingMidAirY;
+  for (const u of [0, 0.02, 0.06, 0.12, 0.18]) {
+    const res = evaluateStepOverFootTargets({
+      u,
+      obstacle: smallRock,
+      startXZ: [0, 0.62],
+      plantXZ: [0, 1.32],
+      endXZ: [0, 1.56],
+      startGroundY: 0,
+      plantGroundY: 0,
+      endGroundY: 0,
+      ankleRestY: ankleY,
+      legLengthMeters: 0.78,
+      leadEntryWorldPos: [0.1, incomingMidAirY, 0.64],
+      leadEntryAnklePitchDeg: -6,
+      trailEntryWorldPos: [-0.1, ankleY, 0.62],
+    });
+    assert.ok(res.lead.weight >= 0.99, `Expected full lead lock weight >= 0.99 at u=${u}, got ${res.lead.weight}`);
+    assert.ok(
+      res.lead.y >= incomingMidAirY - 1e-6,
+      `Lead foot must NEVER drop below incoming mid-air height (${incomingMidAirY}), got ${res.lead.y} at u=${u}`
+    );
+    assert.ok(
+      res.lead.y >= prevY - 1e-6,
+      `Lead foot must rise monotonically from mid-air into clearY (prev ${prevY}, got ${res.lead.y} at u=${u})`
+    );
+    prevY = res.lead.y;
+  }
+
+  // Exact exit handoff into continuing walk: rear foot starts at leadLandS (not snapped forward!)
+  const stepDur = 0.6;
+  const stanceExit: [number, number, number] = [0.1, ankleY, 1.56];
+  const swingExit: [number, number, number] = [-0.1, ankleY, 1.32];
+  const walkStart = evaluatePathWalkFootLockTargets({
+    elapsedSec: 0,
+    clipTotalSec: 2.4,
+    stepDurationSec: stepDur,
+    legLengthMeters: 0.72,
+    leftAnkleRestY: ankleY,
+    rightAnkleRestY: ankleY,
+    halfStanceW: 0.1,
+    initialStanceFootWorldPos: stanceExit,
+    initialSwingFootWorldPos: swingExit,
+    samplePathAtElapsedSec: (tSec) => ({ xz: [0, 1.56 + tSec * 0.9], yawRad: 0, groundY: 0 }),
+  });
+  assert.ok(Math.hypot(walkStart.stance.worldPos[0] - stanceExit[0], walkStart.stance.worldPos[2] - stanceExit[2]) < 1e-6);
+  assert.ok(Math.hypot(walkStart.swing.worldPos[0] - swingExit[0], walkStart.swing.worldPos[2] - swingExit[2]) < 1e-6);
+});
+
+test('evaluateLayeredCharacterMotionAndFace honors previous blendOut and clip overlap symmetrically', () => {
+  const { scene } = makeTestScene();
+  const baseChar = scene.items.find((i) => i.id === 'char_nigel')!;
+
+  // Case 1: Clip A has blendOut=0.4s, Clip B has blendIn=0s (adjacent) -> still crossfades smoothly over 0.4s!
+  const charBlendOut = {
+    ...baseChar,
+    motionChain: [
+      {
+        id: 'm_a',
+        slot: 'walk' as const,
+        presetId: 'mot_walk',
+        label: 'Walk',
+        speed: 1,
+        mirror: false,
+        loop: true,
+        blendIn: 0.2,
+        blendOut: 0.4,
+        startTime: 0,
+        durationNorm: 0.5,
+      },
+      {
+        id: 'm_b',
+        slot: 'idle' as const,
+        presetId: 'mot_idle',
+        label: 'Step Over Obstacle',
+        speed: 1,
+        mirror: false,
+        loop: false,
+        blendIn: 0,
+        blendOut: 0.2,
+        startTime: 0.5,
+        durationNorm: 0.3,
+      },
+    ],
+  };
+  const midBlendOut = evaluateLayeredCharacterMotionAndFace(charBlendOut, 0.52, 10); // 0.2s into 0.4s blendOut
+  assert.ok(midBlendOut.outgoingBase, 'Expected smooth crossfade driven by previous clip blendOut');
+  assert.equal(midBlendOut.outgoingBase?.slot, 'walk');
+  assert.ok(Math.abs(midBlendOut.outgoingBase!.blendAlpha - 0.5) < 0.05);
+
+  // Case 2: Clip B dragged to overlap Clip A by 0.6s with tiny blendIn/blendOut -> crossfades across full 0.6s overlap!
+  const charOverlap = {
+    ...baseChar,
+    motionChain: [
+      {
+        id: 'm_a2',
+        slot: 'walk' as const,
+        presetId: 'mot_walk',
+        label: 'Walk',
+        speed: 1,
+        mirror: false,
+        loop: true,
+        blendIn: 0.1,
+        blendOut: 0.1,
+        startTime: 0,
+        durationNorm: 0.5,
+      },
+      {
+        id: 'm_b2',
+        slot: 'wave' as const,
+        presetId: 'mot_wave',
+        label: 'Wave',
+        speed: 1,
+        mirror: false,
+        loop: true,
+        blendIn: 0.1,
+        blendOut: 0.1,
+        startTime: 0.44, // 0.06 * 10s = 0.6s overlap!
+        durationNorm: 0.3,
+      },
+    ],
+  };
+  const midOverlap = evaluateLayeredCharacterMotionAndFace(charOverlap, 0.47, 10); // 0.3s into 0.6s overlap
+  assert.ok(midOverlap.outgoingBase, 'Expected smooth crossfade across dragged clip overlap');
+  assert.ok(Math.abs(midOverlap.outgoingBase!.blendAlpha - 0.5) < 0.05);
+});
+
+test('Walk -> Step-Over seam preserves exact knee bend, pelvis height, and foot positions with zero 1-frame snap', () => {
+  const makeTestRig = () => {
+    const root = new THREE.Group();
+    const hips = new THREE.Object3D();
+    hips.position.set(0, 0.9, 0);
+    root.add(hips);
+    const lUp = new THREE.Object3D();
+    lUp.position.set(0.1, -0.04, 0);
+    hips.add(lUp);
+    const lLo = new THREE.Object3D();
+    lLo.position.set(0, -0.4, 0);
+    lUp.add(lLo);
+    const lFt = new THREE.Object3D();
+    lFt.position.set(0, -0.38, 0);
+    lLo.add(lFt);
+    const rUp = new THREE.Object3D();
+    rUp.position.set(-0.1, -0.04, 0);
+    hips.add(rUp);
+    const rLo = new THREE.Object3D();
+    rLo.position.set(0, -0.4, 0);
+    rUp.add(rLo);
+    const rFt = new THREE.Object3D();
+    rFt.position.set(0, -0.38, 0);
+    rLo.add(rFt);
+    const bones: Record<string, THREE.Object3D> = {
+      hips,
+      leftUpperLeg: lUp,
+      leftLowerLeg: lLo,
+      leftFoot: lFt,
+      rightUpperLeg: rUp,
+      rightLowerLeg: rLo,
+      rightFoot: rFt,
+    };
+    const reset = () => {
+      hips.position.set(0, 0.9, 0);
+      hips.quaternion.identity();
+      for (const k of [
+        'leftUpperLeg',
+        'leftLowerLeg',
+        'leftFoot',
+        'rightUpperLeg',
+        'rightLowerLeg',
+        'rightFoot',
+      ]) {
+        bones[k].quaternion.identity();
+      }
+    };
+    const kneeBendDeg = (up: THREE.Object3D, lo: THREE.Object3D, ft: THREE.Object3D) => {
+      root.updateMatrixWorld(true);
+      const a = new THREE.Vector3();
+      const b = new THREE.Vector3();
+      const c = new THREE.Vector3();
+      up.getWorldPosition(a);
+      lo.getWorldPosition(b);
+      ft.getWorldPosition(c);
+      const v1 = a.sub(b).normalize();
+      const v2 = c.sub(b).normalize();
+      const interior = (Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1)) * 180) / Math.PI;
+      return 180 - interior;
+    };
+    return { root, bones, reset, kneeBendDeg };
+  };
+
+  const cases = [
+    { name: 'small rock straight', slotSpeedMult: 1.0, overlapNorm: 0, obsHeight: 0.26 },
+    { name: 'small rock speedMult=0.85', slotSpeedMult: 0.85, overlapNorm: 0, obsHeight: 0.26 },
+    { name: 'small rock overlapped 0.08', slotSpeedMult: 1.0, overlapNorm: 0.08, obsHeight: 0.26 },
+    { name: 'tall log stepOntoAndOver', slotSpeedMult: 1.0, overlapNorm: 0, obsHeight: 0.52 },
+  ];
+
+  for (const tc of cases) {
+    const { scene } = makeTestScene();
+    const baseChar = {
+      ...scene.items[0],
+      position: [0, 0, -2.5] as [number, number, number],
+      rotationDeg: [0, 0, 0] as [number, number, number],
+      scale: [1, 1, 1] as [number, number, number],
+      keepFeetPlanted: true,
+      keyframes: [
+        {
+          id: 'kf_0',
+          time: 0,
+          kind: 'transform' as const,
+          position: [0, 0, -2.5] as [number, number, number],
+          rotationDeg: [0, 0, 0] as [number, number, number],
+          scale: [1, 1, 1] as [number, number, number],
+        },
+      ],
+    };
+    const obs = {
+      id: 'prop_obs',
+      name: 'Obstacle',
+      min: [-0.4, 0, -0.2] as [number, number, number],
+      max: [0.4, tc.obsHeight, 0.2] as [number, number, number],
+      center: [0, tc.obsHeight * 0.5, 0] as [number, number, number],
+      size: [0.8, tc.obsHeight, 0.4] as [number, number, number],
+    };
+    const plan = createDefaultPinPathPlan({
+      charItem: baseChar,
+      redTargetPos: [0, 0, 2.5],
+      redTargetYawDeg: 0,
+      redTargetItemId: null,
+      startTimeNorm: 0.05,
+    });
+    plan.inputMode = 'pinPath';
+    plan.endAction = 'stand';
+    plan.obstacleActionMode = 'stepOver';
+    plan.stepOverItemIds = ['prop_obs'];
+
+    const res = synthesizePinPathAnimation({
+      item: baseChar,
+      plan,
+      startPos: baseChar.position,
+      startYawDeg: 0,
+      sceneDurationSec: 6,
+      metrics: DEFAULT_CHARACTER_PIN_METRICS,
+      stepOverObstacles: [obs],
+      sampleGroundY: () => 0,
+    });
+
+    const chain = res.motionChain.map((s) => ({ ...s }));
+    const walk = chain.find((s) => s.slot === 'walk')!;
+    const so = chain.find((s) => s.label === 'Step Over Obstacle')!;
+    assert.ok(walk && so, `${tc.name}: expected walk and Step Over clips`);
+
+    // Verify zero round3 seam gap between adjacent Walk end and Step Over start
+    if (tc.overlapNorm === 0) {
+      const gap = Math.abs((walk.startTime ?? 0) + (walk.durationNorm ?? 0) - (so.startTime ?? 0));
+      assert.ok(gap < 1e-6, `${tc.name}: expected zero seam gap, got ${gap}`);
+    } else {
+      so.startTime = Math.max(0, (so.startTime ?? 0) - tc.overlapNorm);
+      so.durationNorm = (so.durationNorm ?? 0.1) + tc.overlapNorm;
+    }
+
+    const compiled = { ...baseChar, keyframes: res.keyframes, motionChain: chain };
+    const dur = res.computed.recommendedSceneDurationSec;
+    const sStart = so.startTime ?? 0;
+    const sDur = so.durationNorm ?? 0.1;
+    const pwStart = walk.startTime ?? 0;
+    const pwDur = walk.durationNorm ?? 0.2;
+    const pwEnd = pwStart + pwDur;
+
+    const rig = makeTestRig();
+    const resolver = {
+      resolveBone: (role: string) => rig.bones[role] ?? null,
+      charRoot: rig.root,
+    };
+    const footRest = {
+      leftAnkleRestY: 0.08,
+      rightAnkleRestY: 0.08,
+      leftFootRestCharQuat: new THREE.Quaternion(),
+      rightFootRestCharQuat: new THREE.Quaternion(),
+    };
+
+    const solveAt = (t: number) => {
+      const m = evaluateLayeredCharacterMotionAndFace(compiled, t, dur);
+      const tr = evaluateLayeredItemTransform(compiled, t, dur);
+      rig.reset();
+      rig.root.position.set(tr.position[0], tr.position[1], tr.position[2]);
+      rig.root.rotation.set(0, THREE.MathUtils.degToRad(tr.rotationDeg[1]), 0);
+      rig.root.updateMatrixWorld(true);
+
+      const pwMetrics = computeFootLockedStepMetrics({
+        slot: 'walk',
+        speed: walk.speed || 1,
+        stepLengthScale: walk.walkGait?.stepLength ?? 1,
+        legLengthMeters: 0.78,
+        slotSpeedMultiplier: tc.slotSpeedMult,
+      });
+      const pwStepDur = Math.PI / pwMetrics.freqRadPerSec;
+      const pwTotalSec = pwDur * dur;
+      const samplePath = (tSec: number) => {
+        const tn = THREE.MathUtils.clamp(pwStart + tSec / dur, pwStart, pwEnd);
+        const tt = evaluateLayeredItemTransform(compiled, tn, dur);
+        return {
+          xz: [tt.position[0], tt.position[2]] as [number, number],
+          yawRad: THREE.MathUtils.degToRad(tt.rotationDeg[1]),
+          groundY: 0,
+        };
+      };
+
+      if (m.activeStep?.label === 'Step Over Obstacle') {
+        const u = THREE.MathUtils.clamp((t - sStart) / sDur, 0, 1);
+        const startTr = evaluateLayeredItemTransform(compiled, sStart, dur);
+        const plantTr = evaluateLayeredItemTransform(compiled, sStart + sDur * 0.54, dur);
+        const endTr = evaluateLayeredItemTransform(compiled, sStart + sDur, dur);
+        const pwIkLeg = Math.min(
+          measureWorldLimbChainLength(resolver, FULL_BODY_LIMB_CHAINS.leftFoot, 0.7),
+          measureWorldLimbChainLength(resolver, FULL_BODY_LIMB_CHAINS.rightFoot, 0.7)
+        );
+        const prevWalkRes = evaluatePathWalkFootLockTargets({
+          elapsedSec: THREE.MathUtils.clamp((sStart - pwStart) * dur, 0, pwTotalSec),
+          clipTotalSec: pwTotalSec,
+          stepDurationSec: pwStepDur,
+          legLengthMeters: pwIkLeg,
+          leftAnkleRestY: 0.08,
+          rightAnkleRestY: 0.08,
+          halfStanceW: 0.104,
+          samplePathAtElapsedSec: samplePath,
+        });
+        applyStepOverStanceFootLock({
+          resolver,
+          groundY: 0,
+          legLengthMeters: 0.78,
+          spanProgress: u,
+          startWorldPos: new THREE.Vector3(startTr.position[0], 0, startTr.position[2]),
+          startYawRad: THREE.MathUtils.degToRad(startTr.rotationDeg[1]),
+          plantWorldPos: new THREE.Vector3(plantTr.position[0], 0, plantTr.position[2]),
+          plantYawRad: THREE.MathUtils.degToRad(plantTr.rotationDeg[1]),
+          endWorldPos: new THREE.Vector3(endTr.position[0], 0, endTr.position[2]),
+          obstacle: so.actionSettings?.stepOverObstacle,
+          leadSide: prevWalkRes.swingFoot === 'leftFoot' ? 'left' : 'right',
+          chainExitLocked: true,
+          leadEntryWorldPos: prevWalkRes.swing.worldPos,
+          leadEntryAnklePitchDeg: prevWalkRes.swing.anklePitchDeg,
+          trailEntryWorldPos: prevWalkRes.stance.worldPos,
+          entryWalkHip: {
+            x: prevWalkRes.hipWorldPos[0],
+            z: prevWalkRes.hipWorldPos[2],
+            upperLegY: prevWalkRes.hipWorldPos[1],
+          },
+          footRestMetrics: footRest,
+        });
+      } else {
+        applyPathWalkFootLock({
+          resolver,
+          elapsedSec: Math.max(0, (t - pwStart) * dur),
+          clipTotalSec: pwTotalSec,
+          stepDurationSec: pwStepDur,
+          legLengthMeters: 0.78,
+          blendWeight: 1,
+          samplePathAtElapsedSec: samplePath,
+          footRestMetrics: footRest,
+        });
+      }
+
+      const hip = new THREE.Vector3();
+      const lFoot = new THREE.Vector3();
+      const rFoot = new THREE.Vector3();
+      rig.bones.hips.getWorldPosition(hip);
+      rig.bones.leftFoot.getWorldPosition(lFoot);
+      rig.bones.rightFoot.getWorldPosition(rFoot);
+      return {
+        hip,
+        lFoot,
+        rFoot,
+        lKnee: rig.kneeBendDeg(rig.bones.leftUpperLeg, rig.bones.leftLowerLeg, rig.bones.leftFoot),
+        rKnee: rig.kneeBendDeg(
+          rig.bones.rightUpperLeg,
+          rig.bones.rightLowerLeg,
+          rig.bones.rightFoot
+        ),
+      };
+    };
+
+    const beforeSeam = solveAt(sStart - 1e-6);
+    const atSeam = solveAt(sStart);
+    assert.ok(
+      Math.abs(atSeam.lKnee - beforeSeam.lKnee) < 0.5,
+      `${tc.name}: left knee snapped across seam (${beforeSeam.lKnee.toFixed(1)} -> ${atSeam.lKnee.toFixed(1)})`
+    );
+    assert.ok(
+      Math.abs(atSeam.rKnee - beforeSeam.rKnee) < 0.5,
+      `${tc.name}: right knee snapped across seam (${beforeSeam.rKnee.toFixed(1)} -> ${atSeam.rKnee.toFixed(1)})`
+    );
+    assert.ok(
+      atSeam.hip.distanceTo(beforeSeam.hip) < 0.005,
+      `${tc.name}: pelvis popped across seam (${atSeam.hip.distanceTo(beforeSeam.hip).toFixed(4)}m)`
+    );
+    assert.ok(
+      atSeam.lFoot.distanceTo(beforeSeam.lFoot) < 0.005,
+      `${tc.name}: left foot jumped across seam (${atSeam.lFoot.distanceTo(beforeSeam.lFoot).toFixed(4)}m)`
+    );
+    assert.ok(
+      atSeam.rFoot.distanceTo(beforeSeam.rFoot) < 0.005,
+      `${tc.name}: right foot jumped across seam (${atSeam.rFoot.distanceTo(beforeSeam.rFoot).toFixed(4)}m)`
+    );
+  }
+});
+
+
+
 

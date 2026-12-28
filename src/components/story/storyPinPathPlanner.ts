@@ -1,7 +1,9 @@
 import type {
   CustomClipSlot,
+  StoryActionChainLink,
   StoryHandPose,
   StoryMotionChainStep,
+  StoryObjectInteractionCapability,
   StoryPinAnchorPart,
   StoryPinAutoSeatedPreset,
   StoryPinEndAction,
@@ -32,13 +34,38 @@ import {
 } from './storyWalkGait';
 import {
   assessObstacleClearance,
+  buildPickUpPoseFrames,
   buildStepOverFootLockFrames,
+  buildThrowPoseFrames,
   buildTurnStepPoseFrames,
   easeStepOverCrossingProgress,
+  PICKUP_GRAB_U,
   resolveEffectiveTurnStepHeight,
   sampleSmoothTurnYawCurve,
+  THROW_RELEASE_U,
   type ObstacleClearanceAssessment,
 } from './storyLocomotionMotion';
+import { resolveObstacleCrossingMode } from './storyObjectCapabilities';
+import {
+  buildGraspHandPose,
+  computeThrowReleaseOrigin,
+  resolveActionChainLinks,
+  solveThrowBallistics,
+  type ThrowBallisticsResult,
+} from './storyActionChainPhysics';
+import {
+  buildTimedPuppetFramesFromActionDesigner,
+  loadStoryActionPresetOverrides,
+  type StoryActionDesignerId,
+  type StoryActionDesignerParams,
+} from './storyActionDesigner';
+import {
+  buildMantlePose,
+  buildVerticalClimbPose,
+  computeVerticalConnectorPlan,
+  VERTICAL_CONNECTOR_DEFS,
+  type VerticalConnectorComputedPlan,
+} from './storyVerticalConnector';
 
 export interface CharacterPinMetrics {
   /** Height of hips/pelvis above character root when standing */
@@ -392,12 +419,21 @@ export interface WalkApproachStrideFit {
   adjustedMetersPerSecond: number;
   /** Front standoff distance from the obstacle's near face to character root (meters) */
   frontStandoffMeters: number;
+  /** Foot that lands forward and anchors solidly right at the obstacle front */
+  stanceSide: 'left' | 'right';
+  /** Opposite trailing foot that naturally swings over the obstacle next (zero switch) */
+  leadSide: 'left' | 'right';
+  /** Exact walk cycle phase (radians) reached at the end of the approach segment */
+  endPhaseRad: number;
+  /** Residual phase error vs exact integer half-cycle `stepCount * PI` (radians) */
+  phaseErrorRad: number;
 }
 
 /**
  * Computes exact stride-length and cadence accommodation so a walk/run segment covers
  * `distanceToFrontMeters` in an exact whole number of footsteps, arriving right at the
- * front face of an obstacle with the stance foot planted and zero mid-stride sliding.
+ * front face of an obstacle with the stance foot planted and the exact opposite foot
+ * calculated to lead over the obstacle with zero mid-stride switch or snap.
  */
 export function computeWalkApproachStrideFit(params: {
   distanceToFrontMeters: number;
@@ -407,11 +443,11 @@ export function computeWalkApproachStrideFit(params: {
   baseStepLengthScale: number;
   legLengthMeters: number;
   frontStandoffMeters: number;
+  /** Optional explicit lead foot override ('left' picks odd step counts, 'right' picks even step counts) */
+  preferredLeadSide?: 'left' | 'right';
 }): WalkApproachStrideFit {
   const dist = Math.max(0.05, params.distanceToFrontMeters);
   const segDur = Math.max(0.15, params.segmentDurationSec);
-  const isRun = params.slot === 'run';
-  const freqBase = isRun ? 7.8 : 4.8;
   const baseScale = clampNum(params.baseStepLengthScale || 1, 0.4, 1.65);
 
   const natural = computeFootLockedStepMetrics({
@@ -421,24 +457,71 @@ export function computeWalkApproachStrideFit(params: {
     legLengthMeters: params.legLengthMeters,
   });
   const naturalStep = Math.max(0.16, natural.metersPerStep);
+  const safeBaseSpeed = Math.max(0.2, params.baseSpeed);
+  // Single source of truth for angular cadence (4.8 walk / 7.8 run rad/s at 1.0x speed)
+  const freqBase = Math.max(0.5, natural.freqRadPerSec / safeBaseSpeed);
 
-  // Pick whole footstep count minimizing relative stride stretch/compression
+  const minStretch = 0.82;
+  const maxStretch = 1.18;
+  const minSpeed = Math.max(0.35, safeBaseSpeed * 0.78);
+  const maxSpeed = Math.min(2.4, safeBaseSpeed * 1.25);
+
+  // Evaluate neighboring whole step counts so BOTH stride length AND cadence land cleanly
+  // inside natural bounds without clamping the final walk phase mid-stride.
   const rawSteps = dist / naturalStep;
-  const floorSteps = Math.max(1, Math.floor(rawSteps));
-  const ceilSteps = Math.max(1, Math.ceil(rawSteps));
-  const floorErr = Math.abs(dist / (floorSteps * naturalStep) - 1);
-  const ceilErr = Math.abs(dist / (ceilSteps * naturalStep) - 1);
-  const stepCount = floorErr <= ceilErr ? floorSteps : ceilSteps;
-
-  const neededStepMeters = dist / stepCount;
-  const stretchRatio = clampNum(neededStepMeters / naturalStep, 0.82, 1.18);
-  const adjustedStepLengthScale = round3(clampNum(baseScale * stretchRatio, 0.42, 1.65));
-
-  // Solve exact playback speed so `stepCount` half-cycles finish precisely at `segDur`
-  const exactSpeedForSteps = (stepCount * Math.PI) / (segDur * freqBase);
-  const adjustedSpeed = round3(
-    clampNum(exactSpeedForSteps, Math.max(0.35, params.baseSpeed * 0.78), Math.min(2.4, params.baseSpeed * 1.25))
+  const rawCandidates = new Set<number>([
+    Math.max(1, Math.floor(rawSteps) - 2),
+    Math.max(1, Math.floor(rawSteps) - 1),
+    Math.max(1, Math.floor(rawSteps)),
+    Math.max(1, Math.ceil(rawSteps)),
+    Math.max(1, Math.ceil(rawSteps) + 1),
+    Math.max(1, Math.ceil(rawSteps) + 2),
+  ]);
+  const preferredParity =
+    params.preferredLeadSide === 'left'
+      ? 1
+      : params.preferredLeadSide === 'right'
+      ? 0
+      : null;
+  const candidates = [...rawCandidates].filter(
+    (n) => preferredParity === null || n % 2 === preferredParity
   );
+  if (candidates.length === 0) {
+    candidates.push(preferredParity === 0 ? 2 : 1);
+  }
+
+  let bestStepCount = candidates[0];
+  let bestScore = Number.POSITIVE_INFINITY;
+  let bestStretchRatio = 1;
+  let bestAdjustedSpeed = safeBaseSpeed;
+
+  for (const n of candidates) {
+    const rawStretch = dist / (n * naturalStep);
+    const clampedStretch = clampNum(rawStretch, minStretch, maxStretch);
+    const stretchClampPenalty = Math.abs(rawStretch - clampedStretch);
+
+    const exactSpeed = (n * Math.PI) / (segDur * freqBase);
+    const clampedSpeed = clampNum(exactSpeed, minSpeed, maxSpeed);
+    const speedClampPenalty = Math.abs(exactSpeed - clampedSpeed) / safeBaseSpeed;
+
+    const strideErr = Math.abs(rawStretch - 1);
+    const speedErr = Math.abs(exactSpeed / safeBaseSpeed - 1);
+    const score =
+      strideErr * 1.0 +
+      speedErr * 1.2 +
+      stretchClampPenalty * 4.5 +
+      speedClampPenalty * 6.0;
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestStepCount = n;
+      bestStretchRatio = clampedStretch;
+      bestAdjustedSpeed = clampedSpeed;
+    }
+  }
+
+  const adjustedStepLengthScale = round3(clampNum(baseScale * bestStretchRatio, 0.42, 1.65));
+  const adjustedSpeed = round3(bestAdjustedSpeed);
   const finalMetrics = computeFootLockedStepMetrics({
     slot: params.slot,
     speed: adjustedSpeed,
@@ -446,19 +529,37 @@ export function computeWalkApproachStrideFit(params: {
     legLengthMeters: params.legLengthMeters,
   });
 
+  // In both ProceduralRigController (phiL = locoPhase, thigh = -cos(phi)*amp) and
+  // evaluateWalkFootLockTargets (even k = left stance, odd k = right stance):
+  //   - After an EVEN number of steps (N % 2 === 0): LEFT foot just landed forward (stance/anchor),
+  //     RIGHT foot is behind and swings over the obstacle next (`leadSide = 'right'`).
+  //   - After an ODD number of steps (N % 2 === 1): RIGHT foot just landed forward (stance/anchor),
+  //     LEFT foot is behind and swings over the obstacle next (`leadSide = 'left'`).
+  const isEvenSteps = bestStepCount % 2 === 0;
+  const stanceSide: 'left' | 'right' = isEvenSteps ? 'left' : 'right';
+  const leadSide: 'left' | 'right' = isEvenSteps ? 'right' : 'left';
+  const endPhaseRad = round3(segDur * finalMetrics.freqRadPerSec);
+  const phaseErrorRad = round3(endPhaseRad - bestStepCount * Math.PI);
+
   return {
     distanceToFrontMeters: round3(dist),
     naturalStepMeters: round3(naturalStep),
-    stepCount,
+    stepCount: bestStepCount,
     adjustedStepLengthScale,
     adjustedSpeed,
     adjustedMetersPerSecond: round3(finalMetrics.metersPerSecond),
     frontStandoffMeters: round3(params.frontStandoffMeters),
+    stanceSide,
+    leadSide,
+    endPhaseRad,
+    phaseErrorRad,
   };
 }
 
 export interface ObstacleCrossingSpan {
   index: number;
+  propId?: string;
+  propCapability?: StoryObjectInteractionCapability;
   mode: Exclude<StoryPinObstacleActionMode, 'goAround'>;
   /** Arc-length distance along the walk path where crossing begins/ends */
   startDist: number;
@@ -484,6 +585,107 @@ export interface ObstacleCrossingSpan {
   /** Normalized timeline window (0..1) relative to recommendedSceneDurationSec */
   startNorm: number;
   endNorm: number;
+}
+
+export interface StepOverPreviewFootprint {
+  position: [number, number, number];
+  yawRad: number;
+  side: 'left' | 'right';
+  isFinalStance: boolean;
+  isLeadCrossing: boolean;
+}
+
+/**
+ * Samples alternating Left / Right footprint preview ticks along each step-over approach
+ * segment plus a highlighted lead-foot crossing marker over the obstacle crest so the user
+ * can visually verify the exact calculated footfall before baking.
+ */
+export function computeStepOverPreviewFootprints(
+  walkPathPoints: [number, number, number][],
+  obstacleSpans: ObstacleCrossingSpan[],
+  lateralOffsetMeters = 0.11
+): StepOverPreviewFootprint[] {
+  if (walkPathPoints.length < 2 || obstacleSpans.length === 0) return [];
+  const cumDist: number[] = [0];
+  for (let i = 1; i < walkPathPoints.length; i++) {
+    const dx = walkPathPoints[i][0] - walkPathPoints[i - 1][0];
+    const dz = walkPathPoints[i][2] - walkPathPoints[i - 1][2];
+    cumDist.push(cumDist[i - 1] + Math.hypot(dx, dz));
+  }
+  const totalDist = cumDist[cumDist.length - 1];
+  if (totalDist < 0.1) return [];
+
+  const sampleAt = (d: number): { pos: [number, number, number]; dx: number; dz: number } => {
+    const target = clampNum(d, 0, totalDist);
+    let idx = 1;
+    while (idx < cumDist.length - 1 && cumDist[idx] < target) idx++;
+    const d0 = cumDist[idx - 1];
+    const d1 = cumDist[idx];
+    const t = d1 - d0 > 1e-5 ? (target - d0) / (d1 - d0) : 0;
+    const p0 = walkPathPoints[idx - 1];
+    const p1 = walkPathPoints[idx];
+    let dx = p1[0] - p0[0];
+    let dz = p1[2] - p0[2];
+    const len = Math.hypot(dx, dz);
+    if (len > 1e-5) {
+      dx /= len;
+      dz /= len;
+    } else {
+      dx = 0;
+      dz = 1;
+    }
+    return {
+      pos: [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t],
+      dx,
+      dz,
+    };
+  };
+
+  const out: StepOverPreviewFootprint[] = [];
+  let prevEndDist = 0;
+  for (const span of obstacleSpans) {
+    if (span.mode === 'stepOver' && span.approachStrideFit) {
+      const fit = span.approachStrideFit;
+      const segDist = Math.max(0, span.startDist - prevEndDist);
+      if (segDist >= 0.2 && fit.stepCount >= 1) {
+        for (let stepIdx = 1; stepIdx <= fit.stepCount; stepIdx++) {
+          const d = prevEndDist + (stepIdx / fit.stepCount) * segDist;
+          const s = sampleAt(d);
+          // Even steps land left, odd steps land right (matches ProceduralRigController & walk foot-lock)
+          const side: 'left' | 'right' = stepIdx % 2 === 1 ? 'right' : 'left';
+          // In right-handed +Y up: left normal of (dx, 0, dz) is (+dz, 0, -dx)
+          const latSign = side === 'left' ? 1 : -1;
+          out.push({
+            position: [
+              s.pos[0] + s.dz * lateralOffsetMeters * latSign,
+              s.pos[1],
+              s.pos[2] - s.dx * lateralOffsetMeters * latSign,
+            ],
+            yawRad: Math.atan2(s.dx, s.dz),
+            side,
+            isFinalStance: stepIdx === fit.stepCount,
+            isLeadCrossing: false,
+          });
+        }
+        const crestD = span.startDist + (span.endDist - span.startDist) * 0.52;
+        const sc = sampleAt(crestD);
+        const leadSign = fit.leadSide === 'left' ? 1 : -1;
+        out.push({
+          position: [
+            sc.pos[0] + sc.dz * lateralOffsetMeters * leadSign,
+            sc.pos[1],
+            sc.pos[2] - sc.dx * lateralOffsetMeters * leadSign,
+          ],
+          yawRad: Math.atan2(sc.dx, sc.dz),
+          side: fit.leadSide,
+          isFinalStance: false,
+          isLeadCrossing: true,
+        });
+      }
+    }
+    prevEndDist = span.endDist;
+  }
+  return out;
 }
 
 export interface PinPathComputedPlan {
@@ -526,8 +728,25 @@ export interface PinPathComputedPlan {
   walkDirection: 'forward' | 'backward';
   turnStyle: StoryPinTurnStyle;
   pickupHeight: StoryPropPickupHeight;
+  /** Natural forward facing yaw when arriving at the prop to pick it up */
+  pickupApproachYawDeg?: number;
+  /** Distance (m) stopped cleanly before the prop's center so the character never stands over it */
+  pickupStandoffMeters?: number;
+  /** Exact world-space grasp target on the prop for live 2-bone hand reach IK */
+  pickupTargetWorldPos?: [number, number, number] | null;
+  /** Exact normalized timeline milestones for Pick Up and Throw phases */
+  pickUpStartNorm?: number | null;
+  pickUpGrabNorm?: number | null;
+  pickUpEndNorm?: number | null;
+  throwStartNorm?: number | null;
+  throwReleaseNorm?: number | null;
+  throwEndNorm?: number | null;
   throwDistance: number;
   throwArcHeightDeg: number;
+  actionHand: 'right' | 'left';
+  throwPhysics: ThrowBallisticsResult | null;
+  verticalPlan: VerticalConnectorComputedPlan | null;
+  chainLinks: StoryActionChainLink[];
 }
 
 function buildObstacleCrossingPose(
@@ -618,7 +837,13 @@ export function computePinPathPlanPreview(params: {
   metrics?: CharacterPinMetrics;
   targetBounds?: TargetPropBounds | null;
   stepOverObstacles?: TargetPropBounds[];
+  obstacleCapabilities?: Record<
+    string,
+    { capability?: StoryObjectInteractionCapability; capabilityActive?: boolean }
+  >;
   sampleGroundY?: (x: number, z: number) => number;
+  /** Optional saved Action Designer overrides (defaults to loadStoryActionPresetOverrides()) */
+  actionDesignerOverrides?: Partial<Record<StoryActionDesignerId, StoryActionDesignerParams>>;
 }): PinPathComputedPlan {
   const {
     plan,
@@ -628,8 +853,10 @@ export function computePinPathPlanPreview(params: {
     metrics = DEFAULT_CHARACTER_PIN_METRICS,
     targetBounds,
     stepOverObstacles = [],
+    obstacleCapabilities,
     sampleGroundY,
   } = params;
+  const actionOverrides = params.actionDesignerOverrides ?? loadStoryActionPresetOverrides();
 
   const safeSceneDur = Math.max(1, sceneDurationSec);
   const groundAt = (x: number, z: number) =>
@@ -648,10 +875,108 @@ export function computePinPathPlanPreview(params: {
   const quickEndZ = round3(startPos[2] + Math.cos(startYawRad) * travelSign * quickMoveDistanceMeters);
   const quickEndY = round3(groundAt(quickEndX, quickEndZ));
 
-  // Match Green Cross 'F' to Red Cross 'F' in pinPath mode; preserve signed cumulative turn in quickMove mode
+  const effLegLen = clampNum(metrics.legLengthMeters * Math.max(0.25, metrics.scaleY), 0.28, 1.5);
+  const isPickOrThrow =
+    inputMode === 'pinPath' && (plan.endAction === 'pickUp' || plan.endAction === 'throw');
+
+  // Auto-infer pickup height from measured prop bounds when not explicitly forced
+  const propGroundY = groundAt(plan.redTargetPos[0], plan.redTargetPos[2]);
+  const measuredPropTopAboveGround = targetBounds
+    ? Math.max(0.04, targetBounds.max[1] - propGroundY)
+    : Math.max(0.04, plan.redTargetPos[1] - propGroundY);
+  const inferredPickupHeight: StoryPropPickupHeight =
+    measuredPropTopAboveGround <= 0.48
+      ? 'floor'
+      : measuredPropTopAboveGround <= 1.02
+      ? 'table'
+      : measuredPropTopAboveGround <= 1.48
+      ? 'waist'
+      : 'overhead';
+  const pickupHeight: StoryPropPickupHeight =
+    plan.pickupHeight ?? (isPickOrThrow ? inferredPickupHeight : 'waist');
+
+  // For Pick Up / Throw: default facing to the natural forward approach direction (character -> prop),
+  // and stop cleanly JUST BEFORE the prop's near edge (never standing on top of it!)
+  const approachOriginXZ: [number, number] =
+    plan.waypoints.length > 0
+      ? plan.waypoints[plan.waypoints.length - 1]
+      : [startPos[0], startPos[2]];
+  const toPropDx = plan.redTargetPos[0] - approachOriginXZ[0];
+  const toPropDz = plan.redTargetPos[2] - approachOriginXZ[1];
+  const toPropDistXZ = Math.hypot(toPropDx, toPropDz);
+  const pickupApproachYawDeg = isPickOrThrow
+    ? toPropDistXZ > 0.15
+      ? round1(normalizeSignedDeg((Math.atan2(toPropDx, toPropDz) * 180) / Math.PI))
+      : round1(normalizeSignedDeg(startYawDeg))
+    : undefined;
+  const pickupApproachYawRad = ((pickupApproachYawDeg ?? startYawDeg) * Math.PI) / 180;
+
+  const pickupTargetWorldPos: [number, number, number] | null = isPickOrThrow
+    ? targetBounds
+      ? [
+          round3(targetBounds.center[0]),
+          round3(
+            clampNum(
+              targetBounds.center[1] + targetBounds.size[1] * 0.18,
+              propGroundY + 0.04,
+              targetBounds.max[1]
+            )
+          ),
+          round3(targetBounds.center[2]),
+        ]
+      : [
+          round3(plan.redTargetPos[0]),
+          round3(Math.max(propGroundY + 0.08, plan.redTargetPos[1])),
+          round3(plan.redTargetPos[2]),
+        ]
+    : null;
+
+  let pickupStandoffMeters = 0;
+  if (isPickOrThrow) {
+    const propHalfExtent = targetBounds
+      ? clampNum(
+          0.5 *
+            (Math.abs(Math.sin(pickupApproachYawRad)) * targetBounds.size[0] +
+              Math.abs(Math.cos(pickupApproachYawRad)) * targetBounds.size[2]),
+          0.1,
+          0.9
+        )
+      : 0.16;
+    const legScale = clampNum(effLegLen / 0.78, 0.72, 1.32);
+    const reachMargin =
+      (pickupHeight === 'floor' ? 0.3 : pickupHeight === 'table' ? 0.32 : 0.28) * legScale;
+    const desiredStandoff = clampNum(propHalfExtent + reachMargin, 0.32, 1.15);
+    pickupStandoffMeters =
+      toPropDistXZ > 0.08 ? round3(Math.min(desiredStandoff, Math.max(0, toPropDistXZ - 0.05))) : 0;
+  }
+
+  // Compute root stop position before resolving throw aim yaw
+  const pickupRootX = round3(
+    plan.redTargetPos[0] - Math.sin(pickupApproachYawRad) * pickupStandoffMeters
+  );
+  const pickupRootZ = round3(
+    plan.redTargetPos[2] - Math.cos(pickupApproachYawRad) * pickupStandoffMeters
+  );
+  const pickupRootY = round3(groundAt(pickupRootX, pickupRootZ));
+
+  // Match Green Cross 'F' to Red Cross 'F' in pinPath mode; preserve signed cumulative turn in quickMove mode;
+  // for Pick Up & Throw, face along the natural forward approach direction (or aim toward explicit throwTargetPos).
   const finalYawDeg =
     inputMode === 'quickMove'
       ? round1(startYawDeg + quickMoveEndTurnDeg)
+      : isPickOrThrow
+      ? plan.endAction === 'throw' && plan.throwTargetPos
+        ? round1(
+            normalizeSignedDeg(
+              (Math.atan2(
+                plan.throwTargetPos[0] - pickupRootX,
+                plan.throwTargetPos[2] - pickupRootZ
+              ) *
+                180) /
+                Math.PI
+            )
+          )
+        : (pickupApproachYawDeg ?? round1(normalizeSignedDeg(startYawDeg)))
       : normalizeSignedDeg(plan.redTargetYawDeg - plan.greenYawOffsetDeg);
   const finalYawRad = (finalYawDeg * Math.PI) / 180;
 
@@ -672,6 +997,8 @@ export function computePinPathPlanPreview(params: {
   const finalRootPos: [number, number, number] =
     inputMode === 'quickMove'
       ? [quickEndX, quickEndY, quickEndZ]
+      : isPickOrThrow
+      ? [pickupRootX, pickupRootY, pickupRootZ]
       : [
           round3(plan.redTargetPos[0] - rotatedContact[0] + shiftedSeatOffset[0]),
           round3(plan.redTargetPos[1] - rotatedContact[1]),
@@ -694,25 +1021,65 @@ export function computePinPathPlanPreview(params: {
   const obstacleClearance = clampNum(plan.obstacleClearance ?? 0.16, 0.05, 0.65);
   const stepOverLiftScale = clampNum(plan.stepOverLiftScale ?? 1.0, 0.6, 1.5);
   const stepOverStrideMargin = clampNum(plan.stepOverStrideMargin ?? 0.14, 0.08, 0.45);
-  const effLegLen = clampNum(metrics.legLengthMeters * Math.max(0.25, metrics.scaleY), 0.28, 1.5);
 
   const autoSeatedPreset: StoryPinAutoSeatedPreset =
     inputMode === 'pinPath' && plan.endAction === 'sit'
       ? plan.autoSeatedPreset ?? 'handsToLap'
       : 'none';
   const turnStyle: StoryPinTurnStyle = plan.turnStyle ?? 'smooth';
-  const pickupHeight: StoryPropPickupHeight = plan.pickupHeight ?? 'waist';
   const throwDistance = clampNum(plan.throwDistance ?? 4.5, 1.0, 12.0);
   const throwArcHeightDeg = clampNum(plan.throwArcHeightDeg ?? 32, 5, 70);
 
+  const crossingDirXZ: [number, number] = [
+    approachXZ[0] - startXZ[0],
+    approachXZ[1] - startXZ[1],
+  ];
+  const obstacleAssessments: ObstacleClearanceAssessment[] = stepOverObstacles.map((obs, idx) =>
+    assessObstacleClearance({
+      bounds: obs,
+      groundY: groundAt(obs.center[0], obs.center[2]),
+      crossingDirXZ,
+      legLengthMeters: effLegLen,
+      stepOverLiftScale,
+      propId: plan.stepOverItemIds?.[idx],
+    })
+  );
+
+  // Resolve each obstacle's crossing mode individually:
+  // 1) Explicit per-object override (`plan.obstacleModeOverrides[propId]`)
+  // 2) Object's live assigned capability from Object Properties
+  // 3) Explicit global `plan.obstacleActionMode` (if set) for full backward compatibility
+  // 4) Measured clearance assessment recommendation when no mode was set
+  const resolvedObstacleModes: StoryPinObstacleActionMode[] = stepOverObstacles.map((_, idx) => {
+    const propId = plan.stepOverItemIds?.[idx];
+    const capInfo = propId ? obstacleCapabilities?.[propId] : undefined;
+    const hasExplicitOverride = Boolean(propId && plan.obstacleModeOverrides?.[propId]);
+    const hasLiveCap = Boolean(capInfo?.capability && capInfo.capabilityActive !== false);
+    if (hasExplicitOverride || hasLiveCap || !plan.obstacleActionMode) {
+      return resolveObstacleCrossingMode({
+        propId,
+        overrideMap: plan.obstacleModeOverrides,
+        propCapability: capInfo?.capability,
+        propCapabilityActive: capInfo?.capabilityActive,
+        assessment: obstacleAssessments[idx],
+        fallbackMode: obstacleActionMode,
+      });
+    }
+    return obstacleActionMode;
+  });
+
+  const firstGoAroundIdx = resolvedObstacleModes.findIndex((m) => m === 'goAround');
   const autoDetourWaypoint =
     inputMode === 'pinPath' && plan.waypoints.length === 0
-      ? obstacleActionMode === 'goAround' && stepOverObstacles.length > 0
+      ? firstGoAroundIdx >= 0 && stepOverObstacles[firstGoAroundIdx]
         ? suggestObstacleDetourWaypoint({
             startXZ,
             approachXZ,
-            redXZ: [stepOverObstacles[0].center[0], stepOverObstacles[0].center[2]],
-            targetBounds: stepOverObstacles[0],
+            redXZ: [
+              stepOverObstacles[firstGoAroundIdx].center[0],
+              stepOverObstacles[firstGoAroundIdx].center[2],
+            ],
+            targetBounds: stepOverObstacles[firstGoAroundIdx],
           }) ??
           suggestObstacleDetourWaypoint({
             startXZ,
@@ -738,9 +1105,22 @@ export function computePinPathPlanPreview(params: {
       : [];
 
   const controlPointsXZ: [number, number][] = [startXZ, ...activeWaypoints, approachXZ];
-  const crossingObstacles =
-    obstacleActionMode === 'goAround' ? [] : stepOverObstacles;
-  const samplesPerSeg = crossingObstacles.length > 0 ? 28 : 14;
+  const activeCrossingEntries = stepOverObstacles
+    .map((obs, obsIdx) => {
+      const propId = plan.stepOverItemIds?.[obsIdx];
+      const capInfo = propId ? obstacleCapabilities?.[propId] : undefined;
+      return {
+        obs,
+        obsIdx,
+        propId,
+        propCapability: capInfo?.capabilityActive === false ? undefined : capInfo?.capability,
+        mode: resolvedObstacleModes[obsIdx],
+        assessment: obstacleAssessments[obsIdx],
+      };
+    })
+    .filter((entry) => entry.mode !== 'goAround');
+
+  const samplesPerSeg = activeCrossingEntries.length > 0 ? 28 : 14;
   const sampledXZ = sampleCatmullRomXZ(controlPointsXZ, samplesPerSeg);
 
   // Build cumulative arc-length distances along the XZ spline
@@ -752,32 +1132,16 @@ export function computePinPathPlanPreview(params: {
   }
   const walkLengthMeters = cumDistXZ[cumDistXZ.length - 1] ?? 0;
 
-  const crossingDirXZ: [number, number] = [
-    approachXZ[0] - startXZ[0],
-    approachXZ[1] - startXZ[1],
-  ];
-  const obstacleAssessments: ObstacleClearanceAssessment[] = stepOverObstacles.map((obs, idx) =>
-    assessObstacleClearance({
-      bounds: obs,
-      groundY: groundAt(obs.center[0], obs.center[2]),
-      crossingDirXZ,
-      legLengthMeters: effLegLen,
-      stepOverLiftScale,
-      propId: plan.stepOverItemIds?.[idx],
-    })
-  );
-
-  // Detect continuous crossing spans for each obstacle
-  const modePad =
-    obstacleActionMode === 'hopOver'
-      ? 0.42
-      : obstacleActionMode === 'vaultOver'
-      ? 0.36
-      : clampNum(stepOverStrideMargin, 0.08, 0.45);
-
+  // Detect continuous crossing spans for each obstacle using its own resolved mode
   const rawObstacleSpans: Omit<ObstacleCrossingSpan, 'startNorm' | 'endNorm'>[] = [];
-  if (crossingObstacles.length > 0 && sampledXZ.length >= 2 && walkLengthMeters > 0.25) {
-    crossingObstacles.forEach((obs, obsIdx) => {
+  if (activeCrossingEntries.length > 0 && sampledXZ.length >= 2 && walkLengthMeters > 0.25) {
+    activeCrossingEntries.forEach(({ obs, obsIdx, propId, propCapability, mode: spanMode, assessment }) => {
+      const modePad =
+        spanMode === 'hopOver'
+          ? 0.42
+          : spanMode === 'vaultOver'
+          ? 0.36
+          : clampNum(stepOverStrideMargin, 0.08, 0.45);
       let firstIdx = -1;
       let lastIdx = -1;
       let closestIdx = -1;
@@ -802,7 +1166,6 @@ export function computePinPathPlanPreview(params: {
       if (firstIdx !== -1 && lastIdx >= firstIdx) {
         const midIdx = closestIdx >= 0 ? closestIdx : Math.floor((firstIdx + lastIdx) / 2);
         const midGroundY = groundAt(sampledXZ[midIdx][0], sampledXZ[midIdx][1]);
-        const assessment = obstacleAssessments[obsIdx];
         const propHeightMeters = assessment
           ? assessment.propHeightMeters
           : Math.max(0.05, obs.max[1] - midGroundY);
@@ -837,7 +1200,7 @@ export function computePinPathPlanPreview(params: {
 
         let startDist: number;
         let endDist: number;
-        if (obstacleActionMode === 'stepOver') {
+        if (spanMode === 'stepOver') {
           // End the approach walk RIGHT at the front face standoff of the obstacle (`halfDepth + frontStandoff`),
           // so step-over begins cleanly beside the near edge with zero body sliding!
           const frontStandoff = stepOverStrideMargin;
@@ -845,7 +1208,7 @@ export function computePinPathPlanPreview(params: {
           startDist = Math.max(0.05, centerDist - (halfDepth + frontStandoff));
           endDist = Math.min(Math.max(0.1, walkLengthMeters - 0.05), centerDist + (halfDepth + farMargin));
         } else {
-          const minArcHalf = obstacleActionMode === 'hopOver' ? 0.48 : 0.42;
+          const minArcHalf = spanMode === 'hopOver' ? 0.48 : 0.42;
           startDist = Math.max(0.05, Math.min(rawStart, centerDist - minArcHalf));
           endDist = Math.min(
             Math.max(0.1, walkLengthMeters - 0.05),
@@ -853,14 +1216,16 @@ export function computePinPathPlanPreview(params: {
           );
         }
         const peakY =
-          obstacleActionMode === 'hopOver'
+          spanMode === 'hopOver'
             ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.14)
-            : obstacleActionMode === 'vaultOver'
+            : spanMode === 'vaultOver'
             ? Math.max(midGroundY + 0.12, obs.max[1] + obstacleClearance + 0.08)
             : round3(midGroundY);
         rawObstacleSpans.push({
           index: obsIdx,
-          mode: obstacleActionMode === 'goAround' ? 'stepOver' : obstacleActionMode,
+          ...(propId ? { propId } : {}),
+          ...(propCapability ? { propCapability } : {}),
+          mode: spanMode === 'goAround' ? 'stepOver' : spanMode,
           startDist: round3(startDist),
           endDist: round3(Math.max(startDist + 0.18, endDist)),
           peakY: round3(peakY),
@@ -1011,17 +1376,75 @@ export function computePinPathPlanPreview(params: {
   });
 
   const pivotBonus = turnStyle === 'pivot' ? 0.3 : turnStyle === 'tight' ? 0.08 : 0;
+  const actionHand: 'right' | 'left' = plan.actionHand ?? 'right';
+  const pauseBeforePickUpSec =
+    inputMode === 'pinPath' && (plan.endAction === 'pickUp' || plan.endAction === 'throw')
+      ? clampNum(plan.pauseBeforePickUpSec ?? 0.2, 0, 3.0)
+      : 0;
+  const pauseBeforeThrowSec =
+    inputMode === 'pinPath' && plan.endAction === 'throw'
+      ? clampNum(plan.pauseBeforeThrowSec ?? 0.25, 0, 3.0)
+      : 0;
+  const savedPickUpOverride = actionOverrides.pickUp;
+  const savedThrowOverride = actionOverrides.throwObject;
+  const pickUpPhaseSec = savedPickUpOverride
+    ? clampNum(savedPickUpOverride.durationSec, 0.45, 4.0)
+    : pickupHeight === 'floor'
+    ? 1.55
+    : 1.15;
+  const throwPhaseSec = savedThrowOverride
+    ? clampNum(savedThrowOverride.durationSec, 0.45, 3.5)
+    : 1.05;
+  const effectivePickGrabU = savedPickUpOverride
+    ? clampNum(
+        savedPickUpOverride.propCarry?.grabTime ??
+          (savedPickUpOverride.phaseEntryEnd + savedPickUpOverride.phasePeakEnd) * 0.5,
+        0.24,
+        0.74
+      )
+    : PICKUP_GRAB_U;
+  const effectiveThrowReleaseU = savedThrowOverride
+    ? clampNum(
+        savedThrowOverride.propCarry?.releaseTime ?? savedThrowOverride.phasePeakEnd,
+        0.24,
+        0.84
+      )
+    : THROW_RELEASE_U;
+
+  // Solve target-pinned parabolic throw ballistics when endAction is 'throw'
+  let throwPhysics: ThrowBallisticsResult | null = null;
+  let effectiveThrowDistance = throwDistance;
+  if (inputMode === 'pinPath' && plan.endAction === 'throw') {
+    const releaseOrigin = computeThrowReleaseOrigin(finalRootPos, finalYawDeg, actionHand);
+    const targetPt: [number, number, number] = plan.throwTargetPos
+      ? [plan.throwTargetPos[0], plan.throwTargetPos[1], plan.throwTargetPos[2]]
+      : [
+          round3(releaseOrigin[0] + Math.sin(finalYawRad) * throwDistance),
+          round3(groundAt(
+            releaseOrigin[0] + Math.sin(finalYawRad) * throwDistance,
+            releaseOrigin[2] + Math.cos(finalYawRad) * throwDistance
+          )),
+          round3(releaseOrigin[2] + Math.cos(finalYawRad) * throwDistance),
+        ];
+    throwPhysics = solveThrowBallistics({
+      fromPos: releaseOrigin,
+      targetPos: targetPt,
+      arcHeightDeg: throwArcHeightDeg,
+    });
+    if (plan.throwTargetPos) {
+      effectiveThrowDistance = clampNum(throwPhysics.horizontalDistMeters, 0.5, 25);
+    }
+  }
+
   const endActionExtraSec =
     inputMode === 'quickMove'
       ? endTurnDurationSec > 0
         ? endTurnDurationSec
         : 0.2
       : plan.endAction === 'pickUp'
-      ? pickupHeight === 'floor'
-        ? 1.15
-        : 0.85
+      ? pauseBeforePickUpSec + pickUpPhaseSec
       : plan.endAction === 'throw'
-      ? 0.95
+      ? pauseBeforePickUpSec + pickUpPhaseSec + pauseBeforeThrowSec + throwPhaseSec
       : 0;
   const pivotBackupSec = useBackup
     ? clampNum(0.48 + (turnAngleAbs / 180) * 0.45 + (approachDist / 1.2) * 0.35 + pivotBonus, 0.52, 1.55)
@@ -1033,7 +1456,50 @@ export function computePinPathPlanPreview(params: {
     ? Math.max(endTurnDurationSec, clampNum(0.25 + (turnAngleAbs / 180) * 0.35 + pivotBonus, 0.25, 0.85))
     : 0.2;
 
-  const totalActionSec = walkDurationSec + pivotBackupSec;
+  const verticalPlan =
+    inputMode === 'pinPath' && plan.verticalConnector?.enabled
+      ? computeVerticalConnectorPlan(plan.verticalConnector, finalYawDeg)
+      : null;
+
+  const baseChainLinks = resolveActionChainLinks({
+    plan,
+    walkDurationSec,
+    pickUpDurationSec: pickUpPhaseSec,
+    throwDurationSec: throwPhaseSec,
+  });
+  const chainLinks: StoryActionChainLink[] = [...baseChainLinks];
+  if (verticalPlan) {
+    if (chainLinks.length > 0 && verticalPlan.pauseBeforeClimbSec > 0) {
+      chainLinks[chainLinks.length - 1] = {
+        ...chainLinks[chainLinks.length - 1],
+        pauseAfterSec: verticalPlan.pauseBeforeClimbSec,
+      };
+    }
+    const vDef = VERTICAL_CONNECTOR_DEFS[verticalPlan.kind];
+    chainLinks.push({
+      id: 'link_climb',
+      kind: 'climb',
+      label: `${vDef.shortLabel} (${verticalPlan.direction === 'up' ? 'Up' : 'Down'})`,
+      colorHex: verticalPlan.colorHex,
+      durationSec: verticalPlan.climbDurationSec,
+      pauseAfterSec: 0,
+      targetPoint: verticalPlan.endPoint,
+    });
+    if (verticalPlan.mantleDurationSec > 0 && verticalPlan.mantleEndPoint) {
+      chainLinks.push({
+        id: 'link_mantle',
+        kind: 'mantle',
+        label: 'Mantle onto Top',
+        colorHex: '#38BDF8',
+        durationSec: verticalPlan.mantleDurationSec,
+        pauseAfterSec: 0,
+        targetPoint: verticalPlan.mantleEndPoint,
+      });
+    }
+  }
+
+  const totalActionSec =
+    walkDurationSec + pivotBackupSec + (verticalPlan ? verticalPlan.totalDurationSec : 0);
   const startTimeNorm = clampNum(plan.startTimeNorm, 0, 0.85);
   const startSec = startTimeNorm * safeSceneDur;
   const recommendedSceneDurationSec = Math.max(
@@ -1048,7 +1514,10 @@ export function computePinPathPlanPreview(params: {
     inputMode === 'pinPath' && plan.endAction === 'sit'
       ? Math.min(pivotBackupSec * 0.65, 0.58)
       : 0;
-  const settleStartSec = Math.max(startSec, settleEndSec - sitBlendLeadSec);
+  // For Pick Up / Throw, walk ends right at walkEndSec so Pick Up begins cleanly at standoff (zero walk overlap!)
+  const settleStartSec = isPickOrThrow
+    ? walkEndSec
+    : Math.max(startSec, settleEndSec - sitBlendLeadSec);
 
   const walkEndNorm = clampNum(walkEndSec / targetDur, startTimeNorm, 0.96);
   const settleStartNorm = clampNum(settleStartSec / targetDur, startTimeNorm, 0.96);
@@ -1058,6 +1527,36 @@ export function computePinPathPlanPreview(params: {
     endTurnDurationSec > 0
       ? clampNum((walkEndSec + endTurnDurationSec) / targetDur, endTurnStartNorm + 0.02, 0.98)
       : walkEndNorm;
+
+  // Exact normalized Pick Up & Throw milestones synced between character pose/IK and prop attachment/release
+  const pickUpStartSec = walkEndSec + pauseBeforePickUpSec;
+  const pickUpEndSec = pickUpStartSec + pickUpPhaseSec;
+  const pickUpGrabSec = pickUpStartSec + pickUpPhaseSec * effectivePickGrabU;
+  const throwStartSec = pickUpEndSec + pauseBeforeThrowSec;
+  const throwEndSec = throwStartSec + throwPhaseSec;
+  const throwReleaseSec = throwStartSec + throwPhaseSec * effectiveThrowReleaseU;
+
+  const pickUpStartNorm = isPickOrThrow
+    ? round3(clampNum(pickUpStartSec / targetDur, walkEndNorm, 0.92))
+    : null;
+  const pickUpGrabNorm = isPickOrThrow
+    ? round3(clampNum(pickUpGrabSec / targetDur, (pickUpStartNorm ?? walkEndNorm) + 0.012, 0.94))
+    : null;
+  const pickUpEndNorm = isPickOrThrow
+    ? round3(clampNum(pickUpEndSec / targetDur, (pickUpGrabNorm ?? walkEndNorm) + 0.015, 0.96))
+    : null;
+  const throwStartNorm =
+    inputMode === 'pinPath' && plan.endAction === 'throw'
+      ? round3(clampNum(throwStartSec / targetDur, pickUpEndNorm ?? walkEndNorm, 0.94))
+      : null;
+  const throwReleaseNorm =
+    inputMode === 'pinPath' && plan.endAction === 'throw'
+      ? round3(clampNum(throwReleaseSec / targetDur, (throwStartNorm ?? walkEndNorm) + 0.012, 0.97))
+      : null;
+  const throwEndNorm =
+    inputMode === 'pinPath' && plan.endAction === 'throw'
+      ? round3(clampNum(throwEndSec / targetDur, (throwReleaseNorm ?? walkEndNorm) + 0.015, 0.99))
+      : null;
 
   const walkNormSpan = Math.max(0.01, walkEndNorm - startTimeNorm);
   let prevSpanEndDist = 0;
@@ -1069,6 +1568,9 @@ export function computePinPathPlanPreview(params: {
     const endNorm = round3(startTimeNorm + walkNormSpan * u1);
     const distToFront = Math.max(0, span.startDist - prevSpanEndDist);
     const segDurSec = Math.max(0.15, (startNorm - prevSpanEndNorm) * targetDur);
+    const preferredLeadSide = span.propId
+      ? plan.obstacleLeadFootOverrides?.[span.propId]
+      : undefined;
     const approachStrideFit =
       distToFront >= 0.25 && (locoOpt.slot === 'walk' || locoOpt.slot === 'run')
         ? computeWalkApproachStrideFit({
@@ -1079,6 +1581,7 @@ export function computePinPathPlanPreview(params: {
             baseStepLengthScale: walkGait?.stepLength ?? 1.0,
             legLengthMeters: effLegLen,
             frontStandoffMeters: span.frontStandoffMeters ?? stepOverStrideMargin,
+            preferredLeadSide,
           })
         : undefined;
     prevSpanEndDist = span.endDist;
@@ -1152,8 +1655,21 @@ export function computePinPathPlanPreview(params: {
     walkDirection,
     turnStyle,
     pickupHeight,
-    throwDistance,
+    pickupApproachYawDeg,
+    pickupStandoffMeters,
+    pickupTargetWorldPos,
+    pickUpStartNorm,
+    pickUpGrabNorm,
+    pickUpEndNorm,
+    throwStartNorm,
+    throwReleaseNorm,
+    throwEndNorm,
+    throwDistance: round3(effectiveThrowDistance),
     throwArcHeightDeg,
+    actionHand,
+    throwPhysics,
+    verticalPlan,
+    chainLinks,
   };
 }
 
@@ -1171,7 +1687,13 @@ export function synthesizePinPathAnimation(params: {
   metrics?: CharacterPinMetrics;
   targetBounds?: TargetPropBounds | null;
   stepOverObstacles?: TargetPropBounds[];
+  obstacleCapabilities?: Record<
+    string,
+    { capability?: StoryObjectInteractionCapability; capabilityActive?: boolean }
+  >;
   sampleGroundY?: (x: number, z: number) => number;
+  /** Optional saved Action Designer overrides (defaults to loadStoryActionPresetOverrides()) */
+  actionDesignerOverrides?: Partial<Record<StoryActionDesignerId, StoryActionDesignerParams>>;
 }): {
   computed: PinPathComputedPlan;
   keyframes: StorySceneKeyframe[];
@@ -1181,7 +1703,12 @@ export function synthesizePinPathAnimation(params: {
   position: [number, number, number];
 } {
   const { item, plan, startPos, startYawDeg } = params;
-  const computed = computePinPathPlanPreview(params);
+  const actionOverrides = params.actionDesignerOverrides ?? loadStoryActionPresetOverrides();
+  const effectiveMetrics = params.metrics ?? DEFAULT_CHARACTER_PIN_METRICS;
+  const computed = computePinPathPlanPreview({
+    ...params,
+    actionDesignerOverrides: actionOverrides,
+  });
   const targetDur = computed.recommendedSceneDurationSec;
   const oldDur = Math.max(0.5, params.sceneDurationSec);
   const timeScale = oldDur / targetDur;
@@ -1378,12 +1905,24 @@ export function synthesizePinPathAnimation(params: {
         scale: [...item.scale] as [number, number, number],
       });
     }
-    const turnPoseFrames = buildTurnStepPoseFrames({
-      deltaDeg: activeEndTurnDelta,
-      durationSec: computed.endTurnDurationSec,
-      turnStepHeight: plan.turnStepHeight,
-      autoScale: plan.turnStepAutoScale ?? true,
-    });
+    const savedPivotOverride = actionOverrides.pivotTurn;
+    const turnPoseFrames = savedPivotOverride
+      ? buildTimedPuppetFramesFromActionDesigner({
+          action: {
+            ...savedPivotOverride,
+            turnAngleDeg: activeEndTurnDelta,
+          },
+          metrics: effectiveMetrics,
+          propHeightMeters: 0,
+          propDepthMeters: 0.2,
+          includeRootOffsetZ: false,
+        })
+      : buildTurnStepPoseFrames({
+          deltaDeg: activeEndTurnDelta,
+          durationSec: computed.endTurnDurationSec,
+          turnStepHeight: plan.turnStepHeight,
+          autoScale: plan.turnStepAutoScale ?? true,
+        });
     for (const pf of turnPoseFrames) {
       nonTransformKfs.push({
         id: `kf_${uid()}`,
@@ -1429,6 +1968,66 @@ export function synthesizePinPathAnimation(params: {
       rotationDeg: [0, round1(unwrappedFinalYaw), 0],
       scale: [...item.scale] as [number, number, number],
     });
+  } else if (
+    computed.inputMode === 'pinPath' &&
+    (plan.endAction === 'pickUp' || plan.endAction === 'throw')
+  ) {
+    // Hold character cleanly planted at pre-prop standoff facing the rock throughout Pick Up,
+    // and only pivot toward a custom throw target (if different) after standing back up!
+    const pickFaceYaw = unwrapAngleDeg(lastYaw, computed.pickupApproachYawDeg ?? computed.finalYawDeg);
+    const holdEndNorm = computed.pickUpEndNorm ?? computed.settleEndNorm;
+    if (holdEndNorm > computed.walkEndNorm + 0.004) {
+      generatedKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(holdEndNorm),
+        kind: 'transform',
+        curvePreset: 'linear',
+        position: [...computed.finalRootPos],
+        rotationDeg: [0, round1(pickFaceYaw), 0],
+        scale: [...item.scale] as [number, number, number],
+      });
+    }
+    const throwAimYaw = unwrapAngleDeg(pickFaceYaw, computed.finalYawDeg);
+    if (plan.endAction === 'throw' && computed.throwStartNorm && computed.throwEndNorm) {
+      // Smooth aim turn during carry-pause / early wind-up if throwing at a custom off-axis target
+      const aimDoneNorm = round3(
+        Math.min(
+          computed.throwReleaseNorm ?? computed.throwEndNorm,
+          computed.throwStartNorm + (computed.throwEndNorm - computed.throwStartNorm) * 0.32
+        )
+      );
+      if (aimDoneNorm > holdEndNorm + 0.004) {
+        generatedKfs.push({
+          id: `kf_${uid()}`,
+          time: aimDoneNorm,
+          kind: 'transform',
+          curvePreset: 'smooth',
+          position: [...computed.finalRootPos],
+          rotationDeg: [0, round1(throwAimYaw), 0],
+          scale: [...item.scale] as [number, number, number],
+        });
+      }
+      generatedKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(computed.throwEndNorm),
+        kind: 'transform',
+        curvePreset: 'linear',
+        position: [...computed.finalRootPos],
+        rotationDeg: [0, round1(throwAimYaw), 0],
+        scale: [...item.scale] as [number, number, number],
+      });
+    } else if (computed.settleEndNorm > holdEndNorm + 0.004) {
+      generatedKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(computed.settleEndNorm),
+        kind: 'transform',
+        curvePreset: 'linear',
+        position: [...computed.finalRootPos],
+        rotationDeg: [0, round1(pickFaceYaw), 0],
+        scale: [...item.scale] as [number, number, number],
+      });
+    }
+    lastYaw = round1(throwAimYaw);
   } else {
     generatedKfs.push({
       id: `kf_${uid()}`,
@@ -1510,7 +2109,7 @@ export function synthesizePinPathAnimation(params: {
       label: `${slot === 'walk' && locoOpt.slot === 'run' ? 'Slow Walk' : locoOpt.label} ${labelSuffix}`,
       slot,
       bodyMask: 'fullBody',
-      speed: Number((speedOverride ?? computed.locomotionSpeed).toFixed(2)),
+      speed: round3(speedOverride ?? computed.locomotionSpeed),
       blendIn: 0.2,
       blendOut: 0.24,
       mirror: false,
@@ -1531,7 +2130,7 @@ export function synthesizePinPathAnimation(params: {
           : {}),
       },
       startTime: round3(segStart),
-      durationNorm: round3(dur),
+      durationNorm: round3(Math.max(0.01, round3(segEnd) - round3(segStart))),
     });
   };
 
@@ -1556,31 +2155,66 @@ export function synthesizePinPathAnimation(params: {
       if (crossingDur >= 0.02) {
         const isJumpArc = span.mode === 'hopOver' || span.mode === 'vaultOver';
         if (isJumpArc) {
-          const crossingPose = buildObstacleCrossingPose(span.mode);
+          const savedJumpOverride =
+            span.mode === 'vaultOver' ? actionOverrides.vaultOver : actionOverrides.jumpOver;
+          if (savedJumpOverride) {
+            const customArcFrames = buildTimedPuppetFramesFromActionDesigner({
+              action: savedJumpOverride,
+              metrics: effectiveMetrics,
+              propHeightMeters: span.propHeightMeters,
+              propDepthMeters: span.propDepthMeters,
+              includeRootOffsetZ: false,
+              includeRootOffsetY: true,
+            });
+            for (const cf of customArcFrames) {
+              allKfs.push({
+                id: `kf_${uid()}`,
+                time: round3(sStart + crossingDur * cf.u),
+                kind: 'pose',
+                curvePreset: cf.curvePreset,
+                position: [0, 0, 0],
+                rotationDeg: [0, 0, 0],
+                scale: [1, 1, 1],
+                puppetPose: cf.puppetPose,
+              });
+            }
+          }
+          const crossingPose = savedJumpOverride ? undefined : buildObstacleCrossingPose(span.mode);
           nextFullSteps.push({
             id: `chain_${uid()}`,
-            presetId: 'mot_jump',
+            presetId: savedJumpOverride ? 'mot_idle' : 'mot_jump',
             label: span.mode === 'vaultOver' ? 'Vault Over Obstacle' : 'Hop Over Obstacle',
-            slot: 'jump',
+            slot: savedJumpOverride ? 'idle' : 'jump',
             bodyMask: 'fullBody',
             speed: 1.05,
             blendIn: 0.12,
             blendOut: 0.16,
             mirror: false,
-            loop: false,
+            loop: Boolean(savedJumpOverride),
             autoTravel: false,
-            puppetPose: crossingPose,
+            ...(crossingPose ? { puppetPose: crossingPose } : {}),
             startTime: round3(sStart),
-            durationNorm: round3(crossingDur),
+            durationNorm: round3(Math.max(0.01, round3(sEnd) - round3(sStart))),
           });
         } else {
-          // Grounded 4-phase Foot-Lock Step-Over: rear foot stays pinned while lead foot climbs,
-          // ankle tilts toes clear over crest, weight transfers onto far foot, then rear foot pulls over!
-          const stepFrames = buildStepOverFootLockFrames({
-            propHeightMeters: span.propHeightMeters,
-            legLengthMeters: effLegLen,
-            liftScale: plan.stepOverLiftScale ?? 1.0,
-          });
+          // Grounded 4-phase Foot-Lock Step-Over: honors saved Action Designer Step Over default if customized
+          const plannedLeadSide: 'left' | 'right' = span.approachStrideFit?.leadSide ?? 'left';
+          const savedStepOverOverride = actionOverrides.stepOver;
+          const stepFrames = savedStepOverOverride
+            ? buildTimedPuppetFramesFromActionDesigner({
+                action: savedStepOverOverride,
+                metrics: effectiveMetrics,
+                propHeightMeters: span.propHeightMeters,
+                propDepthMeters: span.propDepthMeters,
+                leadSideOverride: plannedLeadSide,
+                includeRootOffsetZ: false,
+              })
+            : buildStepOverFootLockFrames({
+                propHeightMeters: span.propHeightMeters,
+                legLengthMeters: effLegLen,
+                liftScale: plan.stepOverLiftScale ?? 1.0,
+                leadSide: plannedLeadSide,
+              });
           for (const sf of stepFrames) {
             allKfs.push({
               id: `kf_${uid()}`,
@@ -1607,6 +2241,7 @@ export function synthesizePinPathAnimation(params: {
             autoTravel: false,
             actionSettings: {
               stepOverHeight: computed.obstacleClearance,
+              stepOverLeadSide: plannedLeadSide,
               ...(span.centerXZ && typeof span.topY === 'number'
                 ? {
                     stepOverObstacle: {
@@ -1618,7 +2253,7 @@ export function synthesizePinPathAnimation(params: {
                 : {}),
             },
             startTime: round3(sStart),
-            durationNorm: round3(crossingDur),
+            durationNorm: round3(Math.max(0.01, round3(sEnd) - round3(sStart))),
           });
         }
       }
@@ -1700,21 +2335,104 @@ export function synthesizePinPathAnimation(params: {
       startTime: endClipStart,
       durationNorm: round3(endClipDur),
     });
-  } else if (computed.inputMode === 'pinPath' && plan.endAction === 'pickUp') {
-    const reachBend =
-      computed.pickupHeight === 'floor'
-        ? 46
-        : computed.pickupHeight === 'table'
-        ? 18
-        : computed.pickupHeight === 'overhead'
-        ? -14
-        : 12;
-    const armRx =
-      computed.pickupHeight === 'overhead'
-        ? -138
-        : computed.pickupHeight === 'floor'
-        ? -62
-        : -48;
+  } else if (
+    computed.inputMode === 'pinPath' &&
+    (plan.endAction === 'pickUp' || plan.endAction === 'throw')
+  ) {
+    const isLeft = computed.actionHand === 'left';
+    const handKey = isLeft ? 'left' : 'right';
+    const effLegLen = clampNum(
+      (params.metrics?.legLengthMeters ?? 0.78) * Math.max(0.25, params.metrics?.scaleY ?? 1),
+      0.28,
+      1.5
+    );
+    const propGroundY = params.sampleGroundY
+      ? Math.max(0, params.sampleGroundY(plan.redTargetPos[0], plan.redTargetPos[2]))
+      : 0;
+    const propHeightAboveGround = computed.pickupTargetWorldPos
+      ? Math.max(0.04, computed.pickupTargetWorldPos[1] - propGroundY)
+      : undefined;
+
+    const pickStart = computed.pickUpStartNorm ?? round3(Math.min(0.92, endClipStart));
+    const pickGrab = computed.pickUpGrabNorm ?? round3(Math.min(0.94, pickStart + 0.06));
+    const pickEnd = computed.pickUpEndNorm ?? round3(Math.min(0.96, pickGrab + 0.06));
+    const pickSpanNorm = Math.max(0.025, pickEnd - pickStart);
+
+    // Emit biomechanical 4-phase Pick Up pose keyframes (honoring saved Action Designer Pick Up default if customized)
+    const savedPickOverride = actionOverrides.pickUp;
+    const effectivePickGrabU = savedPickOverride
+      ? clampNum(
+          savedPickOverride.propCarry?.grabTime ??
+            (savedPickOverride.phaseEntryEnd + savedPickOverride.phasePeakEnd) * 0.5,
+          0.24,
+          0.74
+        )
+      : PICKUP_GRAB_U;
+    const pickFrames = savedPickOverride
+      ? buildTimedPuppetFramesFromActionDesigner({
+          action: savedPickOverride,
+          metrics: effectiveMetrics,
+          propHeightMeters: propHeightAboveGround ?? (computed.pickupHeight === 'floor' ? 0.14 : computed.pickupHeight === 'table' ? 0.72 : computed.pickupHeight === 'overhead' ? 1.65 : 0.92),
+          propDepthMeters: params.targetBounds?.size[2] ?? 0.24,
+          leadSideOverride: computed.actionHand,
+          includeRootOffsetZ: true,
+          extraSampleUs: [effectivePickGrabU],
+        })
+      : buildPickUpPoseFrames({
+          pickupHeight: computed.pickupHeight,
+          handSide: computed.actionHand,
+          legLengthMeters: effLegLen,
+          propHeightAboveGround,
+        });
+    for (const pf of pickFrames) {
+      allKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(pickStart + pickSpanNorm * pf.u),
+        kind: 'pose',
+        curvePreset: pf.curvePreset,
+        position: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        scale: [1, 1, 1],
+        puppetPose: pf.puppetPose,
+      });
+    }
+
+    const sharedPickActionSettings = {
+      pickupHeight: computed.pickupHeight,
+      pickupHand: computed.actionHand,
+      ...(computed.pickupTargetWorldPos
+        ? { pickupTargetWorldPos: computed.pickupTargetWorldPos }
+        : {}),
+      pickupSpanStartNorm: pickStart,
+      pickupSpanEndNorm: pickEnd,
+      pickupGrabU: effectivePickGrabU,
+    };
+
+    const reachDur = round3(Math.max(0.015, pickGrab - pickStart));
+    const standClipEnd = plan.endAction === 'pickUp' ? 1.0 : pickEnd;
+    const standDur = round3(Math.max(0.02, standClipEnd - pickGrab));
+
+    // Phase A: Squat / bend down & reach toward prop with OPEN hand
+    nextFullSteps.push({
+      id: `chain_${uid()}`,
+      presetId: 'mot_idle',
+      label: `Reach (${computed.pickupHeight})`,
+      slot: 'idle',
+      bodyMask: 'fullBody',
+      speed: 1.0,
+      blendIn: 0.16,
+      blendOut: 0.08,
+      mirror: false,
+      loop: true,
+      autoTravel: false,
+      actionSettings: sharedPickActionSettings,
+      handPoses: { [handKey]: buildGraspHandPose('open') },
+      mixControl: { handPoses: { [handKey]: buildGraspHandPose('open') } },
+      startTime: pickStart,
+      durationNorm: reachDur,
+    });
+
+    // Phase B: Close fingers on exact contact & stand back up carrying prop
     nextFullSteps.push({
       id: `chain_${uid()}`,
       presetId: 'mot_idle',
@@ -1722,44 +2440,193 @@ export function synthesizePinPathAnimation(params: {
       slot: 'idle',
       bodyMask: 'fullBody',
       speed: 1.0,
-      blendIn: 0.24,
-      blendOut: 0.24,
+      blendIn: 0.08,
+      blendOut: 0.16,
       mirror: false,
-      loop: false,
-      actionSettings: {
-        pickupHeight: computed.pickupHeight,
-      },
-      puppetPose: {
-        torso: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: reachBend },
-        rightArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: armRx },
-        rightLowerArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: 28 },
-      },
-      startTime: endClipStart,
-      durationNorm: round3(endClipDur),
+      loop: true,
+      autoTravel: false,
+      actionSettings: sharedPickActionSettings,
+      handPoses: { [handKey]: buildGraspHandPose('closed') },
+      mixControl: { handPoses: { [handKey]: buildGraspHandPose('closed') } },
+      startTime: pickGrab,
+      durationNorm: standDur,
     });
-  } else if (computed.inputMode === 'pinPath' && plan.endAction === 'throw') {
-    nextFullSteps.push({
-      id: `chain_${uid()}`,
-      presetId: 'mot_action',
-      label: `Throw (${computed.throwDistance.toFixed(1)}m)`,
-      slot: 'idle',
-      bodyMask: 'fullBody',
-      speed: 1.05,
-      blendIn: 0.16,
-      blendOut: 0.22,
-      mirror: false,
-      loop: false,
-      actionSettings: {
-        throwDistance: computed.throwDistance,
-      },
-      puppetPose: {
-        torso: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: 14, ryDeg: -16 },
-        rightArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: -96, rzDeg: 14 },
-        rightLowerArm: { ...EMPTY_PUPPET_JOINT_POSE, rxDeg: 20 },
-      },
-      startTime: endClipStart,
-      durationNorm: round3(endClipDur),
-    });
+
+    if (plan.endAction === 'throw') {
+      const throwStart =
+        computed.throwStartNorm ?? round3(Math.min(0.94, pickEnd + 0.02));
+      const throwRelease =
+        computed.throwReleaseNorm ?? round3(Math.min(0.96, throwStart + 0.04));
+      const throwEnd =
+        computed.throwEndNorm ?? round3(Math.min(0.99, throwRelease + 0.04));
+      const throwSpanNorm = Math.max(0.03, throwEnd - throwStart);
+
+      // Emit biomechanical Overhand Throw pose keyframes (honoring saved Action Designer Overhand Throw default if customized!)
+      const savedThrowOverride = actionOverrides.throwObject;
+      const effectiveThrowRelU = savedThrowOverride
+        ? clampNum(
+            savedThrowOverride.propCarry?.releaseTime ?? savedThrowOverride.phasePeakEnd,
+            0.24,
+            0.84
+          )
+        : THROW_RELEASE_U;
+      const throwFrames = savedThrowOverride
+        ? buildTimedPuppetFramesFromActionDesigner({
+            action: savedThrowOverride,
+            metrics: effectiveMetrics,
+            propHeightMeters: propHeightAboveGround ?? 0.16,
+            propDepthMeters: params.targetBounds?.size[2] ?? 0.18,
+            leadSideOverride: computed.actionHand,
+            includeRootOffsetZ: true,
+            extraSampleUs: [effectiveThrowRelU],
+          })
+        : buildThrowPoseFrames({
+            handSide: computed.actionHand,
+            arcHeightDeg: computed.throwArcHeightDeg,
+          });
+      for (const tf of throwFrames) {
+        allKfs.push({
+          id: `kf_${uid()}`,
+          time: round3(throwStart + throwSpanNorm * tf.u),
+          kind: 'pose',
+          curvePreset: tf.curvePreset,
+          position: [0, 0, 0],
+          rotationDeg: [0, 0, 0],
+          scale: [1, 1, 1],
+          puppetPose: tf.puppetPose,
+        });
+      }
+
+      const windUpDur = round3(Math.max(0.015, throwRelease - throwStart));
+      const releaseDur = round3(Math.max(0.02, throwEnd - throwRelease));
+
+      // Phase C: Wind-Up coil while keeping fingers tightly closed on the rock
+      nextFullSteps.push({
+        id: `chain_${uid()}`,
+        presetId: 'mot_idle',
+        label: 'Wind-Up',
+        slot: 'idle',
+        bodyMask: 'fullBody',
+        speed: 1.0,
+        blendIn: 0.12,
+        blendOut: 0.06,
+        mirror: false,
+        loop: true,
+        autoTravel: false,
+        handPoses: { [handKey]: buildGraspHandPose('closed') },
+        mixControl: { handPoses: { [handKey]: buildGraspHandPose('closed') } },
+        startTime: throwStart,
+        durationNorm: windUpDur,
+      });
+
+      // Phase D: Release & follow-through in exact forward throw direction with open release hand
+      nextFullSteps.push({
+        id: `chain_${uid()}`,
+        presetId: 'mot_action',
+        label: `Throw (${computed.throwDistance.toFixed(1)}m)`,
+        slot: 'idle',
+        bodyMask: 'fullBody',
+        speed: 1.0,
+        blendIn: 0.06,
+        blendOut: 0.22,
+        mirror: false,
+        loop: false,
+        autoTravel: false,
+        actionSettings: {
+          throwDistance: computed.throwDistance,
+        },
+        handPoses: { [handKey]: buildGraspHandPose('release') },
+        mixControl: { handPoses: { [handKey]: buildGraspHandPose('release') } },
+        startTime: throwRelease,
+        durationNorm: releaseDur,
+      });
+    }
+
+    allKfs.sort((a, b) => a.time - b.time);
+  } else if (computed.verticalPlan) {
+    // Phase 3: Walk -> (optional pause) -> 2-point Vertical Climb -> (optional Mantle onto roof/ledge)
+    const vp = computed.verticalPlan;
+    const climbPauseNorm = vp.pauseBeforeClimbSec / targetDur;
+    const climbStartNorm = clampNum(computed.walkEndNorm + climbPauseNorm, 0, 0.94);
+    const climbDurNorm = clampNum(vp.climbDurationSec / targetDur, 0.04, 0.65);
+    const climbEndNorm = clampNum(climbStartNorm + climbDurNorm, climbStartNorm + 0.03, 0.96);
+    const mantleDurNorm =
+      vp.mantleDurationSec > 0 ? clampNum(vp.mantleDurationSec / targetDur, 0.03, 0.25) : 0;
+    const mantleEndNorm = clampNum(climbEndNorm + mantleDurNorm, climbEndNorm, 0.985);
+
+    // Append climb transform keyframes (smooth linear progression from startPoint -> endPoint)
+    const climbSamples = Math.max(4, Math.min(12, vp.stepCount));
+    const climbYaw = round1(unwrapAngleDeg(lastYaw, vp.facingYawDeg));
+    for (let i = 0; i <= climbSamples; i++) {
+      const u = i / climbSamples;
+      const tNorm = round3(climbStartNorm + (climbEndNorm - climbStartNorm) * u);
+      if (allKfs.length > 0 && tNorm <= allKfs[allKfs.length - 1].time + 0.002) continue;
+      allKfs.push({
+        id: `kf_${uid()}`,
+        time: tNorm,
+        kind: 'transform',
+        curvePreset: 'linear',
+        position: [
+          round3(vp.startPoint[0] + (vp.endPoint[0] - vp.startPoint[0]) * u),
+          round3(vp.startPoint[1] + (vp.endPoint[1] - vp.startPoint[1]) * u),
+          round3(vp.startPoint[2] + (vp.endPoint[2] - vp.startPoint[2]) * u),
+        ],
+        rotationDeg: [0, climbYaw, 0],
+        scale: [...item.scale] as [number, number, number],
+      });
+    }
+    if (vp.mantleEndPoint && mantleDurNorm > 0.01) {
+      allKfs.push({
+        id: `kf_${uid()}`,
+        time: round3(mantleEndNorm),
+        kind: 'transform',
+        curvePreset: 'smooth',
+        position: [...vp.mantleEndPoint],
+        rotationDeg: [0, climbYaw, 0],
+        scale: [...item.scale] as [number, number, number],
+      });
+    }
+    allKfs.sort((a, b) => a.time - b.time);
+
+    // Emit alternating left/right procedural climb clips
+    const cycleCount = clampNum(vp.stepCount, 2, 10);
+    const stepNormDur = (climbEndNorm - climbStartNorm) / cycleCount;
+    const vDef = VERTICAL_CONNECTOR_DEFS[vp.kind];
+    for (let s = 0; s < cycleCount; s++) {
+      const side = s % 2 === 0 ? 'left' : 'right';
+      nextFullSteps.push({
+        id: `chain_${uid()}`,
+        presetId: 'mot_action',
+        label: `${vDef.shortLabel} (${vp.direction === 'up' ? 'Up' : 'Down'})`,
+        slot: 'idle',
+        bodyMask: 'fullBody',
+        speed: 1.0,
+        blendIn: 0.14,
+        blendOut: 0.14,
+        mirror: false,
+        loop: false,
+        puppetPose: buildVerticalClimbPose(vp.kind, side),
+        startTime: round3(climbStartNorm + s * stepNormDur),
+        durationNorm: round3(Math.max(0.02, stepNormDur)),
+      });
+    }
+    if (vp.mantleEndPoint && mantleDurNorm > 0.01) {
+      nextFullSteps.push({
+        id: `chain_${uid()}`,
+        presetId: 'mot_action',
+        label: 'Mantle onto Top',
+        slot: 'idle',
+        bodyMask: 'fullBody',
+        speed: 1.0,
+        blendIn: 0.16,
+        blendOut: 0.2,
+        mirror: false,
+        loop: false,
+        puppetPose: buildMantlePose(),
+        startTime: round3(climbEndNorm),
+        durationNorm: round3(mantleDurNorm),
+      });
+    }
   } else if (!endTurnHandledTrailer) {
     nextFullSteps.push({
       id: `chain_${uid()}`,
@@ -1781,7 +2648,12 @@ export function synthesizePinPathAnimation(params: {
     computed,
     keyframes: allKfs,
     motionChain: [...nextFullSteps, ...overlays],
-    keepFeetPlanted: computed.inputMode === 'pinPath' && plan.endAction === 'sit' ? computed.finalRootPos[1] >= 0 : true,
+    keepFeetPlanted:
+      computed.verticalPlan
+        ? false
+        : computed.inputMode === 'pinPath' && plan.endAction === 'sit'
+        ? computed.finalRootPos[1] >= 0
+        : true,
     position: computed.startTimeNorm <= 0.02 ? [...startPos] : item.position,
     rotationDeg: computed.startTimeNorm <= 0.02 ? [0, round1(startYawDeg), 0] : item.rotationDeg,
   };

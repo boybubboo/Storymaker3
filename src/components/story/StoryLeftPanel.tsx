@@ -193,12 +193,12 @@ interface StoryLeftPanelProps {
   onResetAnimationKeepSet?: () => void;
   animateSubTab?: StoryAnimateSubTab;
   onChangeAnimateSubTab?: (sub: StoryAnimateSubTab) => void;
-  pinClickMode?: 'none' | 'placeRed' | 'addWaypoint';
+  pinClickMode?: 'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd';
   selectedPinTarget?: 'none' | 'green' | 'red';
   onSelectPinTarget?: (target: 'none' | 'green' | 'red') => void;
   onInitOrUpdatePinPlan?: (charId: string, patch?: Partial<StoryPinPathPlan>) => void;
   onDeletePinPlan?: (charId: string) => void;
-  onSetPinClickMode?: (mode: 'none' | 'placeRed' | 'addWaypoint') => void;
+  onSetPinClickMode?: (mode: 'none' | 'placeRed' | 'addWaypoint' | 'placeThrowTarget' | 'placeClimbStart' | 'placeClimbEnd') => void;
   onSnapRedToPropTop?: (charId: string, propId: string) => void;
   onMatchRedFrontToCamera?: (charId: string) => void;
   onProcessPinPath?: (charId: string) => void;
